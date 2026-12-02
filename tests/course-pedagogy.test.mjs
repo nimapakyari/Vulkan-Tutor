@@ -12,6 +12,7 @@ test("uses subject-specific planning, writing and review guidance with a general
     expect(new Set(courseSubjects.map((subject) => pedagogy(stage, "", "", subject))).size).toBe(10);
   }
   expect(inferCourseSubject("Constitutional history")).toBe("humanities");
+  expect(inferCourseSubject("System design through a booking app")).toBe("computing");
   expect(inferCourseSubject("Plant anatomy and botany")).toBeUndefined();
   expect(buildCoursePlanPrompt("Plant anatomy and botany", null)).toContain("Choose the subject's own methods");
   expect(buildCoursePlanPrompt("IELTS English Writing Task 1", null)).toContain("Teach useful chunks in context");

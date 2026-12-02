@@ -158,7 +158,7 @@ function planFor(prompt) {
 }
 
 const ieltsLessons = [
-  "Use ‘rose by’ for the change and ‘rose to’ for the endpoint. If visits rose from 30 to 50, they rose by 20 to reach 50.",
+  "If visits went from 30 to 50, they `rose by 20` and `rose to 50`. **By** introduces the size of the change. **To** introduces the final value. Try both sentences for a rise from 45 to 60.",
   "Identify the main trend in the overview. Save the exact values for the comparisons.",
   "Locate the turning point before choosing between ‘peaked at’ and ‘fell to’."
 ];
