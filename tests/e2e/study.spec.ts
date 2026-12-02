@@ -91,7 +91,8 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await teaching.getByRole("slider", { name: "Explore the increase" }).press("ArrowRight");
   await expect(teaching.getByText("12 + 19 = 31", { exact: true })).toBeVisible();
   await expect(page.locator(".lesson-flow")).toHaveAttribute("data-motion", "next");
-  expect(await page.locator(".lesson-flow").evaluate((node) => getComputedStyle(node).animationName)).toBe("lesson-arrive");
+  await expect(page.locator(".lesson-flow h1")).toHaveCSS("animation-name", "lesson-arrive");
+  await expect(page.locator(".lesson-flow")).toHaveCSS("transform", "none");
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "What are you curious about?" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Add lessons", exact: true })).toHaveCount(0);
