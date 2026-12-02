@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
@@ -20,7 +21,7 @@ test("samples two regions of an offline museum painting inside a lesson", async 
   const firstColor = await practice.locator("#hex").innerText();
   expect(firstColor).toMatch(/^#[0-9a-f]{6}$/);
 
-  await practice.getByRole("button", { name: "Sample the blanket" }).click();
+  await clickActivity(practice.getByRole("button", { name: "Sample the blanket" }));
   await expect(practice.getByRole("status")).toContainText("Red blanket");
   await expect(practice.locator("#hex")).toHaveText(/^#[0-9a-f]{6}$/);
   await expect(practice.locator("#hex")).not.toHaveText(firstColor);

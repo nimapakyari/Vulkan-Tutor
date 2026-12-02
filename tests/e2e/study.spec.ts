@@ -107,7 +107,7 @@ test("checks answers, offers a new example, and asks before updating the course"
   await check.press("Enter");
   await expect(practice.getByRole("status")).toContainText("Enter a prediction");
   await answer.fill("15");
-  await check.click();
+  await clickActivity(check);
   await expect(practice.getByRole("status")).toContainText("Add the change");
   await answer.fill("30");
   await answer.press("Enter");
@@ -302,8 +302,8 @@ test("explores lesson material and persists a separate course quiz", async ({ re
   await expect(quiz.locator("#quiz-question")).toHaveCSS("color", studyInk);
   await expect(quiz.getByText("Question 1 of 7")).toBeVisible();
   await quiz.getByLabel("What is the new total?").fill("30");
-  await quiz.getByRole("button", { name: "Check answer" }).click();
-  await quiz.getByRole("button", { name: "Next question" }).click();
+  await clickActivity(quiz.getByRole("button", { name: "Check answer" }));
+  await clickActivity(quiz.getByRole("button", { name: "Next question" }));
   await expect(quiz.getByText("Question 2 of 7")).toBeVisible();
   await expect(quiz.getByRole("group", { name: "Answer options" }).getByRole("button")).toHaveCount(4);
   await dialog.getByRole("button", { name: "Close dialog" }).click();

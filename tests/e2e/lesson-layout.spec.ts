@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { expect, test } from "@playwright/test";
 
 test("renders a two-column lesson, local formulas and compact interactions on the reading surface", async ({ page }) => {
@@ -31,7 +32,7 @@ test("renders a two-column lesson, local formulas and compact interactions on th
   await expect(figure).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const quick = figure.frameLocator("iframe");
   await expect(quick.locator("html")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await quick.getByRole("button", { name: "No, the weights are equal" }).click();
+  await clickActivity(quick.getByRole("button", { name: "No, the weights are equal" }));
   await expect(quick.locator("#scene-result")).toContainText("average of the two means");
   const exercise = lesson.locator(".lesson-exercise[data-multiple]");
   await expect(exercise.locator(".lesson-inline-slot")).toHaveCount(2);
