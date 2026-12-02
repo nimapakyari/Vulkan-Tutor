@@ -74,7 +74,7 @@ it("previews and revises without generating lessons, then persists the approved 
       headers: { origin, "Content-Type": "application/json" } });
     const get = async (path) => (await fetch(origin + path)).json();
     const question = "Teach me simple circuits";
-    const options = { provider: "fixture", model: "fixture" };
+    const options = { provider: "fixture", model: "fixture", research: false };
     const draft = await post("/api/course-plans", { question, options });
     expect(draft.status).toBe(200);
     const { outline } = await draft.json();
