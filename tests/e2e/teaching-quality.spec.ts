@@ -99,6 +99,7 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   const from = frame.getByRole("button", { name: "Web app", exact: true });
   const wire = frame.locator(".canvas-wire").first();
   const packet = frame.locator(".canvas-packet").first();
+  await expect(wire).toHaveAttribute("d", /^M/);
   const oldPath = await wire.getAttribute("d");
   const handle = await from.boundingBox();
   if (!handle) throw new Error("The Web app block is missing.");

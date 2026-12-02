@@ -38,7 +38,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     embedded ? embeddedTeachingStage : "",
     writingFeedback ? writingFeedbackStyle : "",
     ':focus-visible{outline:2px solid var(--focus);outline-offset:2px} svg,canvas,img,video{max-width:100%} :where(img,video){height:auto}',
-    '@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important;animation-duration:0.01ms !important;transition-duration:0.01ms !important}}',
+    '@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important;animation-duration:0.01ms !important;transition:none !important}}',
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',
     // Transfer the private port before any activity code can run.
