@@ -3,10 +3,11 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { chromium } from "playwright";
 import { createApi } from "../server/api.mjs";
 import { createStore } from "../server/adapters/sqlite/store.mjs";
-import { checkAnswerFixture } from "../server/adapters/browser/validatePractice.mjs";
+import { checkAnswerFixture, createPracticeValidator } from "../server/adapters/browser/validatePractice.mjs";
 import { runDemo } from "../server/adapters/ai/demo.mjs";
 import { createPracticeBuilder } from "../server/modules/practice/builder.mjs";
 import { checkTeachingScene, readPractice } from "../server/modules/practice/artifact.mjs";
@@ -45,6 +46,32 @@ it("checks numeric fixtures independently of the model's expected value", () => 
     numbers: [52, 30], operation: "difference", mode: "exact" };
   expect(checkAnswerFixture(manifest)).toBe("independent");
   expect(() => checkAnswerFixture({ ...manifest, answer: "21" })).toThrow(/independent/);
+});
+
+it("releases a stalled verifier and opens a fresh browser for the next activity", async () => {
+  const opening = Promise.withResolvers();
+  const close = vi.fn(async () => {});
+  const launch = vi.spyOn(chromium, "launch")
+    .mockResolvedValueOnce({ close, newContext: async () => {
+      opening.resolve();
+      return new Promise(() => {});
+    } })
+    .mockResolvedValueOnce({ close, newContext: async () => { throw new Error("Reached the new browser"); } });
+  const validator = createPracticeValidator(process.cwd());
+  const [activity] = readPractice(demoTeachingGrowth).activities;
+  const abort = new AbortController();
+  try {
+    const stalled = validator.validate(activity, abort.signal);
+    await opening.promise;
+    abort.abort(new Error("Lesson cancelled"));
+    await expect(stalled).rejects.toThrow("Lesson cancelled");
+    expect(close).toHaveBeenCalledOnce();
+    await expect(validator.validate(activity)).rejects.toThrow("Reached the new browser");
+    expect(launch).toHaveBeenCalledTimes(2);
+  } finally {
+    await validator.close();
+    launch.mockRestore();
+  }
 });
 
 it("keeps only writing edits that quote the submitted answer", () => {

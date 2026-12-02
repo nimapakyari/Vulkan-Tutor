@@ -38,6 +38,7 @@ export function createPracticeValidator(directory) {
   const workers = Array.from({ length: Math.min(2, availableParallelism()) }, () => ({ busy: false }));
   const shutdown = new AbortController();
   const waiting = new Map();
+  const retiring = new Set();
   let closing;
 
   async function getBrowser(worker) {
@@ -75,8 +76,28 @@ export function createPracticeValidator(directory) {
       }
       async function start(worker) {
         runSignal.removeEventListener("abort", cancel);
-        try { resolve(await verify(worker, activity, runSignal, mode)); }
-        catch (error) { reject(runSignal.aborted ? runSignal.reason : error); }
+        try {
+          runSignal.throwIfAborted();
+          const browser = await getBrowser(worker);
+          runSignal.throwIfAborted();
+          // Creating a browser page has no Playwright timeout. Retire a stalled
+          // process so a single activity cannot block other lessons in the queue.
+          const deadline = AbortSignal.any([runSignal, AbortSignal.timeout(25_000)]);
+          const interrupted = Promise.withResolvers();
+          function stop() {
+            worker.browser = undefined;
+            const cleanup = browser.close().catch(() => {});
+            retiring.add(cleanup);
+            void cleanup.then(() => retiring.delete(cleanup));
+            interrupted.reject(deadline.reason);
+          }
+          deadline.addEventListener("abort", stop, { once: true });
+          try {
+            resolve(await Promise.race([verify(browser, activity, deadline, mode), interrupted.promise]));
+          } finally {
+            deadline.removeEventListener("abort", stop);
+          }
+        } catch (error) { reject(runSignal.aborted ? runSignal.reason : error); }
       }
       runSignal.addEventListener("abort", cancel, { once: true });
       queue.push(start);
@@ -85,7 +106,7 @@ export function createPracticeValidator(directory) {
     });
   }
 
-  async function verify(worker, activity, signal, mode) {
+  async function verify(instance, activity, signal, mode) {
     signal.throwIfAborted();
     const verification = activity.verification;
     const interaction = mode === "practice" ? activity.interaction : null;
@@ -95,12 +116,8 @@ export function createPracticeValidator(directory) {
     const libraries = await Promise.all((activity.libraries ?? []).filter(isActivityLibrary)
       .map((id) => readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8")));
     signal.throwIfAborted();
-    const instance = await getBrowser(worker);
-    signal.throwIfAborted();
     const context = await instance.newContext({ viewport: { width: 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
       offline: true, serviceWorkers: "block", acceptDownloads: false });
-    const abort = () => { void context.close().catch(() => {}); };
-    signal.addEventListener("abort", abort, { once: true });
     try {
       signal.throwIfAborted();
       // The QA frame uses the same opaque-origin, offline runtime as the app.
@@ -211,7 +228,6 @@ export function createPracticeValidator(directory) {
       }
       return { state: "verified", keyCheck };
     } finally {
-      signal.removeEventListener("abort", abort);
       if (instance.isConnected()) await context.close();
     }
   }
@@ -223,6 +239,7 @@ export function createPracticeValidator(directory) {
         await worker.launching?.catch(() => {});
         await worker.browser?.close();
       }));
+      await Promise.all(retiring);
     })();
   }
 
