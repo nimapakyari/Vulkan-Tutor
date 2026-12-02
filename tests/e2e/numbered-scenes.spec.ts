@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { expect, test } from "@playwright/test";
 
 test("builds 20 compact interactions in one lesson and loads them near the viewport", async ({ page }) => {
@@ -25,10 +26,10 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   const frame = cards.first().frameLocator("iframe");
   await expect(frame.locator("#word-example-0")).toContainText("I need a ticket to York.");
   expect(await cards.locator("iframe").count()).toBeLessThan(6);
-  await frame.getByRole("button", { name: "Second situation" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Second situation" }));
   await expect(frame.locator("#word-example-1")).toBeVisible();
   await expect(frame.locator("#word-gloss")).toBeHidden();
-  await frame.getByRole("button", { name: "Show meaning" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Show meaning" }));
   await expect(frame.locator("#word-gloss")).toContainText("proof you paid for a trip");
   const last = cards.last();
   await expect(last).toHaveAttribute("data-deferred", "true");

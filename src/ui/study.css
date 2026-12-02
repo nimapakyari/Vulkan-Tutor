@@ -352,12 +352,13 @@
   .course-plan-actions svg { display: none; }
 }
 
-.lesson-flow { animation: lesson-arrive 210ms var(--glass-out); }
-.lesson-flow[data-motion="next"] { --lesson-enter-x: 10px; }
-.lesson-flow[data-motion="previous"] { --lesson-enter-x: -10px; }
+/* Keep the exercise frames stationary while the lesson header arrives. */
+.lesson-flow h1 { animation: lesson-arrive 210ms var(--glass-out); }
+.lesson-flow[data-motion="next"] h1 { --lesson-enter-x: 10px; }
+.lesson-flow[data-motion="previous"] h1 { --lesson-enter-x: -10px; }
 @keyframes lesson-arrive {
-  from { transform: translate3d(var(--lesson-enter-x, 0px), 5px, 0); opacity: .48; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
+  from { transform: translateX(var(--lesson-enter-x, 0)); opacity: .48; }
+  to { transform: none; opacity: 1; }
 }
 .lesson-skeleton { animation: lesson-wait 170ms ease-out 120ms both; }
 .lesson-skeleton .skeleton { background: rgb(103 122 169 / 10%); animation: none; }
@@ -365,7 +366,7 @@
 .lesson-skeleton .skeleton-example { background: rgb(103 122 169 / 6%); }
 @keyframes lesson-wait { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .lesson-flow, .lesson-skeleton { animation: none; }
+  .lesson-flow h1, .lesson-skeleton { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

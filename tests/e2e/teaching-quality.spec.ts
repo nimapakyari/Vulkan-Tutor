@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { expect, test, type Page } from "@playwright/test";
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 
@@ -109,14 +110,14 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   await page.mouse.up();
   await expect(from).not.toHaveAttribute("data-position", "22,27");
   await expect(wire).not.toHaveAttribute("d", oldPath!);
-  await frame.getByRole("button", { name: "Pause flow" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Pause flow" }));
   await expect(board).toHaveAttribute("data-paused", "");
   await expect(packet).toHaveCSS("animation-play-state", "paused");
-  await frame.getByRole("button", { name: "Play flow" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Play flow" }));
   await expect(board).not.toHaveAttribute("data-paused", "");
   const offset = await packet.evaluate((node) => getComputedStyle(node).strokeDashoffset);
   await expect.poll(() => packet.evaluate((node) => getComputedStyle(node).strokeDashoffset)).not.toBe(offset);
-  await frame.getByRole("button", { name: "Add", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "Add", exact: true }));
   const queue = frame.getByRole("button", { name: "Queue 1", exact: true });
   const initial = await queue.getAttribute("data-position");
   await queue.press("ArrowDown");
@@ -144,16 +145,16 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   await expect(sourcePort).toHaveAttribute("aria-pressed", "true");
   await queuePort.press("Enter");
   await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "1");
-  await frame.getByRole("button", { name: "Reset" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Reset" }));
   await expect(queue).toHaveCount(0);
   await expect(from).toHaveAttribute("data-position", "22,27");
   for (const width of [1440, 680, 360]) {
     await page.setViewportSize({ width, height: 850 });
-    const stage = await board.boundingBox();
-    const toolbar = await frame.locator("[data-any-controls]").boundingBox();
-    if (!stage || !toolbar) throw new Error("The board or toolbar is missing.");
-    expect(Math.abs(stage.x - toolbar.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(stage.width - toolbar.width)).toBeLessThanOrEqual(1);
+    await expect.poll(() => board.evaluate((element) => {
+      const stage = element.getBoundingClientRect();
+      const toolbar = element.ownerDocument.querySelector("[data-any-controls]")?.getBoundingClientRect();
+      return toolbar ? Math.max(Math.abs(stage.x - toolbar.x), Math.abs(stage.width - toolbar.width)) : Infinity;
+    })).toBeLessThanOrEqual(1);
   }
 });
 
@@ -237,19 +238,19 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
   const draft = frame.getByRole("textbox", { name: "Your response" });
   await expect(frame.getByRole("button", { name: "See a sample" })).toBeDisabled();
   await draft.fill("Can I send it Monday?");
-  await frame.getByRole("button", { name: "Project lead" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Project lead" }));
   await expect(draft).toHaveValue("");
   await draft.fill("Could I send the draft on Monday instead?");
   const request = page.waitForRequest((event) => event.url().endsWith("/api/coach"));
-  await frame.getByRole("button", { name: "Ask the tutor" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Ask the tutor" }));
   expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
     answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
   await expect(frame.locator("#register-feedback")).toContainText("offer a first pass");
-  await frame.getByRole("button", { name: "See a sample" }).click();
+  await clickActivity(frame.getByRole("button", { name: "See a sample" }));
   await expect(frame.locator("#register-sample")).toContainText("share the outline");
   await page.reload();
   await expect(draft).toHaveValue("Could I send the draft on Monday instead?");
-  await frame.getByRole("button", { name: "Teammate" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Teammate" }));
   await expect(draft).toHaveValue("Can I send it Monday?");
   await expect(frame.locator("#register-sample")).toBeHidden();
 });
@@ -301,28 +302,28 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   await frame("Follow the queue").getByRole("slider", { name: "Step" }).press("End");
   await expect(frame("Follow the queue").locator("#lab-meter")).toHaveText("Nothing to remove");
   await reveal("Compare the spacing");
-  await frame("Compare the spacing").getByRole("button", { name: "Open", exact: true }).click();
+  await clickActivity(frame("Compare the spacing").getByRole("button", { name: "Open", exact: true }));
   await expect(frame("Compare the spacing").locator("#lab-meter")).toContainText("48 px between groups");
   await reveal("Audit the palette");
   await expect(frame("Audit the palette").locator("#lab-meter")).toContainText("4.48:1 below AA");
-  await frame("Audit the palette").getByRole("button", { name: "Clear" }).click();
+  await clickActivity(frame("Audit the palette").getByRole("button", { name: "Clear" }));
   await expect(frame("Audit the palette").locator("#lab-meter")).toContainText("21.00:1 pass");
   await reveal("Walk the form");
-  await frame("Walk the form").getByRole("button", { name: "Grouped actions" }).click();
-  await frame("Walk the form").getByRole("button", { name: "Next focus (simulation)" }).click();
+  await clickActivity(frame("Walk the form").getByRole("button", { name: "Grouped actions" }));
+  await clickActivity(frame("Walk the form").getByRole("button", { name: "Next focus (simulation)" }));
   await expect(frame("Walk the form").locator("#lab-focus-1")).toHaveAttribute("data-current", "true");
   await reveal("Evaluate the result");
-  await frame("Evaluate the result").getByRole("button", { name: "Forum" }).click();
+  await clickActivity(frame("Evaluate the result").getByRole("button", { name: "Forum" }));
   await expect(frame("Evaluate the result").locator("#lab-meter")).toContainText("No evidence");
   await reveal("Watch a signal move");
   const motion = frame("Watch a signal move");
-  await motion.getByRole("button", { name: "Next" }).click();
+  await clickActivity(motion.getByRole("button", { name: "Next" }));
   await expect(motion.locator("#lab-meter")).toContainText("reaches the receiver");
   await expect(motion.locator("#lab-marker g")).toHaveAttribute("style", /translate\(363\.6px/);
   expect(await motion.locator("#lab-marker g").evaluate((element) => element.getAnimations().length)).toBe(0);
   await reveal("Narrow the query");
   const search = frame("Narrow the query");
-  await search.getByRole("button", { name: "Operator filter" }).click();
+  await clickActivity(search.getByRole("button", { name: "Operator filter" }));
   await expect(search.getByText("Route 12 timetable")).toBeVisible();
   await expect(search.getByText("Simulated results")).toBeVisible();
 });
@@ -357,14 +358,14 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   await expect(frame.getByText("Recall the phrase")).toBeVisible();
   await expect(frame.locator("#lab-example")).toBeHidden();
   await input.fill("a single ticket");
-  await check.click();
+  await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toContainText("Try again");
   await input.fill("A round-trip ticket.");
-  await check.click();
+  await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
-  await frame.getByRole("button", { name: "Next", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "Next", exact: true }));
   await expect(frame.getByRole("button", { name: "Review my writing" })).toBeVisible();
-  await frame.getByRole("button", { name: "Previous", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "Previous", exact: true }));
   await expect(input).toHaveValue("A round-trip ticket.");
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
 });

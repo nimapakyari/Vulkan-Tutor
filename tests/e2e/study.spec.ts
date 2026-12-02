@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -163,7 +164,7 @@ test("opens a follow-up by request, records its answer and restores it without r
   const frame = exchange.frameLocator("iframe.activity-frame");
   await expect(frame.getByText("The total rose from 30 to 46. What number goes after by?")).toBeVisible();
   const recorded = page.waitForResponse((response) => response.url().endsWith("/api/attempt"));
-  await frame.getByRole("button", { name: "46", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "46", exact: true }));
   expect((await recorded).status()).toBe(200);
   await expect(frame.getByText("46 is the final value, so it follows to.")).toBeVisible();
   const hide = exchange.getByRole("button", { name: "Hide follow-up practice" });

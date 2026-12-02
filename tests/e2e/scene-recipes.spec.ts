@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { test, expect, type Page } from "@playwright/test";
 
 async function planAndOpen(page: Page, question: string, course: RegExp) {
@@ -27,22 +28,22 @@ test("keeps a reading gist and heading on their own paragraph", async ({ page })
   await expect(feedback).toBeHidden();
   await expect(detail).toBeHidden();
   await draft.fill("Shade makes it easier to walk.");
-  await scene.getByRole("button", { name: "Show headings" }).click();
-  await detail.click();
-  await check.click();
+  await clickActivity(scene.getByRole("button", { name: "Show headings" }));
+  await clickActivity(detail);
+  await clickActivity(check);
   await expect(feedback).toHaveAttribute("data-fit", "no");
   await expect(feedback).toContainText("Nighttime noise is one measurement");
   await expect(scene.locator("#headings-paragraph-0 [data-clue]")).toHaveCount(1);
-  await match.click();
+  await clickActivity(match);
   await expect(feedback).toBeHidden();
-  await check.click();
+  await clickActivity(check);
   await expect(feedback).toHaveAttribute("data-fit", "yes");
-  await scene.getByRole("button", { name: "Next paragraph" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Next paragraph" }));
   await expect(match).toBeDisabled();
   await expect(draft).toHaveValue("");
   await page.reload();
   await expect(match).toBeDisabled();
-  await first.click();
+  await clickActivity(first);
   await expect(draft).toHaveValue("Shade makes it easier to walk.");
   await expect(feedback).toHaveAttribute("data-fit", "yes");
 });
@@ -52,20 +53,20 @@ test("lets the learner see a clause change scope and answer the new notice indep
   const scene = await planAndOpen(page, "Teach English relative clauses", /^English Relative Clauses/);
   const result = scene.locator("#scope-feedback");
   await expect(result).toHaveAttribute("data-covered", "2");
-  await scene.getByRole("button", { name: "With commas", exact: true }).click();
+  await clickActivity(scene.getByRole("button", { name: "With commas", exact: true }));
   await expect(result).toHaveAttribute("data-covered", "3");
   await expect(result).toHaveAttribute("data-outcome", "conflict");
   await expect(scene.locator(".scope-member[data-scope-conflict]")).toContainText("Leo");
-  await scene.getByRole("button", { name: "New notice" }).click();
+  await clickActivity(scene.getByRole("button", { name: "New notice" }));
   await expect(result).toBeHidden();
   const check = scene.getByRole("button", { name: "Check notice" });
   await expect(check).toBeDisabled();
-  await scene.getByRole("button", { name: "No commas" }).click();
+  await clickActivity(scene.getByRole("button", { name: "No commas" }));
   await expect(result).toBeHidden();
-  await check.click();
+  await clickActivity(check);
   await expect(result).toHaveAttribute("data-outcome", "retry");
-  await scene.getByRole("button", { name: "With commas", exact: true }).click();
-  await check.click();
+  await clickActivity(scene.getByRole("button", { name: "With commas", exact: true }));
+  await clickActivity(check);
   await expect(result).toHaveAttribute("data-outcome", "fit");
   await page.reload();
   await expect(result).toHaveAttribute("data-outcome", "fit");
@@ -79,7 +80,7 @@ test("organizes twenty language targets into four labs and keeps a draft when ch
   const progress = first.getByRole("progressbar");
   await expect(progress).toHaveAttribute("aria-valuemax", "5");
   await first.getByRole("textbox").fill("Could you send the file please?");
-  await first.getByRole("button", { name: "See a sample" }).click();
+  await clickActivity(first.getByRole("button", { name: "See a sample" }));
   await expect(first.locator("#lab-reply")).toHaveText("Sure, I'll forward it now.");
   await first.getByRole("button", { name: "Next" }).press("Enter");
   await expect(progress).toHaveAttribute("aria-valuenow", "2");
@@ -120,14 +121,14 @@ test("reframes the same grammar events and keeps both drafts separate", async ({
   expect(await locations()).toEqual(initialLocations);
   await expect(draft).toHaveValue("");
   await draft.fill("I've taken four photos since Monday.");
-  await reveal.click();
+  await clickActivity(reveal);
   await expect(sample).toHaveText("I’ve taken four photos since Monday.");
   await scene.getByRole("button", { name: "Yesterday" }).press("Enter");
   await expect(draft).toHaveValue("I took two photos yesterday.");
   await expect(sample).toBeHidden();
   await page.reload();
   await expect(draft).toHaveValue("I took two photos yesterday.");
-  await scene.getByRole("button", { name: "Since Monday" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Since Monday" }));
   await expect(draft).toHaveValue("I've taken four photos since Monday.");
   await expect(sample).toBeVisible();
   expect(await scene.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -145,7 +146,7 @@ test("moves the affected thing to the front and makes the by-phrase optional", a
   await expect(scene.locator("#voice-sentence")).toHaveText("The lift was repaired.");
   const draft = scene.getByRole("textbox");
   await draft.fill("The corridor was cleaned.");
-  await scene.getByRole("button", { name: "See a sample" }).click();
+  await clickActivity(scene.getByRole("button", { name: "See a sample" }));
   await expect(scene.locator("#voice-sample")).toBeVisible();
   await page.reload();
   await expect(draft).toHaveValue("The corridor was cleaned.");
@@ -156,21 +157,21 @@ test("distinguishes evidence from a missing fact in IELTS Reading", async ({ pag
   await page.setViewportSize({ width: 390, height: 810 });
   const scene = await planAndOpen(page, "Practise true / false / not given in IELTS reading.", /^IELTS Reading with Evidence/);
   const submit = scene.getByRole("button", { name: "Check the evidence" });
-  await scene.getByRole("button", { name: "True", exact: true }).click();
+  await clickActivity(scene.getByRole("button", { name: "True", exact: true }));
   await expect(submit).toBeDisabled();
   await scene.getByRole("button", { name: /Members may borrow/ }).press("Space");
-  await submit.click();
+  await clickActivity(submit);
   await expect(scene.locator("#reading-feedback")).toHaveAttribute("data-reading-state", "supported");
   await expect(scene.locator("#reading-line-1")).toHaveAttribute("data-evidence-key", "");
   await scene.getByRole("button", { name: "Next" }).press("Enter");
   await scene.locator("#reading-line-2").press("Enter");
   await scene.locator("#reading-line-3").press("Enter");
-  await scene.getByRole("button", { name: "False", exact: true }).click();
-  await submit.click();
+  await clickActivity(scene.getByRole("button", { name: "False", exact: true }));
+  await clickActivity(submit);
   await expect(scene.locator("#reading-passage [data-evidence-key]")).toHaveCount(2);
   await scene.getByRole("button", { name: "Next" }).press("Enter");
-  await scene.getByRole("button", { name: "Not Given", exact: true }).click();
-  await submit.click();
+  await clickActivity(scene.getByRole("button", { name: "Not Given", exact: true }));
+  await clickActivity(submit);
   await expect(scene.locator("#reading-reason")).toContainText("tools");
   await expect(scene.locator("#reading-passage [data-evidence-key]")).toHaveCount(0);
   expect(await scene.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -184,17 +185,17 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
   await expect(scene.locator("html")).toHaveCSS("overflow-y", "hidden");
   await expect(scene.locator(".scene-chart")).toBeVisible();
   await expect(scene.locator("#writing-drill-pattern")).toHaveText("overtook … / remained below …");
-  await scene.locator("#writing-drills-toggle").click();
+  await clickActivity(scene.locator("#writing-drills-toggle"));
   const miniDraft = scene.locator("#writing-drill-draft");
   const compareSentence = scene.getByRole("button", { name: "Compare sentence" });
   await expect(compareSentence).toBeDisabled();
   await miniDraft.fill("Overall, tram trips overtook bus trips.");
-  await compareSentence.click();
+  await clickActivity(compareSentence);
   await expect(scene.locator("#writing-drill-sample")).toContainText("tram travel overtook bus travel");
-  await scene.getByRole("button", { name: "Next exercise" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Next exercise" }));
   await expect(scene.locator("#writing-drill-pattern")).toHaveText("stood at …, compared with …");
   await expect(miniDraft).toBeEmpty();
-  await scene.getByRole("button", { name: "Previous", exact: true }).click();
+  await clickActivity(scene.getByRole("button", { name: "Previous", exact: true }));
   await expect(miniDraft).toHaveValue("Overall, tram trips overtook bus trips.");
   await expect(draft).toBeEmpty();
   await expect(compare).toBeDisabled();
@@ -202,7 +203,7 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
   await draft.fill(first);
   await expect(count).toHaveText("150 / 150 words");
   await expect(count).toHaveAttribute("data-word-goal", "");
-  await compare.click();
+  await clickActivity(compare);
   await expect(scene.locator("#writing-sample")).toContainText("tram travel grew steadily");
   await draft.fill("Tram journeys grew throughout the period.");
   await expect(scene.locator("#writing-first")).toHaveText(first);
@@ -231,7 +232,7 @@ test("opens a full Task 2 draft after the position and support turns", async ({ 
   expect(Math.abs(reviewBox!.y - sampleBox!.y)).toBeLessThan(1);
   expect(sampleBox!.x - reviewBox!.x - reviewBox!.width).toBeGreaterThanOrEqual(7);
   expect(sampleBox!.x + sampleBox!.width).toBeLessThanOrEqual(320);
-  await sample.click();
+  await clickActivity(sample);
   await expect(scene.locator("#lab-reason")).toContainText("opening excerpt");
 });
 
@@ -273,9 +274,9 @@ test("uses a two-minute timer for the IELTS Speaking long turn", async ({ page }
   await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 2");
   await expect(scene.locator("#lab-clock")).toHaveText("2:00");
-  await scene.getByRole("button", { name: "Time preparation" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Time preparation" }));
   await expect(scene.locator("#lab-clock")).toHaveText("0:59");
-  await scene.getByRole("button", { name: "Start timer" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Start timer" }));
   await expect(scene.locator("#lab-clock")).toHaveText("1:59");
   await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 3");
@@ -394,7 +395,7 @@ for (const forceMedia of [false, true]) {
     await expect(scene.locator("#guitar-relationship")).toHaveText("Same pitch, different position");
     await expect(scene.locator("#guitar-current-hz")).toHaveAttribute("data-hz", String(440 * 2 ** ((59 - 69) / 12)));
     await expect.poll(async () => (await audio())?.length).toBe(1);
-    await listen.click();
+    await clickActivity(listen);
     await expect.poll(async () => (await audio())?.slice(-2).map(({ hz }) => Math.round(hz))).toEqual([247, 247]);
     const audioStatus = scene.locator("#guitar-audio-status");
     if (await decoded() !== undefined && browserName === "webkit") {
@@ -410,7 +411,7 @@ for (const forceMedia of [false, true]) {
     await sound.click();
     await expect(listen).toBeDisabled();
     const count = (await audio())!.length;
-    await scene.getByRole("button", { name: "String 5 · fret 2", exact: true }).click();
+    await clickActivity(scene.getByRole("button", { name: "String 5 · fret 2", exact: true }));
     await expect(scene.locator("#guitar-current-note")).toHaveText("B2");
     await expect(scene.locator("#guitar-relationship")).toHaveAttribute("data-comparison", "octave");
     expect(await audio()).toHaveLength(count);
@@ -451,7 +452,7 @@ test("shows the orbit at the chosen radius and supports a quarter turn without a
   await expect(scene.locator("#scene-orbit-period")).toHaveText("2.83");
   const planet = scene.locator("#scene-orbit-planet");
   const startingPosition = await planet.getAttribute("transform");
-  await scene.getByRole("button", { name: "Advance a quarter" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Advance a quarter" }));
   await expect(planet).not.toHaveAttribute("transform", startingPosition!);
   await expect(scene.locator("#scene-orbit-elapsed")).toHaveText("0.71");
   await expect(scene.getByRole("button", { name: "Advance a quarter" })).toHaveAttribute("aria-pressed", "false");
@@ -485,13 +486,13 @@ test("links a circuit's load, voltage curve and time controls inside the English
   const centerCurve = await curve.getAttribute("d");
   await expect(scene.locator("#rc-final")).toHaveText("4.50");
   await expect(scene.locator("#rc-tau")).toHaveText("30.00");
-  await scene.getByRole("button", { name: "18 kΩ" }).click();
+  await clickActivity(scene.getByRole("button", { name: "18 kΩ" }));
   await expect(curve).not.toHaveAttribute("d", centerCurve!);
   await expect(scene.locator("#rc-reference")).toBeVisible();
   await expect(scene.locator("#rc-load-label")).toHaveText("18 kΩ");
   await expect(scene.locator("#rc-final")).toHaveText("6.75");
   await expect(scene.locator("#rc-tau")).toHaveText("45.00");
-  await scene.getByRole("button", { name: "Go to one time constant" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Go to one time constant" }));
   await expect(scene.locator("#rc-time")).toHaveText("45.00");
   await expect(scene.locator("#rc-voltage")).toHaveText("4.63");
 
@@ -505,9 +506,9 @@ test("links a circuit's load, voltage curve and time controls inside the English
   expect(Number(await scene.locator("#rc-time").innerText())).toBeGreaterThan(170);
   await scene.getByRole("slider", { name: "Time" }).press("Home");
   await expect(scene.locator("#rc-voltage")).toHaveText("1.00");
-  await scene.getByRole("button", { name: "Play", exact: true }).click();
+  await clickActivity(scene.getByRole("button", { name: "Play", exact: true }));
   await expect(scene.locator("#rc-time")).not.toHaveText("0.00");
-  await scene.getByRole("button", { name: "Pause", exact: true }).click();
+  await clickActivity(scene.getByRole("button", { name: "Pause", exact: true }));
   await expect(scene.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -557,17 +558,17 @@ test("lets the learner repair what their English reply means and accepts two nat
 
   await expect(tray).toHaveAttribute("dir", "ltr");
   await expect(example).toBeHidden();
-  await send.click();
+  await clickActivity(send);
   await expect(feedback).toContainText("Pick a piece");
   for (const phrase of ["Could I", "hold my bag", "for a second"]) {
-    await bank.getByRole("button", { name: phrase, exact: true }).click();
+    await clickActivity(bank.getByRole("button", { name: phrase, exact: true }));
   }
-  await send.click();
+  await clickActivity(send);
   await expect(response).toHaveText("Oh, you want to hold it yourself?");
   await expect(feedback).toContainText("Change the subject");
   await expect(tray.getByRole("button", { name: "Could I", exact: true })).toHaveAttribute("data-adjust", "");
   await expect(tray.getByRole("button")).toHaveCount(3);
-  await example.click();
+  await clickActivity(example);
   await expect(scene.locator("#compose-example")).toHaveText("Could you hold my bag for a second?");
   const self = bank.getByRole("button", { name: "Could I", exact: true });
   await tray.getByRole("button", { name: "Could I", exact: true }).press("Enter");
@@ -577,9 +578,9 @@ test("lets the learner repair what their English reply means and accepts two nat
   await send.press("Enter");
   await expect(feedback).toHaveAttribute("data-compose-state", "sent");
   await expect(response).toContainText("Hand it over");
-  await tray.getByRole("button", { name: "Can you", exact: true }).click();
-  await bank.getByRole("button", { name: "Could you", exact: true }).click();
-  await send.click();
+  await clickActivity(tray.getByRole("button", { name: "Can you", exact: true }));
+  await clickActivity(bank.getByRole("button", { name: "Could you", exact: true }));
+  await clickActivity(send);
   await expect(feedback).toHaveAttribute("data-compose-state", "sent");
   await expect(response).toContainText("get settled");
   await page.reload();
@@ -615,7 +616,7 @@ test("prepares the lesson text before enabling hints and keeps the reading posit
       const beforeResize = (await iframe.boundingBox())!;
       const beforeScroll = await pane.evaluate((element) => element.scrollTop);
       const beforeControl = (await control.boundingBox())!;
-      await control.click();
+      await clickActivity(control);
       await expect(scene.locator("#scene-result")).toHaveAttribute("data-compose-state", state);
       await expect.poll(async () => (await iframe.boundingBox())!.height).toBeGreaterThan(beforeResize.height);
       expect(await pane.evaluate((element) => element.scrollTop)).toBeCloseTo(beforeScroll, 0);
@@ -730,12 +731,12 @@ for (const lesson of [
       expect(editor.x + editor.width).toBeLessThan(evidence.x);
     }
 
-    await table.click();
+    await clickActivity(table);
     await expect(scene.getByRole("table").getByRole("row")).toHaveCount(3);
     await expect(scene.getByRole("table").getByRole("cell", { name: lesson.tableValue, exact: true })).toBeVisible();
-    await table.click();
+    await clickActivity(table);
     await draft.fill(lesson.first);
-    await scene.getByText(lesson.checks, { exact: true }).click();
+    await clickActivity(scene.getByText(lesson.checks, { exact: true }));
     const selfCheck = scene.getByRole("checkbox").first();
     await selfCheck.check();
     await scene.getByRole("button", { name: lesson.compare }).press("Enter");
@@ -781,7 +782,7 @@ test("keeps the English independent problem and its attempt after reload", async
   await page.reload();
   await expect(draft).toHaveValue(attempt);
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
-  await scene.getByRole("button", { name: "Review my reasoning" }).click();
+  await clickActivity(scene.getByRole("button", { name: "Review my reasoning" }));
   await expect(scene.locator("#scene-worked-feedback")).toContainText("The reasoning matches the rule");
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await compare.press("Enter");

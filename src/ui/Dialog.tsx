@@ -52,7 +52,9 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
   function finish() {
     if (ref.current?.open) return;
     setVisible(null);
-    if (trigger.current?.isConnected && !document.querySelector("dialog[open]")) {
+    const focused = document.activeElement;
+    if (trigger.current?.isConnected && (!focused || focused === document.body || ref.current?.contains(focused)) &&
+        !document.querySelector("dialog[open]")) {
       trigger.current.focus({ preventScroll: true });
     }
     trigger.current = null;

@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import type { CourseOutline, CourseRevisionProposal } from "../../shared/contracts/course";
@@ -85,12 +86,12 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   await aiming.getByRole("slider", { name: "Target width" }).press("End");
   await expect(model).toHaveText("1.75 bits");
   await expect(aiming.locator("#studio-setting-1")).toHaveText("76");
-  await aiming.getByRole("button", { name: "Start" }).click();
-  await aiming.getByRole("button", { name: "Select target" }).click();
+  await clickActivity(aiming.getByRole("button", { name: "Start" }));
+  await clickActivity(aiming.getByRole("button", { name: "Select target" }));
   await expect(aiming.locator("#studio-clock")).toHaveText(/\d+ ms/);
   const feedback = page.frameLocator('iframe[title="Feedback after an action"]');
-  await feedback.getByRole("button", { name: "Clear feedback" }).click();
-  await feedback.getByRole("button", { name: "Send request" }).click();
+  await clickActivity(feedback.getByRole("button", { name: "Clear feedback" }));
+  await clickActivity(feedback.getByRole("button", { name: "Send request" }));
   await expect(feedback.locator("#studio-message")).toHaveText("Reservation saved.");
   const resultContrast = await aiming.locator("#scene-result").evaluate((node) => {
     const style = getComputedStyle(node);
