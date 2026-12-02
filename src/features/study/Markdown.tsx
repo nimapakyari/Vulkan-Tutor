@@ -1,0 +1,148 @@
+import { createContext, use, useContext, useState } from "react";
+import { Bookmark, Check } from "lucide-react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { ElementContent, Root, RootContent } from "hast";
+import { lessonBidi } from "./lessonBidi";
+import type { ReadingDirection } from "./bidi";
+import type { SavedCategory } from "../../../shared/contracts/study";
+
+export const LessonReferences = createContext<readonly string[]>([]);
+export const LessonGlossary = createContext<{
+  save: (term: string, category: SavedCategory) => Promise<boolean>;
+} | undefined>(undefined);
+
+function nodeText(node: RootContent): string {
+  if (node.type === "text") return node.value;
+  if (node.type === "element") return node.children.map(nodeText).join("");
+  return "";
+}
+
+function GlossaryCell({ node, children, ...props }: React.ComponentProps<"td"> & { node?: Extract<RootContent, { type: "element" }> }) {
+  const glossary = useContext(LessonGlossary);
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const category = node?.properties.dataGlossary as "vocabulary" | "structure" | undefined;
+  const term = node && category ? nodeText(node).trim() : "";
+  if (!term || !glossary || !category) return <td {...props}>{children}</td>;
+  const { save } = glossary;
+  const label = state === "saved" ? "Saved" : "Save";
+  return <td {...props}><div className="glossary-cell"><span>{children}</span>
+    <button type="button" className="icon-button" aria-label={label + " " + term} title={label} disabled={state !== "idle"}
+      onClick={async () => {
+        setState("saving");
+        setState(await save(term, category) ? "saved" : "idle");
+      }}>{state === "saved" ? <Check size={15} /> : <Bookmark size={15} />}</button>
+  </div></td>;
+}
+
+function markGlossaryCells() {
+  const columns: Record<string, "vocabulary" | "structure"> = {
+    word: "vocabulary", vocabulary: "vocabulary", term: "vocabulary", collocation: "vocabulary",
+    phrase: "structure", structure: "structure", pattern: "structure", form: "structure",
+  };
+  function visit(node: Root | RootContent) {
+    if (node.type === "element" && node.tagName === "table") {
+      const head = node.children.find((child) => child.type === "element" && child.tagName === "thead");
+      const row = head?.type === "element" && head.children.find((child) => child.type === "element" && child.tagName === "tr");
+      const first = row && row.type === "element" && row.children.find((child) => child.type === "element" && child.tagName === "th");
+      const key = first ? nodeText(first).trim().toLowerCase() : "";
+      if (!Object.hasOwn(columns, key)) return;
+      const body = node.children.find((child) => child.type === "element" && child.tagName === "tbody");
+      if (body?.type !== "element") return;
+      for (const row of body.children) {
+        if (row.type !== "element") continue;
+        const cell = row.children.find((child) => child.type === "element" && child.tagName === "td");
+        if (cell?.type === "element" && nodeText(cell).trim().length <= 120) cell.properties.dataGlossary = columns[key];
+      }
+      return;
+    }
+    if (node.type === "root" || node.type === "element") node.children.forEach(visit);
+  }
+  return visit;
+}
+
+function ReferenceLink({ children, href }: { children?: React.ReactNode; href?: string }) {
+  const approvedUrls = useContext(LessonReferences);
+  return href && (/^\/api\/course\/[\w%.-]+\/sources\/[\w-]+\?page=\d+&part=\d+$/.test(href) || approvedUrls.includes(href))
+    ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
+}
+
+const components: Components = {
+  h1: ({ node: _node, ...props }) => <h2 {...props} />,
+  h3: ({ node: _node, ...props }) => <h2 {...props} />,
+  h4: ({ node: _node, ...props }) => <h3 {...props} />,
+  table: ({ node: _node, dir, ...props }) => <div className="lesson-table" dir={dir}
+    role="region" aria-label="Lesson table" tabIndex={0}><table dir={dir} {...props} /></div>,
+  th: ({ node: _node, ...props }) => <th scope="col" {...props} />,
+  td: GlossaryCell,
+  a: ReferenceLink,
+};
+
+type MathPlugins = {
+  remarkMath: typeof import("remark-math").default;
+  rehypeKatex: typeof import("rehype-katex").default;
+};
+
+function lessonHighlights() {
+  const markers = /==(?:(mint|blue|violet|amber|rose)\|)?([^=|\r\n]{1,90})==/g;
+  function visit(parent: Root | Extract<RootContent, { type: "element" }>) {
+    if (parent.type === "element" && ["code", "pre"].includes(parent.tagName)) return;
+    parent.children = parent.children.flatMap((node): ElementContent[] => {
+      if (node.type === "element") visit(node);
+      if (node.type === "doctype") return [];
+      if (node.type !== "text" || !node.value.includes("==")) return [node];
+      const content: ElementContent[] = [];
+      let cursor = 0;
+      for (const match of node.value.matchAll(markers)) {
+        if (!match[2].trim()) continue;
+        if (match.index > cursor) content.push({ type: "text", value: node.value.slice(cursor, match.index) });
+        content.push({ type: "element", tagName: "mark", properties: { dataTone: match[1] ?? "mint" },
+          children: [{ type: "text", value: match[2] }] });
+        cursor = match.index + match[0].length;
+      }
+      if (cursor < node.value.length) content.push({ type: "text", value: node.value.slice(cursor) });
+      return content;
+    });
+  }
+  return visit;
+}
+
+function protectTableHighlights(markdown: string) {
+  if (!markdown.includes("==") || !markdown.includes("|")) return markdown;
+  let fence = "";
+  return markdown.split("\n").map((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = "";
+      return line;
+    }
+    if (fence || /^ {4}|^\t/.test(line)) return line;
+    // GFM separates cells before the highlight renderer sees their inline text.
+    return line.replace(/(==(?:mint|blue|violet|amber|rose))\|(?=[^=|\r\n]{1,90}==)/g, "$1\\|");
+  }).join("\n");
+}
+
+let mathPlugins: Promise<MathPlugins | null> | undefined;
+const loadMath = () => mathPlugins ??= Promise.all([
+  import("remark-math"), import("rehype-katex"), import("katex/dist/katex.min.css"),
+]).then(([remark, rehype]) => ({ remarkMath: remark.default, rehypeKatex: rehype.default })).catch(() => null);
+
+export function LessonMarkdown({ body, direction }: { body: string; direction: ReadingDirection }) {
+  const text = protectTableHighlights(body).replace(/\\\((.+?)\\\)/g, (_, formula) => "$" + formula + "$")
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => "\n\n$$\n" + formula.trim() + "\n$$\n\n");
+  return /\$\$|\$[^$\n]+\$/.test(text) ? <MathMarkdown text={text} direction={direction} /> :
+    <Markdown text={text} direction={direction} />;
+}
+
+function MathMarkdown({ text, direction }: { text: string; direction: ReadingDirection }) {
+  const math = use(loadMath());
+  return <Markdown text={text} direction={direction} math={math} />;
+}
+
+function Markdown({ text, direction, math }: { text: string; direction: ReadingDirection; math?: MathPlugins | null }) {
+  return <ReactMarkdown skipHtml components={components}
+    remarkPlugins={math ? [[remarkGfm, { singleTilde: false }], math.remarkMath] : [[remarkGfm, { singleTilde: false }]]}
+    rehypePlugins={math ? [markGlossaryCells, lessonHighlights, [lessonBidi, direction], [math.rehypeKatex, { strict: "ignore" }]]
+      : [markGlossaryCells, lessonHighlights, [lessonBidi, direction]]}>{text}</ReactMarkdown>;
+}

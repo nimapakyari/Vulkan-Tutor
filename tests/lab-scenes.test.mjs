@@ -1,0 +1,106 @@
+import { expect, test } from "vitest";
+import { scenePlanSchema, sceneKindSchema } from "../shared/contracts/course.ts";
+import { sceneRecipeSchema } from "../shared/contracts/scene.ts";
+import { buildCourseSectionPrompt, readCourseLessonBlocks, readCourseOutline } from "../server/modules/generation/prompts.mjs";
+import { buildSceneBatchRepair, openingRecipeKinds, sceneRecipeDirections } from "../server/modules/practice/recipePrompt.mjs";
+import { contrastRatio, distributionStats, sortFrames } from "../server/modules/practice/recipeLab.mjs";
+import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
+import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
+import { courseRoutes } from "../server/modules/courses/routes.mjs";
+
+test("compiles bounded canvas data with no external library and rejects broken associations", () => {
+  const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
+    nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]], links: [[0, 1]] };
+  const activity = compileSceneRecipe(recipe);
+  expect(activity.libraries).toBeUndefined();
+  expect(() => checkTeachingScene(activity)).not.toThrow();
+  for (const links of [[[1, 1]], [[0, 2]], [[0, 1], [0, 1]]]) {
+    expect(sceneRecipeSchema.safeParse({ ...recipe, links }).success).toBe(false);
+  }
+  expect(sceneRecipeSchema.safeParse({ ...recipe, mode: "triangle" }).success).toBe(false);
+  expect(sceneRecipeDirections(["canvas"])).not.toContain("register-shift");
+});
+
+test("opens an existing canvas with new edge handles and the same activity identity", async () => {
+  const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
+    nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]] };
+  const previous = { id: "saved-canvas", html: '<button id="canvas-connect">Connect</button>', recipe: { kind: "canvas", version: 1 } };
+  const view = { lesson: { scenePlan: { kind: "canvas", recipe }, activities: [previous] } };
+  let delivered;
+  await courseRoutes({ request: { method: "GET" }, url: new URL("http://localhost/api/course/example"), store: { courseView: () => view },
+    response: { writeHead() {}, end(body) { delivered = JSON.parse(body); } } });
+  expect(delivered.lesson.activities[0].id).toBe(previous.id);
+  expect(delivered.lesson.activities[0].html).toContain('id="canvas-preview"');
+  expect(view.lesson.activities[0]).toBe(previous);
+});
+
+test("preserves data and counts real comparisons and swaps", () => {
+  const input = [3, 1, 1, -2];
+  const selection = sortFrames("selection", input);
+  const insertion = sortFrames("insertion", input);
+  expect(input).toEqual([3, 1, 1, -2]);
+  expect(selection.at(-1)).toMatchObject({ values: [-2, 1, 1, 3], comparisons: 6, moves: 1, fixed: 4 });
+  expect(insertion.at(-1)).toMatchObject({ values: [-2, 1, 1, 3], comparisons: 6, moves: 5, fixed: 4 });
+  expect(contrastRatio("#000000", "#ffffff")).toBe(21);
+  expect(contrastRatio("#777777", "#ffffff")).toBeLessThan(4.5);
+  const group = [6, 8, 9, 11, 13];
+  expect(distributionStats(group, 12)).toEqual({ mean: 59 / 6, median: 10 });
+  expect(distributionStats(group, 60)).toEqual({ mean: 107 / 6, median: 10 });
+});
+
+test("writes and repairs mixed lessons with only the relevant schemas", () => {
+  const kinds = ["ux-scale", "focus-order", "palette-audit", "step-motion"];
+  const scenePlan = { kinds, count: kinds.length, form: "compare", action: "Compare three layouts", observation: "Record the effect on the workflow" };
+  expect(scenePlanSchema.safeParse(scenePlan).success).toBe(true);
+  expect(scenePlanSchema.safeParse({ ...scenePlan, items: ["Space", "Tab", "Colors", "Movement"] }).success).toBe(true);
+  expect(scenePlanSchema.safeParse({ ...scenePlan, kinds: ["studio", ...kinds.slice(1)], presets: ["visual-hierarchy", null, null, null] }).success).toBe(true);
+  expect(scenePlanSchema.safeParse({ ...scenePlan, count: 3 }).success).toBe(false);
+  expect(scenePlanSchema.safeParse({ ...scenePlan, kind: "ux-scale" }).success).toBe(false);
+  expect(scenePlanSchema.safeParse({ ...scenePlan, kinds: ["custom", ...kinds.slice(1)] }).success).toBe(false);
+  const lesson = { title: "A usable form", objective: "Check order and labels", scenePlan, body: "Compare labels." };
+  const prompt = buildCourseSectionPrompt({ question: "UX", options: {} },
+    { title: "UX", goal: "Audit a form", subject: "arts", lessons: [lesson] }, 1, 1, null);
+  expect(prompt).toContain("ux-scale —");
+  expect(prompt).toContain("palette-audit —");
+  expect(prompt).not.toContain("language-lab —");
+  const repair = buildSceneBatchRepair(lesson, [{ number: 2, reason: "Incorrect sequence" }]);
+  expect(repair).toContain("focus-order —");
+  expect(repair).not.toContain("palette-audit —");
+});
+
+test("the model catalog describes every built-in kind and narrows specialist openings", () => {
+  for (const kind of sceneKindSchema.options) expect(sceneRecipeDirections([kind])).toContain(kind + " —");
+  expect(openingRecipeKinds("computing")).toContain("buffer-trace");
+  expect(openingRecipeKinds("computing")).not.toContain("guitar-score");
+  for (const subject of ["computing", "humanities", "arts", "music", "language", "physics"]) {
+    expect(openingRecipeKinds(subject)).toEqual(expect.arrayContaining(["canvas", "chart", "step-motion"]));
+  }
+  expect(openingRecipeKinds(undefined)).toBeUndefined();
+  const frames = [
+    { label: "Ready", note: "Start with a signal", positions: [{ at: [0, 50] }] },
+    { label: "Done", note: "The signal arrives", positions: [{ at: [100, 50] }] },
+  ];
+  const scene = { v: 1, kind: "step-motion", lang: "en", title: "Signal flow", caption: "Signal along a link",
+    objects: [{ label: "A", tone: "active" }], frames };
+  expect(sceneRecipeSchema.safeParse(scene).success).toBe(true);
+  expect(sceneRecipeSchema.safeParse({ ...scene, frames: [frames[0], frames[0]] }).success).toBe(false);
+});
+
+test("accepts fenced or formatted provider output while retaining schema and duplicate checks", () => {
+  const plan = { title: "Arrays", goal: 'Read values even with a brace "}" inside a label.',
+    lessons: [{ title: "Index a value", objective: "Retrieve the first item", topics: ["Array indices"], minutes: 8 }] };
+  const fence = String.fromCharCode(96).repeat(3);
+  const wrapped = ":::plan\n" + fence + "json\n" + JSON.stringify(plan, null, 2) + "\n" + fence;
+  expect(readCourseOutline(wrapped)?.goal).toBe(plan.goal);
+  expect(readCourseOutline(JSON.stringify(plan))?.lessons).toHaveLength(1);
+  expect(readCourseOutline(wrapped.replace('"minutes": 8', '"minutes": "bad"'))).toBeNull();
+
+  const recipe = { v: 1, kind: "algorithm-sort", lang: "en", title: "Trace selection", algorithm: "selection", values: [8, 1, 4] };
+  const numbered = ":::scene 1\n" + JSON.stringify(recipe, null, 2) + "\n";
+  const lessonBody = ":::lesson 1\nCompare array changes.\n\n";
+  const valid = readCourseLessonBlocks(lessonBody + numbered + ":::end").get(1);
+  expect(valid.scenes.get(1)).toEqual(recipe);
+  expect(valid.body).not.toContain("algorithm-sort");
+  expect(readCourseLessonBlocks(lessonBody + numbered + numbered + ":::end").get(1).scenes).toBeUndefined();
+  expect(readCourseLessonBlocks(lessonBody + numbered.replace(":::scene 1", ":::scene") + ":::end").get(1).recipe).toEqual(recipe);
+});

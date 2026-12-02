@@ -1,0 +1,129 @@
+import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
+import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.ts";
+import { defaultQuizOptions, quizOptionsSchema } from "../../../shared/contracts/course.ts";
+import { buildCoachPrompt, readCoaching } from "./coach.mjs";
+import { compactStudyContext } from "../generation/context.mjs";
+
+const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
+const ordinal = (value) => typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+
+function quizRange(start, end, limit) {
+  if (start == null && end == null) return undefined;
+  const startLesson = ordinal(start);
+  const endLesson = ordinal(end);
+  return Number.isSafeInteger(startLesson) && Number.isSafeInteger(endLesson) &&
+    startLesson >= 1 && endLesson >= startLesson && endLesson <= limit ? { startLesson, endLesson } : null;
+}
+
+export async function practiceRoutes({ request, response, url, store, registry, preparePractice, coaching, findActivity, shutdownSignal }) {
+  const method = request.method;
+  const pathname = url.pathname;
+  if ((method === "GET" || method === "POST") && /^\/api\/course\/[^/]+\/quiz$/.test(pathname)) {
+    const course = store.course(decodeURIComponent(pathname.split("/")[3]));
+    if (!course) return sendJson(response, 404, { error: "This course is unavailable." });
+    const input = method === "POST" ? await readBody(request) : {
+      startLesson: url.searchParams.get("startLesson"), endLesson: url.searchParams.get("endLesson"),
+    };
+    const { replace, startLesson, endLesson } = input;
+    const requested = quizRange(startLesson, endLesson, course.lessonCount);
+    if (requested === null) return sendJson(response, 400, { error: "Choose an ordered range of ready lessons." });
+    const existing = store.quiz(course.id, requested);
+    if (method === "GET") return sendJson(response, 200, { quiz: existing });
+    const options = quizOptionsSchema.parse(input);
+    const specified = ["questionCount", "difficulty", "format", "instruction"].some((key) => input[key] !== undefined);
+    if (existing && replace !== true && (!specified ||
+        (existing.questionCount === options.questionCount && existing.difficulty === options.difficulty &&
+          (existing.format ?? defaultQuizOptions.format) === options.format && (existing.instruction || "") === (options.instruction || "")))) {
+      return sendJson(response, 200, { quiz: existing });
+    }
+    const view = store.courseView(course.id);
+    if (!view.lesson) return sendJson(response, 409, { error: "Finish a lesson before creating a course quiz." });
+    try {
+      const range = requested ?? { startLesson: 1, endLesson: view.lessons.length };
+      const selected = view.lessons.slice().reverse().slice(range.startLesson - 1, range.endLesson);
+      const excerptLength = Math.min(3200, Math.floor(18_000 / selected.length));
+      const lessons = selected.map(({ id, title, objective }, index) => ({
+        number: range.startLesson + index, title, objective, excerpt: store.read(id)?.body.slice(0, excerptLength),
+      }));
+      const anchor = store.read(selected[0].id);
+      const [activity] = await preparePractice(anchor, { signal: responseSignal(response, shutdownSignal),
+        quiz: { course, lessons, range, options, lessonIds: selected.map(({ id }) => id) } });
+      return sendJson(response, 200, { quiz: { ...range, ...options, activity, lessonId: anchor.id } });
+    } catch (error) {
+      if (response.destroyed) return true;
+      console.error("[Vulkan] quiz:", error.name);
+      return sendJson(response, 502, { error: "The quiz couldn’t finish. Try again." });
+    }
+  }
+  if (method === "POST" && pathname === "/api/practice") {
+    const { lessonId, request: instructions, provider, sceneIndex } = await readBody(request);
+    const lesson = typeof lessonId === "string" ? store.read(lessonId) : null;
+    if (!lesson) return sendJson(response, 404, { error: "This lesson is unavailable." });
+    if (instructions !== undefined && (!content(instructions, 1200))) {
+      return sendJson(response, 400, { error: "Keep practice instructions under 1,200 characters." });
+    }
+    if (sceneIndex !== undefined && (!instructions || !Number.isInteger(sceneIndex) || sceneIndex < 0 ||
+        !(lesson.scenePlan?.count > 1) || sceneIndex >= lesson.scenePlan.count || lesson.activities.length !== lesson.scenePlan.count)) {
+      return sendJson(response, 400, { error: "Choose one ready scene from this lesson." });
+    }
+    try {
+      return sendJson(response, 200, { activities: await preparePractice(lesson, {
+        instructions, provider, sceneIndex, signal: responseSignal(response, shutdownSignal),
+      }) });
+    } catch (error) {
+      if (response.destroyed) return true;
+      console.error("[Vulkan] practice:", error.name);
+      return sendJson(response, 502, { error: "This practice could not be built. Try again from the same lesson." });
+    }
+  }
+  if (method === "POST" && pathname === "/api/attempt") {
+    const { lessonId, activityIndex, activityId, question, answer, expected, correct, help, misconception } =
+      attemptSchema.parse(await readBody(request));
+    const found = findActivity(lessonId, activityIndex, activityId);
+    if (!found || ![question, answer, expected].every((value) => content(value, 500)) || typeof correct !== "boolean") {
+      return sendJson(response, 400, { error: "Unable to save this answer." });
+    }
+    store.attempt(lessonId, found.courseId, found.activity.skill, { question, answer, expected, correct, help, misconception, activityId });
+    return sendJson(response, 200, { memory: store.memory(found.courseId), courseId: found.courseId });
+  }
+  if (method === "POST" && pathname === "/api/coach") {
+    const { lessonId, activityIndex, activityId, prompt, answer, rubric, writing, provider } = coachingSchema.parse(await readBody(request, 24_000));
+    const found = findActivity(lessonId, activityIndex, activityId);
+    if (!found || (writing && !["language-lab", "writing", "tense-timeline", "voice-shift", "register-shift"].includes(found.activity.recipe?.kind))) {
+      return sendJson(response, 400, { error: "Enter a response to check." });
+    }
+    if (coaching.has(found.courseId) || coaching.size >= 2) {
+      return sendJson(response, 429, { error: "Feedback is already in progress. Try again in a moment." });
+    }
+    const controller = new AbortController();
+    coaching.set(found.courseId, controller);
+    const timeout = setTimeout(() => controller.abort(), 90_000);
+    const signal = responseSignal(response, shutdownSignal, controller.signal);
+    try {
+      const latest = store.builds.latest(found.courseId);
+      const context = store.context(found.courseId, prompt, lessonId, activityIndex);
+      const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId));
+      const selection = registry.selectionFor(latest?.options, writing ? latest?.provider : provider ?? latest?.provider);
+      const raw = await registry.generate(selection, "coach", buildCoachPrompt(study, { prompt, answer, rubric, writing,
+        scene: { title: found.activity.title, skill: found.activity.skill } }), () => {},
+        { signal, maxOutputTokens: writing ? 1600 : undefined });
+      signal.throwIfAborted();
+      const result = readCoaching(raw, writing ? answer : undefined);
+      if (result.verdict !== "unscored" && findActivity(lessonId, activityIndex, found.activity.id)) {
+        store.attempt(lessonId, found.courseId, found.activity.skill, {
+          question: prompt.slice(0, 500), answer: answer.slice(0, 500),
+          expected: rubric.slice(0, 500), correct: result.verdict === "met", activityId,
+        });
+      }
+      return sendJson(response, 200, { result, memory: store.memory(found.courseId), courseId: found.courseId });
+    } catch (cause) {
+      if (!signal.aborted) console.error("[Vulkan] coaching:", cause instanceof Error ? cause.name : "Error");
+      if (!response.destroyed) return sendJson(response, 502, { error: "Feedback was unavailable. Try checking your answer again." });
+      return true;
+    } finally {
+      clearTimeout(timeout);
+      coaching.delete(found.courseId);
+    }
+  }
+  return false;
+}

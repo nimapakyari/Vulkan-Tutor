@@ -1,0 +1,230 @@
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { practiceDocument } from "../../../shared/practice/frame.ts";
+import { checkPractice } from "../../../shared/practice/check.ts";
+import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
+import { evaluateNumbers, verifyLearningScene } from "./verifyLearningScene.mjs";
+
+const chromeOnMac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromeOnLinux = "/usr/bin/google-chrome";
+const chromeOnWindows = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]
+  .filter(Boolean).map((directory) => join(directory, "Google", "Chrome", "Application", "chrome.exe"));
+export const browserPath = () => process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
+  [chromeOnMac, chromeOnLinux, "/usr/bin/chromium", ...chromeOnWindows].find(existsSync);
+
+export function checkAnswerFixture(check) {
+  if (!check) throw new Error("The exercise lacks verification cases.");
+  const input = { question: check.question, expected: check.answer, mode: check.mode };
+  if (checkPractice({ ...input, answer: check.wrong }, () => {}).correct) {
+    throw new Error("The wrong example matches the answer key.");
+  }
+  if (check.check === "text") return "behavior";
+  const { numbers, operation } = check;
+  if (!numbers?.length || !operation || (operation === "difference" && numbers.length !== 2)) {
+    throw new Error("Provide the numbers and operation behind the test case.");
+  }
+  const value = evaluateNumbers(operation, numbers);
+  if (!Number.isFinite(Number(check.answer)) || Math.abs(Number(check.answer) - value) > 1e-8) {
+    throw new Error("The answer key disagrees with the independent numeric check.");
+  }
+  return "independent";
+}
+
+export function createPracticeValidator(directory) {
+  // Concurrent tabs in one Chromium process can steal keyboard focus in the verifier.
+  const workers = Array.from({ length: Math.min(2, availableParallelism()) }, () => ({ busy: false }));
+  const shutdown = new AbortController();
+  const waiting = new Map();
+  let closing;
+
+  async function getBrowser(worker) {
+    if (worker.browser?.isConnected()) return worker.browser;
+    worker.launching = chromium.launch({ executablePath: browserPath(), chromiumSandbox: true, timeout: 12_000 });
+    try {
+      worker.browser = await worker.launching;
+      return worker.browser;
+    } finally { worker.launching = undefined; }
+  }
+
+  function startWaiting() {
+    for (const worker of workers) {
+      if (!waiting.size) return;
+      if (worker.busy) continue;
+      worker.busy = true;
+      const [group, queue] = waiting.entries().next().value;
+      const start = queue.shift();
+      waiting.delete(group);
+      // Let other lessons reach a verifier before draining a long batch.
+      if (queue.length) waiting.set(group, queue);
+      void start(worker).finally(() => { worker.busy = false; startWaiting(); });
+    }
+  }
+
+  function validate(activity, signal, mode = "practice") {
+    const runSignal = AbortSignal.any(signal ? [signal, shutdown.signal] : [shutdown.signal]);
+    return new Promise((resolve, reject) => {
+      runSignal.throwIfAborted();
+      const queue = waiting.get(signal) ?? [];
+      function cancel() {
+        queue.splice(queue.indexOf(start), 1);
+        if (!queue.length) waiting.delete(signal);
+        reject(runSignal.reason);
+      }
+      async function start(worker) {
+        runSignal.removeEventListener("abort", cancel);
+        try { resolve(await verify(worker, activity, runSignal, mode)); }
+        catch (error) { reject(runSignal.aborted ? runSignal.reason : error); }
+      }
+      runSignal.addEventListener("abort", cancel, { once: true });
+      queue.push(start);
+      waiting.set(signal, queue);
+      startWaiting();
+    });
+  }
+
+  async function verify(worker, activity, signal, mode) {
+    signal.throwIfAborted();
+    const verification = activity.verification;
+    const interaction = mode === "practice" ? activity.interaction : null;
+    const scene = interaction?.steps ? interaction : null;
+    const keyCheck = interaction ? "interaction" : checkAnswerFixture(verification);
+    const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
+    const libraries = await Promise.all((activity.libraries ?? []).filter(isActivityLibrary)
+      .map((id) => readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8")));
+    signal.throwIfAborted();
+    const instance = await getBrowser(worker);
+    signal.throwIfAborted();
+    const context = await instance.newContext({ viewport: { width: 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
+      offline: true, serviceWorkers: "block", acceptDownloads: false });
+    const abort = () => { void context.close().catch(() => {}); };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      signal.throwIfAborted();
+      // The QA frame uses the same opaque-origin, offline runtime as the app.
+      // Give srcdoc a stable parent origin without contacting a server.
+      const harness = "http://practice-check.test/";
+      await context.route("**/*", (route) => route.request().url() === harness && route.request().isNavigationRequest()
+        ? route.fulfill({ contentType: "text/html", body: '<iframe title="Practice check" sandbox="allow-scripts allow-forms" style="border:0;width:100%;height:740px"></iframe>' })
+        : route.abort());
+      const page = await context.newPage();
+      const errors = [];
+      await page.goto(harness, { timeout: 3000 });
+      await page.evaluate(() => {
+        window.__grades = [];
+        addEventListener("message", ({ source, origin, data, ports }) => {
+          if (!window.__practicePort && origin === "null" && source === document.querySelector("iframe")?.contentWindow &&
+              data?.app === "any-practice" && data.token === "qa" && ports[0]) {
+            window.__practicePort = ports[0];
+            ports[0].onmessage = ({ data }) => {
+              if (data.kind === "answer") window.__grades.push(data.data);
+            };
+          }
+        });
+      });
+      page.on("pageerror", (error) => errors.push(error.message));
+      const html = practiceDocument(activity.html, "qa", null, libraries, { palette });
+      const mount = async () => {
+        await Promise.all([
+          page.waitForEvent("framenavigated", { predicate: (frame) => frame.url() === "about:srcdoc", timeout: 3000 }),
+          page.locator("iframe").evaluate((frame, html) => {
+            window.__practicePort?.close();
+            window.__practicePort = undefined;
+            frame.srcdoc = html;
+          }, html),
+        ]);
+      };
+      await mount();
+      const frame = page.frameLocator("iframe");
+      if (scene) {
+        const result = await verifyLearningScene(page, frame, scene, { signal });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setViewportSize({ width: 320, height: 740 });
+        await mount();
+        await verifyLearningScene(page, frame, scene, { keyboard: true, signal });
+        const body = frame.locator("body");
+        if (await body.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)) {
+          throw new Error("The scene scrolls sideways on a narrow screen.");
+        }
+        if (errors.length) throw new Error("The scene raised a browser error: " + errors[0]);
+        return { state: "verified", keyCheck: result };
+      }
+      if (interaction) {
+        const control = frame.locator("#" + interaction.control);
+        const output = frame.locator("#" + interaction.output);
+        const timeout = 2500;
+        await control.waitFor({ state: "visible", timeout });
+        const before = (await output.innerText({ timeout })).trim();
+        if (interaction.action === "click") await control.press("Enter", { timeout });
+        else if (interaction.action === "select") await control.selectOption(interaction.value, { timeout });
+        else await control.press(interaction.action === "increment" ? "ArrowRight" : "ArrowLeft", { timeout });
+        await output.waitFor({ state: "visible", timeout });
+        const after = (await output.innerText({ timeout })).trim();
+        if (!after || after === before || errors.length) throw new Error("The learning control must visibly update its explanation.");
+        await page.setViewportSize({ width: 320, height: 740 });
+        if (await control.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)) {
+          throw new Error("The activity scrolls sideways on a narrow screen.");
+        }
+        return { state: "verified", keyCheck };
+      }
+      const control = frame.locator("#" + verification.control);
+      const input = frame.locator("#" + verification.input);
+      const status = frame.locator("#" + verification.feedback);
+      const click = () => control.click({ timeout: 2200 });
+      const feedback = () => status.innerText({ timeout: 2200 }).then((text) => text.trim());
+      await input.waitFor({ state: "visible", timeout: 3500 });
+      if (!await input.evaluate((field) => Boolean(field.labels?.length || field.getAttribute("aria-label")?.trim() ||
+          field.getAttribute("aria-labelledby")?.trim()))) {
+        throw new Error("Give the answer field a visible label or an accessible name.");
+      }
+      if (!await status.evaluate((node) => Boolean(node.closest('output,[role="status"],[role="alert"],[aria-live]:not([aria-live="off"])')))) {
+        throw new Error("Expose answer feedback in a live region.");
+      }
+      const initial = await feedback();
+      await click();
+      const empty = await feedback();
+      await input.fill(verification.wrong, { timeout: 2200 });
+      await click();
+      const wrong = await feedback();
+      await page.setViewportSize({ width: 320, height: 740 });
+      const target = await control.boundingBox();
+      if (!target || Math.min(target.height, target.width) < 42) {
+        throw new Error("Make the primary answer action at least 44 pixels tall and wide on small screens.");
+      }
+      await input.fill(verification.answer, { timeout: 2200 });
+      if (await input.evaluate((node) => node.tagName === "INPUT")) await input.press("Enter", { timeout: 2200 });
+      else { await control.focus(); await control.press("Enter", { timeout: 2200 }); }
+      const correct = await feedback();
+      const grades = await page.waitForFunction(() => window.__grades.length >= 2, undefined, { timeout: 1500 })
+        .then(() => page.evaluate(() => window.__grades));
+      if (grades.length !== 2 || grades[0].correct !== false || grades[1].correct !== true ||
+          grades[0].answer !== verification.wrong || grades[1].answer !== verification.answer) {
+        throw new Error("The shared answer check reported unexpected grades.");
+      }
+      if (await input.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)) {
+        throw new Error("The practice scrolls sideways on a narrow screen.");
+      }
+      if (!empty || empty === initial || !wrong || wrong === empty || !correct || correct === wrong || errors.length) {
+        throw new Error("Empty, wrong, and correct attempts need distinct visible feedback.");
+      }
+      return { state: "verified", keyCheck };
+    } finally {
+      signal.removeEventListener("abort", abort);
+      if (instance.isConnected()) await context.close();
+    }
+  }
+
+  function close() {
+    return closing ??= (async () => {
+      shutdown.abort();
+      await Promise.all(workers.map(async (worker) => {
+        await worker.launching?.catch(() => {});
+        await worker.browser?.close();
+      }));
+    })();
+  }
+
+  return { validate, close };
+}

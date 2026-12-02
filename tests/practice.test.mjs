@@ -1,0 +1,200 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { createApi } from "../server/api.mjs";
+import { createStore } from "../server/adapters/sqlite/store.mjs";
+import { checkAnswerFixture } from "../server/adapters/browser/validatePractice.mjs";
+import { runDemo } from "../server/adapters/ai/demo.mjs";
+import { createPracticeBuilder } from "../server/modules/practice/builder.mjs";
+import { checkTeachingScene, readPractice } from "../server/modules/practice/artifact.mjs";
+import { demoTeachingGrowth } from "../server/adapters/ai/demoScene.mjs";
+import { readCoaching } from "../server/modules/practice/coach.mjs";
+import { questionPracticeRoutes } from "../server/modules/practice/questionPractice.mjs";
+import { buildCourseQuizPrompt, readCourseQuizSet } from "../server/modules/generation/prompts.mjs";
+import { quizOptionsSchema } from "../shared/contracts/course.ts";
+import { run } from "../shared/practice/code.ts";
+import { singleSceneAnchor } from "../shared/practice/slots.ts";
+
+it("keeps a single teaching anchor and rejects a scene without a model or with excessive copy", () => {
+  const marker = "<!-- any:practice -->";
+  expect(singleSceneAnchor("## Model\n\nTry the slider.\n\nNow compare.")).toBe(
+    "## Model\n\nTry the slider.\n\n" + marker + "\n\nNow compare.");
+  expect(singleSceneAnchor("One.\n\n<!-- any:practice 1 -->\n\nTwo.\n\n<!-- any:practice 2 -->"))
+    .toBe("One.\n\n" + marker + "\n\nTwo.");
+  const [scene] = readPractice(demoTeachingGrowth).activities;
+  expect(() => checkTeachingScene(scene)).not.toThrow();
+  expect(() => checkTeachingScene({ ...scene, html: scene.html.replace(/<svg[\s\S]+?<\/svg>/, "") })).toThrow(/visible object/);
+  expect(() => checkTeachingScene({ ...scene, html: scene.html.replace("</label>", " extra".repeat(36) + "</label>") }))
+    .toThrow(/36 words/);
+});
+
+it("runs edited JavaScript examples locally with fresh bindings and bounded syntax", () => {
+  const source = 'const start = 6; let scale = 7; console.log("Result:", start * scale);';
+  expect(run(source)).toEqual({ output: ["Result: 42"], error: null });
+  expect(run(source.replace("scale = 7", "scale = 8"))).toEqual({ output: ["Result: 48"], error: null });
+  expect(run("console.log(scale)").error).toContain("hasn’t been defined yet");
+  expect(run("let start = 1; start += 2;").error).toContain("Try a const or let");
+  expect(run(" ".repeat(4001)).error).toContain("4,000 characters");
+});
+
+it("checks numeric fixtures independently of the model's expected value", () => {
+  const manifest = { check: "chart", question: "How much did it increase?", answer: "22", wrong: "52",
+    numbers: [52, 30], operation: "difference", mode: "exact" };
+  expect(checkAnswerFixture(manifest)).toBe("independent");
+  expect(() => checkAnswerFixture({ ...manifest, answer: "21" })).toThrow(/independent/);
+});
+
+it("keeps only writing edits that quote the submitted answer", () => {
+  const edit = { original: "Free buses helps", revision: "Free buses help", reason: "The subject is plural." };
+  const raw = JSON.stringify({ verdict: "met", feedback: "Your position is clear.", hint: "Fix agreement first.",
+    edits: [{ ...edit, original: "A sentence the learner did not write" }, edit, edit] });
+  expect(readCoaching(raw, "Free buses helps workers get to interviews.")).toEqual({ verdict: "unscored",
+    feedback: "Your position is clear.", hint: "Fix agreement first.", edits: [edit] });
+});
+
+it("honors an exact quiz count and keeps question types constrained by the chosen format", async () => {
+  const options = quizOptionsSchema.parse({ questionCount: 17, difficulty: "progressive", format: "mixed", instruction: "Use fresh examples." });
+  const prompt = buildCourseQuizPrompt({ title: "Changes", language: "en" }, [], {}, undefined, options);
+  expect(prompt).toContain('Requested focus: "Use fresh examples."');
+  const raw = await runDemo(prompt, () => {}, {});
+  const parsed = readCourseQuizSet(raw, options, "en");
+  expect(readCourseQuizSet(raw.replace(":::quiz ", ":::quiz\n"), options, "en")).toEqual(parsed);
+  expect(parsed.questions).toHaveLength(17);
+  expect(new Set(parsed.questions.map(({ type }) => type))).toEqual(new Set(["fill", "choice"]));
+  expect(() => readCourseQuizSet(raw, { ...options, questionCount: 7 }, "en")).toThrow(/exactly 7/);
+  expect(() => readCourseQuizSet(raw, { ...options, format: "fill" }, "en")).toThrow(/format/);
+});
+
+it("aborts a cancelled lesson follow-up and keeps the course’s practice slot reusable", async () => {
+  const store = createStore(":memory:");
+  store.saveLesson({ id: "one", courseId: "course", question: "Explain changes", title: "Changes",
+    body: "Compare two values.", activities: [] });
+  store.saveQuestion("one", { id: "turn", question: "What does rose by mean?", answer: "It gives the change.", created: Date.now() });
+  const practices = new Map();
+  const started = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  const shutdown = new AbortController();
+  const abort = new AbortController();
+  let calls = 0;
+  const registry = { selectionFor: () => ({}), generate: (_selection, _task, _prompt, _update, { signal }) => {
+    if (++calls > 1) return Promise.resolve(':::skip {"reason":"A definition is enough here."}');
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => { cancelled.resolve(); reject(signal.reason); }, { once: true });
+      started.resolve();
+    });
+  } };
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    void questionPracticeRoutes({ request, response, url, store, registry, practices, shutdownSignal: shutdown.signal });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const path = `http://127.0.0.1:${server.address().port}/api/lesson/one/questions/turn/practice`;
+  const build = { method: "POST", body: "{}" };
+  try {
+    const initial = fetch(path, { ...build, signal: abort.signal }).catch((error) => error);
+    await started.promise;
+    expect((await fetch(path, build)).status).toBe(429);
+    abort.abort();
+    expect((await initial).name).toBe("AbortError");
+    await cancelled.promise;
+    expect(await (await fetch(path)).json()).toEqual({ practice: null });
+    const saved = { practice: { state: "skipped", reason: "A definition is enough here." } };
+    expect(await (await fetch(path, build)).json()).toEqual(saved);
+    expect(await (await fetch(path, build)).json()).toEqual(saved);
+    expect(calls).toBe(2);
+  } finally {
+    shutdown.abort();
+    await new Promise((done) => server.close(done));
+    store.close();
+  }
+});
+
+it("publishes the verified scene when a companion activity fails", async () => {
+  const store = createStore(":memory:");
+  const lesson = { id: "one", courseId: "course", question: "Explain changes", title: "Changes",
+    body: "Learn how a total grows.", activities: [] };
+  store.saveLesson(lesson);
+  const fixture = await runDemo("Create original interactive practice", () => {}, {});
+  let calls = 0;
+  const prepare = createPracticeBuilder({
+    store, practices: new Map(),
+    registry: { selectionFor: () => ({}), generate: async () => {
+      calls++;
+      return fixture + "\n" + fixture.replace("Compare two values", "Broken companion");
+    } },
+    validator: { async validate(activity) {
+      if (activity.title === "Broken companion") throw new Error("The keyboard route did not work.");
+      return { state: "verified", keyCheck: "scene-numeric" };
+    } },
+  });
+  try {
+    const activities = await prepare(lesson, { requireVerified: true });
+    expect(calls).toBe(1);
+    expect(activities.map(({ title }) => title)).toEqual(["Compare two values"]);
+    expect(store.read(lesson.id).activities).toEqual(activities);
+  } finally { store.close(); }
+});
+
+it("keeps numbered inline practice aligned when a scene is unverifiable", async () => {
+  const store = createStore(":memory:");
+  const lesson = { id: "one", courseId: "course", question: "Explain changes", title: "Changes",
+    body: "Compare the first pair.\n\n<!-- any:practice 1 -->\n\nTry another case.\n\n<!-- any:practice 2 -->", activities: [] };
+  store.saveLesson(lesson);
+  const fixture = await runDemo("Create original interactive practice", () => {}, {});
+  let calls = 0;
+  const prepare = createPracticeBuilder({
+    store, practices: new Map(),
+    registry: { selectionFor: () => ({}), generate: async () => {
+      calls++;
+      return fixture.replace("Compare two values", "Broken first scene") + "\n" + fixture;
+    } },
+    validator: { async validate(activity) {
+      if (activity.title === "Broken first scene") throw new Error("The first scene failed validation.");
+      return { state: "verified", keyCheck: "scene-numeric" };
+    } },
+  });
+  try {
+    expect(await prepare(lesson)).toMatchObject([{ title: "Explain the idea", validation: { state: "fallback" } }]);
+    expect(calls).toBe(2);
+    expect(store.read(lesson.id).activities).toMatchObject([{ title: "Explain the idea" }]);
+  } finally { store.close(); }
+});
+
+it("tries one repair and does not commit an invalid activity as verified", async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "any-bad-practice-"));
+  const models = [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }];
+  let calls = 0;
+  const run = async () => {
+    calls++;
+    return ':::activity {"title":"Incomplete","skill":"comparison"}\n<script>const missing = ;</script>\n:::end';
+  };
+  const store = createStore(join(stateDir, "any.sqlite"));
+  store.saveLesson({ id: "one", courseId: "course", question: "Explain changes", title: "Changes", objective: "Compare a chart",
+    body: "Compare these two points using subtraction.", activities: [] });
+  store.close();
+  const api = createApi({ directory: process.cwd(), stateDir,
+    providerAdapters: [{ id: "broken-exercise", name: "Broken exercise", available: true, local: true, defaultModel: "fixture", models, run }] });
+  const server = createServer((request, response) => api(request, response, () => response.end()));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  try {
+    const response = await fetch(origin + "/api/practice", {
+      method: "POST", headers: { origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ lessonId: "one", provider: "broken-exercise" }),
+    });
+    expect(response.status).toBe(200);
+    const { activities } = await response.json();
+    expect(calls).toBe(2);
+    expect(activities[0]).toMatchObject({ validation: { state: "fallback", keyCheck: "ungraded" } });
+    expect(activities[0].html).not.toContain("const missing");
+  } finally {
+    await new Promise((done) => server.close(done));
+    await api.close();
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});

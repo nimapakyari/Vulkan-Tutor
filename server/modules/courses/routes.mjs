@@ -1,0 +1,78 @@
+import { readBody, sendJson } from "../../http/transport.mjs";
+import { hasLocalVoice } from "../../voice.mjs";
+import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
+import { compileSceneRecipe } from "../practice/recipe.mjs";
+
+function publicView(view) {
+  const lesson = view?.lesson;
+  if (!lesson?.scenePlan) return view;
+  const { count, recipe, recipes } = lesson.scenePlan;
+  const activities = lesson.activities.map((activity, index) => {
+    const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
+    if (!source || activity.recipe?.kind !== source.kind) return activity;
+    if (source.kind === "canvas" && !activity.html.includes('data-canvas-layout="aligned"')) {
+      try { return { ...activity, ...compileSceneRecipe(source) }; }
+      catch { return activity; }
+    }
+    if (activity.recipe?.bookmarks) return activity;
+    const bookmarks = sceneBookmarks(source);
+    return bookmarks ? { ...activity, recipe: { ...activity.recipe, bookmarks } } : activity;
+  });
+  return { ...view, lesson: { ...lesson, activities, scenePlan: count > 1 ? { count } : lesson.scenePlan } };
+}
+
+export async function courseRoutes({ request, response, url, store, courseWorker, cancelStudy }) {
+  const method = request.method;
+  const pathname = url.pathname;
+  if (method === "GET" && pathname === "/api/bootstrap") {
+    const courses = store.courses();
+    const preferred = url.searchParams.get("course");
+    const lessonId = url.searchParams.get("lesson");
+    const selected = preferred ? store.course(preferred) : null;
+    const current = selected
+      ?? courses.find((course) => course.id === (lessonId ? store.read(lessonId)?.courseId : null))
+      ?? courses[0];
+    return sendJson(response, 200, {
+      courses, view: current ? publicView(store.courseView(current.id, lessonId)) : null,
+      voice: hasLocalVoice, openai: Boolean(process.env.OPENAI_API_KEY),
+    });
+  }
+  if (method === "GET" && /^\/api\/course\/[^/]+$/.test(pathname)) {
+    const id = decodeURIComponent(pathname.split("/").pop());
+    const view = store.courseView(id, url.searchParams.get("lesson"));
+    return sendJson(response, view ? 200 : 404, publicView(view) ?? { error: "Course unavailable. Choose another course." });
+  }
+  if (method === "DELETE" && /^\/api\/course\/[^/]+$/.test(pathname)) {
+    const course = store.course(decodeURIComponent(pathname.split("/").pop()));
+    if (course) {
+      store.removeCourse(course.id);
+      courseWorker.abortCourse(course.id);
+      cancelStudy(course.id);
+    }
+    return sendJson(response, 200, { courses: store.courses() });
+  }
+  if (method === "DELETE" && /^\/api\/course\/[^/]+\/memory\/\d+$/.test(pathname)) {
+    const [, , , encoded, , id] = pathname.split("/");
+    const course = store.course(decodeURIComponent(encoded));
+    if (!course) return sendJson(response, 404, { error: "Course unavailable." });
+    store.forget(course.id, Number(id));
+    return sendJson(response, 200, { memory: store.memory(course.id) });
+  }
+  if (method === "POST" && pathname === "/api/resume") {
+    const { courseId, lessonId } = await readBody(request);
+    if (typeof courseId !== "string" || typeof lessonId !== "string" || !store.resume(courseId, lessonId)) {
+      return sendJson(response, 404, { error: "This lesson is unavailable." });
+    }
+    return sendJson(response, 200, { saved: true });
+  }
+  if (method === "POST" && /^\/api\/lesson\/[^/]+\/completion$/.test(pathname)) {
+    const lessonId = decodeURIComponent(pathname.split("/")[3]);
+    const { completed } = await readBody(request, 1024);
+    if (typeof completed !== "boolean") return sendJson(response, 400, { error: "Choose whether this lesson is complete." });
+    if (!store.completeLesson(lessonId, completed)) return sendJson(response, 404, { error: "This lesson is unavailable." });
+    const saved = store.read(lessonId);
+    const course = saved && store.course(saved.courseId);
+    return sendJson(response, 200, { completed, completedLessonCount: course?.completedLessonCount });
+  }
+  return false;
+}

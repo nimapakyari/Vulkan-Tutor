@@ -1,0 +1,27 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test("samples two regions of an offline museum painting inside a lesson", async ({ page, request, baseURL }) => {
+  const courseId = randomUUID();
+  const response = await request.post("/api/learn", { headers: { origin: baseURL! }, data: {
+    requestId: courseId, question: "Teach me color in Van Gogh’s The Bedroom", options: { size: "short" },
+  } });
+  expect(response.status()).toBe(202);
+  await expect.poll(async () => (await (await request.get(`/api/course/${courseId}`)).json()).build?.state).toBe("complete");
+
+  await page.route(/^https?:\/\//, (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.goto(`/?course=${courseId}`);
+  const practice = page.frameLocator('iframe[title="Sample the painting"]').first();
+  await expect(practice.getByText(/Art Institute of Chicago/)).toBeVisible();
+  await expect.poll(() => practice.getByRole("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(330);
+
+  await practice.getByRole("button", { name: "Sample the wall" }).press("Enter");
+  await expect(practice.getByRole("status")).toContainText("Blue wall");
+  const firstColor = await practice.locator("#hex").innerText();
+  expect(firstColor).toMatch(/^#[0-9a-f]{6}$/);
+
+  await practice.getByRole("button", { name: "Sample the blanket" }).click();
+  await expect(practice.getByRole("status")).toContainText("Red blanket");
+  await expect(practice.locator("#hex")).toHaveText(/^#[0-9a-f]{6}$/);
+  await expect(practice.locator("#hex")).not.toHaveText(firstColor);
+});

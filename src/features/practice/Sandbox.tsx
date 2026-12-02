@@ -1,0 +1,240 @@
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
+import { installActivityContrast } from "./activityContrast";
+import { adaptActivityTheme } from "./activityTheme";
+import { answerMessageSchema, coachMessageSchema } from "../../../shared/contracts/study";
+import { readingPractice } from "../../../shared/practice/fallback";
+import { practiceDocument } from "../../../shared/practice/frame";
+import { loadActivityLibraries } from "./loadActivityLibraries";
+import palette from "../../theme.css?raw";
+import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
+import { OutputMuted } from "../../ui/WorkspaceSound";
+
+const maxStateLength = 16_000;
+
+function parseState(key: string) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved && saved.length <= maxStateLength ? JSON.parse(saved) : null;
+  } catch { return null; }
+}
+
+export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, embedded = false }: {
+  activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
+  onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
+  onRepair: (error: string) => void;
+  onState?: (state: unknown) => void;
+}) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const muted = useContext(OutputMuted);
+  const mutedRef = useRef(muted);
+  const soundPort = useRef<MessagePort | null>(null);
+  useLayoutEffect(() => {
+    mutedRef.current = muted;
+    soundPort.current?.postMessage({ kind: "audio", muted });
+  }, [muted]);
+  const [error, setError] = useState("");
+  const [checkNotice, setCheckNotice] = useState("");
+  const [measuredHtml, setMeasuredHtml] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const libraryKey = (activity.libraries ?? []).join(",");
+  const [assets, setAssets] = useState<{ key: string; sources: string[]; error?: string } | null>(null);
+  const activeAssets = libraryKey ? (assets?.key === libraryKey ? assets : null) : null;
+  const waitingForTools = Boolean(libraryKey && !activeAssets);
+  const fallback = Boolean(learningGoal && activity.validation?.state !== "fallback" && (activeAssets?.error || error));
+  const builtInScene = !fallback && activity.recipe?.version === 1;
+  const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
+  const token = useMemo(() => crypto.randomUUID(), [activityId, fallback]);
+  const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
+  const html = useMemo(() => {
+    if (!fallback && (waitingForTools || activeAssets?.error)) return null;
+    const source = fallback ? readingPractice({ title: activity.title, objective: learningGoal }).html : activity.html;
+    return practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
+      palette, latinFont, embedded, writingFeedback, audioMuted: true,
+      enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
+    });
+  }, [activity.html, activity.title, learningGoal, token, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
+  const ready = html !== null && measuredHtml === html;
+  useEffect(() => {
+    if (!libraryKey) return;
+    let current = true;
+    loadActivityLibraries(libraryKey).then(
+      (sources) => { if (current) setAssets({ key: libraryKey, sources }); },
+      () => { if (current) setAssets({ key: libraryKey, sources: [], error: "Unable to load the tools for this activity." }); },
+    );
+    return () => { current = false; };
+  }, [libraryKey, retry]);
+  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState });
+  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState }; }, [onAnswer, onSpeak, onCoach, onState]);
+
+  useLayoutEffect(() => {
+    const activityFrame = ref.current;
+    if (!activityFrame || html === null) return;
+    handlers.current.onState?.(parseState(storageKey));
+    let lastAnswer = 0;
+    let lastSpeak = 0;
+    let lastDownload = 0;
+    let reviewRequest: AbortController | undefined;
+    let measured = false;
+    let port: MessagePort | undefined;
+    let releaseHeightHold: (() => void) | undefined;
+    function reply(id: number, data: { result?: CoachingResult; error?: string }) {
+      port?.postMessage({ id, ...data });
+    }
+
+    function resizeFrame(frame: HTMLIFrameElement, pixels: number, interacted: boolean) {
+      const height = Math.max(80, Math.min(embedded ? 60_000 : 2400, Math.ceil(pixels)));
+      if (frame.style.height === height + "px") return;
+      const mount = frame.parentElement;
+      const pane = embedded && mount?.closest<HTMLElement>(".lesson-pane");
+      const previousHeight = parseFloat(frame.style.height);
+      let readingPosition: number | undefined;
+      if (pane && Number.isFinite(previousHeight) && frame.style.visibility !== "hidden") {
+        const viewport = pane.getBoundingClientRect();
+        const activity = frame.getBoundingClientRect();
+        if (activity.top < viewport.bottom && activity.bottom > viewport.top) readingPosition = pane.scrollTop;
+      }
+      if (mount && pane && height < previousHeight &&
+          (readingPosition !== undefined || interacted || document.activeElement === frame)) {
+        // Only keep space that would otherwise clamp the reader's scroll position.
+        const spare = Math.max(0, pane.scrollHeight - pane.clientHeight - pane.scrollTop);
+        const held = Math.ceil(Math.max(previousHeight, parseFloat(mount.style.minBlockSize) || 0) - spare);
+        if (held > height) {
+          mount.style.minBlockSize = held + "px";
+          if (!releaseHeightHold) {
+            const releaseIfPossible = () => {
+              const reserve = parseFloat(mount.style.minBlockSize) - parseFloat(frame.style.height);
+              if (reserve <= 0 || pane.scrollHeight - pane.clientHeight - pane.scrollTop >= reserve) releaseHeightHold?.();
+            };
+            const observer = new ResizeObserver(releaseIfPossible);
+            observer.observe(pane);
+            pane.addEventListener("scroll", releaseIfPossible, { passive: true });
+            releaseHeightHold = () => {
+              observer.disconnect();
+              pane.removeEventListener("scroll", releaseIfPossible);
+              mount.style.removeProperty("min-block-size");
+              releaseHeightHold = undefined;
+            };
+          }
+        }
+      }
+      frame.style.height = height + "px";
+      if (mount && height >= parseFloat(mount.style.minBlockSize)) releaseHeightHold?.();
+      // A browser may anchor to text below the exercise as the feedback grows.
+      if (pane && readingPosition !== undefined && pane.scrollTop !== readingPosition) pane.scrollTop = readingPosition;
+    }
+
+    function receive({ data: message }: MessageEvent) {
+      const frame = ref.current;
+      if (!frame || !message) return;
+      if (message.kind === "height" && Number.isFinite(message.data?.pixels) && message.data.pixels > 0) {
+        resizeFrame(frame, message.data.pixels, message.data.interacted === true);
+        if (!measured) {
+          measured = true;
+          setMeasuredHtml(html);
+        }
+      } else if (message.kind === "speak" && Date.now() - lastSpeak > 500) {
+        const text = typeof message.data === "string" ? message.data : message.data?.text;
+        const language = typeof message.data?.language === "string" && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/.test(message.data.language)
+          ? message.data.language : undefined;
+        if (typeof text !== "string" || text.length > 1800) return;
+        lastSpeak = Date.now();
+        handlers.current.onSpeak(text, language);
+      } else if (message.kind === "answer" && Date.now() - lastAnswer > 300) {
+        const attempt = answerMessageSchema.safeParse(message.data);
+        if (attempt.success) {
+          lastAnswer = Date.now();
+          handlers.current.onAnswer(attempt.data);
+        }
+      } else if (message.kind === "coach") {
+        const { id, data } = message.data ?? {};
+        if (!Number.isInteger(id)) return;
+        const coaching = coachMessageSchema.safeParse(data);
+        if (!coaching.success) return reply(id, { error: "Enter an answer before asking for feedback." });
+        if (reviewRequest) return reply(id, { error: "Feedback is already in progress." });
+        reviewRequest = new AbortController();
+        void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result }),
+          (error: Error) => reply(id, { error: error.message })).finally(() => { reviewRequest = undefined; });
+      } else if (message.kind === "download" && Date.now() - lastDownload > 750) {
+        const { filename, text } = message.data ?? {};
+        if (typeof filename !== "string" || !/^[a-zA-Z0-9 _.-]{1,70}\.(txt|md|csv|json)$/i.test(filename) ||
+            typeof text !== "string" || !text.trim() || text.length > 64_000) return;
+        lastDownload = Date.now();
+        const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else if (message.kind === "save") {
+        try {
+          const saved = JSON.stringify(message.data);
+          if (!saved || saved.length > maxStateLength) return;
+          handlers.current.onState?.(message.data);
+          localStorage.setItem(storageKey, saved);
+        } catch { /* A malformed progress update does not affect practice. */ }
+      } else if (message.kind === "error" && typeof message.data === "string") {
+        setError(message.data.slice(0, 280));
+      } else if (message.kind === "check-notice" && typeof message.data === "string") {
+        setCheckNotice(message.data.slice(0, 130));
+      }
+    }
+    function connect(event: MessageEvent) {
+      if (port || !event.ports[0] || event.source !== ref.current?.contentWindow ||
+          event.origin !== "null" || event.data?.app !== "any-practice" || event.data.token !== token) return;
+      port = event.ports[0];
+      port.onmessage = receive;
+      soundPort.current = port;
+      port.postMessage({ kind: "audio", muted: mutedRef.current });
+      requestHeight();
+    }
+    function requestHeight() {
+      port?.postMessage({ kind: "measure" });
+    }
+    window.addEventListener("message", connect);
+    activityFrame.addEventListener("load", requestHeight);
+    // The child transfers its port as soon as its document starts parsing.
+    activityFrame.srcdoc = html;
+    return () => {
+      window.removeEventListener("message", connect);
+      activityFrame.removeEventListener("load", requestHeight);
+      releaseHeightHold?.();
+      reviewRequest?.abort();
+      port?.close();
+      if (soundPort.current === port) soundPort.current = null;
+      port = undefined;
+    };
+  }, [embedded, html, storageKey, token]);
+
+  function retryTools() {
+    setAssets(null);
+    setMeasuredHtml(null);
+    setRetry((value) => value + 1);
+  }
+
+  if (activeAssets?.error && !fallback) return <div className="artifact-error" role="alert">
+    <span>{activeAssets.error}</span>
+    <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
+  </div>;
+
+  return <>
+    {fallback && <div className="artifact-error" role="status">
+      <span>Use this reading practice to keep going.</span>
+      {activeAssets?.error
+        ? <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
+        : <button className="secondary-button" type="button" onClick={() => onRepair(error)}>Rebuild activity</button>}
+    </div>}
+    <div className="activity-mount" aria-busy={!ready}>
+      {!ready && <div className="activity-opening" role="status"><span className="skeleton" />
+        {waitingForTools ? "Loading activity tools" : "Opening activity"}</div>}
+      {html && <iframe key={storageKey} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
+        aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
+        title={fallback ? "Explain the idea" : activity.title} />}
+    </div>
+    {!fallback && (error || checkNotice) && <div className="artifact-error" role="status">
+      <span>{error ? "Part of this activity couldn’t run." : checkNotice}</span>
+      {(error || checkNotice.startsWith("No feedback")) && <button className="secondary-button" type="button"
+        onClick={() => onRepair(error || checkNotice)}>Rebuild activity</button>}
+    </div>}
+  </>;
+}

@@ -1,0 +1,37 @@
+:root {
+  color-scheme: light;
+  --page: #eef1f5;
+  --paper: #fcfbf8;
+  --lesson-surface: #f8f7f3;
+  --rail: #e9edf3;
+  --stage: #eef1f5;
+  --ink: #202a3b;
+  --body-ink: #384459;
+  --muted: #54657e;
+  --line: #a1afc3;
+  --soft-line: #d9e1ed;
+  --divider: #e2e8f2;
+  --accent: #e5ebf7;
+  --on-accent: #294474;
+  --accent-hover: #dce6f5;
+  --accent-line: #8aa4e1;
+  --focus: #42629e;
+  --primary: #36578e;
+  --primary-hover: #2d497d;
+  --primary-pressed: #263e6c;
+  --on-primary: #fff;
+  --disabled-fill: #edf1f6;
+  --disabled-ink: #5c6981;
+  --success-fill: #e1f4eb;
+  --success-ink: #185a52;
+  --success-line: #6a9f99;
+  --notice-fill: #f9eddb;
+  --notice-ink: #82502d;
+  --error-fill: #fbe8eb;
+  --error-ink: #962c42;
+  --error-line: #c77d8b;
+  --activity-surface: #f2f1ef;
+  --activity-control: #fbfaf8;
+  --activity-accent: #e8ebf3;
+  --activity-line: #cbd0dc;
+}

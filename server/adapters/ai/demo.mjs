@@ -1,0 +1,326 @@
+import { demoSceneInteraction, demoSceneMarkup, demoSceneScript, demoSceneStyle, demoTeachingGrowth } from "./demoScene.mjs";
+import { demoArtScene } from "./demoArtScene.mjs";
+import { demoRecipe, demoRecipeLesson } from "./demoRecipes.mjs";
+import { demoGroupedLanguage, demoLanguageGroups } from "./demoLanguage.mjs";
+import { demoWordLesson, demoWords } from "./demoWords.mjs";
+import { demoEditorialLesson, editorialScenePlan } from "./demoEditorial.mjs";
+import { demoStudioLesson, demoStudioPlan } from "./demoStudio.mjs";
+
+const grammarLessons = [
+  ["Word classes", "A word can do different jobs. In *the light is on*, `light` names an object. In *light a candle*, it tells you what to do. Look at its job in the sentence."],
+  ["Basic sentence patterns", "In *Mina baked bread*, `Mina` is the subject, `baked` the verb, and `bread` the object. In *Mina seems tired*, `tired` describes Mina rather than receiving an action."],
+  ["Nouns and countability", "We buy *a loaf of bread* or *some bread*. Use a unit such as `loaf` when you need to count something English usually treats as a mass."],
+  ["Articles and reference", "Say *I saw a cat* the first time and *the cat followed me* when your listener can identify which one. Try the same pair with a café."],
+  ["Pronouns and reference", "In *Leila called Sara after she got home*, `she` could refer to either person. Replace it with the intended name when context leaves two possible referents."],
+  ["Subject–verb agreement", "Say *the box of pencils is open*. The subject head `box` controls agreement even when `pencils` sits closer to the verb."],
+  ["Present forms", "*I make tea at six* describes a routine. *I’m making tea* describes an activity underway. Ask whether the speaker is showing a pattern or a moment."],
+  ["Past forms", "In *I was reading when she called*, `was reading` supplies the ongoing scene and `called` marks the event against it."],
+  ["Perfect aspect", "*I finished at noon* locates the event in a finished past. *I’ve finished* presents the earlier event as relevant now. Notice what each speaker is trying to tell you."],
+  ["Talking about the future", "*I’m meeting her Friday* suggests an arrangement. *I’ll call her now* often announces a decision. A future time can be expressed with several verb forms."],
+  ["Questions and negatives", "*Where does Sara work?* already puts tense on `does`, so the main verb is `work`. Compare *Sara doesn’t work on Tuesdays*."],
+  ["Modal verbs", "*You must be tired* expresses a strong inference. *You must leave* expresses a requirement. The words around the modal tell you which meaning fits."],
+  ["Adjectives and adverbs", "*The test was surprisingly easy.* `Easy` describes the test and `surprisingly` tells you how to read `easy`. Try moving `surprisingly` and listen to the emphasis shift."],
+  ["Prepositions", "Meet *at six*, *on Monday*, *in July*. Take your own calendar and describe one exact time, one day and one larger period."],
+  ["Verb complements", "*I stopped to read* means I paused another activity in order to read. *I stopped reading* means the reading ended. The complement changes the event."],
+  ["Relative clauses", "In *my cousins who live here*, the clause can select a subset. In *my cousins, who live here*, it gives an additional detail about the cousins already identified."],
+  ["Conditionals", "*If I have time, I’ll help* leaves the possibility open. *If I had time, I’d help* treats it as hypothetical. Explain the difference without using the names of the tenses."],
+  ["Passive voice and focus", "*My neighbour repaired the bicycle* starts with the person. *The bicycle was repaired* keeps the bicycle in focus and leaves the repairer unspecified."],
+  ["Reported speech", "When you retell *I’ll call you tomorrow*, update people and time to match your viewpoint: *She said she’d call me the next day*. If you retell it the same day, `tomorrow` can still fit."],
+  ["Editing for meaning", "Read *Walking into the room, the lights went out.* Which thing is walking? Put the walker in the main clause and compare the new meaning."],
+];
+
+const vocabulary = "For everyday travel, try *fare* (the price of a ride), *platform* (where you board a train), *delay* (a wait beyond the scheduled time), *transfer* (a change to another vehicle), *luggage* (your travel bags), *receipt* (proof of payment), *aisle* (the passage between seats), *destination* (where you’re going), *departure* (the start of a trip) and *return* (the trip back). At a station: *Is there a delay, and what’s the fare to my destination?* Tell a friend what went wrong on a trip using three of the words.";
+
+function requestIn(prompt) {
+  return prompt.split(/\n(?:Learner request|Request): /).at(-1).split("\nCurrent plan: ", 1)[0];
+}
+
+function topicFor(question) {
+  if (/\b(?:HCI|UX design|interaction design|graphic design|Fitts)\b/iu.test(question)) return "studio";
+  if (/\brelative clauses?\b/iu.test(question)) return "clause-scope";
+  if (/matching headings|(?:pick|match|select|choose) (?:a |the )?(?:heading|headings)\b/iu.test(question)) return "reading-headings";
+  if (/ielts[\s\S]{0,45}reading|\btrue\s*\/\s*false\s*\/\s*not given\b/iu.test(question)) return "reading-evidence";
+  if (/ielts.{0,30}speaking|speaking.{0,25}ielts/iu.test(question)) return "ielts-speaking";
+  if (/\btask\s*1\b/iu.test(question) && /full|150/iu.test(question)) return "ielts-task1";
+  if (/\b(?:ielts.{0,35})?task\s*2\b/iu.test(question)) return "ielts-task2";
+  if (/(?:\b20\b).{0,26}(?:structures|phrases|patterns)/iu.test(question)) return "language-pack";
+  if (/simultaneous (?:color )?contrast|same gr[ae]y|color context/iu.test(question) &&
+      !/van gogh|the bedroom/iu.test(question)) return "color-context";
+  if (/(?:\bguitar\b|\bfretboard\b)/iu.test(question)) return "fretboard";
+  if (/weighted mean|weighted average/i.test(question)) return "editorial";
+  if (/(?:museum|library).{0,28}visits/iu.test(question) && /draft|rewrite/iu.test(question)) return "writing";
+  if (/\b(?:plain cup|insulated cup)\b/iu.test(question)) return "chart";
+  if (/(?:\b(?:20|twenty)\s+(?:(?:english|train|travel|essential)\s+){0,3}words\b)/iu.test(question)) return "word-list";
+  if (/(?:build|assemble|compose)\s+(?:(?:a|the|your|an|one|short|polite|natural)\s+){0,3}reply/iu.test(question)) return "compose";
+  if (/\bfocus particle\b|(?:placement|position|move).{0,22}\bonly\b/iu.test(question)) return "focus";
+  if (/present perfect/iu.test(question) && /timeline|reporting window/iu.test(question)) return "tense-timeline";
+  if (/\bpassive voice\b/iu.test(question)) return "voice-shift";
+  if (/\brefraction\b|\blight bends\b/iu.test(question)) return "refraction";
+  if (/\bpolite requests?\b/iu.test(question)) return "dialogue";
+  if (/\borbital period\b|\bcircular orbit\b/iu.test(question)) return "orbit";
+  if (/\bRC\b/iu.test(question)) return "rc";
+  if (/\blinear equations?\b/iu.test(question)) return "worked";
+  if (/\b(?:ten|10)\s+(?:\w+\s+){0,3}(?:words|vocabulary)\b/iu.test(question)) return "vocabulary";
+  if (/\b(?:full|complete|all|comprehensive|entire)\b[^.\r\n]*\bgrammar\b|\bgrammar\b.{0,32}\b(?:full|complete|all|comprehensive|entire)\b/iu.test(question)) return "grammar";
+  if (/\b(?:van gogh|the bedroom|painting|color theory|color contrast|palette)\b/iu.test(question)) return "art";
+  return /ielts|chart/i.test(question) ? "ielts" : "rust";
+}
+
+function planFor(prompt) {
+  const question = requestIn(prompt);
+  const language = "en";
+  const topic = topicFor(question);
+  const recipe = demoRecipe(topic, question, language);
+  const sceneLesson = recipe && demoRecipeLesson(recipe);
+  const range = /exactly (\d+)[–-](\d+) lessons/.exec(prompt);
+  const exact = /Plan exactly (\d+) lessons/.exec(prompt);
+  const requestedCount = /(?:exactly|in|to)\s+(\d+)\s+lessons?\b/i.exec(question)?.[1];
+  const count = exact ? Number(exact[1]) : /only one lesson/i.test(prompt) ? 1 : range ?
+    Math.max(Number(range[1]), Math.min(Number(range[2]), Number(requestedCount) || (topic === "grammar" ? 20 : ["vocabulary", "word-list", "language-pack"].includes(topic) || recipe ? 1 : 2))) :
+    requestedCount ? Math.min(24, Math.max(1, Number(requestedCount))) : ["vocabulary", "word-list", "language-pack"].includes(topic) || recipe ? 1 : topic === "grammar" ? 20 : 3;
+  const current = prompt.match(/^Current plan: (.+)$/m)?.[1];
+  const refinement = prompt.match(/^Refinement: ([\s\S]+)$/m)?.[1]?.trim();
+  if (current && refinement) {
+    const plan = JSON.parse(current);
+    const selected = prompt.match(/^Revise only lesson numbers ([\d, ]+)\./m)?.[1].split(",").map((number) => Number(number) - 1);
+    const revise = (step) => {
+      const skip = /(?:no|without|remove) (?:the )?(?:practice|interaction|scene)/i.test(refinement);
+      return { ...step, objective: refinement.slice(0, 400), practiceBrief: skip ? "" : step.practiceBrief,
+        scenePlan: skip ? undefined : step.scenePlan };
+    };
+    if (selected) for (const index of selected) plan.lessons[index] = revise(plan.lessons[index]);
+    else {
+      const limit = /(?:in|to|exactly|only)\s+(\d+)\s+lessons\b/i.exec(refinement)?.[1];
+      if (limit) plan.lessons = plan.lessons.slice(0, Math.max(1, Number(limit)));
+      else plan.lessons[0] = revise(plan.lessons[0]);
+    }
+    return plan;
+  }
+  if (topic === "studio") return demoStudioPlan(language, count);
+  const [title, goal, topics] = {
+    ielts: ["IELTS Writing Lab", "Write accurate comparisons and overviews.", ["Comparing figures", "Writing an overview", "Describing change"]],
+    "reading-evidence": ["IELTS Reading with Evidence", "Check a claim against its passage.", ["What can you prove?"]],
+    "reading-headings": ["IELTS Matching Headings", "Summarize a paragraph and choose its best heading.", ["From paragraph to heading"]],
+    "clause-scope": ["English Relative Clauses", "Use commas to control which group your notice names.", ["Who does the notice describe?"]],
+    "ielts-speaking": ["IELTS Speaking Practice", "Practice distinct answers for each part.", ["From a short answer to a discussion"]],
+    "ielts-task2": ["IELTS Task 2 Argument", "Build and support a defensible position.", ["From a position to the full answer"]],
+    "ielts-task1": ["IELTS Task 1 Report", "Write a complete report from a chart.", ["An overview and meaningful comparisons"]],
+    "language-pack": ["Twenty Patterns in Use", "Use twenty patterns to accomplish real tasks.", ["Four situations for active English"]],
+    rust: ["Rust Reasoning Lab", "Trace code and test predictions.", ["Reading state", "Tracing a loop", "Testing an edge case"]],
+    vocabulary: ["Ten Travel Words", "Recognize ten everyday travel words and use them in a new situation.", ["Words for a trip"]],
+    editorial: ["Weighted means", "Compare means for groups of different sizes.", ["When group sizes differ"]],
+    chart: ["Two Cups Cooling", "Read temperature and the gap between cups at the same time.", ["How far apart are the readings?"]],
+    "word-list": ["Twenty Words for a Train Trip", "Use everyday train vocabulary when booking, boarding, or changing trains.", ["From the ticket desk to the exit"]],
+    grammar: ["English Grammar", "Explain key structures of English grammar and use them in fresh sentences.", grammarLessons.map(([name]) => name)],
+    art: ["Color in a Painting", "Explain how neighboring colors change what stands out in a painting.", ["Warm and cool in The Bedroom", "A small palette", "Color contrast in your own scene"]],
+    refraction: ["Light at the Boundary", "Explain how light bends between air and water.", ["From air to water"]],
+    dialogue: ["Polite Requests", "Make polite requests in English.", ["The train window"]],
+    compose: ["A Polite Request", "Ask someone for help and distinguish a request from a question about permission.", ["Ask a travel companion for help"]],
+    writing: ["Writing from a Chart", "Report the drop and the final figure in English.", ["How much did visits fall?"]],
+    fretboard: ["Guitar Fretboard", "Locate the same sounding note on a different string.", ["One pitch, two strings"]],
+    "color-context": ["Color in Context", "Explain how the surround changes a color's appearance.", ["The swatch and its surround"]],
+    focus: ["One Word, Three Readings", "Explain which alternative each placement rules out.", ["Which part of the sentence changes?"]],
+    "tense-timeline": ["Grammar on a Timeline", "Write a report that matches the time window.", ["From a finished window to now"]],
+    "voice-shift": ["Active and Passive Voice", "Change the focus of a sentence to suit the listener.", ["From doer to affected thing"]],
+    orbit: ["A Planet’s Year", "Infer orbital period from the radius of an ideal circular orbit.", ["One trip around the Sun"]],
+    rc: ["A Capacitor Under Load", "Predict how changing the load moves the final voltage and time constant.", ["Where the voltage settles"]],
+    worked: ["Linear Equations", "Find the unknown in a simple linear equation.", ["Keep both sides balanced"]],
+  }[topic];
+  return { title, goal, lessons: Array.from({ length: count }, (_, index) => {
+    const name = topics[index] ?? "Application " + (index + 1);
+    return { title: name, objective: `Apply ${name.toLowerCase()} in a fresh example.`, topics: [name], minutes: 8,
+      practiceBrief: topic === "art" && index === 0 ? "Sample a warm area and a cool area in Van Gogh’s The Bedroom." :
+        ["ielts", "rust"].includes(topic) ? "Change the starting quantity and compare the resulting change." : "",
+      scenePlan: topic === "word-list" ? { kind: "word", count: demoWords.length, items: demoWords, form: "compare",
+        action: "Compare two travel situations for each word.",
+        observation: "See how each word works in context.",
+      } : topic === "language-pack" ? { kind: "language-lab", count: demoLanguageGroups.length, groups: demoLanguageGroups, form: "assemble",
+        action: "Say, write and revise responses in four situations.",
+        observation: "Notice how each structure changes what the other person understands.",
+      } : topic === "editorial" ? editorialScenePlan : recipe ? {
+        kind: recipe.kind, form: ["refraction", "orbit", "rc"].includes(recipe.kind) ? "adjust" : ["focus", "compose"].includes(recipe.kind) ? "assemble" : "compare",
+        action: sceneLesson[0].split(". ").at(-1).slice(0, 140),
+        observation: sceneLesson[1].replaceAll("**", "").slice(0, 190),
+      } : topic === "ielts" && prompt.includes("Plan the course outline only.") ? {
+        form: "adjust", action: "Drag the end of the line.",
+        observation: "The change and the final value update together, but they mean different things.",
+      } : undefined,
+      nextStep: "Explain the rule in your own words, then apply it to a different example.",
+      learning: recipe ? {
+        phase: index ? "guided" : "model", skill: name,
+        transfer: sceneLesson[1].split(". ").at(-1).slice(0, 200),
+        recallFrom: index > 0 ? index : undefined,
+        languageTargets: topic === "ielts-task1" ? ["overtook", "remained below", "stood at", "compared with", "rose from … to …", "rose by", "fell slightly"] :
+          topic === "ielts-task2" ? ["I would prioritize …", "fare revenue", "make … affordable", "remove a barrier to …", "although …", "that would apply only if …", "can widen access to …"] : undefined,
+      } : undefined,
+    };
+  }) };
+}
+
+const ieltsLessons = [
+  "Use ‘rose by’ for the change and ‘rose to’ for the endpoint. If visits rose from 30 to 50, they rose by 20 to reach 50.",
+  "Identify the main trend in the overview. Save the exact values for the comparisons.",
+  "Locate the turning point before choosing between ‘peaked at’ and ‘fell to’."
+];
+const rustLessons = [
+  "A Vec owns its elements. Pass &values to read the length while keeping ownership in the caller.",
+  "A mutable borrow is exclusive. End the last use of a shared borrow before changing the vector.",
+  "Trace the last use of each reference. Move a read past a mutation and predict what the borrow checker will report."
+];
+const artLessons = [
+  "Compare the blue wall with the red blanket. Sample both areas and describe the contrast.",
+  "Choose a dominant color for a room, a supporting color and a small accent.",
+  "Imagine the same object against a warm wall and a cool one. Explain which background draws your attention to it."
+];
+const section = (i, topic, reference, plan, question, preferred, actualPosition) => {
+  const brief = plan?.practiceBrief;
+  const language = "en";
+  if (topic === "studio" || plan?.scenePlan?.kind === "studio") return demoStudioLesson(i, plan, language, actualPosition);
+  if (topic === "word-list") return demoWordLesson(i, language, plan?.scenePlan);
+  if (topic === "language-pack") {
+    const scenes = demoLanguageGroups.map((_, index) => demoGroupedLanguage(index, language));
+    const intro = "In each situation, respond in your own words first. For instance, *Could you send the slides?* makes the request specific.";
+    const transfer = "For a new situation, write a specific request and a clarifying question to book a doctor's appointment.";
+    return ":::lesson " + i + "\n" + intro + "\n\n" + scenes.map(({ title }, index) =>
+      "## " + title + "\n\n<!-- any:practice " + (index + 1) + " -->").join("\n\n") + "\n\n" + transfer + "\n" +
+      scenes.map((scene, index) => ":::scene " + (index + 1) + " " + JSON.stringify(scene)).join("\n") + "\n:::end\n";
+  }
+  if (topic === "editorial") return demoEditorialLesson(i, plan?.scenePlan);
+  const recipe = demoRecipe(topic, question, language);
+  if (recipe) {
+    const [setup, explanation] = demoRecipeLesson(recipe);
+    const scene = plan?.scenePlan?.kind === recipe.kind;
+    return `:::lesson ${i}\n${setup}\n\n${scene ? "<!-- any:practice -->\n\n" : ""}${explanation}\n` +
+      (scene ? "\n:::scene " + JSON.stringify(recipe) + "\n" : "") +
+      ":::end\n";
+  }
+  if (topic === "vocabulary" || topic === "grammar") {
+    const grammar = grammarLessons;
+    const [name, example] = topic === "grammar" ? grammar[(i - 1) % grammar.length] : ["Words for a trip", vocabulary];
+    return `:::lesson ${i}\n## ${name}\n\n${example}\n${reference ? `\n[Read the course source](${reference})\n` : ""}:::end\n`;
+  }
+  if (topic === "art") {
+    return `:::lesson ${i}\n## Follow the color\n\n${artLessons[(i - 1) % artLessons.length]}\n${brief ? "\n<!-- any:practice 1 -->\n" : ""}\n:::end\n`;
+  }
+  const isIelts = topic === "ielts";
+  const lesson = (isIelts ? ieltsLessons : rustLessons)[(i - 1) % 3];
+  return `:::lesson ${i}
+## Work through an example
+
+${lesson}
+${brief ? "\n<!-- any:practice -->\n" : ""}
+
+## Check your reasoning
+
+${isIelts ? "Write one comparison for a new chart. Explain what you would leave out of the overview." :
+    "Trace the last use of each reference. Predict how moving that line changes which borrow is allowed."}
+${reference ? "\n[Read the course source](" + reference + ")\n" : ""}
+:::end
+`;
+};
+const verification = { control: "check", input: "answer", feedback: "feedback", question: "What is 12 + 18?",
+  answer: "30", wrong: "15", mode: "exact", check: "arithmetic", numbers: [12,18], operation: "sum" };
+const exercise = (isRust) => ':::activity ' + JSON.stringify({
+  title: "Compare two values", skill: "absolute-change", verification,
+  interaction: demoSceneInteraction, libraries: ["motion"],
+}) + `
+<main class="example">
+<style>
+.example{max-width:38rem}.example p{margin:0 0 1rem}.tracks{display:grid;gap:.5rem;margin:1.1rem 0}
+.tracks div{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:.55rem;align-items:center}
+.track{padding:.35rem .5rem;width:var(--width);min-width:2.5rem;border-radius:4px;background:var(--accent);color:var(--on-accent)}
+.track.gain{background:var(--primary);color:var(--on-primary)}.answer-row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.4rem 0}
+#answer{min-width:5rem;max-width:100%;width:8rem;background:var(--stage);border:1px solid var(--line);border-radius:7px;padding:.4rem .6rem;color:var(--ink)}
+#feedback{min-height:1.5rem;color:var(--on-accent)}
+${demoSceneStyle}
+</style>
+<p>${isRust ? "A Rust vector has 12 items. A function receives &amp;mut Vec&lt;i32&gt; and appends 18 items in place." :
+  "A total starts with 12 units and gains 18 more."}</p>
+${demoSceneMarkup}
+<label for="answer">What is the new total?</label>
+<div class="answer-row"><input id="answer" inputmode="numeric">
+<button type="button" id="check">Check answer</button><button id="hint" type="button">Hint</button></div><p id="feedback" role="status"></p>
+<script>
+const answer = document.getElementById("answer");
+const feedback = document.getElementById("feedback");
+let question = "What is 12 + 18?";
+let expected = "30";
+${demoSceneScript}
+function check() {
+  const result = window.any.check({question,answer:answer.value,expected,hint:"Add the change to the starting amount.",misconception:"starting-value"});
+  feedback.textContent = result.feedback;
+}
+document.getElementById("check").addEventListener("click",check);
+document.getElementById("hint").addEventListener("click",()=>{window.any.markHelp?.("hint");feedback.textContent="Start at 12."});
+answer.addEventListener("keydown",(event)=>{if(event.key==="Enter")check()});
+</script></main>
+:::end`;
+
+function demoQuizSet(prompt) {
+  const count = Number(prompt.match(/Write exactly (\d+) questions/)?.[1]) || 8;
+  const lang = "en";
+
+  const choiceOnly = prompt.includes("Use only choice questions.");
+  const fillOnly = prompt.includes("Use only fill questions.");
+  const questions = Array.from({ length: count }, (_, index) => {
+    const total = 30 + index * 2;
+    const reason = `Add ${total - 12} to 12 to get ${total}.`;
+    const task = (index === 0 ? "What is the new total?" : `Starting at 12, what total does an increase of ${total - 12} give?`);
+    if (choiceOnly || (!fillOnly && index % 2 === 1)) {
+      return { type: "choice", prompt: task, options: [total - 2, total + 1, total, total + 5].map(String), answer: 2, reason };
+    }
+    return { type: "fill", prompt: task, accepted: [String(total)], reason };
+  });
+  return ":::quiz " + JSON.stringify({ lang, questions });
+}
+
+export async function runDemo(prompt, onUpdate, { cwd, signal }) {
+  signal?.throwIfAborted();
+  let result;
+  const topic = topicFor(requestIn(prompt));
+  const reference = prompt.match(/"link":"(\/api\/course\/[\w%.-]+\/sources\/[\w-]+\?page=\d+&part=\d+)"/)?.[1];
+  if (prompt.startsWith("Create one optional follow-up practice")) {
+
+    const { question } = JSON.parse(prompt.split("\n").at(-1));
+    if (/^(thanks|thank you)[.!?\s]*$/iu.test(question)) {
+      result = ":::skip " + JSON.stringify({ reason: "This exchange does not need separate practice." });
+    } else {
+      const question = "The total rose from 30 to 46. What number goes after by?";
+      const reason = ["16 is the increase: subtract 30 from 46.", "46 is the final value, so it follows to.", "30 is the starting value, before the increase."];
+      const choices = ["16", "46", "30"].map((label, index) => ({ label, feedback: reason[index] }));
+      result = ":::scene " + JSON.stringify({ v: 1, kind: "quiz", lang: "en",
+        title: "Change or final value?", question, choices, correct: 0 });
+    }
+  } else if (prompt.includes("Plan the course outline only.")) {
+    result = ":::plan " + JSON.stringify(planFor(prompt)) + "\n";
+  } else if (prompt.includes("Plan the course and write only")) {
+    const plan = planFor(prompt);
+    result = ":::plan " + JSON.stringify(plan) + "\n" + section(1, topic, reference, plan.lessons[0], requestIn(prompt), "en");
+  } else if (prompt.includes("Write only lessons")) {
+    const match = /Write only lessons (\d+) through (\d+)/.exec(prompt);
+    const lessons = JSON.parse(prompt.match(/^Lessons to write: (.+)$/m)?.[1] ?? "[]");
+    const actualPosition = Number(/Its actual course position is (\d+)\./.exec(prompt)?.[1]) || undefined;
+    const revisionTopic = actualPosition && topicFor(/for the saved course "([^"]+)"/.exec(prompt)?.[1] ?? "");
+    result = Array.from({ length: Number(match[2]) - Number(match[1]) + 1 }, (_, index) =>
+      section(Number(match[1]) + index, revisionTopic === "studio" ? "studio" : topic, reference, lessons[index], requestIn(prompt), "en", actualPosition)).join("\n");
+  } else if (prompt.includes("Repair the lesson scene as data.")) {
+    const lesson = JSON.parse(prompt.match(/^Lesson: (\{.+\})$/m)?.[1] ?? "{}");
+    const recipe = demoRecipe(lesson.scenePlan?.kind, lesson.body ?? "", lesson.scenePlan?.language);
+    result = recipe ? ":::scene " + JSON.stringify(recipe) : "";
+  } else if (prompt.includes("Return :::quiz")) {
+    result = demoQuizSet(prompt);
+  } else if (prompt.includes("Create original interactive practice")) {
+    const lesson = JSON.parse(prompt.match(/^Lesson: (\{.+\})$/m)?.[1] ?? "{}");
+    result = lesson.scenePlan ? demoTeachingGrowth :
+      topicFor(lesson.title ?? "") === "art" ? demoArtScene : exercise(/\bVec\b|Rust/i.test(prompt));
+  } else if (prompt.includes("unscored")) {
+    result = '{"verdict":"met","feedback":"The reasoning matches the rule.","hint":"Try the same rule on a new example."}';
+  } else result = "A difference measures the amount of change. Test it on a fresh example." +
+    (reference ? "\n\n[Read the course source](" + reference + ")" : "");
+  if (process.env.ANY_DEMO_DELAY_MS) {
+    const { setTimeout } = await import("node:timers/promises");
+    await setTimeout(Number(process.env.ANY_DEMO_DELAY_MS), undefined, { signal });
+  }
+  onUpdate(result);
+  return result;
+}

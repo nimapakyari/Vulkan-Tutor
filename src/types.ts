@@ -1,0 +1,101 @@
+import type { CourseOutline, CourseSubject } from "../shared/contracts/course";
+import type { SceneRecipe } from "../shared/contracts/scene";
+import type { EvidenceRecord } from "../shared/contracts/study";
+import type { ActivityLibrary } from "../shared/practice/libraries";
+
+export type Activity = {
+  id?: string;
+  title: string;
+  skill: string;
+  html: string;
+  recipe?: { kind: SceneRecipe["kind"]; version: SceneRecipe["v"]; term?: string; bookmarks?: ({ term: string; note: string } | null)[] };
+  libraries?: ActivityLibrary[];
+  validation?: { state: "verified" | "fallback"; keyCheck: string };
+};
+
+export type Course = {
+  id: string;
+  title: string;
+  subject?: CourseSubject | null;
+  parentCourseId?: string | null;
+  lessonCount: number;
+  completedLessonCount?: number;
+  teachingLanguage?: "en" | null;
+  latestLessonId: string | null;
+  nextStep: string | null;
+  goal: string;
+  resumeLessonId: string | null;
+  resumeTitle: string | null;
+  resumeLessonNumber: number;
+  updated: number;
+  buildId?: string | null;
+  buildState?: BuildState | null;
+  buildMessage?: string | null;
+  buildReady?: number | null;
+  buildSettled?: number | null;
+  buildFinishing?: number | null;
+  buildTotal?: number | null;
+  buildKind?: "revision" | null;
+};
+
+export type BuildState = "queued" | "building" | "waiting" | "complete" | "failed" | "stopped";
+export type CourseBuild = {
+  id: string; courseId: string; state: BuildState; message: string; question: string;
+  previousId: string | null; previousActivity: number | null;
+  previewTitle: string; previewBody: string; resultId: string | null;
+  ready: number;
+  paced?: number;
+  practiceReady?: number;
+  outline: CourseOutline | null;
+};
+
+export type Lesson = {
+  id: string;
+  courseId: string;
+  title: string;
+  body: string;
+  question: string;
+  activities: Activity[];
+  scenePlan?: { count?: number } | null;
+  objective: string;
+  completed?: boolean;
+  questions: LessonQuestion[];
+  nextStep?: string;
+  version?: string;
+};
+
+export type QuestionPracticeResult = { state: "ready"; activity: Activity } | { state: "skipped"; reason: string };
+export type LessonQuestion = { id: string; question: string; answer: string; created: number;
+  practiceState?: QuestionPracticeResult["state"] | null };
+export type QuestionEvent =
+  | { type: "text"; answer: string }
+  | { type: "done"; turn: LessonQuestion; memory?: Memory }
+  | { type: "error"; message: string };
+
+export type Attempt = {
+  question: string;
+  answer: string;
+  expected: string;
+  correct: boolean;
+  help?: "none" | "hint" | "solution" | "unknown";
+  misconception?: string;
+};
+
+export type CoachingRequest = { prompt: string; answer: string; rubric: string;
+  writing?: { focus: "task1" | "task2" | "grammar" | "short"; language: "en"; draftLanguage: "en" } };
+export type CoachingEdit = { original: string; revision: string; reason: string };
+export type CoachingResult = { verdict: "met" | "needs_work" | "unscored"; feedback: string; hint: string; edits?: CoachingEdit[] };
+
+export type LessonSummary = Pick<Lesson, "id" | "courseId" | "title" | "question" | "objective" | "completed">;
+export type PracticeStage = "observed" | "checking" | "needs_practice" | "improving" | "steady";
+
+export type Memory = {
+  evidence?: EvidenceRecord[];
+  notes: { id: number; kind: "goal" | "preference" | "difficulty"; note: string; evidence: string }[];
+  skills: { skill: string; attempts: number; misses: number; correct: number; stage: PracticeStage; lastId: number }[];
+  profile: { key: string; skill: string | null; summary: string; nextStep: string; lastEvidence: number; revision: number }[];
+};
+
+export type CourseView = { course: Course; lessons: LessonSummary[]; memory: Memory; lesson: Lesson | null; build: CourseBuild | null;
+  references?: CourseOutline["references"] };
+export type Bootstrap = { courses: Course[]; view: CourseView | null; voice: boolean; openai: boolean };

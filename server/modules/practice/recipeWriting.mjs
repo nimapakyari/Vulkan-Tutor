@@ -1,0 +1,220 @@
+import { chartVisual, diagramLayers, html, svg } from "./recipeVisuals.mjs";
+
+function mountWriting({ reveal, hide, wordLabel, drills }) {
+  const get = (id) => document.getElementById(id);
+  const draft = get("scene-draft");
+  const trigger = get("scene-reveal");
+  const comparison = get("writing-comparison");
+  const firstPanel = get("writing-first-panel");
+  const firstText = get("writing-first");
+  const checklist = get("writing-checklist");
+  const count = get("writing-count");
+  const segmenter = count && Intl.Segmenter && new Intl.Segmenter(draft.lang.split("-")[0], { granularity: "word" });
+  const checks = checklist ? [...checklist.querySelectorAll("input")] : [];
+  const saved = window.any.initialState;
+  let drill = Number.isInteger(saved?.drill) && drills[saved.drill] ? saved.drill : 0;
+  const attempts = drills.map((_, index) => ({
+    text: typeof saved?.attempts?.[index]?.text === "string" ? saved.attempts[index].text.slice(0, 360) : "",
+    compared: saved?.attempts?.[index]?.compared === true,
+  }));
+  let original = typeof saved?.original === "string" ? saved.original.slice(0, draft.maxLength) : null;
+  let shown = original !== null && saved?.shown === true;
+  if (typeof saved?.draft === "string") draft.value = saved.draft.slice(0, draft.maxLength);
+  checks.forEach((box, index) => { box.checked = saved?.checks?.[index] === true; });
+  if (checklist && checks.some((box) => box.checked)) checklist.open = true;
+
+  function render() {
+    comparison.hidden = !shown;
+    firstPanel.hidden = !original;
+    firstText.textContent = original ?? "";
+    trigger.setAttribute("aria-expanded", String(shown));
+    trigger.textContent = shown ? hide : reveal;
+  }
+  function updateDraft() {
+    const value = draft.value.trim();
+    trigger.disabled = Boolean(count || drills.length) && !shown && !value;
+    if (!count) return;
+    const words = segmenter ? [...segmenter.segment(value)].filter(({ isWordLike }) => isWordLike).length :
+      value.split(/\s+/).filter(Boolean).length;
+    count.textContent = words + " / 150 " + wordLabel;
+    count.toggleAttribute("data-word-goal", words >= 150);
+  }
+  const save = () => window.any.saveState({ draft: draft.value, original, shown, checks: checks.map((box) => box.checked), drill, attempts });
+  if (drills.length) {
+    const input = get("writing-drill-draft");
+    const compare = get("writing-drill-compare");
+    const previous = get("writing-drill-previous");
+    const next = get("writing-drill-next");
+    function updateDrillFeedback() {
+      const state = attempts[drill];
+      compare.disabled = !state.text.trim() || state.compared;
+      get("writing-drill-feedback").hidden = !state.compared;
+      get("writing-drill-sample").textContent = state.compared ? drills[drill].sample : "";
+      get("writing-drill-reason").textContent = state.compared ? drills[drill].reason : "";
+    }
+    function showDrill() {
+      get("writing-drill-step").textContent = (drill + 1) + " / " + drills.length;
+      get("writing-drill-pattern").textContent = drills[drill].pattern;
+      get("writing-drill-task").textContent = drills[drill].task;
+      input.value = attempts[drill].text;
+      previous.hidden = previous.disabled = drill === 0;
+      next.hidden = next.disabled = drill === drills.length - 1;
+      updateDrillFeedback();
+    }
+    function move(offset) {
+      drill += offset;
+      showDrill();
+      input.focus({ preventScroll: true });
+      save();
+    }
+    input.addEventListener("input", () => { attempts[drill].text = input.value; updateDrillFeedback(); save(); });
+    compare.addEventListener("click", () => {
+      attempts[drill].compared = true;
+      window.any.markHelp("solution");
+      updateDrillFeedback();
+      get("writing-drill-feedback").focus({ preventScroll: true });
+      save();
+    });
+    previous.addEventListener("click", () => move(-1));
+    next.addEventListener("click", () => move(1));
+    showDrill();
+  }
+  draft.addEventListener("input", () => { updateDraft(); save(); });
+  checklist?.addEventListener("change", save);
+  trigger.addEventListener("click", () => {
+    if (original === null) original = draft.value.trim();
+    shown = !shown;
+    if (shown) window.any.markHelp("solution");
+    render();
+    updateDraft();
+    save();
+  });
+  render();
+  updateDraft();
+}
+
+const style = `
+  .recipe details.writing-drills:not([open]) > :not(summary) { display:none; }
+  .writing-drills summary { cursor:pointer; min-height:44px; align-content:center; }
+  .writing-drill-body { display:grid; gap:.4rem; }
+  .recipe[data-scene-kind=writing] { --write-rule:#597080; --write-sample:#f4ce9c; --write-first:#add9fb; row-gap:0; }
+  .recipe[data-scene-kind=writing] > [data-any-figure] { display:grid; gap:.75rem; }
+  .recipe .writing-evidence,.recipe .writing-workbench { min-inline-size:0; }
+  .recipe .writing-evidence .scene-svg { display:block; max-inline-size:440px; margin-inline:auto; }
+  .recipe .writing-evidence .scene-axis { font-size:14px; }
+  .recipe[data-scene-kind=writing] > [data-any-figure] .chart-legend { margin:0; }
+  .recipe .writing-editor { border-block-start:1px solid var(--lab-grid); padding-block-start:.75rem; }
+  .recipe .writing-editor textarea { min-block-size:4.5rem; font-size:1rem; text-align:start; }
+  .recipe .writing-tip { display:block; color:var(--lab-muted); font-size:.82rem; }
+  .recipe .writing-count { display:block; justify-self:end; color:var(--lab-muted); font-size:.81rem; font-variant-numeric:tabular-nums; }
+  .recipe .writing-count[data-word-goal] { color:#a5dec8; }
+  @media (min-width:560px) {
+    .recipe[data-scene-kind=writing] > [data-any-figure]:has(.writing-evidence) {
+      grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:1.05rem; align-items:start;
+    }
+    .recipe .writing-evidence + .writing-workbench { border-inline-start:1px solid var(--lab-grid); padding-inline-start:1.05rem; }
+    .recipe .writing-evidence + .writing-workbench .writing-editor { border-block-start:0; padding-block-start:0; }
+  }
+  .recipe :is(.writing-checklist,.chart-data) { inline-size:100%; color:var(--lab-ink); font-size:.86rem; }
+  .recipe :is(.writing-checklist,.chart-data) summary { cursor:pointer; min-block-size:44px; align-content:center; padding-inline:.12rem; font-weight:700; }
+  .recipe .writing-checklist label {
+    display:flex; align-items:center; gap:.52rem; min-block-size:44px; padding:.18rem .12rem; cursor:pointer;
+    border:0; border-block-end:1px solid var(--lab-grid); border-radius:0; background:transparent;
+  }
+  .recipe .writing-checklist input { appearance:auto; flex:none; margin:0; inline-size:1.15rem; block-size:1.15rem; accent-color:#87d6bb; }
+  .recipe .chart-data table { border-collapse:collapse; inline-size:100%; table-layout:fixed; text-align:start; font-variant-numeric:tabular-nums; }
+  .recipe .chart-data :is(td,th) { text-align:start; border-block-end:1px solid var(--lab-grid); padding:.33rem .4rem; overflow-wrap:anywhere; }
+  .recipe[data-scene-kind=writing] > [data-any-controls] { margin-block-start:.62rem; }
+  .recipe[data-scene-kind=writing] > [data-any-result] { padding:0; border:0; border-radius:0; background:transparent; min-block-size:0; }
+  .recipe .writing-comparison { display:grid; gap:.66rem; padding-block:.66rem .3rem; }
+  @media (prefers-reduced-motion:no-preference) {
+    .recipe .writing-comparison { animation:scene-enter 160ms ease-out; }
+  }
+  .recipe .writing-pair { display:grid; gap:.8rem; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:480px) {
+    .recipe .writing-pair:has(.writing-first-panel:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  .recipe .writing-version { display:grid; align-content:start; gap:.26rem; padding-block:.07rem .18rem; padding-inline:.65rem .16rem; border-inline-start:2px solid var(--write-first); }
+  .recipe .writing-model { border-inline-start-color:var(--write-sample); }
+  .recipe .writing-version > strong { color:var(--write-first); font-size:.79rem; }
+  .recipe .writing-model > strong { color:var(--write-sample); }
+  .recipe .writing-version > span { display:block; text-align:start; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
+  .recipe .writing-reason { display:block; color:#bcd6d3; font-size:.86rem; border-block-start:1px solid var(--write-rule); padding-block-start:.5rem; }
+  .recipe .writing-drills { display:grid; gap:.5rem; min-inline-size:0; margin-block-end:1rem; padding-block-end:.7rem; border-block-end:1px solid var(--soft-line); }
+  .writing-drill-head, .writing-drill-actions { display:flex; align-items:center; gap:.45rem .6rem; flex-wrap:wrap; }
+  .writing-drill-head small { margin-inline-start:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .writing-drill-pattern { justify-self:start; color:var(--on-accent); background:var(--accent); padding:.26rem .55rem; border-radius:7px; }
+  .writing-drills label { color:var(--body-ink); font-size:.88rem; }
+  .writing-drills textarea { min-block-size:3rem; background:var(--paper); color:var(--ink); border-radius:10px; padding:.5rem .64rem; }
+  .writing-drill-actions button { min-block-size:44px; padding-inline:.58rem; border-radius:10px; }
+  .writing-drill-actions button:first-child { color:var(--on-accent); }
+  .writing-drill-feedback { display:grid; gap:.25rem; padding-inline-start:.6rem; border-inline-start:2px solid var(--success-line); color:var(--body-ink); font-size:.84rem; }
+  html[data-any-embedded] .recipe[data-scene-kind=writing] {
+    --lab-paper:#262d35; --lab-ink:#e6ecf0; --lab-muted:#b6c5ce;
+    --lab-grid:#4b555e; --lab-active:#aed1ff; --lab-compare:#efc18c; --lab-quiet:#c3b9ed;
+  }
+  html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure] { background:transparent; padding:0; border-radius:0; color:var(--lab-ink); }
+  html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.scene-chart) { --lab-active:#aed1ff; --lab-compare:#efc18c; }
+  html[data-any-embedded] .recipe .writing-editor textarea { background:#242930; border-color:#697986; color:var(--lab-ink); }
+  html[data-any-embedded] .recipe .writing-editor textarea:focus-visible { outline-color:#a7ddcc; }
+`;
+
+const rightToLeft = /^(?:ar|ckb|dv|he|ps|sd|ug|ur|yi)(?:-|$)/i;
+
+export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, drills = [] }) {
+
+  const task1 = format === "task1";
+  const paragraph = format === "paragraph";
+  const labels = {
+    data: "View chart data", checks: task1 ? "Check my report" : "Check my sentence", first: "Your first version",
+    sample: task1 ? "Sample report" : paragraph ? "Sample paragraph" : "Sample sentence", hide: "Hide sample", words: "words",
+  };
+  const language = 'lang="' + html(exampleLang ?? lang) + '" dir="' + (exampleLang ? (rightToLeft.test(exampleLang) ? "rtl" : "ltr") : "auto") + '"';
+  const visual = graph ? chartVisual(graph, false, { tableLabel: labels.data, locale: "en" }).graphic :
+    illustration ? svg(illustration.description, diagramLayers([illustration])) : "";
+  const checklist = checks.length ? '<details class="writing-checklist" id="writing-checklist"><summary>' + labels.checks + '</summary>' +
+    checks.map((check) => '<label><input type="checkbox"><span>' + html(check) + '</span></label>').join("") + '</details>' : "";
+  const sampleCheck = format ? { target: "writing-sample-label", expected: labels.sample } : { target: "writing-sample", expected: example };
+  const drillsMarkup = drills.length ? `<details class="writing-drills"><summary id="writing-drills-toggle">Practise sentence patterns</summary><div class="writing-drill-body">
+    <div class="writing-drill-head"><strong>From pattern to sentence</strong><small id="writing-drill-step" dir="ltr"></small></div>
+    <strong class="writing-drill-pattern" id="writing-drill-pattern" ${language}></strong>
+    <label id="writing-drill-task" for="writing-drill-draft"></label>
+    <textarea id="writing-drill-draft" rows="2" maxlength="360" ${language}></textarea>
+    <div class="writing-drill-actions">
+      <button id="writing-drill-compare" type="button">Compare sentence</button>
+      <button id="writing-drill-previous" type="button">Previous</button>
+      <button id="writing-drill-next" type="button">Next exercise</button>
+    </div>
+    <div id="writing-drill-feedback" class="writing-drill-feedback" role="status" tabindex="-1" hidden>
+      <strong id="writing-drill-sample" ${language}></strong><span id="writing-drill-reason"></span>
+    </div></div></details>` : "";
+  return {
+    style,
+    figure: (visual ? '<div class="writing-evidence">' + visual + '</div>' : "") +
+      '<div class="writing-workbench">' + drillsMarkup + '<div data-any-object class="scene-editor writing-editor"><label for="scene-draft">' + html(prompt) + '</label>' +
+      '<textarea id="scene-draft" rows="' + (task1 ? 6 : paragraph ? 4 : 2) + '" maxlength="' + (task1 ? 2800 : 1200) +
+      '" aria-describedby="writing-tip' + (task1 ? ' writing-count' : '') + '" ' + language + '></textarea>' +
+      (task1 ? '<bdi class="writing-count" id="writing-count" dir="ltr"></bdi>' : '') +
+      '<span class="writing-tip" id="writing-tip">' + html(tip) + '</span></div>' + checklist + '</div>',
+    controls: '<button type="button" id="scene-reveal" data-any-primary aria-expanded="false" aria-controls="writing-comparison">' + html(reveal) + '</button>',
+    result: '<span class="writing-comparison" id="writing-comparison" hidden><span class="writing-pair">' +
+      '<span class="writing-version writing-first-panel" id="writing-first-panel" hidden><strong>' + labels.first +
+      '</strong><span id="writing-first" ' + language + '></span></span>' +
+      '<span class="writing-version writing-model"><strong id="writing-sample-label">' + labels.sample +
+      '</strong><span id="writing-sample" ' + language + '>' + html(example) + '</span></span></span>' +
+      (reason ? '<span class="writing-reason" id="writing-reason">' + html(reason) + '</span>' : "") + '</span>',
+    steps: [
+      ...(drills.length ? [
+        { action: "click", control: "writing-drills-toggle", verify: [{ target: "writing-drill-step", expected: "1 / " + drills.length }] },
+        { action: "input", control: "writing-drill-draft", value: "✎", verify: [{ target: "writing-drill-draft", expected: "✎", attribute: "value" }] },
+        { action: "click", control: "writing-drill-compare", verify: [{ target: "writing-drill-sample", expected: drills[0].sample }] },
+        { action: "click", control: "writing-drill-next", verify: [{ target: "writing-drill-pattern", expected: drills[1].pattern }] },
+      ] : []),
+      { action: "input", control: "scene-draft", value: "✎", verify: [{ target: "scene-draft", expected: "✎", attribute: "value" }] },
+      { action: "click", control: "scene-reveal", verify: [{ target: "writing-first", expected: "✎" }, sampleCheck] },
+      { action: "input", control: "scene-draft", value: "✎✓", verify: [{ target: "scene-draft", expected: "✎✓", attribute: "value" },
+        { target: "writing-first", expected: "✎" }] },
+    ],
+    mount: mountWriting, data: { reveal, hide: labels.hide, wordLabel: labels.words, drills },
+  };
+}

@@ -1,0 +1,179 @@
+import { beginStream, pollStream, readBody, responseSignal, sendJson } from "../../http/transport.mjs";
+import { randomUUID } from "node:crypto";
+import { courseBuildRequestSchema, coursePlanRequestSchema, courseSizes, outlineSchema } from "../../../shared/contracts/course.ts";
+import { streamGenerationEvents } from "../../http/generationEvents.mjs";
+import { buildCoursePlanPrompt, readCourseOutline } from "./prompts.mjs";
+import { researchCourse } from "../sources/research.mjs";
+import { predecessorContext } from "./context.mjs";
+import { reviseCourse } from "./revisions.mjs";
+
+const planBodyLimit = 96_000;
+
+function matchesSize(outline, options) {
+  const { min, max } = courseSizes[options?.size ?? "auto"];
+  return outline.lessons.length >= min && outline.lessons.length <= max;
+}
+
+async function generatePlan({ request, response, registry, store, shutdownSignal }) {
+  const { question, options, outline, refinement, parentCourseId } = coursePlanRequestSchema.parse(await readBody(request, planBodyLimit));
+  const predecessor = predecessorContext(store, parentCourseId);
+  if (parentCourseId && !predecessor) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
+  const lessonIndices = refinement?.lessonIndices?.toSorted((a, b) => a - b) ??
+    (refinement?.lessonIndex === undefined ? undefined : [refinement.lessonIndex]);
+  if (Boolean(outline) !== Boolean(refinement) ||
+      lessonIndices?.some((index) => !outline?.lessons[index])) {
+    return sendJson(response, 400, { error: "Choose lessons in the current plan." });
+  }
+  let selection;
+  try {
+    if (options?.provider && options.model) await registry.listModels();
+    selection = registry.select(options);
+  } catch (error) { return sendJson(response, 422, { error: error.message }); }
+  const signal = responseSignal(response, shutdownSignal, AbortSignal.timeout(100_000));
+  try {
+    const references = selection.provider === "demo" || options?.research === false ? [] :
+      outline?.references?.length && lessonIndices ? outline.references : await researchCourse(question, { signal });
+    signal.throwIfAborted();
+    const prompt = buildCoursePlanPrompt(question, null, options, outline, refinement && { ...refinement, lessonIndices }, references, predecessor);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const request = attempt ? prompt + "\nThe first reply did not contain a complete plan. Return one valid :::plan JSON object with the requested lesson count and valid scene kinds; omit Markdown prose." : prompt;
+      const text = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 12_000 });
+      signal.throwIfAborted();
+      let proposed = readCourseOutline(text);
+      if (proposed && lessonIndices) {
+        const replacements = proposed.lessons.length === outline.lessons.length
+          ? lessonIndices.map((index) => proposed.lessons[index]) : proposed.lessons;
+        if (replacements.length !== lessonIndices.length) proposed = null;
+        else {
+          const lessons = [...outline.lessons];
+          lessonIndices.forEach((index, position) => { lessons[index] = replacements[position]; });
+          proposed = { ...outline, lessons };
+        }
+      }
+      if (proposed && outlineSchema.safeParse(proposed).success && matchesSize(proposed, options)) {
+        return sendJson(response, 200, { outline: { ...proposed, references: references.length ? references : undefined } });
+      }
+    }
+    return sendJson(response, 502, { error: "The tutor returned an incomplete plan. Your request is still here." });
+  } catch {
+    if (response.destroyed) return true;
+    return sendJson(response, 502, { error: "The plan couldn’t finish. Your request is still here." });
+  }
+}
+
+export async function generationRoutes({ request, response, url, store, registry, courseWorker, shutdownSignal }) {
+  const method = request.method;
+  const pathname = url.pathname;
+  if (method === "GET" && pathname === "/api/providers") return sendJson(response, 200, await registry.listModels());
+  if (method === "GET" && pathname === "/api/model-usage") return sendJson(response, 200, { usage: store.records.usage.summary() });
+  if (method === "POST" && pathname === "/api/course-plans") return generatePlan({ request, response, registry, store, shutdownSignal });
+  const revisionPath = /^\/api\/course\/([^/]+)\/revisions\/(preview|apply)$/.exec(pathname);
+  if (method === "POST" && revisionPath) return reviseCourse({ id: decodeURIComponent(revisionPath[1]), action: revisionPath[2],
+    request, response, registry, store, courseWorker, shutdownSignal });
+  if (method === "GET" && pathname === "/api/generation/events") {
+    streamGenerationEvents(request, response, url, store.records.events, shutdownSignal);
+    return true;
+  }
+  if (method === "GET" && pathname === "/api/course-builds") {
+    const courseId = url.searchParams.get("course");
+    return sendJson(response, 200, { courses: store.courses(), build: courseId ? store.builds.latest(courseId) ?? null : null });
+  }
+  if (method === "POST" && /^\/api\/course-builds\/[^/]+\/(stop|retry|finish)$/.test(pathname)) {
+    const [, , , id, action] = pathname.split("/");
+    if (action === "stop" && store.builds.stop(id)) courseWorker.abort(id);
+    if (action === "retry" && store.builds.retry(id)) courseWorker.wake();
+    if (action === "finish" && store.builds.finishAll(id)) courseWorker.wake();
+    const build = store.builds.get(id);
+    if (action === "finish" && build && build.state !== "complete" &&
+        (!build.finishInBackground || build.state === "stopped" || build.state === "failed")) {
+      return sendJson(response, 409, { error: "This build can’t continue right now. Check its status and try again." });
+    }
+    return sendJson(response, build ? 200 : 404, { courses: store.courses(), build: build ?? null });
+  }
+  if (method === "POST" && /^\/api\/course-builds\/[^/]+\/(activity|leave)$/.test(pathname)) {
+    const [, , , id, action] = pathname.split("/");
+    const build = store.builds.get(id);
+    if (!build) return sendJson(response, 404, { error: "This course build is unavailable." });
+    if (action === "leave") {
+      if (store.builds.leave(id)) courseWorker.abort(id);
+    } else {
+      const { lessonId } = await readBody(request, 1024);
+      const position = typeof lessonId === "string" ? store.lessonPosition(build.courseId, lessonId) : 0;
+      if (lessonId != null && !position) return sendJson(response, 404, { error: "This lesson is unavailable." });
+      if (store.builds.attend(id, position)) courseWorker.wake();
+    }
+    response.writeHead(204, { "Cache-Control": "no-store" });
+    response.end();
+    return true;
+  }
+  if (method === "POST" && pathname === "/api/learn") {
+    const input = courseBuildRequestSchema.parse(await readBody(request, planBodyLimit));
+    const id = input.requestId ?? randomUUID();
+    const repeated = store.builds.get(id);
+    const existing = typeof input.courseId === "string" && input.courseId ? store.course(input.courseId) : null;
+    if (input.courseId && !existing) return sendJson(response, 404, { error: "This course is unavailable. Open it again from Courses." });
+    const parent = input.parentCourseId && store.course(input.parentCourseId);
+    if (!repeated && input.parentCourseId && !parent) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
+    if (parent && (existing || !input.outline || parent.id === id)) return sendJson(response, 400, { error: "Preview a new continuation plan first." });
+    if (input.outline && (existing || !matchesSize(input.outline, input.options))) {
+      return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
+    }
+    if (repeated && (repeated.courseId !== (existing?.id ?? id) || repeated.options.revision)) {
+      return sendJson(response, 409, { error: "This course request is already in use." });
+    }
+    const prior = existing ? store.builds.latest(existing.id) : null;
+    let selection;
+    let size;
+    try {
+      if (input.options?.provider && input.options.model) await registry.listModels();
+      selection = repeated ? registry.selectionFor(repeated.options, repeated.provider) :
+        input.options || input.provider || !prior ? registry.select(input.options, input.provider) :
+          registry.selectionFor(prior.options, prior.provider);
+      size = repeated?.options.size ?? input.options?.size ?? prior?.options.size ?? "auto";
+    } catch (error) { return sendJson(response, 422, { error: error.message }); }
+    const question = input.question;
+    const { build, busy } = store.builds.enqueue({
+      id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
+      provider: selection.provider, options: { ...selection, size, depth: input.options?.depth ?? prior?.options.depth,
+        language: input.options?.language ?? prior?.options.language, research: input.options?.research ?? prior?.options.research },
+      previousId: typeof input.previousId === "string" ? input.previousId : null,
+      previousActivity: Number.isInteger(input.previousActivity) ? input.previousActivity : null,
+      outline: input.outline,
+    }, existing);
+    if (busy) return sendJson(response, 409, { error: "This course already has lessons in progress." });
+    const course = store.course(build.courseId);
+    if (input.requestId) {
+      sendJson(response, 202, { course, build });
+      courseWorker.wake();
+      return true;
+    }
+    // Older clients can follow the same saved build with their existing stream.
+    const emit = beginStream(response);
+    emit({ type: "start", id, courseId: build.courseId, question });
+    let lastBody = "";
+    let lastMessage = "";
+    const tick = () => {
+      const latest = store.builds.get(id);
+      if (!latest || latest.state === "failed" || latest.state === "stopped") {
+        emit({ type: "error", message: latest?.message ?? "The course is unavailable." });
+        return response.end();
+      }
+      if (latest.state === "complete") {
+        emit({ type: "done", courses: store.courses(), view: store.courseView(build.courseId, latest.resultId) });
+        return response.end();
+      }
+      if (latest.message !== lastMessage) {
+        lastMessage = latest.message;
+        emit({ type: "status", message: lastMessage });
+      }
+      if (latest.previewBody && latest.previewBody !== lastBody) {
+        lastBody = latest.previewBody;
+        emit({ type: "text", title: latest.previewTitle, body: lastBody });
+      }
+    };
+    courseWorker.wake();
+    pollStream(response, shutdownSignal, tick, 650);
+    return true;
+  }
+  return false;
+}

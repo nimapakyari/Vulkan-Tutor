@@ -1,0 +1,370 @@
+import { expect, test, type Page } from "@playwright/test";
+import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
+
+async function lesson(page: Page, body: string, activities: ReturnType<typeof compileSceneRecipe>[] = []) {
+  const id = "teaching-quality-fixture";
+  const course = { id, title: "Applied practice", latestLessonId: id, resumeLessonId: id, lessonCount: 1, goal: "", updated: 1 };
+  const lesson = { id, courseId: id, title: "A fresh attempt", body, question: "Teach this", objective: "Use the method", activities, questions: [] };
+  const view = { course, lesson, lessons: [lesson], build: null, memory: { notes: [], skills: [], profile: [] } };
+  await page.route("**/api/bootstrap?*", (route) => route.fulfill({ json: { view, courses: [course], voice: false } }));
+  await page.route(/\/api\/course-builds(?:\?.*)?$/, (route) => route.fulfill({ json: { build: null, courses: [course] } }));
+  await page.route("**/api/course/" + id + "*", (route) => route.fulfill({ json: view }));
+  await page.route("**/api/attempt", (route) => route.fulfill({ json: { memory: view.memory } }));
+  await page.goto("/?course=" + id);
+}
+
+test("keeps the master sound switch in sync between the library and lesson frames", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ActualAudioContext = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const ambient = { supported: Boolean(ActualAudioContext), contexts: [] as AudioContext[], filters: [] as BiquadFilterNode[], chordNotes: 0 };
+    Object.defineProperty(window, "ambientTest", { value: ambient });
+    if (!ActualAudioContext) return;
+    class TrackedAudio extends ActualAudioContext {
+      constructor() { super(); ambient.contexts.push(this); }
+      createOscillator() { ambient.chordNotes++; return super.createOscillator(); }
+      createBiquadFilter() { const filter = super.createBiquadFilter(); ambient.filters.push(filter); return filter; }
+    }
+    window.AudioContext = TrackedAudio;
+  });
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", mode: "flow", title: "Signal", task: "Connect the relay.",
+    nodes: [["Start", "client", 23, 45], ["Relay", "server", 72, 45]] });
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "sound-test" }]);
+  const ambient = () => page.evaluate(() => {
+    const state = (window as unknown as { ambientTest: { supported: boolean; contexts: AudioContext[]; filters: BiquadFilterNode[]; chordNotes: number } }).ambientTest;
+    return { supported: state.supported, notes: state.chordNotes, state: state.contexts[0]?.state ?? "uncreated", cutoffs: state.filters.map((filter) => filter.frequency.value) };
+  });
+  const frame = page.frameLocator("iframe.activity-frame");
+  const muted = () => frame.locator("body").evaluate(() => (window as unknown as { any: { soundMuted: () => boolean } }).any.soundMuted());
+  const enable = () => page.getByRole("button", { name: "Enable sound", exact: true });
+  const mute = () => page.getByRole("button", { name: "Mute sound", exact: true });
+  await expect.poll(muted).toBe(true);
+  const { supported } = await ambient();
+  expect(await ambient()).toMatchObject({ notes: 0, state: "uncreated", cutoffs: [] });
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await enable().click();
+  if (supported) {
+    await expect.poll(ambient).toMatchObject({ state: "running", notes: 4 });
+    expect((await ambient()).cutoffs).toContain(900);
+  }
+  await page.locator(".library-course").filter({ hasText: "Applied practice" }).click();
+  await expect(mute()).toBeVisible();
+  await expect.poll(muted).toBe(false);
+  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(620);
+  await mute().click();
+  await expect.poll(muted).toBe(true);
+  if (supported) await expect.poll(ambient).toMatchObject({ state: "suspended" });
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await expect(enable()).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const choice = page.getByRole("combobox", { name: "Soundscape", exact: true });
+  await choice.selectOption("night");
+  await page.reload();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(choice).toHaveValue("night");
+  await page.keyboard.press("Escape");
+  await enable().click();
+  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(490);
+});
+
+test("checks normal and edge cases against an editable program and clears stale verdicts", async ({ page }) => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const checks = [
+    { name: "Typical input", check: "console.log(total([4, 6]))", expected: "10" },
+    { name: "Empty input", check: "console.log(total([]))", expected: "0" },
+  ];
+  await lesson(page, [fence + "task-javascript", "Fix total so it can add all items.", "--- starter ---",
+    "function total(values) { return values[0] + values[1]; }", "--- cases ---", JSON.stringify(checks), fence].join("\n"));
+  const editor = page.getByRole("textbox", { name: "Your code" });
+  await expect(page.locator(".lesson-code-bar")).toContainText("JavaScript");
+  const results = page.locator(".task-case-results");
+  await expect(editor).not.toContainText("--- cases ---");
+  await page.getByRole("button", { name: "Run test cases" }).click();
+  await expect(results).toContainText("1 of 2 cases passed");
+  await expect(results).toContainText("NaN");
+  await editor.fill("function total(values) { return values.reduce((sum, value) => sum + value, 0); }");
+  await expect(page.getByText("1 of 2 cases passed")).toHaveCount(0);
+  await page.getByRole("button", { name: "Run test cases" }).click();
+  await expect(results).toContainText("2 of 2 cases passed");
+});
+
+test("drags blocks and rewires an animated route, with keyboard movement and local persistence", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 820 });
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", title: "Request route", mode: "flow",
+    task: "Put the queue between the API and storage.", nodes: [["Web app", "client", 22, 27], ["Booking API", "server", 76, 28]],
+    links: [[0, 1]], tools: ["queue", "database"] });
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "canvas-flow" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const board = frame.locator("#canvas-board");
+  const from = frame.getByRole("button", { name: "Web app", exact: true });
+  const wire = frame.locator(".canvas-wire").first();
+  const packet = frame.locator(".canvas-packet").first();
+  const oldPath = await wire.getAttribute("d");
+  const handle = await from.boundingBox();
+  if (!handle) throw new Error("The Web app block is missing.");
+  const x = handle.x + 4;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + 65, { steps: 7 });
+  await page.mouse.up();
+  await expect(from).not.toHaveAttribute("data-position", "22,27");
+  await expect(wire).not.toHaveAttribute("d", oldPath!);
+  await frame.getByRole("button", { name: "Pause flow" }).click();
+  await expect(board).toHaveAttribute("data-paused", "");
+  await expect(packet).toHaveCSS("animation-play-state", "paused");
+  await frame.getByRole("button", { name: "Play flow" }).click();
+  await expect(board).not.toHaveAttribute("data-paused", "");
+  const offset = await packet.evaluate((node) => getComputedStyle(node).strokeDashoffset);
+  await expect.poll(() => packet.evaluate((node) => getComputedStyle(node).strokeDashoffset)).not.toBe(offset);
+  await frame.getByRole("button", { name: "Add", exact: true }).click();
+  const queue = frame.getByRole("button", { name: "Queue 1", exact: true });
+  const initial = await queue.getAttribute("data-position");
+  await queue.press("ArrowDown");
+  await expect(queue).not.toHaveAttribute("data-position", initial!);
+  const sourcePort = frame.getByRole("button", { name: "Connect Web app · right edge", exact: true });
+  const queuePort = frame.getByRole("button", { name: "Connect Queue 1 · left edge", exact: true });
+  await sourcePort.scrollIntoViewIfNeeded();
+  await queuePort.scrollIntoViewIfNeeded();
+  const a = await sourcePort.boundingBox();
+  const b = await queuePort.boundingBox();
+  if (!a || !b) throw new Error("A connection handle is missing.");
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await expect(frame.locator("#canvas-preview")).toHaveAttribute("d", /^M.+C/);
+  await expect(queue.locator("..")).toHaveAttribute("data-destination", "");
+  await page.mouse.up();
+  await expect(frame.locator("#canvas-preview")).toHaveAttribute("d", "");
+  await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "2");
+  await page.reload();
+  await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "2");
+  await expect(queue).toBeVisible();
+  await expect(from).not.toHaveAttribute("data-position", "22,27");
+  await sourcePort.press("Enter");
+  await expect(sourcePort).toHaveAttribute("aria-pressed", "true");
+  await queuePort.press("Enter");
+  await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "1");
+  await frame.getByRole("button", { name: "Reset" }).click();
+  await expect(queue).toHaveCount(0);
+  await expect(from).toHaveAttribute("data-position", "22,27");
+  for (const width of [1440, 680, 360]) {
+    await page.setViewportSize({ width, height: 850 });
+    const stage = await board.boundingBox();
+    const toolbar = await frame.locator("[data-any-controls]").boundingBox();
+    if (!stage || !toolbar) throw new Error("The board or toolbar is missing.");
+    expect(Math.abs(stage.x - toolbar.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(stage.width - toolbar.width)).toBeLessThanOrEqual(1);
+  }
+});
+
+test.describe("canvas on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 810 }, reducedMotion: "reduce" });
+
+  test("connects two tapped edges and cancels an unfinished connection", async ({ page }) => {
+    const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", mode: "flow", title: "Trace the claim", task: "Connect a claim to its evidence.",
+      nodes: [["Claim", "text", 22, 31], ["Evidence", "box", 74, 31]] });
+    await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "canvas-touch" }]);
+    const frame = page.frameLocator("iframe.activity-frame");
+    const claim = frame.getByRole("button", { name: "Connect Claim · right edge" });
+    const evidence = frame.getByRole("button", { name: "Connect Evidence · left edge" });
+    const block = frame.getByRole("button", { name: "Claim", exact: true });
+    const blockBounds = await block.boundingBox();
+    const portBounds = await claim.boundingBox();
+    if (!blockBounds || !portBounds) throw new Error("The block or its handle is missing.");
+    expect(blockBounds.x + blockBounds.width - portBounds.x).toBeLessThanOrEqual(2);
+    await claim.tap();
+    await expect(claim).toHaveAttribute("aria-pressed", "true");
+    await evidence.tap();
+    await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "1");
+    await expect(frame.locator(".canvas-packet")).toBeHidden();
+    await claim.tap();
+    await claim.press("Escape");
+    await expect(claim).toHaveAttribute("aria-pressed", "false");
+    await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "1");
+    expect(await frame.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
+});
+
+test("updates perpendicular height and area after moving the triangle on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 820 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", title: "Compare triangle areas", mode: "triangle",
+    task: "Move point C.", nodes: [["A", "point", 20, 70], ["B", "point", 80, 70], ["C", "point", 50, 30]] });
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "canvas-triangle" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const size = frame.locator("#canvas-reading");
+  await expect(size).toHaveAttribute("data-area", "12");
+  await frame.getByRole("button", { name: "C", exact: true }).press("ArrowRight");
+  await expect(size).toHaveAttribute("data-area", "12");
+  await frame.getByRole("button", { name: "C", exact: true }).press("Shift+ArrowUp");
+  await expect(size).toHaveAttribute("data-area", "15");
+  await frame.getByRole("button", { name: "B", exact: true }).press("Shift+ArrowUp");
+  await expect(size).toHaveAttribute("data-area", "13.4");
+  expect(await frame.locator("#canvas-grid").getAttribute("d")).not.toMatch(/^M52 20V/);
+  expect(await frame.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("computes inverse-square strength and handles coincident points", async ({ page }) => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", title: "Gravity", mode: "field",
+    task: "Move the probe to halve the distance.", nodes: [["Source", "circle", 28, 50], ["Probe", "point", 68, 50]] });
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "canvas-field" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const strength = frame.locator("#canvas-reading");
+  const probe = frame.getByRole("button", { name: "Probe" });
+  await expect(strength).toHaveAttribute("data-strength", "0.0625");
+  await probe.press("Shift+ArrowLeft");
+  await probe.press("Shift+ArrowLeft");
+  await expect(strength).toHaveAttribute("data-strength", "0.25");
+  await probe.press("Shift+ArrowLeft");
+  await probe.press("Shift+ArrowLeft");
+  await expect(strength).toHaveAttribute("data-strength", "undefined");
+  await expect(frame.locator("#canvas-vector")).toHaveAttribute("d", "");
+});
+
+test("keeps distinct drafts and sends the current audience to the tutor", async ({ page }) => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "register-shift", title: "Ask for more time", exampleLang: "en",
+    situation: "A deadline", intent: "Ask to deliver on Monday.", contexts: [
+      { person: "Teammate", relationship: "Peer", cue: "Are we still on for Friday?", sample: "Could I send it Monday?", why: "Keep the request direct." },
+      { person: "Project lead", relationship: "Decides the schedule", cue: "Send the draft on Friday.",
+        sample: "Would Monday work if I share the outline on Friday?", why: "Offer a way to review on time." },
+    ] });
+  await page.route("**/api/coach", (route) => route.fulfill({ json: {
+    result: { verdict: "met", feedback: "Name Monday and offer a first pass on Friday.", hint: "Offer an outline." },
+    memory: { notes: [], skills: [], profile: [] },
+  } }));
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "register-audience" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const draft = frame.getByRole("textbox", { name: "Your response" });
+  await expect(frame.getByRole("button", { name: "See a sample" })).toBeDisabled();
+  await draft.fill("Can I send it Monday?");
+  await frame.getByRole("button", { name: "Project lead" }).click();
+  await expect(draft).toHaveValue("");
+  await draft.fill("Could I send the draft on Monday instead?");
+  const request = page.waitForRequest((event) => event.url().endsWith("/api/coach"));
+  await frame.getByRole("button", { name: "Ask the tutor" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
+    answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
+  await expect(frame.locator("#register-feedback")).toContainText("offer a first pass");
+  await frame.getByRole("button", { name: "See a sample" }).click();
+  await expect(frame.locator("#register-sample")).toContainText("share the outline");
+  await page.reload();
+  await expect(draft).toHaveValue("Could I send the draft on Monday instead?");
+  await frame.getByRole("button", { name: "Teammate" }).click();
+  await expect(draft).toHaveValue("Can I send it Monday?");
+  await expect(frame.locator("#register-sample")).toBeHidden();
+});
+
+test("operates eight lesson components with mixed placement, narrow layout and reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 810 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const base = { v: 1, lang: "en" };
+  const sample = { heading: "Reserve a seat", detail: "Pick a seat near the front.", action: "Reserve" };
+  const recipes = [
+    { kind: "algorithm-sort", title: "Trace insertion", algorithm: "insertion", values: [7, 1, -3, 4] },
+    { kind: "buffer-trace", title: "Follow the queue", mode: "queue", operations: [
+      { op: "add", value: "A" }, { op: "add", value: "B" }, { op: "take" }, { op: "take" }, { op: "take" },
+    ] },
+    { kind: "ux-scale", title: "Compare the spacing", mode: "spacing", sample },
+    { kind: "palette-audit", title: "Audit the palette", sample, palettes: [
+      { name: "Soft", text: "#777777", surface: "#ffffff", accent: "#163b5c", onAccent: "#ffffff" },
+      { name: "Clear", text: "#000000", surface: "#ffffff", accent: "#000000", onAccent: "#ffffff" },
+    ] },
+    { kind: "focus-order", title: "Walk the form", elements: ["Email", "Apply", "Cancel"], orders: [
+      { label: "Reading order", sequence: [0, 1, 2] }, { label: "Grouped actions", sequence: [1, 2, 0] },
+    ] },
+    { kind: "source-compare", title: "Evaluate the result", claim: "Buses arrive every 15 minutes.",
+      sources: [
+        { label: "Operator", publisher: "Hypothetical timetable", year: "2026", excerpt: "There is a departure every 15 minutes.", verdict: "direct", evidence: "The operator states the interval." },
+        { label: "Forum", publisher: "Hypothetical forum", year: "2025", excerpt: "The bus came early on my trip.", verdict: "none", evidence: "One experience gives no interval." },
+      ] },
+    { kind: "step-motion", title: "Watch a signal move", caption: "The signal crosses a link.",
+      objects: [{ label: "Signal", tone: "active" }], frames: [
+        { label: "Input", note: "Signal leaves the sender.", positions: [{ at: [15, 40] }] },
+        { label: "Output", note: "Signal reaches the receiver.", positions: [{ at: [80, 40] }] },
+      ] },
+    { kind: "search-strategy", title: "Narrow the query", goal: "Find an official bus timetable.",
+      queries: [
+        { label: "Broad query", query: "bus arrivals", lesson: "Some hits are general advice.",
+          results: [{ title: "Travel forum", snippet: "Best buses in town." }] },
+        { label: "Operator filter", query: "Route 12 site:example.com", lesson: "The filter reduces irrelevant results.",
+          results: [{ title: "Route 12 timetable", snippet: "Weekdays 07:00 to 22:00." }] },
+      ] },
+  ];
+  await lesson(page, recipes.map((_, index) => "Inspect this example.\n\n<!-- any:practice " + (index + 1) + " -->").join("\n\n"),
+    recipes.map((recipe) => compileSceneRecipe({ ...base, ...recipe })));
+  const frame = (title: string) => page.frameLocator('iframe[title="' + title + '"]');
+  const reveal = (title: string) => page.getByRole("heading", { name: title, exact: true }).scrollIntoViewIfNeeded();
+  await reveal("Trace insertion");
+  await frame("Trace insertion").getByRole("slider", { name: "Step" }).press("End");
+  await expect(frame("Trace insertion").locator("[data-cell]")).toHaveText(["-3", "1", "4", "7"]);
+  await reveal("Follow the queue");
+  await frame("Follow the queue").getByRole("slider", { name: "Step" }).press("End");
+  await expect(frame("Follow the queue").locator("#lab-meter")).toHaveText("Nothing to remove");
+  await reveal("Compare the spacing");
+  await frame("Compare the spacing").getByRole("button", { name: "Open", exact: true }).click();
+  await expect(frame("Compare the spacing").locator("#lab-meter")).toContainText("48 px between groups");
+  await reveal("Audit the palette");
+  await expect(frame("Audit the palette").locator("#lab-meter")).toContainText("4.48:1 below AA");
+  await frame("Audit the palette").getByRole("button", { name: "Clear" }).click();
+  await expect(frame("Audit the palette").locator("#lab-meter")).toContainText("21.00:1 pass");
+  await reveal("Walk the form");
+  await frame("Walk the form").getByRole("button", { name: "Grouped actions" }).click();
+  await frame("Walk the form").getByRole("button", { name: "Next focus (simulation)" }).click();
+  await expect(frame("Walk the form").locator("#lab-focus-1")).toHaveAttribute("data-current", "true");
+  await reveal("Evaluate the result");
+  await frame("Evaluate the result").getByRole("button", { name: "Forum" }).click();
+  await expect(frame("Evaluate the result").locator("#lab-meter")).toContainText("No evidence");
+  await reveal("Watch a signal move");
+  const motion = frame("Watch a signal move");
+  await motion.getByRole("button", { name: "Next" }).click();
+  await expect(motion.locator("#lab-meter")).toContainText("reaches the receiver");
+  await expect(motion.locator("#lab-marker g")).toHaveAttribute("style", /translate\(363\.6px/);
+  expect(await motion.locator("#lab-marker g").evaluate((element) => element.getAnimations().length)).toBe(0);
+  await reveal("Narrow the query");
+  const search = frame("Narrow the query");
+  await search.getByRole("button", { name: "Operator filter" }).click();
+  await expect(search.getByText("Route 12 timetable")).toBeVisible();
+  await expect(search.getByText("Simulated results")).toBeVisible();
+});
+
+test("keeps an IELTS-sized chart near the control at desktop and mobile widths", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, kind: "chart", lang: "en", title: "Travel figures", control: "Choose a year",
+    graph: { labels: ["2020", "2022", "2024"], unit: "thousand trips", series: [{ name: "Rail", values: [20, 30, 42] }] } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await lesson(page, "Compare trips at each point.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator('iframe[title="Travel figures"]');
+  const chart = frame.locator("svg.scene-chart");
+  await expect(chart).toBeVisible();
+  expect((await chart.boundingBox())!.width).toBeLessThanOrEqual(560);
+  expect((await chart.boundingBox())!.height).toBeLessThanOrEqual(272);
+  await page.setViewportSize({ width: 350, height: 740 });
+  await expect.poll(async () => (await chart.boundingBox())!.width).toBeLessThan(350);
+  await frame.getByRole("slider", { name: "Choose a year" }).press("End");
+  await expect(frame.locator("#scene-value-0")).toHaveText("42");
+});
+
+test("recalls a phrase without a visible model, accepts a natural alternative and preserves the result", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, kind: "language-lab", lang: "en", exampleLang: "en", title: "At the ticket desk",
+    situation: "You need a ticket there and back.", turns: [
+      { target: "a return ticket", mode: "retrieve", task: "Recall the noun phrase for a ticket in both directions.",
+        accept: ["a return ticket", "a round-trip ticket"], sample: "I'd like a return ticket, please.", note: "Both versions include the return trip." },
+      { target: "polite request", mode: "write", task: "Ask if the ticket includes a seat.", sample: "Does the ticket include a seat?", note: "The question asks about a specific service." },
+    ] });
+  await lesson(page, "Use the phrases in realistic travel situations.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator('iframe[title="At the ticket desk"]');
+  const input = frame.getByRole("textbox", { name: "Your response" });
+  const check = frame.getByRole("button", { name: "Check phrase" });
+  await expect(frame.getByText("Recall the phrase")).toBeVisible();
+  await expect(frame.locator("#lab-example")).toBeHidden();
+  await input.fill("a single ticket");
+  await check.click();
+  await expect(frame.locator("#lab-check-status")).toContainText("Try again");
+  await input.fill("A round-trip ticket.");
+  await check.click();
+  await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
+  await frame.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(frame.getByRole("button", { name: "Review my writing" })).toBeVisible();
+  await frame.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(input).toHaveValue("A round-trip ticket.");
+  await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
+});

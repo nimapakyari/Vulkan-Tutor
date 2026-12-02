@@ -1,0 +1,186 @@
+import { useRef, useState } from "react";
+import { ArrowDownRight, ArrowRight, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
+import type { CourseSubject } from "../../../shared/contracts/course";
+import { openFromButton } from "../../ui/Dialog";
+import { LoaderGrid } from "../../ui/LoaderGrid";
+import type { Course } from "../../types";
+import { BidiText } from "../study/BidiText";
+import { activeBuild, courseLocked, pausedBuild } from "./buildRequests";
+import { DashboardField } from "./DashboardField";
+import { courseCover, courseSubject, subjectLabels } from "./courseCover";
+import { coursePlanTitle, type CoursePlanDraft } from "./useCoursePlans";
+import { SoundButton } from "../../ui/WorkspaceSound";
+
+type LibraryNode = { id: string; title: string; subject: CourseSubject; parent?: string | null } &
+  ({ kind: "plan"; draft: CoursePlanDraft } | { kind: "course"; course: Course });
+
+type Actions = {
+  onOpen: (id: string) => void;
+  onNew: (parent?: string) => void;
+  onRevise: (course: Course) => void;
+  onOpenPlan: (id: string) => void;
+  onDeletePlan: (draft: CoursePlanDraft) => void;
+  onDelete: (course: Course) => void;
+  onRetry: (id: string) => Promise<string | undefined>;
+  onStop: (id: string) => Promise<string | undefined>;
+};
+
+function cardId(id: string) { return "library-node-" + id; }
+
+export function CourseLibrary({ courses, drafts, loading, error, motion, onSettings, soundEnabled, onToggleSound, ...actions }: Actions & {
+  courses: Course[]; drafts: CoursePlanDraft[]; loading: boolean; error: string; motion: boolean; onSettings: () => void;
+  soundEnabled: boolean; onToggleSound: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
+  const reduce = useReducedMotion() || !motion;
+  const plans = drafts.filter(({ id }) => !courses.some((course) => course.id === id));
+  const nodes: LibraryNode[] = [
+    ...plans.map((draft): LibraryNode => {
+      const title = coursePlanTitle(draft);
+      return { kind: "plan", draft, id: draft.id, title, parent: draft.parentCourseId, subject: courseSubject(title, draft.question, draft.outline?.subject) };
+    }),
+    ...courses.map((course): LibraryNode => ({
+      kind: "course", course, id: course.id, title: course.title, parent: course.parentCourseId, subject: courseSubject(course.title, course.goal, course.subject),
+    })),
+  ];
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const normalise = (value: string) => value.normalize("NFKC").toLocaleLowerCase();
+  const term = normalise(search.trim());
+  const visible = nodes.filter(({ title, subject, parent }) => [title, subjectLabels[subject], parent && byId.get(parent)?.title]
+    .some((value) => value && normalise(value).includes(term)));
+  const visibleIds = new Set(visible.map(({ id }) => id));
+  const empty = !loading && !error && !nodes.length;
+
+  function jump(id: string) {
+    if (!visibleIds.has(id)) setSearch("");
+    requestAnimationFrame(() => {
+      const card = document.getElementById(cardId(id));
+      card?.scrollIntoView({ block: "center", behavior: reduce ? "instant" : "smooth" });
+      card?.querySelector<HTMLElement>(".library-course:not(:disabled), .course-retry, .course-delete")?.focus({ preventScroll: true });
+    });
+  }
+
+  return <LazyMotion features={domAnimation}>
+    <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
+      <div className="library-hero">
+        <DashboardField motion={motion} engaged={Boolean(term)} working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
+        <SoundButton dashboard enabled={soundEnabled} onClick={onToggleSound} />
+        <div className="library-hero-content">
+          <h1 id="library-title" className={empty ? "screen-reader-only" : undefined} tabIndex={-1}>What are you<br className="desktop-hero-break" /> curious about?</h1>
+          <div className="dashboard-launch">
+          <m.button className="primary-button new-course dashboard-create" type="button" disabled={loading || Boolean(error)} aria-haspopup="dialog"
+            whileHover={reduce ? undefined : { scale: 1.04 }} whileTap={reduce ? undefined : { scale: .96 }}
+            transition={{ type: "spring", stiffness: 410, damping: 25, mass: .62 }}
+            onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus size={19} strokeWidth={1.85} aria-hidden="true" />New course</m.button>
+          <button className="icon-button dashboard-settings glass-surface" data-glass type="button" aria-label="Settings" title="Settings"
+            aria-haspopup="dialog" onClick={(event) => openFromButton(event, onSettings)}><Settings2 size={19} aria-hidden="true" /></button>
+          </div>
+        </div>
+      </div>
+      {loading ? <div className="library-collection" role="status" aria-label="Loading courses">
+        <div className="library-list library-shelf library-loading" aria-hidden="true">
+          {[1, 2].map((row) => <div key={row} className="library-placeholder">
+            <span className="placeholder-icon" /><span className="placeholder-copy"><i /><i /></span>
+          </div>)}
+        </div>
+      </div> : error ? <div className="library-empty" role="alert">
+        <h2>Couldn’t load courses</h2><button className="secondary-button" type="button" onClick={() => window.location.reload()}>Try again</button>
+      </div> : !empty && <section className="library-collection" aria-labelledby="library-collection-title">
+        <div className="course-library-toolbar">
+          <h2 id="library-collection-title" className="library-shelf-title">Your courses</h2>
+          <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
+            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder="Search courses"
+              value={search} onChange={(event) => setSearch(event.target.value)} />
+            {search && <button type="button" className="icon-button" aria-label="Clear search" onClick={() => {
+              setSearch("");
+              searchField.current?.focus();
+            }}><X size={15} /></button>}
+          </div>
+        </div>
+        <ul className="library-shelf">
+          {visible.map((node) => <li key={node.id}>
+            <LibraryCard node={node} parent={node.parent ? byId.get(node.parent) : undefined} onJump={jump} {...actions} />
+          </li>)}
+        </ul>
+        {!visible.length && <p className="library-search-empty" role="status">No courses match this search.</p>}
+      </section>}
+    </main>
+  </LazyMotion>;
+}
+
+function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan, onDeletePlan, onDelete, onRetry, onStop }:
+  Actions & { node: LibraryNode; parent?: LibraryNode; onJump: (id: string) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const course = node.kind === "course" ? node.course : null;
+  const plan = node.kind === "plan" ? node.draft : null;
+  const building = activeBuild(course?.buildState);
+  const paused = pausedBuild(course?.buildState);
+  const waiting = course?.buildState === "waiting";
+  const locked = Boolean(course && courseLocked(course));
+  const revising = course?.buildKind === "revision";
+  const unfinished = Boolean(course?.buildTotal && course.buildState !== "complete" && (course.buildReady ?? 0) < course.buildTotal);
+  const phase = plan ? plan.pending === "plan" ? "Planning course" : plan.pending === "revision" ? "Revising plan" :
+    plan.pending === "build" ? "Queuing course" : plan.outline ? "Awaiting approval" : "Plan needs attention"
+    : building ? revising ? "Revising course" : course?.buildMessage === "Saving your request" ? "Saving your plan"
+      : /practice|interaction/i.test(course?.buildMessage ?? "") ? "Setting up the activity" : locked ? "Writing your first lesson" : "Preparing your next lesson"
+      : paused || waiting ? course?.buildMessage || "Build paused" : "";
+  const completed = course?.completedLessonCount ?? 0;
+  const total = revising ? course?.lessonCount ?? 0 : Math.max(course?.lessonCount ?? 0, course?.buildTotal ?? 0);
+  const emptyAfterLeaving = waiting && (!course?.lessonCount || course.buildSettled === 0);
+  const resumeAction = course?.buildState === "failed" ? "Retry build" : "Resume build";
+
+  async function apply(action: typeof onRetry) {
+    setPending(true);
+    setError("");
+    try { setError(await action(node.id) ?? ""); }
+    finally { setPending(false); }
+  }
+
+  return <article className="library-row" id={cardId(node.id)} data-subject={node.subject} data-course-id={node.id}
+    data-building={building || undefined} data-plan-phase={plan && (plan.pending ?? (plan.outline ? "approval" : "retry")) || undefined}>
+    <div className="course-card-art" aria-hidden="true">
+      <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
+    </div>
+    <div className="course-card-content">
+      {parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
+        <ArrowDownRight size={14} aria-hidden="true" /><span>From <bdi>{parent.title}</bdi></span>
+      </button>}
+      <button type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
+        onClick={(event) => plan ? openFromButton(event, () => onOpenPlan(node.id)) : onOpen(node.id)}>
+        <strong dir="auto"><BidiText text={node.title} /></strong>
+        <small className={"course-row-status" + (plan ? " plan-row-status" : "")} data-state={course?.buildState ?? undefined}>
+          {(building || plan?.pending) && <LoaderGrid />}{phase || (course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
+        </small>
+        <ArrowRight size={17} className="library-chevron" aria-hidden="true" />
+      </button>
+      <div className="course-card-footer">
+        {total > 0 && <progress className="resume-steps course-row-meter" aria-label="Lessons completed" max={total} value={completed} />}
+        <div className="course-row-actions">
+          {course && (paused || emptyAfterLeaving) && <button type="button" className="icon-button course-retry" title={resumeAction} disabled={pending}
+            aria-label={`${resumeAction} for ${node.title}`} onClick={() => void apply(onRetry)}>
+            {course.buildState === "failed" ? <RotateCcw size={16} /> : <Play size={16} />}
+          </button>}
+          {course && (building || (waiting && !emptyAfterLeaving)) && <button type="button" className="icon-button" title="Stop build"
+            aria-label={`Stop build for ${node.title}`} disabled={pending || !course.buildId || course.buildMessage === "Saving your request"}
+            onClick={() => void apply(onStop)}><Pause size={16} /></button>}
+          {course && !locked && course.lessonCount > 0 && <>
+            <button type="button" className="icon-button" title="Continue as new course" aria-haspopup="dialog"
+              aria-label={`Continue as new course: ${node.title}`} onClick={(event) => openFromButton(event, () => onNew(node.id))}><GitBranch size={17} /></button>
+            <button type="button" className="icon-button" title={!revising && unfinished ? "Finish building this course to revise it" : "Revise course"} aria-haspopup="dialog"
+              aria-label={`Revise course: ${node.title}`} disabled={building || waiting || (!revising && unfinished)}
+              onClick={(event) => openFromButton(event, () => onRevise(course))}><PencilLine size={16} /></button>
+          </>}
+          <button type="button" className="icon-button course-delete" title={plan ? "Discard plan" : "Delete course"} aria-haspopup="dialog"
+            aria-label={`${plan ? "Discard plan" : "Delete course"}: ${node.title}`}
+            disabled={plan?.pending === "build" || course?.buildMessage === "Saving your request"}
+            onClick={(event) => openFromButton(event, () => plan ? onDeletePlan(plan) : course && onDelete(course))}><Trash2 size={16} /></button>
+        </div>
+      </div>
+      {(plan || building) && <span className="screen-reader-only" role="status">{phase}</span>}
+      {error && <p className="course-row-error" role="alert">{error}</p>}
+    </div>
+  </article>;
+}

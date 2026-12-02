@@ -1,0 +1,112 @@
+# Architecture
+
+```mermaid
+flowchart LR
+    UI["Courses, Study, Saved"] --> API["HTTP routes and SSE"]
+    API --> Commands["Build, answer, practice, save"]
+    Commands --> SQLite["SQLite repositories"]
+    Commands --> Models["Model registry and work lanes"]
+    Commands --> Browser["Offline Chromium validation"]
+    Models --> Adapters["Codex, OpenClaw, AI SDK, demo"]
+    SQLite --> API
+```
+
+The server is a Node process on loopback. The frontend is React and Vite. Shared Zod contracts describe build inputs, plans, saved items, attempts and generation events. There is one local SQLite database per environment.
+
+| Boundary | Code |
+| --- | --- |
+| Bootstrap, route selection, transport | [src/main.tsx](../src/main.tsx), [src/app](../src/app) |
+| Course outline, lesson content, conversation and memory | [src/features/study](../src/features/study) |
+| Practice canvas, bridge, tools and loading | [src/features/practice](../src/features/practice), [shared/practice](../shared/practice) |
+| Courses, options and notes | [src/features](../src/features) |
+| HTTP and streaming | [server/api.mjs](../server/api.mjs), [server/http](../server/http) |
+| Application operations | [server/modules](../server/modules) |
+| Model, browser and SQLite adapters | [server/adapters](../server/adapters) |
+| Wire contracts | [shared/contracts](../shared/contracts) |
+
+## Course generation
+
+Course planning uses a cancellable request that returns a structured outline. A revision can replace the whole plan or update just the chosen lesson. Approval queues the exact outline using a client-generated request ID so the job survives a lost response. The job records the selected model and options, its next-lesson limit and the last saved checkpoint. Entering a ready lesson authorizes the next one. Continued attendance while the app is visible renews a 45-second limit. A leave request or expired attendance cancels ongoing work. Learners can also stop and resume explicitly.
+
+The worker commits each complete lesson and its checkpoint in one transaction and then prepares any planned interaction. A lesson without an interaction settles immediately. Process leases allow interrupted work to continue from the checkpoint. Older jobs and extensions retain their automatic generation behavior. A hosted connection has separate limits of two course turns, two practice turns and one interactive turn. A local connection has one slot and starts queued questions ahead of queued lessons.
+
+SQLite events are replayable by SSE event ID. A connection refreshes the current view when it opens and after updates. Requests use backoff polling when the feed disconnects. UI drafts and the active study tab are scoped to the workspace. TanStack Query manages fetched course views and the saved, source and model catalogs.
+
+## Interactive practice
+
+The approved outline records the learner action, observable consequence and optional scene kind. A lesson can also name and count up to twenty separate built-in scenes, including a mix of kinds. The lesson writer returns `:::scene JSON` for one scene or one `:::scene N JSON` line per numbered Markdown anchor. The worker stores the recipes with the lesson. The reading API sends the compiled activities and count, and keeps the authored source out of the reading response. A lesson can omit practice when it adds no value.
+
+The builder verifies the numbered slots independently and keeps their order. If slots fail, it can request the missing replacements together in one bounded repair turn. A single-scene revision updates its recipe and activity in the same SQLite transaction and preserves other activity IDs and state. The reading page initially mounts nearby scenes for longer sequences and opens later ones as the learner approaches them. Twenty compact vocabulary scenes use the same runtime and local artwork. Learners switch between two situations and reveal each meaning when ready.
+
+[The scene contract](../shared/contracts/scene.ts) bounds the payload. [The renderer](../server/modules/practice/recipe.mjs) turns the data into trusted templates with shared styles and derives their browser verification from the renderer's semantics. Refraction calculates paths from the media and angle. The diagram renderer composes shapes and arrows, the chart shows the values under inspection, dialogue changes both sides of a conversation, and writing lets learners compare their draft with an example. An editable example uses the local JavaScript interpreter. An inline quiz reports feedback through the shared grading bridge. Images and a separate model call are unnecessary for these built-ins. A missing or invalid scene gets at most one bounded repair request before falling back to the lesson.
+
+The [canvas](../server/modules/practice/recipeCanvas.mjs) takes a compact list of blocks and links. The same renderer handles many subjects, from a packet route or an argument map to layout alignment, triangle measurements and an inverse-square field. Drag from a block’s edge or select two edges to connect. The learner’s edits stay local. The model selects icons and positions, while the browser draws and animates the connections and computes the measurements. Other reusable tools follow the same rule: a chart serves a measured comparison or trend in any subject.
+
+The [audience exercise](../server/modules/practice/recipeRegister.mjs) keeps the learner’s drafts for two audiences. It reveals examples after an attempt and sends the selected audience, intent and draft through the course tutor only when requested.
+
+The [RC lab](../server/modules/practice/recipeRc.mjs) accepts a fixed initial voltage, source, source resistance and capacitance, plus three selectable parallel loads. The same ideal first-order model supplies the plotted trace, signed cursor voltage, final voltage and time constant. The frame draws the curves from the settings locally and keeps the time and voltage scales stable across runs. Playback is optional, with keyboard scrubbing and discrete stepping for reduced motion. The browser verifier independently checks the voltage divider and parallel resistance arithmetic using the configured values. No optional activity library is needed.
+
+The [word placement scene](../server/modules/practice/recipeFocus.mjs) receives a sentence as short phrases and two or three permitted locations for an exclusive word. Each location has a contextual reading and one illustrated alternative that it rules out. The frame moves the same word by pointer, tap or keyboard while preserving the order of the surrounding words. The sentence and its illustrations follow the example language. Instructions and feedback use the course language. The original SVG illustrations and motion run locally. The browser verifier checks the same meaning change by drag and keyboard.
+
+The [tense timeline](../server/modules/practice/recipeTenseTimeline.mjs) gives a finished reporting window and a larger window that reaches the present. The recipe specifies how many events are earlier than the finished window. The renderer derives each event position, highlights the subset inside the selected window, and keeps both drafts separately. The schematic is local CSS and HTML. It respects reduced motion and requires no interaction library.
+
+The [voice shift](../server/modules/practice/recipeVoiceShift.mjs) keeps the roles in a transitive event stable as the learner moves the affected thing to the front. The verb changes to `be` plus the participle, an optional time expression remains visible, and the learner can omit the by-phrase. Motion stops when the reader prefers reduced motion.
+
+The [reply scene](../server/modules/practice/recipeCompose.mjs) assembles a spoken turn from a small bank of phrases. Its recipe contains one or more acceptable replies and can describe one likely misunderstanding. The listener's response and a cue explain that interpretation. When exactly one piece distinguishes the replies, the draft highlights it. The sandbox grades the authored variants locally and retains the editable draft on reload. Phrase direction follows the language being practiced, and the feedback follows the teaching language.
+
+The [language workshop](../server/modules/practice/recipeLanguageLab.mjs) can reuse one scene for up to six related targets. The outline lists the groups, and the builder compares each authored target with the approved list in order. Each turn retains its own draft and can ask a learner to respond in writing, speak, or rewrite an utterance to change its meaning or register. The essay turn adds a word count. The speaking turn can time preparation and speech. Writing prompts, model replies and feedback use English. Timers, editing and authored samples run locally.
+
+The [writing feedback control](../shared/practice/writingFeedback.ts) works with new and saved writing, language workshop and grammar scenes. The learner chooses when to send a draft. The bridge submits the task and its relevant evidence, including chart rows and units for a visual report. The server uses the course’s configured model. The response can return up to three edits whose original text appears in the submitted draft. The interface keeps the draft editable and marks feedback from an earlier version. The formative review stays outside scored course attempts.
+
+The [course quiz](../server/modules/practice/recipeCourseQuiz.mjs) renders validated question data locally. Each request includes a lesson range, exact count from 1 to 24, difficulty, mixed or single format, and optional instructions. The model supplies four-option items and short fill-ins. The shared grading bridge checks answers and saves attempts. Learners can resume saved quizzes, including those created with the older renderer.
+
+[Question follow-ups](../server/modules/practice/questionPractice.mjs) start when the learner requests practice below a saved tutor answer. The course model proposes one fresh case or a brief note when practice would add little. The server verifies the built-in scene and saves it with the question. Reopening reads the saved copy. Closing the exercise cancels an active request, and queued follow-ups run behind ordinary lesson and tutor turns on a local model.
+
+The [reading workshop](../server/modules/practice/recipeReadingEvidence.mjs) keeps an original passage in view while the learner marks sentences and checks a claim. True and false answers have authored sentence references. Not Given uses a reason naming the missing information. The built-in retains each item's evidence selections and explains the result locally.
+
+Chart recipes use `graph.type` to choose `bar` for categories or `line` for equally spaced observations. An omitted type defaults to line. Bar charts group adjacent bars around a shared zero, including negative values. The category buttons and the figure share one selection. Line charts use a native slider to read the series at the same moment. A two-series chart computes the second value minus the first and marks the selected gap. Writing activities can use the same graph data with a static figure and a data table.
+
+### Lesson layout
+
+The reading page renders standard Markdown, semantic highlights and optional TeX. KaTeX is loaded when a lesson uses math, and the same load is shared across its sections. A pair of parallel explanations can use `<!-- any:columns -->`, `<!-- any:column -->` and `<!-- /any:columns -->` on separate lines. The displayed columns retain their authored order when stacked. Highlights use `==blue|words==` and the companion mint, violet, amber and rose tones. Fenced examples keep their literal content. The renderer discards incomplete layout markers and keeps the surrounding text.
+
+The [writing scene](../server/modules/practice/recipeWriting.mjs) keeps the chart or illustration with the editable sentence. The writer can supply short self-checks and a reason for the example. The sample and response use the target language, while the surrounding controls use the teaching language. The frame holds the first version when the learner opens the sample, and saves that version, the current draft and the checklist in browser storage.
+
+The [guitar scene](../server/modules/practice/recipeFretboard.mjs) maps open strings and five selected frets with [standard-tuning pitch calculations](../shared/practice/fretboard.ts). It takes a short learning task and an optional starting reference. That reference must have a second playable position in the displayed window. The frame uses a native table and one keyboard tab stop, with arrows to move and Enter or Space to pluck. Two locally synthesized plucks share the same frequency at a unison, with different harmonic envelopes for each string. Playback uses Web Audio where available and a generated PCM wave through the browser's media player elsewhere. Muted use keeps the position, pitch and comparison readable.
+
+Adding `compact` to a practice marker reduces its presentation in the reading flow. Consecutive practice markers form one exercise, and each scene has its own controls and state. The embedded iframe uses the reading surface as its background. The figure can still supply a distinct surface where the subject requires one, such as the two media in a refraction lab.
+
+OpenAI's Intelligent UI and Apps examples are references for blending instruction and controls and separating widget data from rendering. Vulkan keeps its independent templates and styling. The public Apps SDK UI package provides CSS tokens and accessible interface primitives for ChatGPT apps. [Intelligent UI announcement](https://openai.com/index/gpt-6-for-everyone/) · [OpenAI UI integration pattern](https://developers.openai.com/plugins/build/chatgpt-ui) · [Apps SDK UI](https://github.com/openai/apps-sdk-ui) · [Official example gallery](https://github.com/openai/openai-apps-sdk-examples)
+
+A scene that needs an original simulation, illustration or local library can use the custom path. Vulkan checks the authored syntax and manifest, then exercises it in the same offline Chromium sandbox. The manifest can verify a click, key, selection, text edit or drag at wide and narrow widths. It can independently calculate a numeric result from a fixed test case. Numbered scenes must all verify to stay aligned with the text. Vulkan makes one repair attempt, then preserves existing scenes or offers a reading exercise tied to the lesson goal. The browser also offers this fallback if a scene fails at runtime or a local tool bundle is unavailable.
+
+To add a built-in, extend the scene contract, describe its learning use in the planning prompt, and supply a renderer with a keyboard action and a visible result to verify. Add a fixture to `tests/scene-recipes.test.mjs` to exercise the same runtime used in lessons at both widths.
+
+| Learning task | Local tools |
+| --- | --- |
+| Change a coefficient, compare data or explore a circuit | Start with native controls and SVG. Load D3 for axes, scales and meaningful dragging. Derive schematic labels and visual values from the same equation. [D3 scales](https://d3js.org/d3-scale/linear) · [D3 dragging](https://d3js.org/d3-drag) |
+| Explore collisions, trajectories or orbital viewpoints | Use CSS or Motion when movement explains a change. Load Matter.js for 2D collisions and constraints. Use Three.js when the viewpoint matters and keep a 2D equivalent for browsers without WebGL 2. [Motion](https://motion.dev/docs/animate) · [Matter.js](https://brm.io/matter-js/docs/classes/Engine.html) · [Three.js](https://threejs.org/docs/pages/WebGLRenderer) |
+| Study color, play a fretboard or practice typing | Use SVG or Canvas for diagrams and color samples. Declare `art` for the local painting and its sample function. Use Web Audio for notes triggered by the learner and keep a visible note label. Use native text input for typing and listen for completed input so composition works. [Canvas](https://html.spec.whatwg.org/multipage/canvas.html) · [Web Audio](https://www.w3.org/TR/webaudio-1.0/) · [Input Events](https://www.w3.org/TR/input-events-2/) |
+| Edit and run a beginner code example | Declare `code` and call `AnyCode.run(source)`. It parses and interprets initialized `let` and `const`, simple literals, arithmetic, strict equality and `console.log` with bounded input, depth and output. It returns `{output, error}` for display as text. Richer programs can use labeled step-by-step traces. |
+
+The ten course covers are original geometric illustrations. Their [renderer](../scripts/render-course-covers.mjs) draws them locally with Canvas and exports the bundled WebP files.
+
+The optional `art` bundle includes a 330-pixel public-domain reproduction of Vincent van Gogh’s *The Bedroom* (1889), Art Institute of Chicago, Helen Birch Bartlett Memorial Collection. `AnyArt.bedroom` supplies the image, alt text and display credit. `await AnyArt.colorSampler(image)` returns a function that samples the displayed reproduction at normalized image coordinates. Samples describe the digitized image. Other paintings need their own vetted local asset. [Museum record](https://www.artic.edu/artworks/28560/the-bedroom) · [Reproduction and rights](https://commons.wikimedia.org/wiki/File:1926.417_-_The_Bedroom_Vincent_van_Gogh_1889.jpg)
+
+The iframe uses a sandbox with an opaque origin and a content security policy that blocks external resources. Before authored code runs, the bridge transfers a private message port. The host checks the originating frame and token at setup and validates messages on that port. `window.any.check` reports fixed-answer work. `window.any.coach` grades open responses. `window.any.markHelp` records the level of assistance. Activity IDs identify snapshots and saved practice can open the stored snapshot.
+
+The verifier runs at most two separate sandboxed Chromium processes and creates a fresh offline context for each activity. Separate processes keep simultaneous keyboard and pointer checks from competing for focus. The queue rotates between lessons, and stopping a request removes its queued checks and closes its active contexts. Batch repairs and saved activities preserve the lesson's authored order.
+
+## Tutor memory and sources
+
+Learner statements require a quote from the request. Practice records include skill, outcome, assistance, and a misconception when the activity identifies one. The tutor gets bounded context relevant to the current course. Proposals preview a review lesson based on observed difficulty and add it to the end only when applied. The operation uses the proposal ID as its job ID so repeated application cannot duplicate a lesson.
+
+Saved items keep the lesson and content version, the original excerpt and section anchor, a category, and an optional note. Repeating the same save returns the current entry. The course goal can include reference excerpts. A read-only route resolves citations from previously stored sources, and their FTS5 index retains normalized text for search.
+
+## Interface
+
+Manrope is bundled locally. Styles and tokens define reading surfaces, keyboard focus, motion and the activity palette. Lessons use a single reading column with activities interleaved at their authored Markdown markers. The floating toolbar contains the lesson picker, quiz, saved items and course memory. A floating bookmark appears above selected text. The keyboard shortcut is Alt+Shift+S. Settings opens beside New course and owns provider and model choices. Course creation exposes web research. Dialogs and menus restore focus when they close.
+
+## Local data
+
+Numbered feature migrations run in SQLite transactions with foreign keys and WAL enabled. Validate upgrades against an idle copy or SQLite backup before moving real courses. Keep `any.sqlite` and its WAL checkpoint consistent when making a copy. Port 4391 is the default for this version. Point `ANY_STATE_DIR` to a distinct location when running alongside another version.
