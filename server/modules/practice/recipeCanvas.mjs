@@ -19,7 +19,7 @@ const shapes = {
   bolt: '<path d="M13 2 4 14h7l-1 8 10-12h-7z"/>', point: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
 };
 
-function mountCanvas({ mode, nodes, links, palette, labels, names }) {
+function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) {
   const get = (id) => document.getElementById(id);
   const board = get("canvas-board");
   const numbers = new Intl.NumberFormat(board.closest("[lang]").lang.split("-")[0], { maximumFractionDigits: mode === "field" ? 4 : 2 });
@@ -159,6 +159,16 @@ function mountCanvas({ mode, nodes, links, palette, labels, names }) {
     }
     get("canvas-vector").setAttribute("d", vector);
     const strength = distance ? 1 / (units * units) : null;
+    const { left, top, width, height, near, far } = fieldPlot;
+    const marker = get("gravity-marker");
+    const withinPlot = units >= near && units <= far;
+    marker.toggleAttribute("hidden", !withinPlot);
+    if (withinPlot) {
+      const x = left + width * (units - near) / (far - near);
+      const y = top + height * (1 - strength);
+      marker.setAttribute("transform", `translate(${x} ${y})`);
+      marker.querySelector("path").setAttribute("d", `M0 0v${top + height - y}`);
+    }
     result.dataset.strength = strength === null ? "undefined" : String(strength);
     result.textContent = `${labels.distance} ${numbers.format(units)} · ${labels.strength} ${strength === null ? "—" : numbers.format(strength)}`;
   }
@@ -397,6 +407,26 @@ function mountCanvas({ mode, nodes, links, palette, labels, names }) {
   render();
 }
 
+function gravityChart({ left, top, width, height, near, far }) {
+  const x = (distance) => left + width * (distance - near) / (far - near);
+  const y = (strength) => top + height * (1 - strength);
+  const points = Array.from({ length: 61 }, (_, index) => {
+    const distance = near + (far - near) * index / 60;
+    return x(distance).toFixed(2) + " " + y(1 / distance ** 2).toFixed(2);
+  });
+  const curve = "M" + points.join("L");
+  return `<div class="gravity-plot"><strong>Field strength</strong>
+    <svg viewBox="0 0 284 157" role="img" aria-label="Relative field strength, one over distance squared. The dot shows the probe reading.">
+      <path class="gravity-ticks" d="M${left} ${y(1)}H${x(far)}M${left} ${y(.5)}H${x(far)}M${left} ${y(0)}H${x(far)}"/>
+      ${[1, .5, 0].map((value) => `<text x="${left - 7}" y="${y(value) + 4}" text-anchor="end">${value}</text>`).join("")}
+      ${[1, 4, 8, 12].map((value) => `<text x="${x(value)}" y="144" text-anchor="middle">${value}</text>`).join("")}
+      <path class="gravity-area" d="${curve}V${y(0)}H${left}Z"/>
+      <path class="gravity-curve" d="${curve}"/>
+      <g id="gravity-marker"><path/><circle r="5"/></g>
+    </svg>
+    <small>Distance from the star</small></div>`;
+}
+
 export function canvasScene({ mode, task, nodes, links = [], tools, lang }) {
 
   const names = Object.fromEntries(canvasTools.map((key, i) => [key, (key[0].toUpperCase() + key.slice(1))]));
@@ -416,14 +446,17 @@ export function canvasScene({ mode, task, nodes, links = [], tools, lang }) {
   const [x, y] = nodes[0].slice(2, 4);
   const arrow = x > 82 ? "ArrowLeft" : "ArrowRight";
   const position = `${x + (arrow === "ArrowLeft" ? -2 : 2)},${y}`;
+  const fieldPlot = mode === "field" ? { left: 32, top: 21, width: 231, height: 101, near: 1, far: 12 } : undefined;
   return {
-    figure: `<figcaption id="canvas-task">${html(task)}<span id="canvas-hint" aria-live="polite">${html(palette.length ? labels.ports : labels.keys)}</span></figcaption>
+    figure: `<figcaption id="canvas-task">${html(task)}${fieldPlot ? "" :
+      `<span id="canvas-hint" aria-live="polite">${html(palette.length ? labels.ports : labels.keys)}</span>`}</figcaption>
+      ${fieldPlot ? '<div class="gravity-model">' : ""}
       <div id="canvas-board" data-mode="${mode}" data-canvas-layout="aligned" data-any-object role="group" aria-labelledby="canvas-task" dir="ltr">
         <svg class="canvas-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          ${mode === "field" ? '<g id="canvas-field-rings"><circle r="14"/><circle r="27"/><circle r="40"/></g><path id="canvas-vector"/>' : ""}
+          ${mode === "field" ? '<defs><radialGradient id="gravity-halo"><stop stop-color="#f8ad61" stop-opacity=".38"/><stop offset="1" stop-color="#fdab77" stop-opacity="0"/></radialGradient></defs><g id="canvas-field-rings"><circle class="gravity-halo" r="52" fill="url(#gravity-halo)"/><circle r="10"/><circle r="20"/><circle r="40"/><circle r="60"/></g><path id="canvas-vector"/>' : ""}
           <path id="canvas-polygon"/><path id="canvas-grid"/></svg>
         ${palette.length ? '<svg id="canvas-routes" class="canvas-lines" aria-hidden="true"><g id="canvas-edges"/><path id="canvas-preview"/></svg>' : ""}
-        <div id="canvas-nodes"></div></div>${icons}`,
+        <div id="canvas-nodes"></div></div>${fieldPlot ? gravityChart(fieldPlot) + "</div>" : ""}${icons}`,
     controls:
       (palette.length ? `<div class="canvas-add"><select id="canvas-tool" aria-label="${html(labels.tool)}">${palette.map((type) =>
         `<option value="${type}">${html(names[type])}</option>`).join("")}</select><button id="canvas-add" type="button">${svgIcon('<path d="M12 5v14M5 12h14"/>')}${html(labels.add)}</button></div>` : "") +
@@ -434,14 +467,14 @@ export function canvasScene({ mode, task, nodes, links = [], tools, lang }) {
       { action: "key", control: "canvas-node-0", key: arrow, verify: [{ target: "canvas-board", attribute: "data-first-position", expected: position }] },
       { action: "click", control: "canvas-reset", verify: [{ target: "canvas-board", attribute: "data-first-position", expected: `${x},${y}` }] },
     ],
-    mount: mountCanvas, data: { mode, nodes, links: links.map(([from, to, kind]) => [from, to, kind ?? (mode === "flow" ? "flow" : "line")]), palette, labels, names },
+    mount: mountCanvas, data: { mode, nodes, links: links.map(([from, to, kind]) => [from, to, kind ?? (mode === "flow" ? "flow" : "line")]), palette, labels, names, fieldPlot },
     style: canvasStyle,
   };
 }
 
 const canvasStyle = `
   html .recipe[data-scene-kind="canvas"] { inline-size:min(100%,42.5rem); margin-inline:auto; justify-self:center; }
-  html .recipe[data-scene-kind="canvas"]:has(#canvas-board:is([data-mode="triangle"],[data-mode="field"])) { inline-size:min(100%,24rem); }
+  html .recipe[data-scene-kind="canvas"]:has(#canvas-board[data-mode="triangle"]) { inline-size:min(100%,24rem); }
   html .recipe[data-scene-kind="canvas"] > [data-any-figure] { padding:0; background:transparent; display:grid; gap:.55rem; }
   .recipe #canvas-task { display:grid; gap:.08rem; color:var(--ink); font-size:.97rem; font-weight:750; }
   .recipe #canvas-task span { color:var(--muted); font-size:.77rem; font-weight:580; min-block-size:2.05em; align-content:center; }
@@ -459,7 +492,7 @@ const canvasStyle = `
   .recipe .canvas-packet:nth-child(even) { animation-delay:-1.05s; }
   .recipe [data-paused] .canvas-packet { animation-play-state:paused; }
   .recipe #canvas-grid { fill:none; stroke:#6c63a1; stroke-width:1.3; stroke-dasharray:3 4; }
-  .recipe #canvas-field-rings circle { fill:none; stroke:#8298be; stroke-opacity:.35; vector-effect:non-scaling-stroke; }
+  .recipe #canvas-field-rings circle:not(.gravity-halo) { fill:none; stroke:#a7cef5; stroke-opacity:.35; vector-effect:non-scaling-stroke; }
   .recipe #canvas-vector { fill:none; stroke:#3d62b0; stroke-width:2.5; }
   .recipe #canvas-polygon { fill:#80b8eba0; stroke:#3f75a8; stroke-width:2; }
   @keyframes canvas-route { from { stroke-dashoffset:calc(var(--route-length) + 7px) } to { stroke-dashoffset:0 } }
@@ -490,6 +523,48 @@ const canvasStyle = `
   .recipe .canvas-node[data-tone="stone"] { --piece:#f2f1ed; --piece-line:#c5c3c0; --piece-ink:#4d5666; }
   .recipe .canvas-node svg { inline-size:clamp(13px,3.5vw,22px); fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
   .recipe .canvas-node bdi { max-inline-size:100%; font-size:clamp(.58rem,1.7vw,.76rem); font-weight:800; line-height:1.15; overflow-wrap:anywhere; }
+  .recipe:has(.gravity-model) { grid-template-columns:minmax(0,1fr) auto; }
+  .recipe:has(.gravity-model) > [data-any-figure] { grid-column:1/-1; }
+  .recipe:has(.gravity-model) > [data-any-controls] { grid-area:2/2; }
+  .recipe:has(.gravity-model) > [data-any-result] { grid-area:2/1; align-self:center; min-inline-size:0; }
+  .recipe:has(.gravity-model) #canvas-task { margin:0; color:var(--body-ink); font-size:.875rem; font-weight:680; }
+  .recipe .gravity-model {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(.5rem,2vw,1.1rem);
+    padding:clamp(.5rem,2vw,1rem); border:1px solid #2e4568; border-radius:var(--radius-control);
+    background:linear-gradient(146deg,#182b4b,#0c172e);
+  }
+  .recipe #canvas-board[data-mode="field"] {
+    border-color:#49648a; background:radial-gradient(circle,#c3dbf080 .6px,transparent 1px) 2px 6px / 21px 23px,
+      radial-gradient(circle,#9cbfdf58 .75px,transparent 1.1px) 9px 5px / 31px 29px,#101e37;
+  }
+  .recipe [data-mode="field"] #canvas-grid { stroke:#9fb9db; stroke-opacity:.64; }
+  .recipe [data-mode="field"] #canvas-vector { stroke:#90f0df; }
+  .recipe [data-mode="field"] .canvas-piece { inline-size:clamp(44px,17%,58px); }
+  .recipe [data-mode="field"] .canvas-node { min-block-size:44px; aspect-ratio:1; }
+  .recipe [data-mode="field"] .canvas-node[data-shape="circle"] {
+    --piece-line:#ffbd80; --piece-ink:#3b2013;
+    background:radial-gradient(circle at 34% 30%,#fff5bf,#ffc975 53%,#ea7b4d 94%);
+    box-shadow:0 0 23px #ffac6270;
+  }
+  .recipe [data-mode="field"] .canvas-node[data-shape="point"] {
+    --piece:#b6f1e4; --piece-line:#c6fff0; --piece-ink:#10352e;
+    box-shadow:0 0 16px #91e8d350;
+  }
+  .recipe .gravity-plot { min-inline-size:0; padding-inline:clamp(.1rem,1vw,.65rem); color:#f1f7ff; text-align:start; }
+  .recipe .gravity-plot strong { font-size:.86rem; }
+  .recipe .gravity-plot small { display:block; color:#b4c9e6; font-size:.75rem; text-align:center; }
+  .recipe .gravity-plot svg { display:block; inline-size:100%; min-inline-size:0; block-size:auto; }
+  .recipe .gravity-plot text { fill:#b4c9e6; font-size:13px; font-variant-numeric:tabular-nums; }
+  .recipe .gravity-ticks { fill:none; stroke:#435b7e; }
+  .recipe .gravity-area { fill:#5c9bdf; opacity:.2; }
+  .recipe .gravity-curve { fill:none; stroke:#a0ccff; stroke-width:2.5; stroke-linecap:round; }
+  .recipe #gravity-marker path { stroke:#98e9d8; stroke-dasharray:3 3; }
+  .recipe #gravity-marker circle { fill:#98e9d8; stroke:#142644; stroke-width:2; }
+  @media(max-width:480px) {
+    .recipe .gravity-model { grid-template-columns:minmax(0,1fr); }
+    .recipe .gravity-model #canvas-board { max-inline-size:18rem; }
+    .recipe .gravity-plot svg { max-block-size:9.25rem; }
+  }
   .recipe button.canvas-node[data-shape="point"],.recipe button.canvas-node[data-shape="circle"] { border-radius:50%; }
   .recipe .canvas-piece:has([data-shape="point"]) { inline-size:44px; }
   .recipe button.canvas-node[data-shape="point"] { min-block-size:44px; padding:0; }

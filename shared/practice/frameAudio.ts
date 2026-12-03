@@ -1,8 +1,24 @@
 // Serialized inside the isolated activity document.
 export function installFrameAudio(initialMuted: boolean) {
+  const activityLevel = .32;
   let muted = initialMuted;
+  let interacted = false;
   const destinations = new Map<BaseAudioContext, GainNode>();
-  const playing = new Map<HTMLMediaElement, { authoredMuted: boolean; release: () => void }>();
+  const playing = new Map<HTMLMediaElement, { sync: () => void; release: () => void }>();
+
+  const gain = () => muted || !interacted ? 0 : activityLevel;
+  const syncOutputs = () => {
+    for (const [context, gate] of destinations) if (context.state !== "closed") gate.gain.value = gain();
+    for (const { sync } of playing.values()) sync();
+  };
+  const gestures = ["pointerdown", "keydown", "click"];
+  const enableAudio = (event: Event) => {
+    if (!event.isTrusted) return;
+    interacted = true;
+    for (const name of gestures) document.removeEventListener(name, enableAudio, true);
+    syncOutputs();
+  };
+  for (const name of gestures) document.addEventListener(name, enableAudio, true);
 
   if (typeof AudioNode !== "undefined") {
     const connect = AudioNode.prototype.connect;
@@ -15,7 +31,7 @@ export function installFrameAudio(initialMuted: boolean) {
       let gate = destinations.get(context);
       if (!gate) {
         gate = context.createGain();
-        gate.gain.value = muted ? 0 : 1;
+        gate.gain.value = gain();
         Reflect.apply(connect, gate, [context.destination]);
         destinations.set(context, gate);
       }
@@ -32,23 +48,31 @@ export function installFrameAudio(initialMuted: boolean) {
     let entry = playing.get(media);
     if (!entry) {
       const authoredMuted = media.muted;
-      const protect = () => { if (muted && !media.muted) media.muted = true; };
+      const authoredVolume = media.volume;
+      const startedByLearner = interacted;
+      const sync = () => { media.muted = muted || !startedByLearner || authoredMuted; };
+      const protect = () => {
+        if (media.volume > activityLevel) media.volume = activityLevel;
+        if ((muted || !startedByLearner) && !media.muted) media.muted = true;
+      };
       const release = () => {
         playing.delete(media);
-        if (muted) media.muted = authoredMuted;
         media.removeEventListener("volumechange", protect);
         media.removeEventListener("pause", release);
         media.removeEventListener("ended", release);
         media.removeEventListener("error", release);
+        media.muted = authoredMuted;
+        media.volume = authoredVolume;
       };
       media.addEventListener("pause", release);
       media.addEventListener("ended", release);
       media.addEventListener("error", release);
       media.addEventListener("volumechange", protect);
-      entry = { authoredMuted, release };
+      entry = { sync, release };
       playing.set(media, entry);
+      sync();
+      protect();
     }
-    if (muted) media.muted = true;
     return entry.release;
   }
 
@@ -69,8 +93,7 @@ export function installFrameAudio(initialMuted: boolean) {
     setMuted: (value: boolean) => {
       if (value === muted) return;
       muted = value;
-      for (const [context, gate] of destinations) if (context.state !== "closed") gate.gain.value = muted ? 0 : 1;
-      for (const [media, { authoredMuted }] of playing) media.muted = muted || authoredMuted;
+      syncOutputs();
       if (muted) document.dispatchEvent(new Event("vulkan-mute"));
     },
   };

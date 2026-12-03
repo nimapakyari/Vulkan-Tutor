@@ -12,12 +12,13 @@ Start each activity with :::activity {"title":"short title","skill":"specific sk
 
 ## Visual and interaction hierarchy
 Pick one focal task based on the lesson, such as a graph to inspect, a trace to step through, or a decision with consequences. Start with the situation and the learner's next action. The host displays the activity title. Let the activity use the available inline width and start figures, tables and controls at the same leading edge. Center labels only when that expresses the structure of the model. Use --practice-control-radius for control corners. Within each step, put the visual or prompt first, then the inputs and primary action, then feedback next to the action. Keep hints, reset and worked solutions subordinate. Emphasize a single primary action using data-any-primary or --primary and --on-primary. Show progress only when there are multiple meaningful steps.
+Use one short instruction near the action. Keep the model and its live chart or readout together when they describe the same state. Give the main visual enough room to read its axes and labels. Stack related parts on narrow screens in reading order. Let the figure size follow its contents and use text at a readable size at 320px. Reserve callouts for a new finding or a result the learner needs to act on.
 Use spacing and a clear type hierarchy to group related controls. Keep the root transparent and use --stage for one meaningful visual or result area. Use --paper for inputs and quiet buttons, --soft-line for borders, --accent and --on-accent for selection, and --success-fill/--success-ink or --notice-fill/--notice-ink for feedback. Leave the lesson background visible. Use --scene-active and --scene-compare for data marks, with at least 3:1 contrast against the figure surface. Reserve custom colors for meaningful marks inside the model or diagram. Maintain 4.5:1 text contrast across states. Use a labelled native select only for meaningful choices. Avoid decorative cards, gradients that weaken readability, and copy that repeats a label.
 Make the first task reachable at 540px. At 286px, keep the reading order, stack dense rows, allow labels to wrap, and preserve a 44px primary tap target. Use a responsive SVG viewBox, minmax(0,1fr) for grid columns, and content-based height. Keep axes, labels, states and controls readable without horizontal page scrolling. Reserve motion for a meaningful change in a system. Offer Step or Pause for continuous motion and respect reduced motion. Provide visible keyboard focus and make each control actionable with the keyboard.
 For Hint, update a nearby persistent region below the action row and keep the trigger and answer DOM nodes mounted. Preserve focus, answer text and scroll position. Reserve room for short feedback and hints. Avoid smooth scrolling, viewport-based heights, and transitions on layout properties. Use a brief opacity change for a hint only if it helps; keep it instant with reduced motion.
 
 ## Runtime
-Use a slider for a quantity that can vary across a range. Use labeled choices or a select for named states, recorded data points or an ordered sequence. If Previous and Next already navigate the sequence, add a jump control only when there are enough steps to make jumping useful. Give each visible control a distinct job that helps the learner complete the task.
+Use sliders for continuously adjustable quantities such as time or speed. For named states, recorded data points, fixed presets or an ordered sequence, show each available value as a labeled button with aria-pressed, or use a native select for a longer list. This applies when the values are numbers such as sampled angles or measured years. If Previous and Next already navigate the sequence, add a jump control only when it serves a longer sequence. Start audio only in response to a learner action inside the activity.
 Prefer a minimal, readable 2D model. Keep fixed landmarks fixed as the learner edits. Use a single viewBox with clear margins; ensure hit targets remain reachable in overlapping layers. For direct manipulation capture the pointer and convert client coordinates with the inverse screen transform. Provide a keyboard alternative. Use an actual equation, dated evidence or tuned pitches when the subject requires them. Label a schematic or simplified model and its assumptions. Verify an initial and a changed result against an independently computed example. HTML, CSS, SVG, Canvas and Web Audio are available. Optional local libraries: ${libraryGuide}. Declare requested IDs in the activity metadata as "libraries": ["d3"]. Use their documented globals. Provide a non-WebGL fallback if using Three.js. Keep assets local and avoid remote calls or links.
 If an activity includes an optional check, use native forms or a type="button" Check control. Keep the answer visible. Show feedback in a nearby live region for blank, wrong and correct answers. Grade locally using window.any.check({question,answer,expected,mode,hint,misconception}); accepted values may be a string or an array. Mark hint or solution use with window.any.markHelp.
 For an open response use one button labelled "Review my answer" marked data-ai-review. Keep hints or extra tools in a secondary disclosure when controls crowd the task. On review explicitly invoke window.any.coach({prompt,answer,rubric}), show checking state and let the lesson tutor display the submission and its feedback. Allow a retry on failure. Restore controls on failure. Use window.any.speak(text) for optional audio, window.any.initialState and window.any.saveState(state) for meaningful progress, and window.any.download({filename,text}) for an explicit learner download of text, Markdown, CSV or JSON.
@@ -99,6 +100,10 @@ export function checkTeachingScene(activity) {
   }
   const visualNodes = new Set();
   const measuredIds = new Set();
+  const normalize = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
+  const sceneTitle = normalize(activity.title ?? "");
+  const visibleText = (node) => node.nodeName === "#text" ? node.value :
+    (node.childNodes ?? []).map(visibleText).join("");
   function inspect(node, insideFigure = false, insideResult = false) {
     const figure = insideFigure || node === figures[0];
     const result = insideResult || node === results[0];
@@ -108,6 +113,9 @@ export function checkTeachingScene(activity) {
     if ((figure || result) && id) measuredIds.add(id);
     if (["style", "script", "code", "pre", "textarea"].includes(node.tagName) ||
         node.attrs?.some(({ name }) => name === "hidden")) return "";
+    if (!activity.recipe?.kind && sceneTitle && /^h[1-6]$/.test(node.tagName) && normalize(visibleText(node)) === sceneTitle) {
+      throw new Error("The lesson already displays the activity title. Keep one short instruction near the action.");
+    }
     if (node.nodeName === "#text") return figure ? "" : node.value;
     return (node.childNodes ?? []).map((child) => inspect(child, figure, result)).join(" ");
   }

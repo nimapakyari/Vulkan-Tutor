@@ -8,14 +8,15 @@ import { installWritingFeedback, writingFeedbackStyle } from "./writingFeedback.
 import { maxCoachingAnswer } from "../contracts/study.ts";
 import { sceneAppearance } from "./sceneAppearance.ts";
 import { installFrameAudio } from "./frameAudio.ts";
+import { installStepChoices } from "./stepChoices.ts";
 
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; " +
   "object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
 
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
-  palette = "", latinFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false,
-}: { palette?: string; latinFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean; audioMuted?: boolean } = {}) {
+  palette = "", latinFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, adaptStepChoices = false,
+}: { palette?: string; latinFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean; audioMuted?: boolean; adaptStepChoices?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   return [
     '<!doctype html><html lang="en"' + (embedded ? ' data-any-embedded' : '') + '><head><meta charset="utf-8">',
@@ -70,7 +71,9 @@ export function practiceDocument(source: string, token: string, initialState: un
     'let checkSequence=0;document.addEventListener("click",event=>{const button=event.target.closest?.("button,[role=button]");if(!event.isTrusted||!button||!/^(check|submit|validate|grade)(?:\\s|$)/i.test((button.getAttribute("aria-label")||button.textContent||"").trim()))return;const index=++checkSequence;send("check-notice","");const before=document.body.innerText;setTimeout(()=>{if(index!==checkSequence||requests.size||document.body.innerText!==before||button.hasAttribute("disabled"))return;const invalid=button.form&&!button.form.checkValidity();send("check-notice",invalid?"Complete the required fields, then check again.":"No feedback appeared. Try again or rebuild this practice.")},850)},true);',
     'let measuredFonts=false,lastHeight=0;function measure(force=false){const body=document.body;if(!measuredFonts||!body||!document.documentElement.clientWidth)return;const height=Math.ceil(Math.max(1,body.getBoundingClientRect().height,body.scrollHeight));if(force||height!==lastHeight){lastHeight=height;send("height",{pixels:height,interacted:recentGesture()})}}',
     'document.addEventListener("DOMContentLoaded",()=>{const show=()=>{if(!measuredFonts){measuredFonts=true;new ResizeObserver(()=>measure()).observe(document.body)}measure(true)};const fallback=setTimeout(show,800);document.fonts.ready.then(()=>{clearTimeout(fallback);show()})});',
-    '})();', '(' + fitDiagram.toString() + ')();', ...enhancements.map((script) => '(' + script + ')();'), '</script>',
+    '})();', '(' + fitDiagram.toString() + ')();',
+    ...(adaptStepChoices ? ['(' + installStepChoices.toString() + ')();'] : []),
+    ...enhancements.map((script) => '(' + script + ')();'), '</script>',
     ...libraries.map((bundle) => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>'),
     '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, '</style></body></html>',
   ].join("\n");

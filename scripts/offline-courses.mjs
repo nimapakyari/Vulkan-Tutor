@@ -18,9 +18,9 @@ const samples = [
   },
   {
     id: "physics", subject: "physics", title: "Explore a gravity field",
-    lesson: "What happens at half the distance?", activity: gravity,
-    lead: "Drag the probe toward the source. Before you move it from four units away to two, predict how much stronger the field will get.",
-    takeaway: "The reading grows from 0.0625 to 0.25. Halving the distance quadruples the strength in this point-source model because the field follows **1/r²**.",
+    lesson: "Fly a probe toward a star", activity: gravity,
+    lead: "A probe feels a stronger pull as it approaches a star. Predict what happens to the reading when its distance is cut in half.",
+    takeaway: "The reading grows from 0.0625 to 0.25. Halving the distance quadruples the strength because the field follows **1/r²**. Try another location on the same ring. The pull points in a different direction, and the strength stays the same.",
   },
   {
     id: "painting", subject: "arts", title: "Read color in a painting",
@@ -92,13 +92,12 @@ const followUps = {
   ],
   physics: [
     {
-      lesson: "Read a field at a new distance",
-      lead: "For a point mass, relative field strength is 1 divided by the square of the distance. Start close to the source. Predict how the reading will change if you triple the distance.",
-      activity: scene("canvas", "Test the inverse-square rule", {
-        mode: "field", task: "Move the probe from one unit to three units. Check the reading.",
-        nodes: [["Source", "circle", 28, 50, "iris"], ["Probe", "point", 38, 50, "mint"]],
+      lesson: "Launch a payload across the field",
+      lead: "Close to Earth’s surface, gravity changes so little over a short flight that we can treat it as constant. Set the speed to 22 m/s and play two launches, one at 30° and one at 60°. Which lands farther away?",
+      activity: scene("studio", "Compare two launch trajectories", {
+        preset: "trajectory", prompt: "Play the flight at 30° and 60°. Compare range, height and time in the air.",
       }),
-      takeaway: "At one unit the relative strength is 1. At three units it is 1/9, about 0.111. Tripling distance reduces the field far more than a linear rule would. The model describes a point mass or locations outside a spherically symmetric source.",
+      takeaway: "Both travel about **42.7 m** if they land at the launch height and air resistance is negligible. The 60° shot climbs higher and stays airborne longer. The 30° shot has more horizontal speed, so it covers the same distance in less time.",
     },
     {
       lesson: "Give a planet a longer year",

@@ -34,7 +34,7 @@ export function checkAnswerFixture(check) {
 }
 
 // Inspect the rendered figure; deliberate overlaps between artwork layers are allowed.
-function figureLayoutIssue(root) {
+function figureLayoutIssue(root, custom) {
   for (const svg of root.querySelectorAll("figure svg:not(svg svg)")) {
     const bounds = svg.getBoundingClientRect();
     if (!bounds.width || !bounds.height) continue;
@@ -52,6 +52,18 @@ function figureLayoutIssue(root) {
         if (w*h > .45 * Math.min(box.width*box.height, prior.width*prior.height)) return "Separate overlapping labels near: " + label.textContent.slice(0,40);
       }
       boxes.push(box);
+    }
+  }
+  if (custom) {
+    const controls = root.querySelectorAll("[data-any-scene] > [data-any-controls] :is(button,[role=button],select)");
+    for (const control of controls) {
+      const { width, height } = control.getBoundingClientRect();
+      if (!width || !height || getComputedStyle(control).visibility !== "visible") continue;
+      const label = (control.getAttribute("aria-label") || control.textContent.trim()).slice(0, 40);
+      if (height < 44 || width < 24) return "Give this toolbar control a 44px touch height and room for its label: " + label;
+      if (control.scrollWidth > control.clientWidth + 2 && getComputedStyle(control).overflowX === "hidden") {
+        return "Allow the toolbar label to wrap without clipping: " + label;
+      }
     }
   }
   return "";
@@ -135,6 +147,7 @@ export function createPracticeValidator(directory) {
     const verification = activity.verification;
     const interaction = mode === "practice" ? activity.interaction : null;
     const scene = interaction?.steps ? interaction : null;
+    const customScene = Boolean(scene && !activity.recipe?.kind);
     const keyCheck = interaction ? "interaction" : checkAnswerFixture(verification);
     const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
     const libraries = await Promise.all((activity.libraries ?? []).filter(isActivityLibrary)
@@ -166,7 +179,7 @@ export function createPracticeValidator(directory) {
         });
       });
       page.on("pageerror", (error) => errors.push(error.message));
-      const html = practiceDocument(activity.html, "qa", null, libraries, { palette });
+      const html = practiceDocument(activity.html, "qa", null, libraries, { palette, embedded: customScene });
       const mount = async () => {
         await Promise.all([
           page.waitForEvent("framenavigated", { predicate: (frame) => frame.url() === "about:srcdoc", timeout: 3000 }),
@@ -180,17 +193,19 @@ export function createPracticeValidator(directory) {
       await mount();
       const frame = page.frameLocator("iframe");
       if (scene) {
-        const flexible = !activity.recipe?.kind || activity.recipe.kind === "illustration";
+        const flexible = customScene || activity.recipe?.kind === "illustration";
         async function checkLayout() {
           if (!flexible) return;
-          const issue = await frame.locator("body").evaluate(figureLayoutIssue);
+          const issue = await frame.locator("body").evaluate(figureLayoutIssue, customScene);
           if (issue) throw new Error(issue);
         }
         await checkLayout();
         const result = await verifyLearningScene(page, frame, scene, { signal });
+        await checkLayout();
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 320, height: 740 });
         await mount();
+        await checkLayout();
         await verifyLearningScene(page, frame, scene, { keyboard: true, signal });
         await checkLayout();
         const body = frame.locator("body");

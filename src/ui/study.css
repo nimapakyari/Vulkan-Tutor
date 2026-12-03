@@ -305,6 +305,9 @@
   grid-column:1/-1; inline-size:100%; min-height:36px; margin:0; accent-color:var(--scene-mint); cursor:ew-resize;
 }
 .relativity-control input:focus-visible { outline:1px solid var(--success-ink); outline-offset:-1px; border-radius:var(--radius-chip); }
+.relativity-choices { display:flex; flex-wrap:wrap; gap:.35rem; }
+.relativity-choices button { min-block-size:var(--control-size); border-radius:var(--practice-control-radius); }
+.relativity-choices button[aria-pressed=true] { border-color:var(--accent-line); background:var(--accent); color:var(--on-accent); }
 .relativity-result { min-height:2.4rem; display:flex; align-items:center; padding:5px 9px; border-radius:var(--radius-small); background:var(--accent); color:var(--on-accent); font-size:.84rem; }
 .clock-journey > svg { display:block; inline-size:min(100%,410px); max-block-size:131px; margin-inline:auto; }
 .clock-path { stroke-width:4; fill:none; stroke-linecap:round; }

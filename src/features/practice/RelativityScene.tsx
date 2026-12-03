@@ -33,7 +33,7 @@ function LightScene() {
     </figure>
     <div className="relativity-control">
       <label htmlFor={slider}>Ball speed on the train</label><output>{number.format(throwSpeed)} m/s</output>
-      <input id={slider} type="range" min={-25} max={25} step={5} value={throwSpeed}
+      <input id={slider} type="range" min={-25} max={25} step={.5} value={throwSpeed}
         aria-valuetext={throwSpeed === 0 ? "stationary" : `${number.format(Math.abs(throwSpeed))} m/s ${lightBack ? "backward" : "forward"}`}
         onChange={(event) => setThrowSpeed(Number(event.target.value))} />
     </div>
@@ -62,7 +62,6 @@ function MotionLane({ icon, label, velocity, lightBack }: { icon: React.ReactNod
 
 function ClockScene() {
   const [phase, setPhase] = useState(0);
-  const slider = useId();
   const [trainX, trainY] = trainPath[phase];
   const [platformX, platformY] = platformPath[phase];
   return <div className="relativity-scene" dir="ltr" lang="en">
@@ -79,10 +78,9 @@ function ClockScene() {
         <div><Clock3 size={17} aria-hidden="true" /><span>Platform</span><strong>{["0:00", "On platform", "Platform time"][phase]}</strong></div>
       </div>
     </figure>
-    <div className="relativity-control">
-      <label htmlFor={slider}>Journey stage</label><output>{phases[phase]}</output>
-      <input id={slider} aria-valuetext={phases[phase]} style={{ direction: "ltr" }} type="range" min={0} max={2} value={phase}
-        onChange={(event) => setPhase(Number(event.target.value))} />
+    <div className="relativity-choices" role="group" aria-label="Journey stage">
+      {phases.map((label, index) => <button key={label} type="button" className="secondary-button"
+        aria-pressed={phase === index} onClick={() => setPhase(index)}>{label}</button>)}
     </div>
     <output className="relativity-result" aria-live="polite">
       {["Both clocks start together.", "Each clock follows its own path.", "Only the train clock measured 15 minutes."][phase]}

@@ -54,7 +54,10 @@ export function App() {
   const buildPaused = course?.buildState === "failed" || course?.buildState === "stopped";
   const settledCount = !buildPaused && course?.buildId === course?.id ? course?.buildSettled : null;
   const lessons = settledCount == null ? storedLessons : storedLessons.slice(Math.max(0, storedLessons.length - settledCount));
-  const sound = useWorkspaceSound(preferences.soundscape === "auto" ? (work.studying ? "focus" : "mira") : preferences.soundscape);
+  const sound = useWorkspaceSound(
+    preferences.soundscape === "auto" ? (work.studying ? "focus" : "mira") : preferences.soundscape,
+    preferences.soundscape === "auto",
+  );
   const voice = useSpeech(work.localVoice, !sound.enabled);
   function toggleSound() {
     if (sound.enabled) voice.stop();

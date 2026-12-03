@@ -31,9 +31,25 @@ test("keeps the master sound switch in sync between the library and lesson frame
     }
     window.AudioContext = TrackedAudio;
   });
-  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", mode: "flow", title: "Signal", task: "Connect the relay.",
-    nodes: [["Start", "client", 23, 45], ["Relay", "server", 72, 45]] });
+  const activity = { title: "Activity sounds", html: `<button type="button" id="sound-play">Play tone</button>
+    <script>
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (Context) {
+        const context = new Context();
+        const createGain = context.createGain.bind(context);
+        context.createGain = () => (window.testActivityGate = createGain());
+        function tone() {
+          const sound = context.createOscillator();
+          sound.connect(context.destination);
+          sound.start();
+          sound.stop(context.currentTime + 0.02);
+        }
+        tone();
+        document.querySelector("#sound-play").onclick = () => { void context.resume(); tone(); };
+      }
+    </script>` };
   await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "sound-test" }]);
+  await page.goto("/");
   const ambient = () => page.evaluate(() => {
     const state = (window as unknown as { ambientTest: {
       supported: boolean; contexts: AudioContext[]; filters: BiquadFilterNode[]; master: GainNode | null;
@@ -47,12 +63,12 @@ test("keeps the master sound switch in sync between the library and lesson frame
   });
   const frame = page.frameLocator("iframe.activity-frame");
   const muted = () => frame.locator("body").evaluate(() => (window as unknown as { any: { soundMuted: () => boolean } }).any.soundMuted());
+  const activityGain = () => frame.locator("body").evaluate(() => (window as Window & { testActivityGate?: GainNode }).testActivityGate?.gain.value);
   const enable = () => page.getByRole("button", { name: "Unmute sound", exact: true });
   const mute = () => page.getByRole("button", { name: "Mute sound", exact: true });
   await expect(mute()).toBeVisible();
-  await expect.poll(muted).toBe(false);
   const { supported } = await ambient();
-  await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await page.getByRole("heading", { name: "What are you curious about?" }).click();
   if (supported) {
     await expect.poll(ambient).toMatchObject({ state: "running" });
     await expect.poll(async () => (await ambient()).cutoffs).toContain(760);
@@ -61,10 +77,18 @@ test("keeps the master sound switch in sync between the library and lesson frame
   await page.locator(".library-course").filter({ hasText: "Applied practice" }).click();
   await expect(mute()).toBeVisible();
   await expect.poll(muted).toBe(false);
-  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(540);
+  if (supported) {
+    expect((await ambient()).cutoffs).not.toContain(540);
+    await expect.poll(activityGain).toBe(0);
+    await frame.getByRole("button", { name: "Play tone" }).press("Enter");
+    await expect.poll(activityGain).toBeCloseTo(.32);
+  }
   await mute().click();
   await expect.poll(muted).toBe(true);
-  if (supported) await expect.poll(ambient).toMatchObject({ state: "suspended" });
+  if (supported) {
+    await expect.poll(activityGain).toBe(0);
+    await expect.poll(ambient).toMatchObject({ state: "suspended" });
+  }
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   await expect(enable()).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -76,6 +100,50 @@ test("keeps the master sound switch in sync between the library and lesson frame
   await page.keyboard.press("Escape");
   await enable().click();
   if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(420);
+});
+
+test("turns saved discrete controls into named choices and keeps quantitative sliders", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await lesson(page, "<!-- any:practice -->", [{
+    title: "Weather replay",
+    html: `<main data-any-scene lang="en" dir="ltr">
+      <div data-any-controls>
+        <label for="weather-frames">Forecast frame</label>
+        <input id="weather-frames" type="range" min="0" max="2" value="0" aria-valuetext="Clear">
+        <label for="distance">Distance</label>
+        <input id="distance" type="range" min="0" max="3" step="any" value="2">
+        <label for="water-level">Water level</label>
+        <input id="water-level" type="range" min="0" max="100" step="1" value="50">
+        <label for="survey">Survey date</label>
+        <input id="survey" type="range" min="1" max="6" value="1" list="survey-dates">
+        <datalist id="survey-dates">
+          <option value="1" label="January"><option value="2" label="February"><option value="3" label="March">
+          <option value="4" label="April"><option value="5" label="May"><option value="6" label="June">
+        </datalist>
+      </div>
+      <output data-any-result id="forecast">Clear</output>
+      <script>
+        const names = ["Clear", "Approaching front", "Rain"];
+        const frames = document.querySelector("#weather-frames");
+        frames.addEventListener("input", () => {
+          const forecast = names[frames.value];
+          frames.setAttribute("aria-valuetext", forecast);
+          document.querySelector("#forecast").textContent = forecast;
+        });
+      </script>
+    </main>`,
+  }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const choices = frame.getByRole("group", { name: "Forecast frame" });
+  await expect(choices.getByRole("button", { pressed: true })).toHaveText("Clear");
+  await choices.getByRole("button", { name: "Approaching front" }).press("Space");
+  await expect(choices.getByRole("button", { pressed: true })).toHaveText("Approaching front");
+  await expect(frame.locator("#forecast")).toHaveText("Approaching front");
+  await frame.getByRole("combobox", { name: "Survey date" }).selectOption({ label: "June" });
+  await expect(frame.locator("#survey")).toHaveValue("6");
+  await expect(frame.getByRole("slider")).toHaveCount(2);
+  await expect(frame.getByRole("slider", { name: "Distance" })).toHaveValue("2");
+  expect(await frame.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("checks normal and edge cases against an editable program and clears stale verdicts", async ({ page }) => {
@@ -232,12 +300,15 @@ test("computes inverse-square strength and handles coincident points", async ({ 
   const strength = frame.locator("#canvas-reading");
   const probe = frame.getByRole("button", { name: "Probe" });
   await expect(strength).toHaveAttribute("data-strength", "0.0625");
+  const initialMarker = await frame.locator("#gravity-marker").getAttribute("transform");
   await probe.press("Shift+ArrowLeft");
   await probe.press("Shift+ArrowLeft");
   await expect(strength).toHaveAttribute("data-strength", "0.25");
+  await expect(frame.locator("#gravity-marker")).not.toHaveAttribute("transform", initialMarker!);
   await probe.press("Shift+ArrowLeft");
   await probe.press("Shift+ArrowLeft");
   await expect(strength).toHaveAttribute("data-strength", "undefined");
+  await expect(frame.locator("#gravity-marker")).toBeHidden();
   await expect(frame.locator("#canvas-vector")).toHaveAttribute("d", "");
 });
 

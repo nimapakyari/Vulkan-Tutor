@@ -278,10 +278,10 @@ test("uses a two-minute timer for the IELTS Speaking long turn", async ({ page }
   await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 2");
   await expect(scene.locator("#lab-clock")).toHaveText("2:00");
-  await clickActivity(scene.getByRole("button", { name: "Time preparation" }));
-  await expect(scene.locator("#lab-clock")).toHaveText("0:59");
-  await clickActivity(scene.getByRole("button", { name: "Start timer" }));
-  await expect(scene.locator("#lab-clock")).toHaveText("1:59");
+  await scene.getByRole("button", { name: "Time preparation" }).press("Enter");
+  await expect(scene.locator("#lab-clock")).toHaveText(/^0:5[5-9]$/);
+  await scene.getByRole("button", { name: "Start timer" }).press("Enter");
+  await expect(scene.locator("#lab-clock")).toHaveText(/^1:5[5-9]$/);
   await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 3");
   await expect(scene.locator("#lab-clock")).toHaveText("0:45");

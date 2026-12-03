@@ -2,11 +2,11 @@
 export const teachingStage = `
   [data-any-scene] {
     --scene-active:var(--primary); --scene-compare:var(--notice-ink); --scene-quiet:var(--muted);
-    display:grid; gap:.75rem; max-inline-size:100%; color:var(--ink); line-height:1.4;
+    display:grid; gap:.75rem; min-inline-size:0; max-inline-size:100%; color:var(--ink); line-height:1.4;
   }
   [data-any-scene] > p { margin:0; color:var(--body-ink); font-size:.875rem; }
   [data-any-scene] > [data-any-figure] {
-    margin:0; min-inline-size:0; padding:clamp(.55rem, 2.7vw, 1.15rem);
+    margin:0; min-inline-size:0; max-inline-size:100%; padding:clamp(.55rem, 2.7vw, 1.15rem);
     border-radius:14px; background:var(--stage); overflow:hidden;
   }
   [data-any-scene] > [data-any-figure] > :is(svg,canvas,img,video) {
@@ -17,7 +17,8 @@ export const teachingStage = `
     display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .6rem; min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
-    border-radius:var(--practice-control-radius); min-block-size:44px; max-inline-size:100%; box-shadow:none;
+    border-radius:var(--practice-control-radius); min-block-size:var(--control-size); max-inline-size:100%; box-shadow:none;
+    overflow-wrap:anywhere;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button])[aria-pressed="true"],
   [data-any-scene] > [data-any-controls] [data-any-primary] {
@@ -27,10 +28,12 @@ export const teachingStage = `
     flex:1 0 min(10rem,100%); min-inline-size:0; accent-color:var(--focus); min-block-size:44px;
   }
   [data-any-scene] > [data-any-result] {
-    display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .6rem; min-block-size:2.25rem; margin:0;
+    display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .6rem; min-inline-size:0; min-block-size:2.25rem; margin:0;
     padding:.35rem .6rem; border:0; border-radius:8px;
     background:var(--stage); color:var(--ink); font-variant-numeric:tabular-nums;
   }
+  [data-any-scene]:not(.recipe) > p,
+  [data-any-scene]:not(.recipe) > [data-any-figure] figcaption { font-size:.875rem; line-height:1.45; }
 `;
 
 export const embeddedTeachingStage = `

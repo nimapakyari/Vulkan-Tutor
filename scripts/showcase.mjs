@@ -21,8 +21,8 @@ const refract = scene("refraction", "refraction", "Turn a ray inside glass", {
   angle: "Angle of incidence", transmitted: "Angle in air", reflected: "Total internal reflection",
   from: { name: "Glass", index: 1.5 }, to: { name: "Air", index: 1 },
 }, { step: 40 });
-export const gravity = scene("gravity-field", "canvas", "Measure how gravity falls off", {
-  mode: "field", task: "Move the probe from four units to two. Predict the new field strength.",
+export const gravity = scene("gravity-field", "canvas", "Measure the pull of a star", {
+  mode: "field", task: "Drag the probe from 4 units to 2.",
   nodes: [["Source", "circle", 28, 50, "iris"], ["Probe", "point", 68, 50, "mint"]],
 });
 export const music = scene("guitar-score", "guitar-score", "Play the rising phrase", {

@@ -46,9 +46,11 @@ export class AmbientScore {
     this.reverb.connect(wet).connect(this.level);
   }
 
-  setMode(mode: Soundscape) {
+  setMode(mode: Soundscape, atNextChord: boolean) {
     if (mode === this.mode) return;
     this.mode = mode;
+    this.chordIndex = 0;
+    if (atNextChord) return;
     const now = this.context.currentTime;
     for (const { source, volume } of this.notes) {
       if (volume.gain.cancelAndHoldAtTime) volume.gain.cancelAndHoldAtTime(now);
@@ -57,7 +59,6 @@ export class AmbientScore {
       source.stop(now + 4);
     }
     this.nextAt = now + .12;
-    this.chordIndex = 0;
     if (this.audible) this.schedule();
   }
 

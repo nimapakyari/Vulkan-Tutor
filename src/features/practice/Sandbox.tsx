@@ -52,10 +52,11 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const token = crypto.randomUUID();
     const html = practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
       palette, latinFont, embedded, writingFeedback, audioMuted: true,
+      adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
     return { html, token };
-  }, [activity.html, activity.title, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
+  }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;

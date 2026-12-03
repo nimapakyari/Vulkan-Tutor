@@ -7,14 +7,14 @@ export const OutputMuted = createContext(false);
 
 const soundPreference = "vulkan.workspace-audio";
 
-export function useWorkspaceSound(mode: Soundscape) {
+export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
   const [enabled, setEnabled] = useState(() => {
     try { return workspaceStorage.getItem(soundPreference) !== "muted"; }
     catch { return true; }
   });
   const score = useRef<AmbientScore | null>(null);
   useEffect(() => {
-    score.current?.setMode(mode);
+    score.current?.setMode(mode, followPage);
     function sync(event?: Event) {
       if (event?.target instanceof Element && event.target.closest(".workspace-sound")) return;
       const audible = enabled && !document.hidden;
@@ -36,7 +36,7 @@ export function useWorkspaceSound(mode: Soundscape) {
       document.removeEventListener("pointerup", sync);
       document.removeEventListener("keydown", sync);
     };
-  }, [enabled, mode]);
+  }, [enabled, mode, followPage]);
   useEffect(() => () => { score.current?.close(); score.current = null; }, []);
 
   function toggle() {

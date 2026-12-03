@@ -63,7 +63,7 @@ Use **+** in the lesson toolbar to create a quiz or add lessons. On a phone, the
 
 ## Offline web preview
 
-Open the [Vulkan web demo](https://vulkan-tutorial.vercel.app/) to try it in your browser.
+Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
 Explore 18 interactive lessons across six sample courses in the same dashboard and lesson reader as the full app. The preview runs in the browser without an AI account, API key, or database. Course creation, quizzes, and saved items are disabled. Ask Vulcan gives a demo reply with a link to the source. Progress and tutor messages reset when you refresh.
 

@@ -15,7 +15,7 @@ export const sceneAppearance = `
     [data-scene-kind=orbit],[data-scene-kind=refraction],[data-scene-kind=illustration]) {
     max-inline-size:var(--practice-figure-measure)!important;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=canvas]:has(#canvas-board:is([data-mode=triangle],[data-mode=field])) {
+  html[data-any-embedded] .recipe[data-scene-kind=canvas]:has(#canvas-board[data-mode=triangle]) {
     max-inline-size:var(--practice-square-measure)!important;
   }
   html[data-any-embedded] :is(.art-study figure,.recipe .guitar-model,.recipe .guitar-score-bar svg,
@@ -46,6 +46,22 @@ export const sceneAppearance = `
     border:1px solid var(--soft-line); border-radius:var(--field-radius); color:var(--ink); background-color:var(--activity-control);
   }
   html .recipe [data-scene-step-picker] button { max-inline-size:100%; text-wrap:balance; overflow-wrap:anywhere; }
+  html div[data-step-choices] {
+    display:flex; flex:1 0 100%; flex-wrap:wrap; gap:.35rem; min-inline-size:0;
+  }
+  html :is([data-step-choices] button,select[data-step-choices]) {
+    min-block-size:var(--control-size); max-inline-size:100%; padding:.32rem .62rem;
+    border:1px solid var(--soft-line); background:var(--activity-control); color:var(--ink);
+    overflow-wrap:anywhere;
+  }
+  html [data-step-choices] button[aria-pressed=true] {
+    border-color:var(--accent-line); background:var(--accent); color:var(--on-accent);
+  }
+  @media (hover:hover) {
+    html [data-step-choices] button:hover:not(:disabled) {
+      background:var(--accent-hover); color:var(--on-accent);
+    }
+  }
   @media (forced-colors:none) {
     html input[type=range] {
       appearance:none; color-scheme:light; min-block-size:var(--control-size);

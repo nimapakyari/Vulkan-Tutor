@@ -30,6 +30,17 @@ it("keeps a single teaching anchor and rejects a scene without a model or with e
   expect(() => checkTeachingScene({ ...scene, html: scene.html.replace(/<svg[\s\S]+?<\/svg>/, "") })).toThrow(/visible object/);
   expect(() => checkTeachingScene({ ...scene, html: scene.html.replace("</label>", " extra".repeat(36) + "</label>") }))
     .toThrow(/36 words/);
+  expect(() => checkTeachingScene({ ...scene, html: scene.html.replace("<figure ", "<h2>" + scene.title + "</h2><figure ") }))
+    .toThrow(/already displays the activity title/);
+});
+
+it("rejects cramped custom toolbar controls before they enter the lesson", async () => {
+  const [scene] = readPractice(demoTeachingGrowth).activities;
+  const html = scene.html.replace("<div data-any-controls>", '<div data-any-controls><button type="button" style="min-block-size:20px;block-size:20px">Apply</button>');
+  const validator = createPracticeValidator(process.cwd());
+  try {
+    await expect(validator.validate({ ...scene, html })).rejects.toThrow(/44px touch height/);
+  } finally { await validator.close(); }
 });
 
 it("runs edited JavaScript examples locally with fresh bindings and bounded syntax", () => {
