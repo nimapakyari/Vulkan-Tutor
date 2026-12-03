@@ -52,7 +52,9 @@ export function LessonQuestions({ lesson, language, pending, preview, anchor }: 
       <p className="learner-question" dir={readingDirection(pending)}><BidiText text={pending} /></p>
       {preview ? <div className="lesson-copy tutor-answer streaming-answer" dir={readingDirection(preview)} aria-busy="true">
         <Suspense fallback={null}><LessonMarkdown body={preview} direction={readingDirection(preview)} /></Suspense>
-      </div> : <p className="lesson-question-status" lang={language} dir="ltr" role="status">The tutor is answering…</p>}
+      </div> : <p className="lesson-question-status tutor-thinking" lang={language} dir="ltr" role="status">
+        <span className="tutor-thinking-light" aria-hidden="true" />Preparing a reply…
+      </p>}
     </div>}
     <div ref={anchor} />
   </section>;

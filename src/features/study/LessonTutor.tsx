@@ -3,11 +3,13 @@ import { ArrowUp, Bookmark, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import { Dialog } from "../../ui/Dialog";
 import type { Lesson } from "../../types";
+import { BidiText } from "./BidiText";
 import { LessonQuestions } from "./StudyFeedback";
 import type { useLessonConversation } from "./useLessonConversation";
 
 type Props = {
   lesson: Lesson;
+  courseName: string;
   lessonNumber: number;
   open: boolean;
   loading: boolean;
@@ -19,7 +21,7 @@ type Props = {
   onNext?: () => void;
 };
 
-export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
+export function LessonTutor({ lesson, courseName, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
   const { draft, pending, preview, error, savedMaterial } = conversation;
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerViewport = useRef<HTMLDivElement>(null);
@@ -33,7 +35,9 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
     composer.current?.focus({ preventScroll: true });
   }
   return <Dialog desktopPanel title={<span className="tutor-heading">
-    <span>Ask Vulcan<small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · {lesson.title}</small></span>
+    <span>Ask Vulcan</span>
+    <small className="tutor-course" title={courseName} dir="auto"><BidiText text={courseName} /></small>
+    <small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · <BidiText text={lesson.title} /></small>
   </span>} className="tutor-panel" open={open} onClose={onClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
     {savedMaterial && <div className="tutor-saved-context">
@@ -64,6 +68,7 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       </button>
     </form>
   </>}>
+    <span className="tutor-aura" data-working={pending ? true : undefined} aria-hidden="true" />
     {empty && !draft && <div className="tutor-start">
       <div className="tutor-starters" role="group" aria-label="Suggested questions">
         {["Can you show me another example?", "Where should I start?", "Can you give me a short practice question?"].map(question =>

@@ -196,6 +196,93 @@ test("opens the lesson tutor as a sheet, keeps the conversation and restores foc
   await expect(panel.getByLabel("Tutor answer")).toBeVisible();
 });
 
+test("keeps dark tutor controls, formulas, and rich replies readable in the responsive panel", async ({ request, page }) => {
+  const { id, view } = await createCourse(request, "IELTS change vocabulary");
+  const response = Promise.withResolvers<void>();
+  const answer = [
+    "## Compare the values",
+    "Use **the difference**, or `end - start`. This is ==blue|change==.",
+    "> Measure both values in the same units.",
+    "| Starting value | Ending value |\n| --- | --- |\n| 18 | 24 |",
+    "\\[\\frac{24-18}{18} = \\frac{1}{3}\\]",
+    "```js\nconst change = 24 - 18;\n```",
+    "[Read the source](/api/course/test/sources/note?page=1&part=1)",
+  ].join("\n\n");
+  await page.route("**/api/lesson-question", async route => {
+    const { question } = route.request().postDataJSON();
+    await response.promise;
+    await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "done", turn: {
+      id: "dark-tutor-turn", question, answer, created: 1,
+    } }) + "\n" });
+  });
+  await page.setViewportSize({ width: 1440, height: 840 });
+  await page.goto("/?course=" + id);
+  await page.getByRole("button", { name: "Ask Vulcan" }).press("Enter");
+  const panel = page.getByRole("dialog", { name: /^Ask Vulcan/ });
+  const box = panel.getByRole("textbox", { name: "Ask about this lesson" });
+  const suggest = panel.getByRole("button", { name: "Can you show me another example?" });
+  await expect(panel.locator(".tutor-course")).toHaveText(view.course.title);
+  await expect(panel.locator(".tutor-context-number")).toHaveText(/Lesson \d/);
+  await expect(panel).toHaveCSS("color-scheme", "dark");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(box).toBeFocused();
+  await expect(suggest).toBeVisible();
+  const contrast = () => panel.evaluate(node => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const luminance = (color: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(channel => channel / 255)
+        .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+        .reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0);
+    };
+    const styles = getComputedStyle(node);
+    const check = (selector: string, surface?: string, pseudo?: string) => {
+      const element = node.querySelector(selector);
+      if (!element) return;
+      const sample = surface ? node.querySelector(surface)! : element;
+      const background = getComputedStyle(sample).backgroundColor;
+      const fg = luminance(getComputedStyle(element, pseudo).color);
+      const bg = luminance(background === "rgba(0, 0, 0, 0)" ? styles.backgroundColor : background);
+      return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+    };
+    return { dark: luminance(styles.backgroundColor), text: [
+      check(".tutor-starters button"), check(".dialog-header .icon-button"),
+      check("textarea", ".tutor-composer"), check("textarea", ".tutor-composer", "::placeholder"),
+      check(".learner-question"), check(".katex", ".katex-display"), check("mark"),
+      check(".tutor-answer th"), check(".tutor-answer pre code", ".tutor-answer pre"), check(".tutor-answer a"),
+    ].filter(ratio => ratio !== undefined) };
+  });
+  const initial = await contrast();
+  expect(initial.dark).toBeLessThan(.06);
+  expect(initial.text).toHaveLength(4);
+  expect(Math.min(...initial.text)).toBeGreaterThanOrEqual(4.5);
+  await suggest.click();
+  await box.press("Enter");
+  await expect(panel.getByRole("status")).toContainText("Preparing a reply");
+  await expect(panel.locator(".tutor-aura")).toHaveAttribute("data-working", "true");
+  response.resolve();
+  await expect(panel.getByLabel("Tutor answer")).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Compare the values" })).toBeVisible();
+  await expect(panel.locator(".tutor-answer .katex-display")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Read the source" })).toBeVisible();
+  const reply = await contrast();
+  expect(Math.min(...reply.text)).toBeGreaterThanOrEqual(4.5);
+  const audit = await new AxeBuilder({ page }).include(".tutor-panel").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator(".tutor-aura")).toHaveCSS("pointer-events", "none");
+  expect(await panel.locator(".tutor-aura").evaluate(node => getComputedStyle(node, "::before").animationName)).toBe("none");
+  expect(await panel.locator(".dialog-body").evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(panel.getByRole("button", { name: "Close dialog" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Ask Vulcan" })).toBeFocused();
+});
+
 test("builds and restores a quiz for individually selected lessons", async ({ request, page }) => {
   const { id, view } = await createCourse(request, "IELTS change vocabulary", "standard");
   await page.goto("/?course=" + id);

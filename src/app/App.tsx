@@ -463,7 +463,7 @@ export function App() {
         </main>
       </div>
     </div>}
-    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
+    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} courseName={courseName} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
       onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.id)}
       onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
