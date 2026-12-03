@@ -895,11 +895,82 @@ test("centers course creation and adjacent Settings in an empty dashboard", asyn
     await page.setViewportSize({ width, height });
     const group = (await actions.boundingBox())!;
     expect(Math.abs(group.x + group.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+    const wordmark = (await page.locator(".library-wordmark").boundingBox())!;
+    expect(Math.abs(wordmark.x + wordmark.width / 2 - width / 2)).toBeLessThanOrEqual(1);
     const heading = (await page.getByRole("heading", { name: "What are you curious about?" }).boundingBox())!;
     expect(group.y).toBeGreaterThan(heading.y + heading.height);
     expect(group.y + group.height).toBeLessThan(height);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
   }
+});
+
+for (const { label, width, height, reducedMotion } of [
+  { label: "desktop", width: 1440, height: 820, reducedMotion: "no-preference" },
+  { label: "phone", width: 390, height: 810, reducedMotion: "no-preference" },
+  { label: "reduced motion", width: 390, height: 810, reducedMotion: "reduce" },
+] as const) test(`switches between the empty dashboard and course library on ${label}`, async ({ page }) => {
+  const title = "Making a paper booklet";
+  let courses: Course[] = [];
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ reducedMotion });
+  await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { courses, view: null, voice: false } }));
+  await page.route("**/api/course-builds", route => route.fulfill({ json: { courses, build: null } }));
+  await page.route("**/api/learn", route => {
+    const { requestId: id } = route.request().postDataJSON();
+    const course = { id, title, goal: title, updated: 1, latestLessonId: null, lessonCount: 0 };
+    courses = [course];
+    return route.fulfill({ status: 202, json: { course, build: { id } } });
+  });
+  await page.route("**/api/course/*", route => {
+    if (route.request().method() === "DELETE") courses = [];
+    return route.fulfill({ json: { courses } });
+  });
+  await page.goto("/");
+  const create = page.getByRole("button", { name: "New course", exact: true });
+  const library = page.getByRole("main", { name: "What are you curious about?" });
+  const field = page.locator(".library-hero .dashboard-field");
+  const initialField = await field.elementHandle();
+  await expect(library).toHaveAttribute("data-empty", "true");
+  const expectedMotion = reducedMotion === "no-preference";
+
+  async function recordShift() {
+    return page.evaluate(animate => {
+      const shell = document.querySelector(".course-library")!;
+      const parts = [...shell.querySelectorAll(".library-brand, #library-title, .dashboard-launch, .dashboard-field")];
+      return new Promise<{ moved: boolean[]; connected: boolean }>(resolve => {
+        const moved = parts.map(() => false);
+        const beganEmpty = shell.hasAttribute("data-empty");
+        const deadline = performance.now() + 2600;
+        function frame() {
+          parts.forEach((element, index) => {
+            if (getComputedStyle(element).transform !== "none") moved[index] = true;
+          });
+          if ((shell.hasAttribute("data-empty") !== beganEmpty && (!animate || moved.every(Boolean))) || performance.now() >= deadline) {
+            resolve({ moved, connected: parts.every(element => element.isConnected) });
+          } else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+    }, expectedMotion);
+  }
+
+  await create.click();
+  const input = page.getByRole("textbox", { name: "What would you like to learn?" });
+  await input.fill(title);
+  const arrival = recordShift();
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: new RegExp(title) }).first()).toBeVisible();
+  expect(await arrival).toEqual({ moved: Array(4).fill(expectedMotion), connected: true });
+  await expect(library).not.toHaveAttribute("data-empty");
+
+  await page.getByRole("button", { name: "Delete course: " + title }).click();
+  const returning = recordShift();
+  await page.getByRole("dialog", { name: `Delete ${title}?` }).getByRole("button", { name: "Delete course", exact: true }).click();
+  expect(await returning).toEqual({ moved: Array(4).fill(expectedMotion), connected: true });
+  await expect(library).toHaveAttribute("data-empty", "true");
+  await expect(library.getByRole("region", { name: "Your courses" })).toHaveCount(0);
+  await expect(create).toBeFocused();
+  expect(await initialField!.evaluate(element => element === document.querySelector(".library-hero .dashboard-field"))).toBe(true);
 });
 
 test("keeps a 20-lesson plan compact and its actions reachable on a small screen", async ({ page }) => {

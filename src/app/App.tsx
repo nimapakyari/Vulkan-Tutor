@@ -72,6 +72,7 @@ export function App() {
   const lessonFocus = useRef<{ courseId: string; lessonId?: string; target?: string | null }>(null);
   const [lessonMotion, setLessonMotion] = useState<{ lessonId: string; direction: "next" | "previous" } | null>(null);
   const [newCourseOpen, setNewCourseOpen] = useState(false);
+  const [holdEmptyLibrary, setHoldEmptyLibrary] = useState(false);
   const [activePlanId, setActivePlanId] = useState("");
   const [starterGoal, setStarterGoal] = useState<string>();
   const [parentCourseId, setParentCourseId] = useState<string>();
@@ -191,6 +192,7 @@ export function App() {
   }
 
   function openBuilder(id: string = crypto.randomUUID(), parent?: string, goal?: string) {
+    setHoldEmptyLibrary(!work.courses.length && !plans.drafts.length);
     setParentCourseId(parent ?? plans.drafts.find((item) => item.id === id)?.parentCourseId);
     setStarterGoal(goal);
     setActivePlanId(id);
@@ -365,7 +367,7 @@ export function App() {
       </div>
     </header>}
 
-    {!work.studying ? <CourseLibrary courses={work.courses} drafts={plans.drafts} loading={work.initializing} error={work.libraryError}
+    {!work.studying ? <CourseLibrary courses={work.courses} drafts={plans.drafts} loading={work.initializing} error={work.libraryError} holdEmpty={holdEmptyLibrary}
       onNew={(parent) => openBuilder(undefined, parent)} onOpen={open} onRetry={work.retryBuild} onStop={work.stop} onOpenPlan={(id) => openBuilder(id)}
       onSettings={() => setSettingsOpen(true)} onRevise={openRevision}
       motion={preferences.motion} soundEnabled={sound.enabled} onToggleSound={toggleSound}
@@ -478,6 +480,7 @@ export function App() {
       onDirect={(goal, options) => plans.buildDirect(activePlanId, goal, options, parentCourseId)}
       onPreview={(goal, options, refinement) => plans.preview(activePlanId, goal, options, refinement, parentCourseId)}
       onApprove={() => plans.approve(activePlanId)} onAfterClose={() => {
+        setHoldEmptyLibrary(false);
         if (document.activeElement !== document.body) return;
         const target = document.querySelector<HTMLElement>(`[data-course-id="${CSS.escape(activePlanId)}"] .library-course:not(:disabled)`)
           ?? document.querySelector<HTMLElement>(".new-course");

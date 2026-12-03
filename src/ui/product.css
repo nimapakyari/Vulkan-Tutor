@@ -15,14 +15,8 @@
 .placeholder-copy i + i { inline-size: 57%; block-size: 6px; background: color-mix(in srgb, var(--disabled-ink) 7%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
   .library-loading { animation: library-reveal var(--press-duration) var(--ease-out) var(--loading-delay) both; }
-  .library-collection:not([role="status"]) { animation: library-reveal var(--page-duration) var(--ease-out); }
-  .library-hero-content { animation: dashboard-arrive var(--page-duration) var(--ease-out) both; }
 }
 @keyframes library-reveal { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dashboard-arrive {
-  from { opacity:.55; translate:0 var(--page-travel); }
-  to { opacity:1; translate:0 0; }
-}
 .library-shelf .library-course-text strong { font-weight: 750; letter-spacing: -.018em; }
 .library-shelf .library-course:focus-visible { outline-offset: -3px; }
 .plan-row-status { align-items: center; }

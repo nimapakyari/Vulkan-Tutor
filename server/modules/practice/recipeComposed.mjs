@@ -426,9 +426,12 @@ export function compileComposition(recipe) {
     const geometry = inspect();
     changed ||= originalVisual !== visibleState(geometry);
     const expected = format(reading, test.expect);
-    if (format(reading, evaluateExpression(reading.value, state.values)) !== expected) {
-      fail("Test " + (index + 1) + " expects " + expected + " but the formula computes " +
-        format(reading, evaluateExpression(reading.value, state.values)) + ".");
+    const observed = format(reading, evaluateExpression(reading.value, state.values));
+    if (observed !== expected) {
+      const inputs = controls.flatMap(({ id, type }) => type === "action" ? [] : type === "pad"
+        ? [id + "=(" + state.values[id + "X"] + ", " + state.values[id + "Y"] + ")"]
+        : [id + "=" + state.values[id]]);
+      fail(`Test ${index + 1} expects ${expected} but the formula computes ${observed} with ${inputs.join(", ")}. Earlier test actions persist.`);
     }
     if (index === 0 && before === expected) fail("The first test must change a visible reading.");
     const steps = [{ ...action, verify: [{ target: "composition-reading-" + test.reading, expected }] }];

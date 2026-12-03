@@ -91,6 +91,7 @@ export const composedSceneSchema = z.object({
     option: z.number().int().min(0).max(11).optional(), value: value.optional(), reading: z.number().int().min(0).max(3), expect: value, passes: z.boolean().optional() })).min(1).max(4),
 }).refine(studio => studio.marks.some(mark => !["group", "label"].includes(mark.shape) ||
   mark.shape === "label" && mark.textScale !== undefined) || studio.rig || studio.backdrop ||
-  studio.controls.some(control => control.type === "pad" && control.trace), "Show a visible object, styled text, image, rig or editable trace.");
+  studio.controls.some(control => control.type === "pad" && control.trace),
+"Show a visible object, image, rig or editable trace. For a scene made of labels, set textScale to 1 or a meaningful scale formula on a label.");
 
 export type ComposedScene = z.infer<typeof composedSceneSchema>;

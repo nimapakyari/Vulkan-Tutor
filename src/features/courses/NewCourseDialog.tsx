@@ -191,6 +191,11 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       <div className="course-builder-input">
         <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
           <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={4} maxLength={3500} data-initial-focus disabled={Boolean(pending)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }}
             placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => setGoal(event.target.value)} />
         </label>
       </div>

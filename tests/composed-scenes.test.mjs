@@ -141,7 +141,7 @@ test("a composable recipe is accepted from a numbered lesson and measures a real
   });
   const mistaken = structuredClone(model);
   mistaken.tests[0].expect = 135;
-  expect(() => compileSceneRecipe(mistaken)).toThrow(/formula computes 180/);
+  expect(() => compileSceneRecipe(mistaken)).toThrow(/formula computes 180 with pose=1. Earlier test actions persist/);
 });
 
 test("generates transformed scale anchors and omits the repeated tick on a circular dial", () => {

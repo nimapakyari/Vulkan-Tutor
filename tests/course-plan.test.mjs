@@ -310,6 +310,11 @@ it("previews and revises without generating lessons, then persists the approved 
       generated.push(prompt);
       const draft = generated.length === 1 ? initial : { ...initial, title: "Unexpected new title",
         lessons: initial.lessons.map((lesson) => ({ ...lesson, title: `Revised ${lesson.title}` })) };
+      if (prompt.includes("Revise only lesson numbers 2.")) {
+        draft.lessons = [{ ...draft.lessons[1], learning: {
+          phase: "guided", prerequisites: [1, 3], recallFrom: 1, transfer: "Predict current in an unfamiliar circuit.",
+        } }];
+      }
       const lesson = prompt.match(/Write only lessons (\d+) through/);
       const result = lesson ? `:::lesson ${lesson[1]}\nIncrease resistance and explain why current decreases at fixed voltage.\n:::end\n` :
         `:::plan ${JSON.stringify(draft)}\n`;
@@ -336,6 +341,9 @@ it("previews and revises without generating lessons, then persists the approved 
     const { outline: approved } = await revised.json();
     expect(approved.title).toBe(outline.title);
     expect(approved.lessons.map(({ title }) => title)).toEqual(["Read a circuit", "Revised Predict a change", "Explain the result"]);
+    expect(approved.lessons[1].learning).toMatchObject({ prerequisites: [1], recallFrom: 1 });
+    expect(generated[1]).toContain("Return exactly 1 replacement lesson.");
+    expect(generated[1]).not.toContain("The chapter counts must sum to the lesson count.");
     const subset = await post("/api/course-plans", { question, options, outline,
       refinement: { lessonIndices: [2, 0], instruction: "Revise the outside lessons" } });
     expect(subset.status).toBe(200);

@@ -1,7 +1,8 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowDownRight, ArrowRight, Check, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { AnimatePresence, LazyMotion, MotionConfig, useIsPresent, useReducedMotion } from "motion/react";
+import * as Motion from "motion/react-m";
 import type { CourseSubject } from "../../../shared/contracts/course";
 import { openFromButton } from "../../ui/Dialog";
 import { LoaderGrid } from "../../ui/LoaderGrid";
@@ -36,9 +37,22 @@ type Actions = {
 
 function cardId(id: string) { return "library-node-" + id; }
 
-export function CourseLibrary({ courses, drafts, loading, error, motion, onSettings, soundEnabled, onToggleSound, ...actions }: Actions & {
+const loadDashboardMotion = () => import("./dashboardMotion").then(({ default: features }) => features);
+
+function CourseCollection({ children, animate, ref }: {
+  children: ReactNode; animate: boolean; ref?: Ref<HTMLElement>;
+}) {
+  const present = useIsPresent();
+  return <Motion.section ref={ref} className="library-collection" aria-labelledby="library-collection-title" inert={!present}
+    initial={animate ? { opacity: 0 } : false} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+    transition={animate ? { duration: .18, delay: present ? .08 : 0, ease: [0.23, 1, 0.32, 1] } : { duration: 0 }}>
+    {children}
+  </Motion.section>;
+}
+
+export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmpty, onSettings, soundEnabled, onToggleSound, ...actions }: Actions & {
   courses: Course[]; drafts: CoursePlanDraft[]; loading: boolean; error: string; motion: boolean; onSettings: () => void;
-  soundEnabled: boolean; onToggleSound: () => void;
+  holdEmpty: boolean; soundEnabled: boolean; onToggleSound: () => void;
 }) {
   const [search, setSearch] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
@@ -59,7 +73,13 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
   const visible = nodes.filter(({ title, subject, parent }) => [title, subjectLabels[subject], parent && byId.get(parent)?.title]
     .some((value) => value && normalise(value).includes(term)));
   const visibleIds = new Set(visible.map(({ id }) => id));
-  const empty = !loading && !error && !nodes.length;
+  const empty = !loading && !error && (holdEmpty || !nodes.length);
+  const layout = reduce || loading || error ? undefined : empty ? "empty" : "library";
+  const position = layout ? "position" : false;
+
+  useEffect(() => {
+    if (empty) setSearch("");
+  }, [empty]);
 
   function jump(id: string) {
     if (!visibleIds.has(id)) setSearch("");
@@ -70,15 +90,18 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
     });
   }
 
-  return <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
+  return <MotionConfig reducedMotion={reduce ? "always" : "never"} transition={{ layout: { type: "spring", duration: .36, bounce: 0 } }}>
+    <LazyMotion features={loadDashboardMotion}>
+    <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
       <div className="library-hero">
-        <DashboardField motion={motion} engaged={Boolean(term)} working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
+        <DashboardField motion={motion} layout={layout} engaged={Boolean(term)}
+          working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
         <div className="library-hero-content">
           <div className="library-hero-title">
-            <div className="library-brand"><span className="library-wordmark">Vulkan</span>
+            <Motion.div className="library-brand" layout={position} layoutDependency={layout}><span className="library-wordmark">Vulkan</span>
               <small className="workspace-version" aria-label={`Version ${version}`}>{version}</small>
-            </div>
-            <h1 id="library-title" tabIndex={-1}>What are you curious about?</h1>
+            </Motion.div>
+            <Motion.h1 id="library-title" tabIndex={-1} layout={position} layoutDependency={layout}>What are you curious about?</Motion.h1>
           </div>
           {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
             <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
@@ -88,7 +111,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
               <span><a href={sourceRepository}>Get the source on GitHub</a> and run Vulkan locally with your own AI provider.</span>
             </p>
           </div>}
-          <div className="dashboard-launch">
+          <Motion.div className="dashboard-launch" layout={position} layoutDependency={layout}>
             <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
               disabled={offlinePreview || loading || Boolean(error)} aria-describedby={offlinePreview ? "offline-preview-notice" : undefined}
               aria-haspopup={offlinePreview ? undefined : "dialog"}
@@ -97,7 +120,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
               aria-label="Settings" title="Settings" aria-haspopup="dialog"
               onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>}
             <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
-          </div>
+          </Motion.div>
         </div>
       </div>
       {loading ? <div className="library-collection" role="status" aria-label="Loading courses">
@@ -108,7 +131,8 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
         </div>
       </div> : error ? <div className="library-empty" role="alert">
         <h2>Couldn’t load courses</h2><button className="secondary-button" type="button" onClick={() => window.location.reload()}>Try again</button>
-      </div> : !empty && <section className="library-collection" aria-labelledby="library-collection-title">
+      </div> : <AnimatePresence initial={false} mode="popLayout">
+        {!empty && <CourseCollection key="courses" animate={!reduce}>
         <div className="course-library-toolbar">
           <h2 id="library-collection-title" className="screen-reader-only">Your courses</h2>
           <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
@@ -126,8 +150,11 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
           </li>)}
         </ul>
         {!visible.length && <p className="library-search-empty" role="status">No courses match this search.</p>}
-      </section>}
-    </main>;
+        </CourseCollection>}
+      </AnimatePresence>}
+    </main>
+    </LazyMotion>
+  </MotionConfig>;
 }
 
 function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan, onDeletePlan, onDelete, onRetry, onStop }:

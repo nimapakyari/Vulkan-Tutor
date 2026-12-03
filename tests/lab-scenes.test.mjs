@@ -20,6 +20,15 @@ test("keeps composition controls and checks available while omitting unrelated a
   expect(ordinary.length).toBeLessThan(full.length * .7);
 });
 
+test("documents shared diagram arrays even when the author only sees one recipe", () => {
+  for (const kind of ["decision-lab", "inspect-lab", "diagram", "writing"]) {
+    expect(sceneRecipeDirections([kind])).toContain("Box uses at:[x,y],size:[w,h]");
+  }
+  const prompt = sceneRecipeDirections(["decision-lab", "diagram"]);
+  expect(prompt.match(/Diagram arrays hold/g)).toHaveLength(1);
+  expect(sceneRecipeDirections(["plot-lab"])).not.toContain("Diagram arrays hold");
+});
+
 test("compiles bounded canvas data with no external library and rejects broken associations", () => {
   const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
     nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]], links: [[0, 1]] };

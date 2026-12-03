@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { div as MotionDiv } from "motion/react-m";
 import { BrandGlass } from "../../ui/BrandGlass";
 
-export function DashboardField({ motion, working, engaged }: { motion: boolean; working: boolean; engaged: boolean }) {
+export function DashboardField({ motion, working, engaged, layout }: {
+  motion: boolean; working: boolean; engaged: boolean; layout?: "empty" | "library";
+}) {
   const field = useRef<HTMLDivElement>(null);
   const [animate, setAnimate] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -48,8 +51,9 @@ export function DashboardField({ motion, working, engaged }: { motion: boolean; 
   }, [motion]);
 
   const phase = !animate ? "still" : working ? "working" : engaged ? "engaged" : "idle";
-  return <div className="dashboard-field" ref={field} data-animated={animate || undefined} data-working={working || undefined}
+  return <MotionDiv className="dashboard-field" ref={field} layout={Boolean(layout)} layoutDependency={layout}
+    data-animated={animate || undefined} data-working={working || undefined}
     data-engaged={engaged || undefined} aria-hidden="true">
     {mounted && <BrandGlass phase={phase} />}
-  </div>;
+  </MotionDiv>;
 }

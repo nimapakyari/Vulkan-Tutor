@@ -45,7 +45,7 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
       const request = attempt ? prompt + "\nThe first reply did not contain a complete plan. Return one valid :::plan JSON object with the requested lesson count and valid scene kinds; omit Markdown prose." : prompt;
       const text = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 12_000 });
       signal.throwIfAborted();
-      let proposed = readCourseOutline(text);
+      let proposed = readCourseOutline(text, lessonIndices);
       if (proposed && lessonIndices) {
         const replacements = proposed.lessons.length === outline.lessons.length
           ? lessonIndices.map((index) => proposed.lessons[index]) : proposed.lessons;

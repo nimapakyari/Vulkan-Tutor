@@ -164,9 +164,10 @@ function referenceImageInstruction(references) {
     : "";
 }
 
-function planPreferences(options) {
+function planPreferences(options, selectedCount) {
   const size = courseSizes[options.size] ?? courseSizes.auto;
-  const bounds = options.lessonCount === 1 ? "Plan for only one lesson." : options.lessonCount ?
+  const bounds = selectedCount ? `Return exactly ${selectedCount} replacement ${selectedCount === 1 ? "lesson" : "lessons"}.` :
+    options.lessonCount === 1 ? "Plan for only one lesson." : options.lessonCount ?
     `Plan exactly ${options.lessonCount} lessons.` : options.size === "deep" ?
       `Choose the number of chapters and lessons needed for mastery, up to ${size.max} lessons. Stop once the outcome is fully covered.` : options.size && options.size !== "auto" ?
       `Plan exactly ${size.min}–${size.max} lessons for the selected length. Adjust the scope to fit and state that scope clearly.` :
@@ -180,7 +181,7 @@ function planPreferences(options) {
 export function buildCoursePlanPrompt(question, context, options = {}, priorOutline, refinement, references = [], predecessor) {
   const selected = refinement?.lessonIndices ?? (Number.isInteger(refinement?.lessonIndex) ? [refinement.lessonIndex] : undefined);
   const editScope = selected?.length ?
-    `Revise only lesson numbers ${selected.map((index) => index + 1).join(", ")}. Return only the selected replacement lessons in their existing order in a plan object with the course title and goal. The app preserves all other lessons and chapter positions.` :
+    `Revise only lesson numbers ${selected.map((index) => index + 1).join(", ")}. Use their existing course positions for prerequisites and recallFrom. Return the replacements in order with the course title and goal. Omit chapters. The app preserves all other lessons and chapter positions.` :
     "Revise the plan according to the refinement. Keep unaffected useful material and keep chapter counts consistent.";
   const currentPlan = priorOutline && selected ? { title: priorOutline.title, goal: priorOutline.goal, chapters: priorOutline.chapters,
     lessons: selected.map(index => ({ number: index + 1, ...priorOutline.lessons[index] })) } : priorOutline;
@@ -190,17 +191,15 @@ Plan the course outline only.
 ${courseStructure}
 ${subjectPath}
 Subject teaching method: ${pedagogy("plan", priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject)}
-${planPreferences(options)}
+${planPreferences(options, selected?.length)}
 ${outlineFormat}
-${chapterFormat}
-${selected?.length ? "" : courseFollowUps}
+${selected?.length ? "" : chapterFormat + "\n" + courseFollowUps}
 ${depthAndPrerequisites}
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
 Public reference excerpts: ${JSON.stringify(publicEvidence(references))}
 ${predecessor ? `This is a new course continuing the predecessor below. Build on completed work and pick up from the last relevant skill. Introduce a new capability and avoid repeating material unless it is a brief prerequisite check. Predecessor: ${JSON.stringify(predecessor)}\n` : ""}
 
-${predecessor ? "Continue from this predecessor, building on completed skills: " + JSON.stringify(predecessor) : ""}
 Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}${priorOutline && refinement ? `
 Current plan: ${JSON.stringify(currentPlan)}
@@ -435,13 +434,16 @@ export function readCourseOutline(text, positions) {
   const parsed = outlineSchema.safeParse(raw);
   if (!parsed.success) return null;
   const namedChapters = parsed.data.chapters?.map(chapter => ({ ...chapter, title: lessonTitle(chapter.title) }));
-  const lessons = parsed.data.lessons.map((lesson, index) => ({
-    ...lesson, title: lessonTitle(lesson.title),
-    ...(lesson.learning && { learning: { ...lesson.learning,
-      prerequisites: lesson.learning.prerequisites?.filter(number => number <= (positions?.[index] ?? index)),
-      recallFrom: lesson.learning.recallFrom && lesson.learning.recallFrom <= (positions?.[index] ?? index) ? lesson.learning.recallFrom : undefined,
-    } }),
-  }));
+  const originalPositions = positions?.length === parsed.data.lessons.length ? positions : undefined;
+  const lessons = parsed.data.lessons.map((lesson, index) => {
+    const position = originalPositions?.[index] ?? index;
+    return { ...lesson, title: lessonTitle(lesson.title),
+      ...(lesson.learning && { learning: { ...lesson.learning,
+        prerequisites: lesson.learning.prerequisites?.filter(number => number <= position),
+        recallFrom: lesson.learning.recallFrom && lesson.learning.recallFrom <= position ? lesson.learning.recallFrom : undefined,
+      } }),
+    };
+  });
   if (namedChapters?.some(chapter => !chapter.title) || lessons.some((lesson) => !lesson.title) ||
       new Set(lessons.map((lesson) => lesson.title.toLowerCase())).size !== lessons.length) return null;
   return { ...parsed.data, ...(namedChapters && { chapters: namedChapters }), lessons, memory: parsed.data.memory ?? [] };

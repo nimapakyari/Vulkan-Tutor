@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- The dashboard moves its title, controls and animated background between the welcome layout and the course library when you create the first course or delete the last. The welcome wordmark is centered independently of the version badge. Press Enter to build from the course prompt and Shift+Enter for a new line.
+- Revising selected planned lessons preserves their original prerequisite positions. Scene authors receive clearer diagram contracts and more specific feedback when an interaction test fails.
+
 ## 0.5.0
 
 - Models can compose scenes from shapes, curves, drawing pads and adjustable rigs. SVG is the default and supports multiple viewpoints. Three.js is available when depth matters. Short numeric expressions connect learner input, scene geometry and feedback. Three.js scenes include named camera views and an SVG fallback.
