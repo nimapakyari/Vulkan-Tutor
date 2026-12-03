@@ -34,8 +34,10 @@ export function createCourseBuildStore(db) {
   const byId = db.prepare("SELECT " + fields + " FROM course_builds WHERE id=?");
   const latest = db.prepare("SELECT " + fields + " FROM course_builds WHERE course_id=? ORDER BY rowid DESC LIMIT 1");
   const completedFollowUps = db.prepare("SELECT json_extract(outline,'$.followUps') AS topics FROM course_builds " +
-    "WHERE course_id=? AND state='complete' AND outline<>'' AND json_type(options,'$.revision') IS NULL ORDER BY rowid DESC LIMIT 1");
-  const coursePlans = db.prepare("SELECT id,ready,outline FROM course_builds WHERE course_id=? AND outline<>'' " +
+    "WHERE course_id=? AND state='complete' AND outline<>'' AND json_type(options,'$.revision') IS NULL " +
+    "AND json_type(options,'$.targetChapter') IS NULL ORDER BY rowid DESC LIMIT 1");
+  const coursePlans = db.prepare("SELECT id,ready,outline,json_extract(options,'$.targetChapter.id') AS targetChapterId " +
+    "FROM course_builds WHERE course_id=? AND outline<>'' " +
     "AND json_extract(options, '$.revision') IS NULL ORDER BY rowid");
   const references = db.prepare("SELECT DISTINCT value FROM course_builds, json_each(CASE WHEN json_valid(outline) THEN outline ELSE '{}' END, '$.references') " +
     "WHERE course_id=? AND outline<>'' ORDER BY course_builds.rowid DESC LIMIT 24");
@@ -106,12 +108,28 @@ export function createCourseBuildStore(db) {
       const plans = coursePlans.all(id);
       let offset = Math.max(0, savedCount - plans.reduce((sum, { ready }) => sum + ready, 0));
       const ranges = offset ? [{ start: 0, through: offset }] : [];
-      for (const { id: planId, ready, outline } of plans) {
+      const additions = new Map();
+      for (const { targetChapterId, ready } of plans) {
+        if (targetChapterId) additions.set(targetChapterId, (additions.get(targetChapterId) ?? 0) + ready);
+      }
+      for (const { id: planId, ready, outline, targetChapterId } of plans) {
+        if (targetChapterId) continue;
         const { chapters, lessons } = JSON.parse(outline);
         const count = planId === latestId ? lessons.length : ready;
-        for (const range of courseChapterRanges(chapters, count)) {
+        for (const [index, range] of courseChapterRanges(chapters, count).entries()) {
           if (range.start >= count) break;
-          ranges.push({ ...range, start: range.start + offset, through: Math.min(count, range.through) + offset });
+          const through = Math.min(count, range.through);
+          const plannedChapter = chapters?.[index];
+          const chapterId = `${planId}:${index + 1}`;
+          const added = additions.get(chapterId) ?? 0;
+          const chapter = plannedChapter && {
+            id: chapterId,
+            title: plannedChapter.title,
+            objective: plannedChapter.objective ?? lessons[range.start]?.objective ?? plannedChapter.title,
+            count: through - range.start + added,
+          };
+          ranges.push({ ...range, start: range.start + offset, through: through + offset + added, ...(chapter && { chapter }) });
+          offset += added;
         }
         offset += count;
       }

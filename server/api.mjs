@@ -1,10 +1,8 @@
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ZodError } from "zod";
-import { createStore } from "./adapters/sqlite/store.mjs";
-import { createProviderRegistry } from "./adapters/ai/registry.mjs";
-import { createPracticeValidator } from "./adapters/browser/validatePractice.mjs";
-import { startCourseWorker } from "./modules/generation/worker.mjs";
+import { createStore, createProviderRegistry, createPracticeValidator } from "./adapters/index.mjs";
+import { startCourseWorker } from "./modules/generation/engine.mjs";
 import { InputError, sendJson } from "./http/transport.mjs";
 import { courseRoutes } from "./modules/courses/routes.mjs";
 import { generationRoutes } from "./modules/generation/routes.mjs";
@@ -12,9 +10,10 @@ import { learnerRoutes } from "./modules/learner/routes.mjs";
 import { proposalRoutes } from "./modules/learner/proposals.mjs";
 import { practiceRoutes } from "./modules/practice/routes.mjs";
 import { questionPracticeRoutes } from "./modules/practice/questionPractice.mjs";
-import { createPracticeBuilder } from "./modules/practice/builder.mjs";
+import { createPracticeBuilder } from "./modules/practice/engine.mjs";
 import { savedRoutes } from "./modules/saved/routes.mjs";
 import { sourceRoutes } from "./modules/sources/routes.mjs";
+import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 const routes = [courseRoutes, generationRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes];
@@ -45,7 +44,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR || j
   const validator = createPracticeValidator(directory);
   const coaching = new Map();
   const practices = new Map();
-  const preparePractice = createPracticeBuilder({ store, registry, validator, practices });
+  const preparePractice = createPracticeBuilder({ store, registry, validator, practices, resolvePhoto: scenePhoto });
   const courseWorker = startCourseWorker(store, registry, preparePractice);
   const conversations = new Map();
   const pending = new Set();

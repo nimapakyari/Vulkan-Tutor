@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import type { Attempt, CoachingRequest, CoachingResult, Lesson } from "../../types";
 import type { ActivityRepairStatus } from "./Sandbox";
+import { ActivityLoading } from "./ActivityLoading";
 const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default: Sandbox })));
 
 type FrameProps = {
@@ -14,9 +15,7 @@ type FrameProps = {
 export function ActivityFrame({ lesson, index, onAttempt, onSpeak, onRepair, onCoach, onState, repairStatus }: FrameProps) {
   const activity = lesson.activities[index];
   if (!activity) return null;
-  return <Suspense fallback={<div className="activity-mount" aria-busy="true">
-    <div className="activity-opening" role="status">Opening activity</div>
-  </div>}>
+  return <Suspense fallback={<ActivityLoading label="Opening activity…" />}>
     <Sandbox key={activity.id ?? index} activity={activity} activityId={lesson.id + "/" + (activity.id ?? index)} embedded
       learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => onAttempt(attempt, index)}
       onSpeak={onSpeak} onCoach={(request, signal) => onCoach(request, index, signal)}

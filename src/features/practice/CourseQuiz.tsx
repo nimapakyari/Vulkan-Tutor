@@ -5,7 +5,7 @@ import { defaultQuizOptions, maxQuizQuestions, quizDifficulties, quizFormats, ty
 import { json, post } from "../../app/apiClient";
 import type { Activity, Attempt, CoachingRequest, CoachingResult, Lesson } from "../../types";
 import { Dialog } from "../../ui/Dialog";
-import { PracticeLoading } from "../study/StudyFeedback";
+import { ActivityLoading } from "./ActivityLoading";
 
 const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default: Sandbox })));
 type QuizSelection = { lessonNumbers: number[] };
@@ -74,7 +74,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
     },
     onSuccess: (result, input) => {
       client.setQueryData(key, result);
-      client.setQueryData([...key, input.lessonNumbers.join(",")], result);
+      const committedSelection = result.quiz?.lessonNumbers ?? input.lessonNumbers;
+      client.setQueryData([...key, committedSelection.join(",")], result);
       setShowResult(true);
     },
   });
@@ -112,11 +113,11 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
 
   return <Dialog title={chapter ? "Chapter practice" : labels.title} lang={language} className={showingQuiz ? "quiz-dialog quiz-dialog--active" : "quiz-dialog"} open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
     {open && (showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
-      <div className="quiz-session-toolbar">
+    <div className="quiz-session-toolbar">
         <span>{chapter?.title ?? scopeLabel}</span>
         <button type="button" className="subtle-button" onClick={() => { setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
       </div>
-      <Suspense fallback={<PracticeLoading phase={labels.open} />}>
+      <Suspense fallback={<ActivityLoading label={labels.open + "…"} />}>
         <Sandbox key={quiz.activity.id} activity={quiz.activity} activityId={courseId + "/quiz/" + quiz.activity.id} motion={motion} fillViewport
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
           onSpeak={speak} onRepair={() => generate(true)} />
@@ -163,7 +164,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
         disabled={build.isPending} placeholder={labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
       {query.isError && !quiz && <p className="error-text" role="alert">{query.error.message}</p>}
       {build.isError && <p className="error-text" role="alert">{build.error.message}</p>}
-      {build.isPending && <p role="status" className="quiz-progress-status">{labels.writing}</p>}
+      {build.isPending && <ActivityLoading label={labels.writing + "…"} compact />}
     </div>)}
   </Dialog>;
 }

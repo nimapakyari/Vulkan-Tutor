@@ -81,8 +81,8 @@ export function createStore(path) {
     "(SELECT json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subject') FROM course_builds o " +
     "WHERE o.course_id=c.id AND o.outline<>'' ORDER BY o.rowid LIMIT 1) AS subject, " +
     "(SELECT l.title FROM lessons l WHERE l.id=c.resume_lesson_id AND l.course_id=c.id) AS resumeTitle, " +
-    "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND l.rowid <= " +
-    "(SELECT position.rowid FROM lessons position WHERE position.id=c.resume_lesson_id)) AS resumeLessonNumber, " +
+    "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND coalesce(l.sort_position,l.rowid) <= " +
+    "(SELECT coalesce(position.sort_position,position.rowid) FROM lessons position WHERE position.id=c.resume_lesson_id)) AS resumeLessonNumber, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id) AS lessonCount, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND l.completed=1) AS completedLessonCount, " +
     "coalesce(json_extract(b.options,'$.language'), (SELECT json_extract(l.scene_plan,'$.language') FROM lessons l " +
@@ -110,13 +110,17 @@ export function createStore(path) {
     db.prepare(`DELETE FROM ${table} WHERE course_id=? OR course_id IN (SELECT id FROM course_aliases WHERE course_id=?)`));
   const deleteAliases = db.prepare("DELETE FROM course_aliases WHERE course_id=?");
   const deleteCourse = db.prepare("DELETE FROM courses WHERE id=?");
-  const selectLessons = db.prepare("SELECT id,question,title,objective,created,completed,chapter,next_step AS nextStep,course_id AS courseId FROM lessons WHERE course_id=? ORDER BY rowid DESC");
+  const selectLessons = db.prepare("SELECT id,question,title,objective,created,completed,chapter,next_step AS nextStep,course_id AS courseId FROM lessons WHERE course_id=? ORDER BY coalesce(sort_position,rowid) DESC");
   const selectRecentLessonTitles = db.prepare("SELECT title FROM lessons WHERE course_id=? ORDER BY rowid DESC LIMIT 4");
   const selectLesson = db.prepare("SELECT id,question,title,body,activities,objective,practice_brief AS practiceBrief,scene_plan AS scenePlan,created,completed,chapter,course_id AS courseId,previous_id AS previousId,next_step AS nextStep FROM lessons WHERE id=?");
-  const lessonPosition = db.prepare("SELECT count(*) AS position FROM lessons WHERE course_id=? AND rowid <= (SELECT rowid FROM lessons WHERE id=? AND course_id=?)");
+  const lessonPosition = db.prepare("SELECT count(*) AS position FROM lessons WHERE course_id=? AND coalesce(sort_position,rowid) <= " +
+    "(SELECT coalesce(sort_position,rowid) FROM lessons WHERE id=? AND course_id=?)");
   const markCompletion = db.prepare("UPDATE lessons SET completed=? WHERE id=?");
   const selectLatest = db.prepare("SELECT id FROM lessons WHERE course_id=? ORDER BY rowid DESC LIMIT 1");
-  const insertLesson = db.prepare("INSERT INTO lessons (id,question,title,body,activities,course_id,previous_id,next_step,objective,practice_brief,scene_plan,chapter) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+  const lastSortPosition = db.prepare("SELECT coalesce(max(coalesce(sort_position,rowid)),0) AS position FROM lessons WHERE course_id=?");
+  const sortPosition = db.prepare("SELECT coalesce(sort_position,rowid) AS position FROM lessons WHERE id=? AND course_id=?");
+  const makeRoomForLesson = db.prepare("UPDATE lessons SET sort_position=coalesce(sort_position,rowid)+1 WHERE course_id=? AND coalesce(sort_position,rowid)>=?");
+  const insertLesson = db.prepare("INSERT INTO lessons (id,question,title,body,activities,course_id,previous_id,next_step,objective,practice_brief,scene_plan,chapter,sort_position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
   const insertRevisionDraft = db.prepare("INSERT INTO course_revision_drafts (build_id,position,lesson) VALUES (?,?,?)");
   const revisionDrafts = db.prepare("SELECT lesson FROM course_revision_drafts WHERE build_id=? ORDER BY position");
   const clearRevisionDrafts = db.prepare("DELETE FROM course_revision_drafts WHERE build_id=?");
@@ -130,6 +134,8 @@ export function createStore(path) {
   const quizColumns = "lesson_id AS lessonId,artifact,lesson_numbers AS selection,question_count AS questionCount,difficulty,format,instruction";
   const readQuizSelection = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE course_id=? AND lesson_numbers=?`);
   const readLatestQuiz = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE course_id=? ORDER BY updated DESC,rowid DESC LIMIT 1`);
+  const quizSelections = db.prepare("SELECT rowid,lesson_numbers AS selection FROM course_quiz_selections WHERE course_id=?");
+  const updateQuizSelection = db.prepare("UPDATE course_quiz_selections SET lesson_numbers=? WHERE rowid=?");
   const findQuizActivity = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE lesson_id=? AND json_extract(artifact,'$.id')=?`);
   const findLegacyQuizActivity = db.prepare("SELECT lesson_id AS lessonId,artifact FROM course_quizzes WHERE lesson_id=? AND json_extract(artifact,'$.id')=?");
   const writeQuizSelection = db.prepare("INSERT INTO course_quiz_selections(course_id,lesson_id,artifact,lesson_numbers,updated,question_count,difficulty,format,instruction) VALUES(?,?,?,?,?,?,?,?,?) " +
@@ -244,10 +250,23 @@ export function createStore(path) {
         builds.renameDraft(courseId, courseTitle);
       }
       upsertCourse.run(courseId, courseTitle, observedAt, lesson.courseGoal ?? "", id, Number(Boolean(build)));
-      const previousId = selectLatest.get(courseId)?.id ?? null;
+      const previousId = lesson.insertAfterLessonId ?? selectLatest.get(courseId)?.id ?? null;
+      const anchor = lesson.insertAfterLessonId && sortPosition.get(previousId, courseId);
+      if (lesson.insertAfterLessonId && !anchor) throw new Error("The lesson to insert after is no longer available.");
+      const position = (anchor?.position ?? lastSortPosition.get(courseId).position) + 1;
+      if (anchor) {
+        const after = lessonPosition.get(courseId, previousId, courseId).position;
+        const moved = quizSelections.all(courseId).flatMap(({ rowid, selection }) => {
+          const shifted = selection.split(",").map(Number).map(number => number > after ? number + 1 : number).join(",");
+          return shifted === selection ? [] : [{ rowid, shifted }];
+        });
+        for (const { rowid } of moved) updateQuizSelection.run(`pending:${rowid}`, rowid);
+        for (const { rowid, shifted } of moved) updateQuizSelection.run(shifted, rowid);
+        makeRoomForLesson.run(courseId, position);
+      }
       insertLesson.run(id, question, title, body, JSON.stringify(activities), courseId, previousId,
         lesson.nextStep ?? "", lesson.objective ?? "", lesson.practiceBrief ?? "", lesson.scenePlan ? JSON.stringify(lesson.scenePlan) : null,
-        lesson.chapter ? JSON.stringify(lesson.chapter) : null);
+        lesson.chapter ? JSON.stringify(lesson.chapter) : null, position);
       saveLearnerNotes(courseId, question, notes);
       db.exec("COMMIT");
     } catch (error) {
@@ -263,13 +282,23 @@ export function createStore(path) {
     const fallback = course.resumeLessonId ? read(course.resumeLessonId) : null;
     const lesson = chosen?.courseId === course.id ? chosen : fallback?.courseId === course.id
       ? fallback : course.latestLessonId ? read(course.latestLessonId) : null;
-    const lessons = selectLessons.all(course.id).map((item) => ({ ...item, completed: Boolean(item.completed),
-      chapter: item.chapter ? JSON.parse(item.chapter) : undefined }));
+    const stored = selectLessons.all(course.id);
     const build = builds.latest(course.id) ?? null;
-    const followUps = build?.options.revision ? builds.previousFollowUps(course.id) : build?.outline?.followUps;
-    const chapters = builds.chapterRanges(course.id, build?.id, lessons.length);
+    const followUps = build?.options.revision || build?.options.targetChapter ? builds.previousFollowUps(course.id) : build?.outline?.followUps;
+    const ranges = builds.chapterRanges(course.id, build?.id, stored.length);
+    const lessons = stored.map((item, index) => {
+      const position = stored.length - index - 1;
+      const originalChapter = item.chapter ? JSON.parse(item.chapter) : undefined;
+      const range = ranges.find(({ start, through }) => position >= start && position < through);
+      const chapter = range?.chapter && (!originalChapter || originalChapter.id === range.chapter.id) ? {
+        ...range.chapter, position: position - range.start + 1,
+      } : originalChapter;
+      return { ...item, completed: Boolean(item.completed), chapter };
+    });
+    const chapters = ranges.map(({ chapter: _chapter, ...range }) => range);
     return { course, build, chapters, followUps, lessons, memory: memory(course.id), references: builds.references(course.id),
-      lesson: lesson ? { ...lesson, questions: questions(lesson.id) } : null };
+      lesson: lesson ? { ...lesson, chapter: lessons.find(item => item.id === lesson.id)?.chapter ?? lesson.chapter,
+        questions: questions(lesson.id) } : null };
   }
 
   function courseOutline(courseId) {
@@ -278,7 +307,9 @@ export function createStore(path) {
     const build = builds.latest(course.id);
     const saved = selectLessons.all(course.id).reverse().map(({ id, title, objective, nextStep }) => ({ id, title, objective: objective || title, nextStep }));
     const upcoming = build?.options.revision ? [] : build?.outline?.lessons.slice(build.ready) ?? [];
-    return { title: course.title, goal: course.goal, subject: course.subject, lessons: [...saved, ...upcoming] };
+    const anchor = saved.findIndex(({ id }) => id === build?.options.targetChapter?.afterLessonId);
+    saved.splice(anchor < 0 ? saved.length : anchor + 1, 0, ...upcoming);
+    return { title: course.title, goal: course.goal, subject: course.subject, lessons: saved };
   }
 
   function stageRevision(job, owner, index, lesson) {
@@ -341,12 +372,23 @@ export function createStore(path) {
     quizForActivity(lessonId, activityId) {
       return decodeQuiz(findQuizActivity.get(lessonId, activityId) ?? findLegacyQuizActivity.get(lessonId, activityId));
     },
-    saveQuiz(lesson, activity, lessonNumbers, options) {
-      if (!selectLesson.get(lesson.id)) return false;
-      const artifact = JSON.stringify(activity);
-      return (lessonNumbers ? writeQuizSelection.run(lesson.courseId, lesson.id, artifact, lessonNumbers.join(","), Date.now(),
-        options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
-        writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
+    saveQuiz(lesson, activity, lessonNumbers, options, lessonIds) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const scope = lessonIds?.map(id => lessonPosition.get(lesson.courseId, id, lesson.courseId).position).sort((a, b) => a - b) ?? lessonNumbers;
+        let written = false;
+        if (selectLesson.get(lesson.id) && !scope?.includes(0)) {
+          const artifact = JSON.stringify(activity);
+          written = (scope ? writeQuizSelection.run(lesson.courseId, lesson.id, artifact, scope.join(","), Date.now(),
+            options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
+            writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
+        }
+        db.exec("COMMIT");
+        return written;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     savePractice(lesson, activities, scenePlan, expectedActivities) {
       db.exec("BEGIN IMMEDIATE");

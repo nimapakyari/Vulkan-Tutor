@@ -46,9 +46,11 @@ Open [the connected app](http://127.0.0.1:4420). The scene engine is the default
 
 [The compiler](../server/modules/practice/scene/artifact.mjs) validates the spec and creates a bootstrap for the existing sandbox. [The renderer](../shared/practice/scene/renderer.ts) loads the local activity bundle and mounts SVG or WebGL. The normal generation job verifies the rendered activity before publishing a version to SQLite. With a projection fallback, the UI and the validator report which renderer actually ran. A scene that requires native 3D is verified against WebGL.
 
-Browser verification exercises required adjustable inputs and checks that they change the drawn scene. Draggable parameters without an input have a compact alternate adjustment panel. For a small collision between static labels, the engine can try a limited adjustment and rerun verification before spending another model call.
+[The recipe registry](../server/modules/practice/recipeRegistry.mjs) connects each built-in recipe's data contract, model directions, renderer, and module ownership. Each renderer supplies its behavioral checks with the rendered activity. Planning, recipe parsing and repair use the same list of active tools. Visual recipes can occupy the side column in wider lessons. The [scene affordance catalog](../shared/contracts/sceneAffordances.ts) supplies the course contract and authoring directions for tools inside a general scene.
 
-Native 3D scenes can use `view` presets for front, side, top, or three-quarter framing. The renderer fits visible geometry to the viewport and provides studio reflections and shadows. For demonstrations about light itself, `lighting: "scene"` uses the authored lights with a low ambient fill. A manual camera remains available for a particular shot. If the browser finds that the visible object is off-screen or too small, verification can retry by fitting the object while preserving the explicit viewing direction.
+Browser verification exercises required adjustable inputs and checks that they change the drawn scene. It also checks each step in a generated demonstration for a visible change, and confirms that Back and Reset restore the corresponding state. If one scene in a new lesson fails, a verified sibling can still publish in its original slot. The learner can retry the failed slot independently. Draggable parameters without an input have a compact alternate adjustment panel. For a small collision between static labels, the engine can try a limited adjustment and rerun verification before spending another model call.
+
+Native 3D scenes can use `view` presets for front, side, top, or three-quarter framing. The renderer fits visible geometry to the viewport and provides studio reflections and shadows. For demonstrations about light itself, `lighting: "scene"` uses the authored lights with a neutral visibility fill that casts no shadow. Set `lightType: "directional"` when the authored rays are parallel. The source position relative to the scene origin sets their direction. A `"point"` light shines from its position and its intensity falls with distance. A manual camera remains available for a particular shot. If the browser finds that the visible object is off-screen or too small, verification can retry by fitting the object while preserving the explicit viewing direction.
 
 `revolve` takes ordered radius and height pairs. A bounded angular sweep can expose a section, and closed solid profiles get cut faces. `tube` takes a bounded centerline and radius. These support parameter-driven geometry in WebGL with no added asset package. A box can declare a small bevel while keeping its authored dimensions.
 
@@ -58,7 +60,9 @@ For photo inspection, the engine can load a licensed reference from its image lo
 
 A `data-chart` node accepts labeled series and numeric pairs. Its line, point and grouped bar views share axis scales and a responsive legend. A plotted value can also bind to a scene parameter for an explicitly modeled scenario. Formula graphs continue to use `graph`. A `timeline-lab` can display dates, evidence and consequences along with an optional licensed visual for a selected event. The lookup requires a specific subject and preserves attribution when it finds a matching file. An event keeps its written evidence when it has no matched image.
 
-The planner requests a behavior through `scenePlan.affordances`. Within one scene, the author can combine the corresponding tools as long as each action contributes to the lesson.
+Use the `histogram` form of a bar data chart to group raw observations into numeric intervals. Each bin includes its lower bound. Only the final bin includes its upper bound. A range parameter can change the width for every group on the same axis. Readers can select a bin and inspect its count and contributing observations. With summary enabled, the engine computes the mean, median, range and interquartile range from the full sample. Quartiles use the medians of the lower and upper halves, excluding the middle observation when the sample size is odd. On a regular numeric chart, a series can override the default mark to put observed points and a fitted line on shared axes.
+
+The planner requests a behavior through the scene intent's `affordances`. Within one scene, the author can combine the corresponding tools as long as each action contributes to the lesson.
 
 | Behavior | Scene contract |
 | --- | --- |
@@ -82,8 +86,8 @@ A `globe` node uses [Natural Earth](https://www.naturalearthdata.com/about/terms
 ```sh
 npm run build
 npm test
-npm run test:e2e -- --project=chromium tests/e2e/scene-engine.spec.ts
-ANY_TEST_WEBKIT=1 npm run test:e2e -- --project=webkit tests/e2e/scene-engine.spec.ts
+npm run test:e2e -- --project=chromium tests/e2e/composed-scenes.spec.ts tests/e2e/scene-recipes.spec.ts
+ANY_TEST_WEBKIT=1 npm run test:e2e -- --project=webkit tests/e2e/composed-scenes.spec.ts tests/e2e/scene-recipes.spec.ts
 ```
 
 Tests exercise the course HTTP route with a deterministic provider and load real scenes through the activity sandbox. The gallery fixtures in [scene-engine-fixtures.mjs](../scripts/scene-engine-fixtures.mjs) supply consistent assets and interactions for sandbox and visual checks. Production readiness still depends on a broader live-model quality panel and assets beyond the bundled catalog.

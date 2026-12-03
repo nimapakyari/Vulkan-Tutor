@@ -1,10 +1,18 @@
+.activity-view { display: grid; min-inline-size: 0; }
+.activity-view > * { grid-area: 1 / 1; min-inline-size: 0; }
 .activity-mount { position: relative; }
-.activity-mount[aria-busy="true"] { min-height: 220px; }
-.activity-opening {
-  position: absolute; inset: 0; display: grid; justify-items: center; align-content: center; gap: var(--space-3);
-  text-align: center; color: var(--muted); font-size: 13px; font-weight: 800;
+.activity-mount[aria-busy="true"] .activity-frame { position: absolute; inset: 0; pointer-events: none; }
+.activity-loading {
+  display: grid; justify-items: center; align-content: center; gap: var(--space-3);
+  min-block-size: clamp(10rem, 26cqi, 15rem); padding: var(--space-4);
+  border: 1px solid var(--soft-line); border-radius: var(--practice-control-radius);
+  color: var(--ink); background: var(--stage);
+  text-align: center; font-size: .875rem; font-weight: var(--weight-control); line-height: 1.35;
 }
-.activity-opening .skeleton { width: 31px; height: 4px; }
+.activity-loading[data-compact] {
+  grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center;
+  min-block-size: var(--control-large); margin-block: 0 var(--space-2); padding: var(--space-2) var(--space-3); text-align: start;
+}
 .activity-frame { display: block; width: 100%; max-width: 100%; height: 300px; border: 0; background: transparent; }
 
 .lesson-inline-slot { display:grid; grid-template-columns:minmax(0,1fr); }
@@ -15,6 +23,8 @@
 }
 .inline-practice.scene-unavailable { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
 .scene-unavailable p { margin: 0; }
+.inline-practice.scene-unavailable[data-building] { display: grid; position: relative; }
+.scene-unavailable[data-building] > button { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); }
 .inline-practice-heading { display: flex; align-items: center; gap: .55rem; margin-block-end: .48rem; }
 .inline-practice .inline-practice-heading h2 { flex: 1; margin: 0; color: var(--ink); font-size: 1rem; font-weight: 750; line-height: 1.45; }
 .inline-practice-actions { display: flex; justify-content: end; flex-shrink: 0; }
@@ -32,7 +42,9 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.inline-practice .activity-mount[aria-busy="true"] { min-height: 112px; }
+.inline-practice[data-compact] .activity-loading:not([data-compact]), .lesson-inline-slot[data-compact] .activity-loading:not([data-compact]) {
+  min-block-size: 8.5rem;
+}
 .inline-practice[data-compact], .lesson-inline-slot[data-compact] > .inline-practice { margin-block: .8rem 1.05rem; padding-block: 0; }
 .inline-practice[data-compact] .inline-practice-heading, .lesson-inline-slot[data-compact] .inline-practice-heading { margin-block-end: .05rem; }
 .inline-practice[data-compact] .inline-practice-heading h2, .lesson-inline-slot[data-compact] .inline-practice-heading h2 { font-size: .94rem; }

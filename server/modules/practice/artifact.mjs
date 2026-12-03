@@ -2,6 +2,7 @@ import { learningInteractionSchema, practiceVerificationSchema } from "../../../
 import { parseFragment } from "parse5";
 import { parse } from "acorn";
 import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
+import { getLessonMedia } from "../../../shared/contracts/lessonMedia.ts";
 
 const activityMarker = /^:::activity[ \t]+([^\n]+)\n/gm;
 
@@ -81,19 +82,25 @@ export function checkTeachingScene(activity) {
   const normalize = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
   const sceneTitle = normalize(activity.title ?? "");
   const typedControls = activity.recipe?.kind === "composed-scene";
+  const sequenceChoices = activity.recipe?.kind === "sequence-lab";
+  const mediaKind = activity.recipe?.kind === "media" ? getLessonMedia(activity.mediaAsset)?.kind : undefined;
   const visibleText = (node) => node.nodeName === "#text" ? node.value :
     (node.childNodes ?? []).map(visibleText).join("");
-  function inspect(node, insideFigure = false, insideResult = false) {
+  function inspect(node, insideFigure = false, insideResult = false, insideControls = false) {
     // The recipe bounds each label and the renderer groups them into responsive controls.
     if (typedControls && node === controls[0]) return "";
     const figure = insideFigure || node === figures[0];
     const result = insideResult || node === results[0];
-    if (figure && (["svg", "canvas", "img", "video"].includes(node.tagName) ||
+    const control = insideControls || node === controls[0];
+    if (figure && (["svg", "canvas", "img", "video"].includes(node.tagName) || (mediaKind && node.tagName === mediaKind) ||
         node.attrs?.some(({ name }) => name === "data-any-object"))) visualNodes.add(node);
     const id = node.attrs?.find(({ name }) => name === "id")?.value;
     if ((figure || result) && id) measuredIds.add(id);
     if (["style", "script", "code", "pre", "textarea"].includes(node.tagName) ||
         node.attrs?.some(({ name }) => name === "hidden")) return "";
+    // Ordering options are bounded by the sequence schema. Count prose in the same container.
+    if (sequenceChoices && control && node.tagName === "button" &&
+        node.attrs?.some(({ name, value }) => name === "aria-pressed" && ["true", "false"].includes(value))) return "";
     if (!activity.recipe?.kind && sceneTitle && /^h[1-6]$/.test(node.tagName) && normalize(visibleText(node)) === sceneTitle) {
       throw new Error("The lesson already displays the activity title. Keep one short instruction near the action.");
     }
@@ -101,14 +108,20 @@ export function checkTeachingScene(activity) {
       const options = (node.childNodes ?? []).flatMap(child => child.tagName === "optgroup" ? child.childNodes : [child])
         .filter(child => child.tagName === "option");
       const shown = options.find(option => option.attrs?.some(({ name }) => name === "selected")) ?? options[0];
-      return shown ? inspect(shown, figure, result) : "";
+      return shown ? inspect(shown, figure, result, control) : "";
     }
     if (node.nodeName === "#text") return figure ? "" : node.value;
-    return (node.childNodes ?? []).map((child) => inspect(child, figure, result)).join(" ");
+    return (node.childNodes ?? []).map((child) => inspect(child, figure, result, control)).join(" ");
   }
   const words = inspect(root).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c-]*/gu) ?? [];
   if (!visualNodes.size) throw new Error("The figure must teach through a visible object, diagram or image.");
   if (words.length > 36) throw new Error("Keep visible copy outside the figure and code within 36 words.");
+  if (activity.recipe?.kind === "media") {
+    if (!mediaKind || visualNodes.size !== 1 || [...visualNodes][0].tagName !== mediaKind) {
+      throw new Error("Use one player for the approved lesson media asset.");
+    }
+    return;
+  }
   if (!activity.interaction?.steps.length) throw new Error('Include "interaction":{"steps":[...]} on the :::activity line with a reachable action and expected result.');
   if (!activity.interaction.steps.some((step) => step.verify.some(({ target }) => measuredIds.has(target)))) {
     throw new Error("Verify a visual or result inside the scene after the learner acts.");

@@ -209,6 +209,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
 
   async function run(job, abort) {
     let { outline, ready } = job;
+    const targetChapter = job.options.targetChapter;
+    const openingRequest = targetChapter ? `${job.question}\nAdd exactly one lesson to the existing chapter ${JSON.stringify(targetChapter.title)}. Its learning objective is ${JSON.stringify(targetChapter.objective)}. Build on that chapter's most recent lesson without replanning the course.` : job.question;
     let missed = 0;
     let planIssue;
     let firstPractice;
@@ -288,14 +290,14 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const batch = ready > 0 && currentBuild?.finishInBackground && !missed && pair.length === 2 &&
           pair.every(step => !step.deferred) && pair.reduce((total, step) => total + (step.scenePlan?.count ?? 1), 0) <= 4;
         const through = outline ? Math.min(ready + (!paced || batch ? 2 : 1), limit, target) : 1;
-        const previousId = store.course(job.courseId)?.latestLessonId;
+        const previousId = targetChapter?.afterLessonId ?? store.course(job.courseId)?.latestLessonId;
         const previous = previousId ? store.read(previousId) : null;
         const objectives = outline?.lessons.slice(ready, through).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
         if (!previousId) context.course = null;
         const prompt = outline ? buildCourseSectionPrompt(job, outline, ready + 1, through, previous && {
           title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
-        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(job.question, context, job.options, openingReferences, predecessor);
+        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(openingRequest, context, job.options, openingReferences, predecessor);
         const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(outline ? 130_000 : coursePlanTimeout(job.options) + 30_000)]);
         let updateAt = 0;
         let callbackError;
@@ -346,7 +348,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
             const planned = outline.lessons[ready];
             let lesson = authoredLesson({ ...job, outline }, planned, blocks.get(ready + 1), ready ? randomUUID() : job.id);
-            lesson.chapter = lessonChapter(outline, job.id, ready);
+            if (targetChapter) {
+              const { afterLessonId, count, ...chapter } = targetChapter;
+              lesson.chapter = { ...chapter, count: count + 1, position: count + 1 };
+              lesson.insertAfterLessonId = afterLessonId;
+            } else lesson.chapter = lessonChapter(outline, job.id, ready);
             if (selection.provider !== "demo") lesson = await reviewLesson(lesson, planned, selection, abort.signal);
             abort.signal.throwIfAborted();
             const last = ready + 1 === outline.lessons.length;

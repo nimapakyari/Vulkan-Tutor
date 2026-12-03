@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { SelectionBookmark } from "./SelectionBookmark";
@@ -39,11 +39,11 @@ function LessonTarget({ target }: { target?: string | null }) {
   return null;
 }
 
-export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onReview, practice, openingPractice, references }: {
+export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onReview, practice, visualPractice, openingPractice, references }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onReview?: (prompt: string, draft: string, output: string) => Promise<void>;
-  openingPractice?: number; references?: readonly Reference[];
+  visualPractice?: readonly boolean[]; openingPractice?: number; references?: readonly Reference[];
 }) {
 
   const article = useRef<HTMLElement>(null);
@@ -72,12 +72,42 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const anchors = sections.flatMap(({ layout }) => layout.flatMap((part) =>
     part.columns?.flat() ?? part.flow ?? [])).filter((part) => "practiceIndex" in part);
   const numberedSlots = new Set(anchors.map(({ practiceIndex }) => practiceIndex));
+  const practiceIndices = [...(practice?.keys() ?? [])];
+  const unnumberedSlots = practiceIndices.filter(index => !numberedSlots.has(index));
+  const anchoredOrder = anchors.flatMap(({ practiceIndex }) => practiceIndex === null ? unnumberedSlots : [practiceIndex]);
+  const practiceOrder = new Set([...anchoredOrder, ...practiceIndices]);
+  const primaryVisuals = new Set([...practiceOrder].filter(index => practice?.[index] && visualPractice?.[index]).slice(0, 2));
+  const primaryVisualOrder = [...primaryVisuals].join(",");
+  useLayoutEffect(() => {
+    const layout = article.current;
+    if (!layout || !primaryVisualOrder) return;
+    const slots = [...layout.querySelectorAll<HTMLElement>("[data-primary-visual]")];
+    const stackVisuals = () => {
+      const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap")) || 0;
+      let offset = 0;
+      for (const [index, slot] of slots.entries()) {
+        if (index > 0) offset += gap;
+        slot.style.setProperty("--lesson-visual-offset", `${offset}px`);
+        offset += slot.getBoundingClientRect().height;
+      }
+      layout.style.setProperty("--lesson-visual-height", `${offset}px`);
+    };
+    stackVisuals();
+    const observer = new ResizeObserver(stackVisuals);
+    slots.forEach(slot => observer.observe(slot));
+    return () => {
+      observer.disconnect();
+      layout.style.removeProperty("--lesson-visual-height");
+      slots.forEach(slot => slot.style.removeProperty("--lesson-visual-offset"));
+    };
+  }, [body, lessonId, primaryVisualOrder]);
   const jumpSections = (practice?.length ?? 0) >= 8 ? sections.filter(({ title }) => title) : [];
   const shown = new Set<number>();
   const renderPractice = (requested: number | null, remaining = false, compact = false) => practice?.flatMap((activity, index) => {
     if (!activity || shown.has(index) || (requested === null ? (!remaining && numberedSlots.has(index)) : requested !== index)) return [];
     shown.add(index);
-    return [<div key={index} className="lesson-inline-slot" data-compact={compact || undefined}>{activity}</div>];
+    return [<div key={index} className="lesson-inline-slot" data-compact={compact || undefined}
+      data-primary-visual={primaryVisuals.has(index) || undefined}>{activity}</div>];
   }) ?? [];
 
   const seenPrompts = new Map<string, number>();
@@ -131,7 +161,8 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return items;
   }
 
-  return <LessonReferences value={references?.map(({ url }) => url) ?? []}><article className="lesson-copy" dir={direction} ref={article}>
+  return <LessonReferences value={references?.map(({ url }) => url) ?? []}><article className="lesson-copy lesson-layout"
+    data-two-column={primaryVisuals.size > 0 || undefined} dir={direction} ref={article}>
     <LessonTarget key={`target:${lessonId}`} target={target} />
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
       {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
-import { readSceneRecipeLine } from "../generation/prompts.mjs";
+import { readSceneRecipeLine } from "./recipeInput.mjs";
 import { checkTeachingScene } from "./artifact.mjs";
 import { compileSceneRecipe } from "./recipe.mjs";
 import { sceneKindSchema } from "../../../shared/contracts/course.ts";

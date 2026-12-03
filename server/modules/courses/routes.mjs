@@ -1,16 +1,18 @@
 import { readBody, sendJson } from "../../http/transport.mjs";
 import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
-import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel } from "../practice/recipe.mjs";
+import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe } from "../practice/recipe.mjs";
 import { supportsCompactScene } from "../../../shared/practice/composedProjection.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
 
 function publicView(view) {
   const lesson = view?.lesson;
-  if (!lesson?.scenePlan) return view;
-  const { count, recipe, recipes } = lesson.scenePlan;
-  const activities = lesson.activities.map((activity, index) => {
+  if (!lesson) return view;
+  const { count, recipe, recipes } = lesson.scenePlan ?? {};
+  const activities = lesson.activities.map((stored, index) => {
+    const activity = isVisualRecipe(stored.recipe?.kind) && !stored.recipe.visual
+      ? { ...stored, recipe: { ...stored.recipe, visual: true } } : stored;
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
     if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
@@ -27,7 +29,8 @@ function publicView(view) {
     const bookmarks = sceneBookmarks(source);
     return bookmarks ? { ...activity, recipe: { ...activity.recipe, bookmarks } } : activity;
   });
-  return { ...view, lesson: { ...lesson, activities, scenePlan: { count: count ?? 1 } } };
+  return { ...view, lesson: { ...lesson, activities,
+    ...(lesson.scenePlan && { scenePlan: { count: count ?? 1 } }) } };
 }
 
 export async function courseRoutes({ request, response, url, store, courseWorker, cancelStudy }) {

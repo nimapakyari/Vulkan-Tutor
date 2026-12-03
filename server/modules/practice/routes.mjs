@@ -4,7 +4,7 @@ import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.t
 import { defaultQuizOptions, quizOptionsSchema } from "../../../shared/contracts/course.ts";
 import { buildCoachPrompt, readCoaching } from "./coach.mjs";
 import { refreshCourseQuiz } from "./recipeCourseQuiz.mjs";
-import { compactStudyContext } from "../generation/context.mjs";
+import { compactStudyContext } from "../../../shared/model/learningContext.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
 const ordinal = (value) => typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
@@ -61,7 +61,9 @@ export async function practiceRoutes({ request, response, url, store, registry, 
       const anchor = store.read(selected[0].id);
       const [activity] = await preparePractice(anchor, { signal: responseSignal(response, shutdownSignal),
         quiz: { course, lessons, lessonNumbers: scope, options, lessonIds: selected.map(({ id }) => id) } });
-      return sendJson(response, 200, { quiz: { lessonNumbers: scope, startLesson: scope[0], endLesson: scope.at(-1), ...options, activity, lessonId: anchor.id } });
+      const savedScope = store.quizForActivity(anchor.id, activity.id)?.lessonNumbers ?? scope;
+      return sendJson(response, 200, { quiz: { lessonNumbers: savedScope, startLesson: savedScope[0], endLesson: savedScope.at(-1),
+        ...options, activity, lessonId: anchor.id } });
     } catch (error) {
       if (response.destroyed) return true;
       console.error("[Vulkan] quiz:", error.name);
@@ -69,7 +71,7 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     }
   }
   if (method === "POST" && pathname === "/api/practice") {
-    const { lessonId, request: instructions, provider, sceneIndex } = await readBody(request);
+    const { lessonId, request: instructions, provider, sceneIndex, activityId } = await readBody(request);
     const lesson = typeof lessonId === "string" ? store.read(lessonId) : null;
     if (!lesson) return sendJson(response, 404, { error: "This lesson is unavailable." });
     if (instructions !== undefined && (!content(instructions, 1200))) {
@@ -78,6 +80,9 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     if (sceneIndex !== undefined && (!instructions || !Number.isInteger(sceneIndex) || sceneIndex < 0 ||
         !(lesson.scenePlan?.count > 1) || sceneIndex >= lesson.scenePlan.count || lesson.activities.length !== lesson.scenePlan.count)) {
       return sendJson(response, 400, { error: "Choose one ready scene from this lesson." });
+    }
+    if (activityId !== undefined && (typeof activityId !== "string" || lesson.activities[sceneIndex ?? 0]?.id !== activityId)) {
+      return sendJson(response, 409, { error: "This interactive changed. Open the revision dialog again." });
     }
     try {
       return sendJson(response, 200, { activities: await preparePractice(lesson, {
@@ -102,6 +107,7 @@ export async function practiceRoutes({ request, response, url, store, registry, 
   if (method === "POST" && pathname === "/api/coach") {
     const { lessonId, activityIndex, activityId, prompt, answer, rubric, writing, provider } = coachingSchema.parse(await readBody(request, 24_000));
     const found = findActivity(lessonId, activityIndex, activityId);
+    if (found?.activity.scene) return sendJson(response, 400, { error: "Check the exercise in the scene." });
     if (!found || (writing && !["language-lab", "writing", "tense-timeline", "voice-shift", "register-shift"].includes(found.activity.recipe?.kind))) {
       return sendJson(response, 400, { error: "Enter a response to check." });
     }

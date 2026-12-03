@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { revolutionSegments, tubeSegments, tubeSides } from "../../contracts/sceneSpec.ts";
 import { numberOf, opacityOf, positionOf, sceneColor, sizeOf, vectorOf, viewBounds, visibleNode } from "./view.mjs";
 import { sampleSceneSurface } from "./state.ts";
-import { aimStudio, frameDistance, lightStage, projectedFrame, viewDirection, visibleBounds } from "./stage3d.mjs";
+import { aimLessonLights, aimStudio, frameDistance, lightStage, projectedFrame, viewDirection, visibleBounds } from "./stage3d.mjs";
 import { drawRuler } from "./ruler.ts";
 import { createCrossSection } from "./section3d.mjs";
 import { createUnfoldingBox } from "./unfold3d.mjs";
@@ -73,12 +73,12 @@ function revolveGeometry(profile, degrees) {
 }
 
 function materialFor(node, engine) {
-  const color = sceneColor(node.color);
+  const color = sceneColor(node.color, node.kind === "plane" ? "#d9dfe4" : "#7996af");
   const opacity = opacityOf(node, engine);
   const appearance = node.material === "glass" ? { roughness: .19, metalness: .24, clearcoat: .94, opacity: Math.min(opacity, .62), transparent: true, depthWrite: false }
     : node.material === "metal" ? { roughness: .28, metalness: .52 }
       : node.material === "emissive" ? { roughness: .42, emissive: color, emissiveIntensity: .65 }
-        : { roughness: .53, metalness: .1 };
+        : { roughness: .62, metalness: 0 };
   return new THREE.MeshPhysicalMaterial({
     color, opacity, side: THREE.DoubleSide, transparent: opacity < 1, depthWrite: opacity >= 1, ...appearance,
   });
@@ -149,6 +149,7 @@ export function createSurface3d(stage, spec, engine, onFailure) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const world = new THREE.Group();
+  const lessonLights = new Map();
   scene.add(world);
   const [, , span, height] = viewBounds(spec);
   const extent = Math.max(span, height);
@@ -221,20 +222,31 @@ export function createSurface3d(stage, spec, engine, onFailure) {
       group.add(line);
       group.userData.path = line;
     } else if (node.kind === "light") {
-      const light = new THREE.PointLight(sceneColor(node.color, "#e1fbff"), numberOf(node.intensity, engine, 1.5), 0, 1.7);
+      const directional = node.lightType === "directional" ||
+        (node.lightType === undefined && node.id === "directional_light" && spec.presentation.lighting === "scene");
+      const color = sceneColor(node.color, "#fffaf2");
+      const intensity = numberOf(node.intensity, engine, 1.5);
+      const light = directional ? new THREE.DirectionalLight(color, intensity) : new THREE.PointLight(color, intensity, 0, 1.7);
       if (node.castShadow) {
         light.castShadow = true;
-        light.shadow.mapSize.set(512, 512);
-        light.shadow.camera.near = .01;
-        light.shadow.camera.far = Math.max(12, extent * 4);
-        light.shadow.normalBias = .008;
-        light.shadow.camera.updateProjectionMatrix();
+        if (directional) {
+          light.shadow.mapSize.set(1024, 1024);
+          light.shadow.bias = -.001;
+        } else {
+          light.shadow.mapSize.set(512, 512);
+          light.shadow.camera.near = .01;
+          light.shadow.camera.far = Math.max(12, extent * 4);
+          light.shadow.normalBias = .008;
+          light.shadow.camera.updateProjectionMatrix();
+        }
       }
-      group.add(light);
+      if (directional) {
+        scene.add(light, light.target);
+        lessonLights.set(light, group);
+      } else group.add(light);
       group.userData.light = light;
     }
-    const label = node.id === overlayLabel ? (node.kind === "text" ? node.text : node.label) : undefined;
-    if (label && node.kind !== "group") {
+    if (node.kind === "text" && node.id === overlayLabel) {
       const element = document.createElementNS(svgNamespace, "text");
       element.setAttribute("dominant-baseline", "middle");
       element.setAttribute("text-anchor", "middle");
@@ -243,9 +255,9 @@ export function createSurface3d(stage, spec, engine, onFailure) {
       element.setAttribute("paint-order", "stroke");
       element.setAttribute("stroke", "#10191e");
       element.setAttribute("stroke-width", "3");
-      element.textContent = label;
+      element.textContent = node.text;
       overlay.append(element);
-      labelNodes.push({ node, group, element });
+      labelNodes.push({ group, element });
     }
     for (const anchor of node.anchors ?? []) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(Math.min(.13, extent * .009), 14, 10),
@@ -283,6 +295,8 @@ export function createSurface3d(stage, spec, engine, onFailure) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(extent * 1.2, extent * 1.2),
     new THREE.ShadowMaterial({ opacity: studio ? .24 : .34 }));
   floor.receiveShadow = true;
+  // Authored directional shadows belong on the actual receiver geometry.
+  floor.visible = studio !== null || !Array.from(lessonLights.keys()).some(light => light.castShadow);
   floor.rotateX(-Math.PI / 2);
   scene.add(floor);
 
@@ -350,6 +364,7 @@ export function createSurface3d(stage, spec, engine, onFailure) {
       if (selectedObject) markSelection(selectedObject, true);
     }
     world.updateMatrixWorld(true);
+    aimLessonLights(lessonLights, world);
     if (section) {
       section.update(sceneValues[sectionConfig.parameter]);
       const point = new THREE.Vector3();
@@ -502,9 +517,8 @@ export function createSurface3d(stage, spec, engine, onFailure) {
     camera.lookAt(focus);
     camera.updateMatrixWorld();
     renderer.render(scene, camera);
-    for (const { node, group, element } of labelNodes) {
+    for (const { group, element } of labelNodes) {
       const point = group.getWorldPosition(new THREE.Vector3());
-      if (node.kind !== "text") point.y += sizeOf(node, engine)[1] * .64;
       point.project(camera);
       const visible = group.visible && point.z >= -1 && point.z <= 1 && Math.abs(point.x) <= .96 && Math.abs(point.y) <= .96;
       element.style.visibility = visible ? "visible" : "hidden";

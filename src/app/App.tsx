@@ -8,14 +8,12 @@ import {
 import { useSpeech } from "../features/study/useSpeech";
 import { newCourseKey, useWorkspace } from "./useWorkspace";
 import { useGlassChrome } from "../ui/useGlassChrome";
-import { LoaderGrid } from "../ui/LoaderGrid";
 import { readingDirection } from "../features/study/bidi";
 import { BidiText } from "../features/study/BidiText";
 import { Dialog, openFromButton } from "../ui/Dialog";
 import { CourseLibrary } from "../features/courses/CourseLibrary";
 import { reviewActionStyle } from "../../shared/practice/reviewControl";
-import { courseChapters, lessonChapter } from "../../shared/practice/courseChapters";
-import { LessonActions } from "../features/study/LessonActions";
+import { courseChapters, lessonChapter, type LessonChapter } from "../../shared/practice/courseChapters";
 import { LessonPicker } from "../features/study/LessonPicker";
 import { ChapterOpening } from "../features/study/ChapterOpening";
 import { CourseEnding } from "../features/study/CourseEnding";
@@ -24,6 +22,8 @@ import { TutorLauncher } from "../features/study/TutorLauncher";
 import { LessonTutor } from "../features/study/LessonTutor";
 import { LessonSkeleton } from "../features/study/StudyFeedback";
 import { InlinePractice } from "../features/practice/InlinePractice";
+import { ActivityLoading } from "../features/practice/ActivityLoading";
+import { ActivityRevisionDialog } from "../features/practice/ActivityRevisionDialog";
 import { getRelativityExample } from "../features/practice/RelativityScene";
 import { ProposalPanel } from "../features/study/ProposalPanel";
 import { LessonCompletion } from "../features/study/LessonCompletion";
@@ -31,7 +31,7 @@ import { SavedPanel, SaveForm, saveCourseItem, savedItemsKey } from "../features
 import type { SavedItem, SaveItemInput } from "../../shared/contracts/study";
 import { NewCourseDialog } from "../features/courses/NewCourseDialog";
 import { CourseRevisionDialog, discardCourseRevisionDraft } from "../features/courses/CourseRevisionDialog";
-import type { Course } from "../types";
+import type { Activity, Course } from "../types";
 import { coursePlanTitle, useCoursePlans } from "../features/courses/useCoursePlans";
 import { CourseQuiz } from "../features/practice/CourseQuiz";
 import { useWorkspacePreferences } from "../ui/useWorkspacePreferences";
@@ -40,6 +40,11 @@ import { OutputMuted, SoundButton, useWorkspaceSound } from "../ui/WorkspaceSoun
 const loadLessonContent = () => import("../features/study/LessonContent");
 const LessonContent = lazy(() => loadLessonContent().then((module) => ({ default: module.LessonContent })));
 const WorkspaceSettings = lazy(() => import("../features/settings/WorkspaceSettings").then((module) => ({ default: module.WorkspaceSettings })));
+
+function isVisualPractice(activity: Activity) {
+  return activity.validation?.keyCheck === "scene-build-incomplete" ||
+    (activity.validation?.state !== "fallback" && Boolean(activity.scene || activity.recipe?.visual || getRelativityExample(activity.html)));
+}
 
 export function App() {
   const query = useQueryClient();
@@ -80,11 +85,15 @@ export function App() {
   const [revisionIds, setRevisionIds] = useState<string[]>([]);
   const glass = useGlassChrome(work.studying);
   const [chatLesson, setChatLesson] = useState("");
+  const tutorLaunchButton = useRef<HTMLButtonElement>(null);
+  const tutorLaunchLesson = useRef<string>(null);
   const [enteredChapters, setEnteredChapters] = useState<Set<string>>(() => new Set());
   const [chapterSelection, setChapterSelection] = useState<{ buildId: string; start: number; launched: boolean }>();
   const [ending, setEnding] = useState<{ courseId: string; celebrate: boolean }>();
   const chatOpen = Boolean(lesson && chatLesson === lesson.id && work.studying);
   const [addOpen, setAddOpen] = useState(false);
+  const [addChapter, setAddChapter] = useState<LessonChapter>();
+  const [activityRevision, setActivityRevision] = useState<{ lessonId: string; index: number; activityId?: string; title: string }>();
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizChapter, setQuizChapter] = useState<{ id: string; title: string; lessonNumbers: number[] }>();
   const [savedOpen, setSavedOpen] = useState(false);
@@ -104,9 +113,19 @@ export function App() {
   const openingPractice = readyLesson?.activities.findIndex((activity) => getRelativityExample(activity.html)) ?? -1;
   const outline = slot.build?.outline;
   const outlineBuildId = slot.build?.id;
-  const upcomingStart = settledCount ?? slot.build?.ready ?? 0;
-  const upcoming = outline && outlineBuildId ? outline.lessons.slice(upcomingStart).map((step, index) =>
-    ({ ...step, chapter: lessonChapter(outline, outlineBuildId, upcomingStart + index) })) : [];
+  const revision = course?.buildKind === "revision";
+  const buildingActivity = Boolean(!revision && slot.busy && lesson?.scenePlan && !lesson.activities.length);
+  const plannedScene = outlineBuildId === course?.id && outline?.lessons[lessonNumber - 1]?.scenePlan;
+  const visualPractice = buildingActivity ? [Boolean(plannedScene && (plannedScene.scene || plannedScene.sceneSlots?.length))] :
+    readyLesson?.activities.map(isVisualPractice);
+  // Match the roadmap to the same snapshot as the openable lessons during feed updates.
+  const viewedBuild = slot.data?.build;
+  const upcomingStart = outlineBuildId === course?.id ? lessons.length :
+    viewedBuild?.id === outlineBuildId ? viewedBuild?.ready ?? 0 : 0;
+  const targetChapter = slot.build?.options?.targetChapter;
+  const upcoming = !revision && outline && outlineBuildId ? outline.lessons.slice(upcomingStart).map((step, index) =>
+    ({ ...step, chapter: targetChapter ? { ...targetChapter, count: targetChapter.count + 1, position: targetChapter.count + 1 } :
+      lessonChapter(outline, outlineBuildId, upcomingStart + index) })) : [];
   const chapterIds = [...new Set([...lessons.toReversed(), ...upcoming].flatMap(step => step.chapter ? [step.chapter.id] : []))];
   const chapter = lesson?.chapter;
   const chapterOpening = chapterIds.length > 1 && hasLesson && !savedTarget && chapter?.position === 1 &&
@@ -117,13 +136,11 @@ export function App() {
   if (hasBuildControl && !finishingAll && !course?.buildChapterMode) buildActions.push({ label: "Build all lessons", run: work.finishBuild });
   if (buildPaused) buildActions.push({ label: course?.buildState === "stopped" ? "Resume build" : "Retry build", run: work.retryBuild });
   else if (slot.busy && slot.build) buildActions.push({ label: "Pause build", run: work.stop });
-  const revision = course?.buildKind === "revision";
-  const building = slot.busy ? {
-    title: (revision ? slot.build?.outline?.lessons[slot.build.ready] : upcoming[0])?.title
-      || slot.build?.previewTitle || ("Next lesson"),
-    label: (revision ? "Revising" : "Building"),
-  } : undefined;
-  const buildNotice = work.queuedExtension ? "Extra lessons queued" : buildPaused || slot.waiting ? slot.status : "";
+  const nextBuildStatus = slot.busy ? (course?.buildState === "queued" ? "Queued" : "Building") :
+    buildPaused ? (course?.buildState === "stopped" ? "Build paused" : "Build failed") : undefined;
+  const activeBuildNotice = revision ? "Revising lessons…" : outline ? "Finishing lessons…" : "Preparing the course outline…";
+  const buildNotice = work.queuedExtension ? "Extra lessons queued" : buildPaused || slot.waiting ? slot.status :
+    slot.busy && !upcoming.length ? activeBuildNotice : "";
   const nextLesson = index > 0 ? lessons[index - 1] : undefined;
   const finishable = courseReadyToFinish(course) && !work.queuedExtension;
   const settlingCourse = Boolean(slot.busy && !revision && !work.queuedExtension && course?.buildTotal && course.buildTotal === course.lessonCount);
@@ -135,6 +152,11 @@ export function App() {
   const pendingStart = staged?.start ?? (!readyLesson && manual ? 0 : undefined);
   const pendingChapter = outline && outlineBuildId && pendingStart !== undefined ?
     lessonChapter(outline, outlineBuildId, pendingStart) : undefined;
+  const tutorLauncher = readyLesson && !pendingChapter && !showEnding && <TutorLauncher ref={tutorLaunchButton}
+    working={Boolean(work.conversation.pending)} open={chatOpen} motion={preferences.motion} onOpen={() => {
+      tutorLaunchLesson.current = readyLesson.id;
+      setChatLesson(readyLesson.id);
+    }} />;
   const pendingRange = pendingStart !== undefined && outline ? courseChapters(outline).find(({ start }) => start === pendingStart) : undefined;
   const canOpenNextChapter = manual && !nextLesson && readyLesson && chapter?.position === chapter?.count &&
     upcoming[0]?.chapter?.position === 1 && (slot.waiting || buildPaused);
@@ -176,6 +198,7 @@ export function App() {
     } else {
       voice.stop();
       setAddOpen(false);
+      setActivityRevision(undefined);
       setQuizOpen(false);
       setSavedOpen(false);
       setSaveItem(null);
@@ -221,6 +244,7 @@ export function App() {
     voice.clearError();
     setChatLesson("");
     setAddOpen(false);
+    setActivityRevision(undefined);
     const destination = lessonId ? lessons.findIndex((item) => item.id === lessonId) : -1;
     setLessonMotion(animate && lessonId && id === work.selectedKey && destination >= 0 && index >= 0 && destination !== index
       ? { lessonId, direction: destination < index ? "next" : "previous" } : null);
@@ -229,13 +253,13 @@ export function App() {
     else void work.enterCourse(id);
   }
 
-  function ask(question: string) {
+  function ask(question: string, chapterId?: string, oneLesson = false) {
     if (!question.trim() || slot.loading || work.queuedExtension) return;
     voice.stop();
     voice.clearError();
     setChatLesson("");
     setAddOpen(false);
-    void work.ask(question);
+    void work.ask(question, oneLesson ? { lessonCount: 1, lessonCountMode: "exact", buildAll: true } : undefined, chapterId);
   }
 
   function sendQuestion() {
@@ -322,21 +346,12 @@ export function App() {
 
   const page = work.studying ? "study" : "library";
   const numberedActivities = (readyLesson?.scenePlan?.count ?? 1) > 1;
-  const practiceExamples = !offlinePreview && readyLesson ?
+  const activityRevisions = !offlinePreview && readyLesson ?
     (numberedActivities ? readyLesson.activities : readyLesson.activities.slice(0, 1)).map((activity, index) => ({
       title: activity.title,
-      run: () => void work.buildPractice(readyLesson,
-        "Create a harder transfer activity using a fresh situation. Use my recent attempts to focus on repeated mistakes.",
-        numberedActivities ? index : undefined),
+      run: () => setActivityRevision({ lessonId: readyLesson.id, activityId: activity.id, index, title: activity.title }),
     })) : [];
-  const lessonActions = {
-    disabled: isLoading || !lessons.length,
-    canAdd: Boolean(readyLesson) && !work.queuedExtension,
-    onAdd: offlinePreview ? undefined : () => setAddOpen(true),
-    onQuiz: offlinePreview ? undefined : () => { setQuizChapter(undefined); setQuizOpen(true); },
-    practiceExamples,
-    practiceBusy: work.practice.busy,
-  };
+  const canCreate = !offlinePreview && !isLoading && lessons.length > 0;
   return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page} data-tutor-open={chatOpen || undefined}>
     <style>{reviewActionStyle}</style>
     <a className="skip-link" href={work.studying ? "#study-main" : "#library-title"}>Skip to content</a>
@@ -349,29 +364,20 @@ export function App() {
           openLibrary();
           }}><ArrowLeft size={19} aria-hidden="true" /></a>
         </div>
-        <LessonPicker lessons={lessons} upcoming={revision ? [] : upcoming} lessonId={lesson?.id} building={building} courseTitle={courseName}
+        <LessonPicker key={course?.id ?? work.selectedKey} lessons={lessons} upcoming={upcoming} lessonId={lesson?.id}
+          chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
           onNext={!showEnding && !chapterOpening && !pendingChapter ? next : undefined} nextLabel={canOpenNextChapter ? "Next chapter" : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
+          onQuiz={canCreate ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
+          onAdd={canCreate && !work.queuedExtension ? chapter => { setAddChapter(chapter); setAddOpen(true); } : undefined}
+          activityRevisions={activityRevisions} practiceBusy={work.practice.busy}
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
         <div className="workspace-actions" inert={chatOpen} aria-hidden={chatOpen || undefined}>
           {course && <div className="workspace-lesson-actions">
-            <div className="workspace-desktop-actions">
-              <SoundButton enabled={sound.enabled} onClick={toggleSound} />
-              <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
-                disabled={offlinePreview || isLoading}
-                onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
-              <LessonActions {...lessonActions} />
-            </div>
-            <div className="workspace-mobile-actions">
-              <LessonActions {...lessonActions} mobile={{
-                soundEnabled: sound.enabled, onToggleSound: toggleSound, onCourses: openLibrary,
-                savedDisabled: isLoading, onSaved: offlinePreview ? undefined : () => setSavedOpen(true),
-                onNewCourse: offlinePreview ? undefined : () => {
-                  work.openLibrary();
-                  openBuilder();
-                },
-              }} />
-            </div>
+            <SoundButton enabled={sound.enabled} onClick={toggleSound} />
+            <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
+              disabled={offlinePreview || isLoading}
+              onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
           </div>}
         </div>
       </div>
@@ -387,24 +393,20 @@ export function App() {
         <main id="study-main" tabIndex={-1} className="study" aria-label="Study workspace">
           <section id="lesson-pane" className="lesson-pane" aria-label="Lesson" aria-busy={openingLesson || undefined} ref={lessonPane}>
             <div className="lesson-inner">
-              {!showEnding && <div className="lesson-toolbar">
-                <span className="lesson-label" lang={lessonLanguage} title={courseName}><span className="lesson-course-name"><BidiText text={courseName} /></span>
-                  {hasLesson && <small>{"Lesson"} {lessonNumber.toLocaleString(lessonLanguage)}</small>}</span>
-              </div>}
               {showEnding && course ? <CourseEnding title={courseName} lessons={completedLessons}
                 motion={preferences.motion} celebrate={Boolean(ending?.celebrate)} followUps={slot.data?.followUps} suggestion={nextTopic}
                 onFinish={openLibrary} onFollowUp={!offlinePreview ? (goal) => {
                   openLibrary();
                   openBuilder(undefined, course.id, goal);
                 } : undefined} /> : pendingChapter && pendingRange && course && outlineBuildId ? <ChapterOpening key={pendingChapter.id}
-                chapter={pendingChapter} number={pendingRange.number} total={outline?.chapters?.length ?? 1}
+                chapter={pendingChapter} total={outline?.chapters?.length ?? 1}
                 motion={preferences.motion} building={slot.busy} failure={buildPaused ? slot.status : undefined}
                 onBack={readyLesson && staged ? () => setChapterSelection(undefined) : undefined}
                 onBuild={async (instruction) => {
                   await work.startChapter(course.id, outlineBuildId, pendingRange.start, instruction);
                   setChapterSelection({ buildId: outlineBuildId, start: pendingRange.start, launched: true });
                 }} /> : openingLesson ? <LessonSkeleton /> : chapterOpening && course ? <ChapterOpening key={chapterOpening.id}
-                chapter={chapterOpening} number={chapterIds.indexOf(chapterOpening.id) + 1} total={chapterIds.length}
+                chapter={chapterOpening} total={chapterIds.length}
                 motion={preferences.motion} onStart={() => {
                   lessonFocus.current = { courseId: course.id, lessonId: lesson?.id };
                   setEnteredChapters(previous => new Set(previous).add(chapterOpening.id));
@@ -416,9 +418,11 @@ export function App() {
                   return work.reviewTask(lesson, prompt, answer, output);
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
+                  visualPractice={visualPractice}
                   references={slot.data?.references}
                   target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}
-                  practice={readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
+                  practice={buildingActivity ? [<ActivityLoading key="building-activity" label="Building this activity…" />] :
+                    readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
                     <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
                       onCoach={(target, index, input, signal) => {
                         setChatLesson(target.id);
@@ -426,10 +430,8 @@ export function App() {
                       }}
                       onQuickSave={offlinePreview ? undefined : quickSave} onSpeak={voice.speak} />) : undefined} />}
                 {readyLesson && <footer className="lesson-finish">
-                  {work.practice.inlineIndex === undefined && work.practice.busy && <span className="inline-status" role="status"><LoaderGrid />Preparing activity</span>}
-                  {work.practice.inlineIndex === undefined && work.practice.error && <span className="inline-status" role="alert">{work.practice.error}</span>}
                   <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)}
-                    buildingNext={!nextLesson && !revision && (work.queuedExtension || (Boolean(building) && (!slot.build?.outline || upcoming.length > 0)))}
+                    buildingNext={!nextLesson && !revision && (work.queuedExtension || (slot.busy && (!slot.build?.outline || upcoming.length > 0)))}
                     onChange={completed => work.setLessonCompleted(readyLesson, completed)}
                     completesCourse={finishable && completedLessons + 1 === course?.lessonCount}
                     onFinishCourse={count => {
@@ -462,18 +464,21 @@ export function App() {
           <div className="composer-dock" ref={glass.dock}>
             {slot.error && <div className="composer-error" role="alert">
               <CircleAlert size={17} /><span>{slot.error}</span>
-              {slot.retry && <button type="button" className="subtle-button" onClick={() => ask(slot.retry)}>Retry</button>}
+              {slot.retry && <button type="button" className="subtle-button" onClick={() => ask(slot.retry, slot.retryChapterId, Boolean(slot.retryOptions))}>Retry</button>}
               <button type="button" className="icon-button" aria-label="Dismiss message" onClick={work.clearError}><X size={16} /></button>
             </div>}
             {voice.error && <div className="composer-error" role="status"><CircleAlert size={17} /><span>{voice.error}</span></div>}
-            {readyLesson && !pendingChapter && !showEnding &&
-              <TutorLauncher working={Boolean(work.conversation.pending)} open={chatOpen} motion={preferences.motion} onOpen={() => setChatLesson(readyLesson.id)} />
-            }
+            {tutorLauncher}
           </div>
         </main>
       </div>
     </div>}
     {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} courseName={courseName} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
+      onAfterClose={() => {
+        const openedFromLauncher = tutorLaunchLesson.current === readyLesson.id;
+        tutorLaunchLesson.current = null;
+        if (openedFromLauncher && document.activeElement === document.body) tutorLaunchButton.current?.focus({ preventScroll: true });
+      }}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
       onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.id)}
       onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
@@ -516,23 +521,31 @@ export function App() {
       }} />}
     </Dialog>
     <div className={saveStatus ? "notebook-toast glass-surface" : "screen-reader-only"} role="status" dir="auto">{saveStatus}</div>
-    <Dialog title="Add lessons" open={work.studying && addOpen} onClose={() => setAddOpen(false)} footer={
+    <Dialog title="Add lesson" open={work.studying && addOpen} onClose={() => setAddOpen(false)} footer={
       <div className="dialog-actions">
-        <button type="button" className="secondary-button" onClick={() => {
+        {!addChapter && <button type="button" className="secondary-button" onClick={() => {
           if ((slot.busy || slot.waiting) && course && lessons[0]) open(course.id, lessons[0].id);
           else ask("Continue");
-        }}>Continue course</button>
-        <button type="submit" form="add-lesson-form" className="primary-button" disabled={!slot.draft.trim() || work.queuedExtension}>Add lessons</button>
+        }}>Continue course</button>}
+        <button type="submit" form="add-lesson-form" className="primary-button" disabled={!slot.draft.trim() || work.queuedExtension}>Add lesson</button>
       </div>
     }>
       {addOpen && course && <ProposalPanel courseId={course.id} canSuggest={Boolean(work.memory.evidence?.some(item => !item.correct))} />}
-      <form id="add-lesson-form" className="add-lessons-form" onSubmit={(event) => { event.preventDefault(); ask(slot.draft); }}>
-        {(slot.busy || slot.waiting) && <p className="dialog-empty">These lessons will start after the current plan.</p>}
-        <label htmlFor="add-lesson-topic">What should this course cover next?</label>
+      <form id="add-lesson-form" className="add-lessons-form" onSubmit={(event) => { event.preventDefault(); ask(slot.draft, addChapter?.id, true); }}>
+        {addChapter && <strong dir="auto"><BidiText text={addChapter.title} /></strong>}
+        {(slot.busy || slot.waiting) && <p className="dialog-empty">The lesson will start after the current build.</p>}
+        <label htmlFor="add-lesson-topic">What should this lesson cover?</label>
         <textarea id="add-lesson-topic" data-initial-focus rows={3} dir="auto" maxLength={3500}
           placeholder="A topic, skill, or project" value={slot.draft} onChange={(event) => work.updateDraft(event.target.value)} />
       </form>
     </Dialog>
+    <ActivityRevisionDialog title={activityRevision?.title} open={Boolean(work.studying && activityRevision && activityRevision.lessonId === readyLesson?.id)}
+      onClose={() => setActivityRevision(undefined)} onSubmit={instructions => {
+        if (!activityRevision || readyLesson?.id !== activityRevision.lessonId || work.practice.busy) return;
+        const { index, activityId } = activityRevision;
+        setActivityRevision(undefined);
+        void work.buildPractice(readyLesson, instructions, numberedActivities ? index : undefined, index, activityId);
+      }} />
     <Dialog title={deleteTarget ? <>Delete <bdi>{deleteTarget.title}</bdi>?</> : "Delete course?"}
       open={Boolean(deleteTarget)} busy={deleting} descriptionId="delete-course-description" onClose={() => setDeleteTarget(null)} onAfterClose={dismissDelete}>
       <p id="delete-course-description" className="dialog-empty">{deleteTarget?.plan

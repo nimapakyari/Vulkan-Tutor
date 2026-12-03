@@ -9,6 +9,7 @@ export type BuildRequest = {
   question: string;
   previousId?: string;
   previousActivity?: number;
+  targetChapterId?: string;
   created: number;
   options?: CourseOptions;
   outline?: CourseOutline;

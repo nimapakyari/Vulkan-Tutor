@@ -1,0 +1,93 @@
+import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
+import { maxLessonScenes } from "../../../shared/practice/slots.ts";
+import { isInteractionAvailable } from "./interactionAvailability.mjs";
+import { maxRecipeLength, recipeRegistry } from "./recipeRegistry.mjs";
+import { applyScenePatch } from "./sceneRepair.mjs";
+import { readSceneJson } from "./sceneJson.mjs";
+
+function parseRecipe(text, original) {
+  const json = readModelJsonObject(text, maxRecipeLength);
+  if (!json) return { issue: "Missing or incomplete scene JSON." };
+  try {
+    const data = readSceneJson(json);
+    const value = data && Object.hasOwn(data, "patch") ? applyScenePatch(original, data.patch) : data;
+    if (!value) return { issue: "The patch did not address an existing scene." };
+    const tool = recipeRegistry.get(value.kind);
+    if (!tool || !isInteractionAvailable(value.kind)) return { issue: "Use one of the currently available activity tools." };
+    const { maxLength: limit, schema } = tool;
+    const length = value === data ? json.length : JSON.stringify(value).length;
+    if (length > limit) return { issue: `Keep scene JSON within ${limit} characters.` };
+    if (value?.kind === "illustration") {
+      value.task ||= value.title;
+      const edit = value.shapeEdit;
+      const profile = value.layers?.[edit?.layer]?.profile;
+      if (edit && Array.isArray(profile) && Number.isInteger(edit.station) && !profile[edit.station]) {
+        const station = profile.findIndex((point) => Array.isArray(point) && point[0] === edit.station);
+        if (station >= 0) edit.station = station;
+      }
+      if (value.shapeEdit && value.adjust?.layer === value.shapeEdit.layer && value.adjust.property === "width") delete value.adjust;
+      if (Array.isArray(value.frames)) for (const frame of value.frames) {
+        if (!Array.isArray(frame?.poses)) continue;
+        for (const pose of frame.poses) {
+          if (!Array.isArray(pose)) continue;
+          for (const axis of [4, 5]) {
+            if (Number.isFinite(pose[axis]) && pose[axis] >= 10 && pose[axis] <= 400) pose[axis] /= 100;
+          }
+        }
+      }
+      if (Array.isArray(value.layers)) for (const layer of value.layers) {
+        if (layer?.shape === "icon" && typeof layer.icon === "string") layer.shape = "icon:" + layer.icon;
+        if (layer?.shape === "path" && typeof layer.d === "string") layer.shape = layer.d;
+      }
+    }
+    const result = schema.safeParse(value);
+    if (result.success) {
+      if (value !== data) {
+        const previous = schema.safeParse(original);
+        if (previous.success && JSON.stringify(result.data) === JSON.stringify(previous.data)) {
+          return { issue: "Change a field supported by this scene." };
+        }
+      }
+      return { recipe: result.data };
+    }
+    return { issue: result.error.issues.slice(0, 3).map((i) => i.path.join(".") + ": " + i.message).join(". ").slice(0, 300),
+      draft: value.v === 1 && value.lang === "en" ? value : undefined };
+  } catch { return { issue: "Return valid JSON for the scene." }; }
+}
+
+export function inspectSceneRecipeLine(line, original) {
+  const marker = /^[ \t]*:::scene\b[ \t]*/m.exec(line);
+  return marker ? parseRecipe(line.slice(marker.index + marker[0].length), original) : {};
+}
+
+export function readSceneRecipeLine(line, original) {
+  return (inspectSceneRecipeLine(line, original).recipe ?? parseRecipe(line, original).recipe);
+}
+
+export function inspectNumberedSceneRecipes(text, originals) {
+  const recipes = new Map(), issues = new Map(), drafts = new Map(), seen = new Set();
+  const matches = [...text.matchAll(/^[ \t]*:::scene[ \t]+([1-9]\d*)(?=\s|$)[ \t]*/gm)];
+  for (const [index, marker] of matches.entries()) {
+    const [prefix, rawNumber] = marker;
+    const number = Number(rawNumber);
+    if (number > maxLessonScenes) continue;
+    if (seen.has(number)) {
+      recipes.delete(number);
+      drafts.delete(number);
+      issues.set(number, "Return one JSON scene for this slot.");
+      continue;
+    }
+    seen.add(number);
+    const { recipe, issue, draft } = parseRecipe(text.slice(marker.index + prefix.length, matches[index + 1]?.index), originals?.get(number));
+    if (recipe) recipes.set(number, recipe);
+    else if (issue) {
+      issues.set(number, issue);
+      if (draft) drafts.set(number, draft);
+    }
+  }
+  return { recipes, issues, drafts };
+}
+
+export function readNumberedSceneRecipes(text, originals) {
+  return inspectNumberedSceneRecipes(text, originals).recipes;
+}

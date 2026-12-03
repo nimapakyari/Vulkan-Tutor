@@ -5,9 +5,11 @@ import headingFont from "@fontsource-variable/rethink-sans/files/rethink-sans-la
 import { installActivityContrast } from "./activityContrast";
 import { adaptActivityTheme } from "./activityTheme";
 import { answerMessageSchema, coachMessageSchema } from "../../../shared/contracts/study";
+import { getLessonMedia, lessonMediaByteLimit } from "../../../shared/contracts/lessonMedia";
 import { readingPractice } from "../../../shared/practice/fallback";
 import { practiceDocument } from "../../../shared/practice/frame";
 import { loadActivityLibraries } from "./loadActivityLibraries";
+import { ActivityLoading } from "./ActivityLoading";
 import palette from "../../theme.css?raw";
 import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
 import { OutputMuted } from "../../ui/WorkspaceSound";
@@ -49,7 +51,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const activeAssets = libraryKey ? (assets?.key === libraryKey ? assets : null) : null;
   const waitingForTools = Boolean(libraryKey && !activeAssets);
   const fallback = Boolean(learningGoal && activity.validation?.state !== "fallback" && (activeAssets?.error || error));
-  const builtInScene = !fallback && (activity.recipe?.version === 1 || Boolean(activity.scene));
+  const nativeScene = Boolean(activity.scene);
+  const media = activity.recipe?.kind === "media" ? getLessonMedia(activity.mediaAsset) : undefined;
+  const builtInScene = !fallback && (activity.recipe?.version === 1 || nativeScene);
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
   const frameDocument = useMemo(() => {
@@ -86,6 +90,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     let lastSpeak = 0;
     let lastDownload = 0;
     let reviewRequest: AbortController | undefined;
+    let mediaRequest: AbortController | undefined;
     let measured = false;
     let port: MessagePort | undefined;
     let releaseHeightHold: (() => void) | undefined;
@@ -106,6 +111,25 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     narrow?.addEventListener("change", updateMinimum);
     function reply(id: number, data: { result?: CoachingResult; error?: string }) {
       port?.postMessage({ id, ...data });
+    }
+
+    async function sendLessonMedia(id: number) {
+      if (!media || mediaRequest) return reply(id, { error: "This clip couldn’t load." });
+      const request = new AbortController();
+      mediaRequest = request;
+      try {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+        const response = await fetch(`/lesson-media/${media.file}`, { signal, redirect: "error" });
+        if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== media.mime ||
+          Number(response.headers.get("content-length")) > lessonMediaByteLimit) throw new Error("Media failed verification.");
+        const bytes = await response.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > lessonMediaByteLimit) throw new Error("Invalid media size.");
+        port?.postMessage({ id, result: { bytes, mime: media.mime } }, [bytes]);
+      } catch {
+        reply(id, { error: "This clip couldn’t load." });
+      } finally {
+        mediaRequest = undefined;
+      }
     }
 
     function resizeFrame(frame: HTMLIFrameElement, pixels: number, interacted: boolean) {
@@ -175,12 +199,15 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       } else if (message.kind === "coach") {
         const { id, data } = message.data ?? {};
         if (!Number.isInteger(id)) return;
+        if (nativeScene) return reply(id, { error: "Check the exercise in the scene." });
         const coaching = coachMessageSchema.safeParse(data);
         if (!coaching.success) return reply(id, { error: "Enter an answer before asking for feedback." });
         if (reviewRequest) return reply(id, { error: "Feedback is already in progress." });
         reviewRequest = new AbortController();
         void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result: embedded ? { verdict: "unscored", feedback: "Feedback is in the lesson tutor.", hint: "", edits: [] } : result }),
           (error: Error) => reply(id, { error: error.message })).finally(() => { reviewRequest = undefined; });
+      } else if (message.kind === "lesson-media" && Number.isInteger(message.data?.id)) {
+        void sendLessonMedia(message.data.id);
       } else if (message.kind === "download" && Date.now() - lastDownload > 750) {
         const { filename, text } = message.data ?? {};
         if (typeof filename !== "string" || !/^[a-zA-Z0-9 _.-]{1,70}\.(txt|md|csv|json)$/i.test(filename) ||
@@ -229,11 +256,12 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       narrow?.removeEventListener("change", updateMinimum);
       releaseHeightHold?.();
       reviewRequest?.abort();
+      mediaRequest?.abort();
       port?.close();
       if (soundPort.current === port) soundPort.current = null;
       port = undefined;
     };
-  }, [embedded, fillViewport, html, storageKey, token]);
+  }, [embedded, fillViewport, html, media, nativeScene, storageKey, token]);
 
   function retryTools() {
     setAssets(null);
@@ -241,7 +269,6 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     setRetry((value) => value + 1);
   }
 
-  const repairMessage = repairStatus?.pending ? "Rebuilding this activity…" : repairStatus?.error;
   function repairButton(reason: string) {
     if (!onRepair) return null;
     return <button className="secondary-button" type="button" aria-disabled={repairStatus?.pending}
@@ -254,21 +281,23 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   </div>;
 
   return <>
-    {fallback && <div className="artifact-error" role="status">
-      <span>{repairMessage || "Use this reading practice to keep going."}</span>
+    {repairStatus?.pending && <ActivityLoading label="Rebuilding this activity…" compact />}
+    {fallback && !repairStatus?.pending && <div className="artifact-error" role="status">
+      <span>{repairStatus?.error || "Use this reading practice to keep going."}</span>
       {activeAssets?.error
         ? <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
         : repairButton(error)}
     </div>}
-    <div className="activity-mount" aria-busy={!ready}>
-      {!ready && <div className="activity-opening" role="status"><span className="skeleton" />
-        {waitingForTools ? "Loading activity tools" : "Opening activity"}</div>}
-      {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
-        aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
-        title={fallback ? "Explain the idea" : activity.title} />}
+    <div className="activity-view">
+      {!ready && !repairStatus?.pending && <ActivityLoading label={waitingForTools ? "Loading activity tools…" : "Opening activity…"} />}
+      <div className="activity-mount" aria-busy={!ready}>
+        {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
+          aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
+          title={fallback ? "Explain the idea" : activity.title} />}
+      </div>
     </div>
-    {!fallback && (error || checkNotice) && <div className="artifact-error" role="status">
-      <span>{repairMessage || (error ? "Part of this activity couldn’t run." : checkNotice)}</span>
+    {!fallback && !repairStatus?.pending && (error || checkNotice || repairStatus?.error) && <div className="artifact-error" role="status">
+      <span>{repairStatus?.error || (error ? "Part of this activity couldn’t run." : checkNotice)}</span>
       {(error || checkNotice.startsWith("No feedback")) && repairButton(error || checkNotice)}
     </div>}
   </>;

@@ -4,8 +4,8 @@ import type { LessonChapter } from "../../../shared/practice/courseChapters";
 import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "./BidiText";
 
-export function ChapterOpening({ chapter, number, total, motion, onStart, onBuild, building = false, failure, onBack }: {
-  chapter: LessonChapter; number: number; total: number; motion: boolean; onStart?: () => void;
+export function ChapterOpening({ chapter, total, motion, onStart, onBuild, building = false, failure, onBack }: {
+  chapter: LessonChapter; total: number; motion: boolean; onStart?: () => void;
   onBuild?: (instruction: string) => Promise<void>; building?: boolean; failure?: string; onBack?: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -20,8 +20,6 @@ export function ChapterOpening({ chapter, number, total, motion, onStart, onBuil
   return <section className="chapter-opening" aria-label="Chapter overview">
     <DashboardField motion={motion} working={busy} engaged={customizing} />
     <div className="chapter-opening-copy">
-      <p className="chapter-kicker">{total > 1 && <>Chapter {number} of {total} <span aria-hidden="true">·</span> </>}
-        {chapter.count} {chapter.count === 1 ? "lesson" : "lessons"}</p>
       <h1 ref={heading} tabIndex={-1} dir="auto"><BidiText text={chapter.title} /></h1>
       <p dir="auto"><BidiText text={chapter.objective} /></p>
       {onBuild ? <form className="chapter-build-form" onSubmit={async (event) => {

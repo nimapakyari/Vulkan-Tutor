@@ -16,6 +16,7 @@ const contentTypes = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf",
   ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
+  ".mp3": "audio/mpeg", ".mp4": "video/mp4",
 };
 
 const server = createServer((request, response) => api(request, response, async () => {

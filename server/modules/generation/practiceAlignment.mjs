@@ -4,7 +4,7 @@ import { lessonTaskParts } from "../../../shared/practice/lessonTasks.ts";
 import { sceneRecipeSelection } from "../practice/recipePrompt.mjs";
 import { checkTeachingScene } from "../practice/artifact.mjs";
 import { compileSceneRecipe } from "../practice/recipe.mjs";
-import { readSceneRecipeLine } from "./prompts.mjs";
+import { readSceneRecipeLine } from "../practice/recipeInput.mjs";
 import { isScenePlanAvailable } from "../practice/interactionAvailability.mjs";
 
 // A course title alone says little about what a learner needs to do in a particular lesson.
@@ -29,7 +29,8 @@ export async function alignPractice(lesson, planned, review, signal) {
   if (textOnly.test(lesson.question) || textOnly.test(objective)) return lesson;
   const plan = lesson.scenePlan;
   if (!isScenePlanAvailable(plan)) return lesson;
-  if (plan?.chart || plan?.kind === "flashcards") return lesson;
+  // The trusted clip, playback and marking are checked by the media builder itself.
+  if (plan?.chart || plan?.kind === "flashcards" || plan?.kind === "media") return lesson;
   const tasks = lessonTaskParts(lesson.body);
   if (planned.learning?.runnableExercise && tasks.some(t => t.kind === planned.learning.runnableExercise && t.cases?.length)) return lesson;
   if (/^(?:write|draft|translate)\b/i.test(objective) && !plan && !tasks.some(t => t.kind === "write")) {

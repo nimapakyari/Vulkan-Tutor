@@ -9,6 +9,7 @@ import { maxCoachingAnswer } from "../contracts/study.ts";
 import { sceneAppearance } from "./sceneAppearance.ts";
 import { installFrameAudio } from "./frameAudio.ts";
 import { installStepChoices } from "./stepChoices.ts";
+import { installFeedbackMotion } from "./feedbackMotion.ts";
 
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; " +
@@ -45,7 +46,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     teachingStage,
     embedded ? embeddedTeachingStage : "",
     writingFeedback ? writingFeedbackStyle : "",
-    ':focus-visible{outline:2px solid var(--focus);outline-offset:2px} svg,canvas,img,video{max-width:100%} :where(img,video){height:auto}',
+    ':focus-visible{outline:2px solid var(--focus);outline-offset:-2px} svg,canvas,img,video{max-width:100%} :where(img,video){height:auto}',
     '@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important;animation-duration:0.01ms !important;transition:none !important}}',
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',
@@ -57,16 +58,20 @@ export function practiceDocument(source: string, token: string, initialState: un
     'let lastExportGesture=-Infinity;document.addEventListener("click",event=>{const button=event.target.closest?.("button,a,[role=button]");if(event.isTrusted&&button&&/(download|export|save)/i.test(button.getAttribute("aria-label")||button.textContent||""))lastExportGesture=now()},true);',
     'const recentGesture=()=>now()-lastGesture<8000;',
     'const afterGesture=(kind,data)=>{if(recentGesture())send(kind,data)};',
+    'let reviewActivation=false;document.addEventListener("click",event=>{if(!event.isTrusted)return;reviewActivation=Boolean(event.target.closest?.("button:is([data-ai-review],#quiz-ask):not(:disabled):not([hidden]):not([aria-disabled=true])"));if(reviewActivation)setTimeout(()=>{reviewActivation=false},0)},true);',
     'const requests=new Map();let sequence=0;',
-    'function coach(data){ if(!recentGesture())return Promise.reject(new Error("Choose Check answer to request feedback.")); return new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{requests.delete(id);reject(new Error("Feedback took too long. Try again."))},95000);requests.set(id,{resolve,reject,timer});send("coach",{id,data})}); }',
+    'function request(kind,data,timeout,error){return new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{requests.delete(id);reject(new Error(error))},timeout);requests.set(id,{resolve,reject,timer});send(kind,{id,data})})}',
+    'function coach(data){if(!reviewActivation)return Promise.reject(new Error("Choose Review my answer to request feedback."));reviewActivation=false;return request("coach",data,95000,"Feedback took too long. Try again.")}',
+    'function lessonMedia(){return request("lesson-media",null,9000,"This clip couldn’t load.")}',
     writingFeedback ? '(' + installWritingFeedback.toString() + ')(coach,' + maxCoachingAnswer + ',' + JSON.stringify(reviewLabel) + ');' : "",
-    '(' + installIconTooltips.toString() + ')();',
+    '(' + installIconTooltips.toString() + ')({showOnHover:false});',
     '(' + installReviewControls.toString() + ')(' + JSON.stringify(reviewLabel) + ');',
-    'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
+    'const noteFeedback=' + (motion ? '(' + installFeedbackMotion.toString() + ')()' : 'undefined') + ';',
+    'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',
-    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>afterGesture("save",data),download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach})});',
+    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>afterGesture("save",data),download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
     'addEventListener("error", event=>{if(event.message)send("error",String(event.message).slice(0,280))});',
     'addEventListener("unhandledrejection", event=>send("error",String(event.reason).slice(0,280)));',
     'document.addEventListener("click",event=>{if(event.target.closest?.("a[href]"))event.preventDefault()},true);',
@@ -75,7 +80,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     'const actionSelector="button,[role=button],input[type=submit]";',
     'const isCheckAction=button=>button?.hasAttribute("data-practice-check")||/^(check|submit|validate|grade)(?:\\s|$)/i.test((button?.getAttribute("aria-label")||button?.value||button?.textContent||"").trim());',
     'document.addEventListener("DOMContentLoaded",()=>{for(const button of document.querySelectorAll(actionSelector))if(isCheckAction(button))button.setAttribute("data-practice-check","")});',
-    'let checkSequence=0;document.addEventListener("click",event=>{const button=event.target.closest?.(actionSelector);if(!event.isTrusted||!isCheckAction(button))return;const index=++checkSequence;send("check-notice","");const before=document.body.innerText;setTimeout(()=>{if(index!==checkSequence||requests.size||document.body.innerText!==before||button.hasAttribute("disabled"))return;const invalid=button.form&&!button.form.checkValidity();send("check-notice",invalid?"Complete the required fields, then check again.":"No feedback appeared. Try again or rebuild this practice.")},850)},true);',
+    'let checkSequence=0;document.addEventListener("click",event=>{const button=event.target.closest?.(actionSelector);if(!event.isTrusted||!isCheckAction(button))return;const index=++checkSequence;send("check-notice","");if(button.hasAttribute("data-scene-local-check"))return;const before=document.body.innerText;setTimeout(()=>{if(index!==checkSequence||requests.size||document.body.innerText!==before||button.hasAttribute("disabled"))return;const invalid=button.form&&!button.form.checkValidity();send("check-notice",invalid?"Complete the required fields, then check again.":"No feedback appeared. Try again or rebuild this practice.")},850)},true);',
     'let measuredFonts=false,lastHeight=0;function measure(force=false){const body=document.body;if(!measuredFonts||!body||!document.documentElement.clientWidth)return;const height=Math.ceil(Math.max(1,body.getBoundingClientRect().height,body.scrollHeight));if(force||height!==lastHeight){lastHeight=height;send("height",{pixels:height,interacted:recentGesture()})}}',
     'document.addEventListener("DOMContentLoaded",()=>{const show=()=>{if(!measuredFonts){measuredFonts=true;new ResizeObserver(()=>measure()).observe(document.body)}measure(true)};const fallback=setTimeout(show,800);document.fonts.ready.then(()=>{clearTimeout(fallback);show()})});',
     '})();', '(' + fitDiagram.toString() + ')();',

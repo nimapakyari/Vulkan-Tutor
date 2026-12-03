@@ -22,6 +22,8 @@ type Slot = {
   activity: number;
   error: string;
   retry: string;
+  retryChapterId?: string;
+  retryOptions?: CourseOptions;
 };
 
 const emptySlot: Slot = { data: null, lesson: null, draft: "", build: null, loading: false, activity: 0, error: "", retry: "" };
@@ -242,7 +244,8 @@ export function useWorkspace() {
         if (request.courseId && response.status === 409) return;
         removePending(request);
         const error = result.error || "Unable to save this request. Try again.";
-        if (request.courseId || selected.current === id) patch(id, { error, retry: request.question, draft: request.question });
+        if (request.courseId || selected.current === id) patch(id, { error, retry: request.question,
+          retryChapterId: request.targetChapterId, retryOptions: request.options, draft: request.question });
         return error as string;
       }
     } catch {
@@ -263,7 +266,7 @@ export function useWorkspace() {
     return sendBuild(request);
   }
 
-  function ask(text: string, options?: CourseOptions) {
+  function ask(text: string, options?: CourseOptions, targetChapterId?: string) {
     const question = text.trim();
     const key = selected.current;
     const existing = courses.find((course) => course.id === key);
@@ -271,7 +274,7 @@ export function useWorkspace() {
     if (!question || sending.current.has(key) || outbox.some((request) => requestCourseId(request) === key)) return;
     const request: BuildRequest = {
       requestId: crypto.randomUUID(), courseId: existing?.id, question, created: Date.now(),
-      previousId: current.lesson?.id, previousActivity: current.activity, options: existing ? undefined : options,
+      previousId: current.lesson?.id, previousActivity: current.activity, options, targetChapterId,
     };
     const id = requestCourseId(request);
     if (!existing) {

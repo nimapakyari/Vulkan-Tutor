@@ -1,6 +1,8 @@
 export const html = (value) => String(value).replace(/[&<>"']/g, (character) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
+export const recipeDirection = language => /^(?:ar|ckb|dv|he|ps|sd|ug|ur|yi)(?:-|$)/i.test(language) ? "rtl" : "ltr";
+
 export function svg(label, content, extra = "") {
   return `<svg class="scene-svg ${extra}" id="scene-visual" viewBox="0 0 480 232" dir="ltr" role="img" aria-label="${html(label)}">${content}</svg>`;
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
+import { lessonMediaIds } from "./lessonMedia.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const workedStepLimits = { given: 120, question: 100, hint: 75, answer: 105, why: 128 } as const;
@@ -598,6 +599,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     new Set(choices.map(({ label }) => label)).size === choices.length &&
     new Set(choices.map(({ feedback }) => feedback)).size === choices.length,
   "Give each distinct choice its own feedback and identify the answer."),
+  z.strictObject({ ...common, kind: z.literal("media"), asset: z.enum(lessonMediaIds), prompt: text(155), moments: z.boolean().optional() }),
 ]);
 
 export const maxSceneRecipeLength = 5_000;

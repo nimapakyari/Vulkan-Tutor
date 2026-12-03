@@ -1,3 +1,5 @@
+import { defaultSceneStepMs } from "../../../shared/contracts/sceneSpec.ts";
+
 const timeout = 3500;
 const state = root => root.evaluate(element => element.getSceneState?.());
 const paint = locator => locator.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -101,13 +103,32 @@ export async function verifySceneTools(root, surface, spec, signal) {
   }
   if (moments) {
     const mark = root.locator("#scene-mark-moment");
-    await root.locator("#scene-next").click({ timeout });
-    await mark.click({ timeout });
+    const play = root.locator("#scene-play");
+    await play.waitFor({ state: "visible", timeout });
+    const firstHold = spec.timeline[0].durationMs ?? defaultSceneStepMs;
+    await root.evaluate((element, markDelay) => new Promise(resolve => {
+      const play = element.querySelector("#scene-play");
+      play.click();
+      setTimeout(() => {
+        element.querySelector("#scene-mark-moment").click();
+        play.click();
+        resolve();
+      }, markDelay);
+    }), Math.min(120, Math.floor(firstHold / 3)));
     const saved = (await state(root)).moments?.[0];
-    if (saved?.step !== 0 || !await root.locator("#scene-moment-1").isVisible()) throw new Error("Marking must keep a timestamp for the visible step.");
-    if (spec.timeline.length > 1) await root.locator("#scene-next").click({ timeout });
-    await root.locator("#scene-moment-1").click({ timeout });
-    if ((await state(root)).step !== saved.step) throw new Error("Selecting a marked moment must take the learner back to that step.");
+    const bookmark = root.locator("#scene-moment-1");
+    if (saved?.step !== 0 || saved.offset <= 0 || saved.offset > firstHold || !await bookmark.isVisible()) {
+      throw new Error("Marking during playback must keep a timestamp within the visible step.");
+    }
+    await root.locator("#scene-back").click({ timeout });
+    await bookmark.press("Enter", { timeout });
+    if ((await state(root)).step !== saved.step || await play.getAttribute("aria-label") !== "Resume demonstration") {
+      throw new Error("Selecting a marked moment must return to its step and be ready to resume from that point.");
+    }
+    await mark.click({ timeout });
+    if ((await state(root)).moments?.length !== 1) {
+      throw new Error("Marking the restored position must retain the original timestamp within the step.");
+    }
     await reset();
   }
   if (allocation) {

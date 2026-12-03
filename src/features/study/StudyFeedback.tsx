@@ -1,7 +1,6 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { lazy, Suspense } from "react";
 import { Bookmark } from "lucide-react";
-import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
 import type { Lesson } from "../../types";
@@ -15,13 +14,6 @@ export function LessonSkeleton() {
       <span className="skeleton" /><span className="skeleton" /><span className="skeleton short" />
     </div>
     <span className="skeleton skeleton-example" />
-  </div>;
-}
-
-export function PracticeLoading({ phase }: { phase: string }) {
-  return <div className="practice-loading" role="status">
-    <span className="loading-orbit glass-surface"><LoaderGrid variant="orbit" /></span>
-    <strong>{phase}</strong>
   </div>;
 }
 

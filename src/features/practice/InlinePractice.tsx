@@ -6,9 +6,9 @@ import type { SaveItemInput } from "../../../shared/contracts/study";
 import type { useWorkspace } from "../../app/useWorkspace";
 import type { Lesson } from "../../types";
 import { BidiText } from "../study/BidiText";
-import { LoaderGrid } from "../../ui/LoaderGrid";
 import { readSavedItems, savedItemsKey } from "../saved/SavedPanel";
 import { ActivityFrame } from "./ActivityFrame";
+import { ActivityLoading } from "./ActivityLoading";
 import { getRelativityExample, RelativityScene, relativityTitle } from "./RelativityScene";
 
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
@@ -88,14 +88,15 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     const showingJob = actions.practice.inlineIndex === index;
     const preparing = showingJob && actions.practice.busy;
     const error = showingJob && actions.practice.error;
-    return <aside className="inline-practice scene-unavailable">
-      <p role="status" aria-atomic="true">{preparing ? "Building this visual…" : error || "Interactive visual unavailable."}</p>
+    return <aside className="inline-practice scene-unavailable" data-building={preparing || undefined}>
+      {preparing ? <ActivityLoading label="Building this visual…" /> :
+        <p role="status" aria-atomic="true">{error || "Interactive visual unavailable."}</p>}
       {!offlinePreview && <button className="icon-button" type="button" title={retryLabel} aria-label={retryLabel}
         aria-disabled={actions.practice.busy} onClick={() => {
           if (!actions.practice.busy) void actions.buildPractice(lesson,
-            "Rebuild the planned visual with its intended learner action and a clear, uncluttered composition.", target, { showInline: true, activityIndex: index });
+            "Rebuild the planned visual with its intended learner action and a clear, uncluttered composition.", target, index);
         }}>
-        {preparing ? <LoaderGrid /> : <RotateCw aria-hidden="true" size={18} />}
+        <RotateCw aria-hidden="true" size={18} />
       </button>}
     </aside>;
   }
@@ -116,7 +117,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
       repairStatus={repairStatus}
       onRepair={offlinePreview ? undefined : (error) => {
         if (!actions.practice.busy) void actions.buildPractice(lesson,
-          "Rebuild the practice and address this error: " + error, target, { showInline: true, activityIndex: index });
+          "Rebuild the practice and address this error: " + error, target, index);
       }} />}
     {onQuickSave && term && mounted && <div className="inline-practice-actions">
       <button className="practice-bookmark subtle-button" type="button"

@@ -211,6 +211,29 @@
 .lesson-copy .lesson-column + .lesson-column { border-block-start: 1px solid var(--soft-line); padding-block-start: .95rem; }
 .lesson-copy .lesson-column > :first-child { margin-block-start: 0; }
 .lesson-copy .lesson-column > :last-child { margin-block-end: 0; }
+@container (min-width: 46rem) {
+  .app-shell[data-page=study] .lesson-inner:has(.lesson-layout[data-two-column]) { max-inline-size: 76rem; }
+  .lesson-layout[data-two-column] {
+    --lesson-visual-width: min(48%, 39rem);
+    --lesson-column-gap: clamp(1.25rem, 3cqi, 3rem);
+    --lesson-visual-gap: var(--space-4);
+    position: relative;
+    min-block-size: var(--lesson-visual-height, 0px);
+    padding-right: calc(var(--lesson-visual-width) + var(--lesson-column-gap));
+  }
+  /* Keep the same activity and focus order when the visual column folds into the lesson. */
+  .lesson-layout [data-primary-visual] {
+    position: absolute;
+    inset-block-start: var(--lesson-visual-offset, 0px);
+    right: 0;
+    inline-size: var(--lesson-visual-width);
+  }
+  .lesson-layout[data-two-column] [data-primary-visual] > .inline-practice { max-inline-size: none; margin-block: 0; }
+  .lesson-layout .lesson-exercise:has(> [data-primary-visual]):not(:has(> :not([data-primary-visual]))) { display: contents; }
+}
+@container (min-width: 96rem) {
+  .app-shell[data-page=study] .lesson-pane:has(.lesson-layout[data-two-column]) { --study-end-gutter: var(--course-gutter); }
+}
 @container (min-width: 690px) {
   .lesson-copy .lesson-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.3rem; }
   .lesson-copy .lesson-column + .lesson-column { border-block: 0; padding-block-start: 0; border-inline-start: 1px solid var(--soft-line); padding-inline-start: 1.3rem; }

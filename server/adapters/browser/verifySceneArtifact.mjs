@@ -1,12 +1,53 @@
 import { sceneConnectionKey } from "../../../shared/contracts/sceneSpec.ts";
 import { createSceneState } from "../../../shared/practice/scene/state.ts";
 import { sceneCanOrbit } from "../../../shared/practice/scene/layout.ts";
+import { verifyHistogram } from "./verifyHistogram.mjs";
 import { verifySceneTools } from "./verifySceneTools.mjs";
 
 const timeout = 3500;
 
 async function sceneState(root) {
   return root.evaluate(element => element.getSceneState?.());
+}
+
+async function availableOptions(select) {
+  if (!await select.isVisible() || !await select.isEnabled({ timeout })) return [];
+  return select.evaluate(element => [...element.options].filter(option => option.value &&
+    !option.matches(":disabled") && !option.closest("[hidden]") && getComputedStyle(option).display !== "none").map(option => option.value));
+}
+
+async function verifyPartPicker(root, expected) {
+  const picker = root.locator("#scene-part");
+  const options = await availableOptions(picker);
+  if (expected && !options.includes(expected)) throw new Error(`Make the part ${expected} available in the scene's selector.`);
+  if (!options.length) return false;
+  const current = (await sceneState(root)).selected;
+  const next = expected ?? options.find(value => value !== current) ?? options[0];
+  await picker.selectOption(next, { timeout });
+  if ((await sceneState(root)).selected !== next) throw new Error("Selecting an available part must update the scene.");
+  return true;
+}
+
+async function verifyChartInspection(root) {
+  for (const panel of await root.locator("[data-chart-inspector]").all()) {
+    const select = panel.locator("select");
+    const id = await panel.getAttribute("data-chart-inspector");
+    const points = root.locator(`[data-scene-data-chart="${id}"] [data-chart-point]`);
+    const plotted = new Set(await points.evaluateAll(elements => elements.map(element => element.dataset.chartPoint)));
+    const options = (await availableOptions(select)).filter(value => plotted.has(value));
+    if (!options.length) continue;
+    const current = await select.inputValue({ timeout });
+    const next = options.find(value => value !== current) ?? options[0];
+    await select.selectOption(next, { timeout });
+    const selection = points.and(root.locator(`[data-chart-point="${next}"][data-chart-current]`));
+    const reading = panel.getByRole("status");
+    if (await panel.getAttribute("data-chart-selection") !== next || !await selection.count() ||
+        !await reading.isVisible() || !(await reading.innerText({ timeout })).trim()) {
+      throw new Error("Choosing a chart point must reveal its plotted readings.");
+    }
+    return true;
+  }
+  return false;
 }
 
 function svgLayoutIssue(element, medium) {
@@ -250,7 +291,11 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
   const surface = root.locator(svgRenderer ? "#scene-viewport svg" : "#scene-viewport canvas").first();
   const companions = await root.locator("[data-companion-plot] svg:visible").all();
   const measurements = root.locator("[data-scene-measurement]");
-  if (spec.nodes.some(node => node.kind === "data-chart") && !(await root.locator("[data-chart-series] :is(circle,rect,polyline)").count())) {
+  const charts = spec.nodes.filter(node => node.kind === "data-chart");
+  const histograms = charts.filter(chart => chart.histogram);
+  const ordinaryMarks = charts.filter(chart => !chart.histogram).map(({ id }) =>
+    `[data-scene-data-chart="${id}"] [data-chart-series] :is(circle,rect,polyline)`).join(",");
+  if (ordinaryMarks && !await root.locator(ordinaryMarks).count()) {
     throw new Error("Put data marks inside the chart's displayed domains.");
   }
   if (affordances?.companionPlot && companions.length === 0) throw new Error("Show the companion plot beside the 3D model.");
@@ -279,12 +324,22 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
   }
   const initial = await sceneState(root);
   if (!initial) throw new Error("The scene runtime did not expose a readable state.");
-  const brushes = spec.nodes.filter(node => node.kind === "data-chart" && node.brush);
+  const brushes = charts.filter(chart => chart.brush);
   if (affordances?.ruler && !spec.interactions?.ruler) throw new Error("Provide the requested two-point ruler.");
   if (affordances?.chartRange && !brushes.length) throw new Error("Provide the requested chart range selector.");
+  if (affordances?.histogram && !histograms.length) throw new Error("Provide the requested histogram with inspectable intervals.");
+  if (affordances?.histogramSummary && !histograms.some(chart => chart.histogram.summary)) {
+    throw new Error("Show the requested summary statistics beside the histogram.");
+  }
   if (spec.interactions?.ruler) await verifyRuler(root, surface, spec, renderer, signal);
   await verifySceneTools(root, surface, spec, signal);
   for (const chart of brushes) await verifyChartBrush(root, spec, chart, initial, signal);
+  const histogramInputs = new Set();
+  for (const histogram of histograms) {
+    const parameter = await verifyHistogram(root, spec, histogram, signal);
+    if (parameter) histogramInputs.add(parameter);
+  }
+  if (affordances?.histogramWidth && !histogramInputs.size) throw new Error("Provide the requested control that changes the histogram's bins.");
   const verifyLink = ["demonstrate", "manipulate", "exercise"].includes(experience);
   const readPlots = () => Promise.all(companions.map(plot => picture(plot, true))).then(parts => parts.join("\n"));
   const initialPlots = verifyLink && affordances?.companionPlot ? await readPlots() : undefined;
@@ -314,22 +369,39 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
   }
 
   if (experience === "demonstrate") {
-    const before = reviewLayout || svgRenderer ? await picture(surface, svgRenderer) : undefined;
-    await root.locator("#scene-next").click({ timeout });
-    const next = await sceneState(root);
-    const { step: nextStep, ...nextState } = next;
-    const { step: initialStep, ...initialState } = initial;
-    if (nextStep !== initialStep + 1 || JSON.stringify(nextState) === JSON.stringify(initialState)) {
-      throw new Error("Continue must reveal a change in the scene.");
+    const stepCount = reviewLayout ? spec.timeline.length : 1;
+    const record = reviewLayout || svgRenderer;
+    let beforePlots = record && companions.length ? await readPlots() : undefined;
+    let before = record ? await picture(surface, svgRenderer) : undefined;
+    let current = initial, previous = initial;
+    for (let index = 0; index < stepCount; index++) {
+      signal.throwIfAborted();
+      previous = current;
+      await root.locator("#scene-next").click({ timeout });
+      current = await sceneState(root);
+      const { step: previousStep, ...previousState } = previous;
+      const { step, ...state } = current;
+      if (step !== previousStep + 1 || JSON.stringify(state) === JSON.stringify(previousState)) {
+        throw new Error(`Step ${index + 1} must change the scene state.`);
+      }
+      if (record) {
+        const after = await picture(surface, svgRenderer);
+        const afterPlots = beforePlots === undefined ? undefined : await readPlots();
+        if ((svgRenderer ? after === before : after.equals(before)) && afterPlots === beforePlots) {
+          throw new Error(`Step ${index + 1} must change the geometry, plotted evidence or another visible part of the exhibit.`);
+        }
+        before = after;
+        beforePlots = afterPlots;
+      }
+      await observeLinkedViews();
     }
-    if (before !== undefined) {
-      const after = await picture(surface, svgRenderer);
-      if (svgRenderer ? after === before : after.equals(before)) throw new Error("The step must change the visual itself. A text change alone does not demonstrate a process.");
+    const reset = root.locator("#scene-reset");
+    if (spec.timeline.length > 1) {
+      await root.locator("#scene-back").click({ timeout });
+      if (JSON.stringify(await sceneState(root)) !== JSON.stringify(previous)) throw new Error("Back must restore the previous scene.");
     }
-    await observeLinkedViews();
-    await root.locator(spec.timeline.length > 1 ? "#scene-back" : "#scene-reset").click({ timeout });
-    const restored = await sceneState(root);
-    if (JSON.stringify(restored) !== JSON.stringify(initial)) throw new Error("Back must restore the previous scene.");
+    if (spec.timeline.length === 1 || stepCount > 1) await reset.click({ timeout });
+    if (JSON.stringify(await sceneState(root)) !== JSON.stringify(initial)) throw new Error("Reset must restore the starting scene.");
   } else if (experience === "manipulate" || experience === "exercise") {
     const verifyGoal = async (initialCheck = false) => {
       if (experience !== "exercise") return;
@@ -345,6 +417,7 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
     };
     const verifyInput = async (control, id, required = false) => {
       const before = required || reviewLayout || svgRenderer ? await picture(surface, svgRenderer) : undefined;
+      const beforePlots = histogramInputs.has(id) && companions.length ? await readPlots() : undefined;
       const previous = (await sceneState(root)).values[id];
       const current = Number(await control.inputValue({ timeout }));
       const min = Number(await control.getAttribute("min"));
@@ -361,7 +434,8 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
       }
       if (before !== undefined) {
         const after = await picture(surface, svgRenderer);
-        if (svgRenderer ? after === before : after.equals(before)) {
+        const sameSurface = svgRenderer ? after === before : after.equals(before);
+        if (sameSurface && (beforePlots === undefined || await readPlots() === beforePlots)) {
           throw new Error(`The control must change the plotted data, geometry or other visible parts of the scene when ${id} changes.`);
         }
       }
@@ -456,38 +530,27 @@ export async function verifySceneArtifact(frame, { spec, experience, medium, rev
       await root.locator("#scene-alternate-adjust").click({ timeout });
       await verifyInput(root.locator(`#scene-parameter-${drag.parameter}`), drag.parameter, true);
     } else if (experience === "exercise" && spec.goal.selected) {
-      const choice = root.locator(`#scene-select-${spec.goal.selected}`);
-      if (await choice.count()) await choice.click({ timeout });
-      else await root.locator("#scene-part").selectOption(spec.goal.selected, { timeout });
-    } else if (!spec.interactions?.ruler && !brushes.length && !spec.interactions?.prediction &&
+      await verifyPartPicker(root, spec.goal.selected);
+    } else if (!spec.interactions?.ruler && !brushes.length && !histograms.length && !spec.interactions?.prediction &&
         !spec.interactions?.compare && !spec.interactions?.layers?.length && !spec.interactions?.magnifier && !spec.interactions?.trials) {
       throw new Error("Provide a usable control for a manipulation.");
     }
     await observeLinkedViews();
     await verifyGoal();
+    if (affordances?.inspect && !histograms.length) {
+      const inspect = async () => await verifyChartInspection(root) || (medium !== "chart" && await verifyPartPicker(root));
+      if (!await inspect()) {
+        await root.locator("#scene-reset").click({ timeout });
+        if (!await inspect()) throw new Error("Make the requested scene or chart inspection available to the learner.");
+      }
+    }
   } else {
-    const control = root.locator('button[id^="scene-select-"]').first();
-    const activeChart = root.locator("[data-chart-inspector]:has(option:nth-child(2))").first();
-    const revealParts = root.locator('#scene-inspect[aria-expanded="false"]');
-    if (!await activeChart.count() && await revealParts.count()) await revealParts.click({ timeout });
-    if (await activeChart.count()) {
-      const select = activeChart.locator("select");
-      const next = await select.locator("option").nth(1).getAttribute("value");
-      await select.selectOption({ index: 1 }, { timeout });
-      if (await activeChart.getAttribute("data-chart-selection") !== next ||
-          !await root.locator("[data-chart-current]").count()) throw new Error("Choosing a chart point must reveal its plotted readings.");
-    } else if (await control.count()) {
-      const id = (await control.getAttribute("id")).replace("scene-select-", "");
-      await control.click({ timeout });
-      const updated = await sceneState(root);
-      if (updated.selected !== id && initial.selected !== id) throw new Error("Selecting a part did not update the scene.");
-    } else if (await root.locator("#scene-part").count()) {
-      const picker = root.locator("#scene-part");
-      const option = picker.locator('option:not([value=""])').first();
-      const id = await option.getAttribute("value");
-      await picker.selectOption(id, { timeout });
-      if ((await sceneState(root)).selected !== id) throw new Error("The part selector did not update the scene.");
-    } else if (sceneCanOrbit(spec)) await root.locator("#scene-viewport").press("ArrowRight", { timeout });
+    const inspectedChart = await verifyChartInspection(root);
+    const inspectedPart = await verifyPartPicker(root);
+    if (!inspectedChart && !inspectedPart && !histograms.length) {
+      if (affordances?.inspect) throw new Error("Make the requested scene or chart inspection available to the learner.");
+      if (sceneCanOrbit(spec)) await root.locator("#scene-viewport").press("ArrowRight", { timeout });
+    }
   }
   if (initialPlots !== undefined && !plotChanged) throw new Error("Link the companion plot to the changing model through shared inputs, plotted data or a graph cursor.");
   if (initialReadings && !readingChanged) throw new Error("Make the measurements report a real numeric change in the model.");

@@ -1,6 +1,6 @@
 import { beginStream, readBody, sendJson } from "../../http/transport.mjs";
 import { randomUUID } from "node:crypto";
-import { buildLessonQuestionPrompt, readLessonAnswer } from "../generation/prompts.mjs";
+import { buildLessonQuestionPrompt, readLessonAnswer } from "./tutorPrompts.mjs";
 import { findLessonTask } from "../../../shared/practice/lessonTasks.ts";
 import { hasLocalVoice, speech } from "../../voice.mjs";
 

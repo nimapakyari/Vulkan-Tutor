@@ -62,11 +62,11 @@ function studioReflection() {
     const u = x / width, v = y / height;
     const overhead = Math.exp(-(((u - .7) / .16) ** 4 + ((v - .74) / .09) ** 4)) * 2.4;
     const rim = Math.exp(-(((u - .2) / .045) ** 4 + ((v - .57) / .17) ** 4)) * 1.3;
-    const base = .025 + .16 * v;
+    const base = .055 + .23 * v;
     const index = (y * width + x) * 4;
-    data[index] = encode(base + overhead + .56 * rim);
-    data[index + 1] = encode(base + .95 * overhead + .77 * rim);
-    data[index + 2] = encode(base + .86 * overhead + rim);
+    data[index] = encode(base + overhead + .85 * rim);
+    data[index + 1] = encode(base + .97 * overhead + .94 * rim);
+    data[index + 2] = encode(base + .92 * overhead + rim);
     data[index + 3] = encode(1);
   }
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -79,18 +79,19 @@ function studioReflection() {
 
 export function lightStage(scene, lighting) {
   if (lighting === "scene") {
-    scene.add(new THREE.HemisphereLight("#e9f4ff", "#526077", .28));
+    // Broad visibility fill does not cast a second shadow or move with the lesson light.
+    scene.add(new THREE.HemisphereLight("#fffaf3", "#d5d9de", .82));
     return null;
   }
   scene.environment = studioReflection();
   scene.environmentIntensity = .92;
-  scene.add(new THREE.HemisphereLight("#e5f4ff", "#8292a5", 1.25));
-  const key = new THREE.DirectionalLight("#fff3df", 2.5);
+  scene.add(new THREE.HemisphereLight("#fffaf3", "#c5ccd3", 1.16));
+  const key = new THREE.DirectionalLight("#fff6e8", 2.35);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.radius = 3.2;
   key.shadow.bias = -.001;
-  const rim = new THREE.DirectionalLight("#8cbcff", 1.35);
+  const rim = new THREE.DirectionalLight("#edf4ff", 1.05);
   scene.add(key, key.target, rim, rim.target);
   return { key, rim };
 }
@@ -103,9 +104,33 @@ export function aimStudio(lights, center, size) {
   rim.target.position.copy(center);
   key.position.copy(center).addScaledVector(lightKey, extent);
   rim.position.copy(center).addScaledVector(lightRim, extent);
-  Object.assign(key.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: extent * .05, far: extent * 5 });
-  key.shadow.camera.updateProjectionMatrix();
-  key.shadow.normalBias = extent * .007;
+  fitShadow(key, extent, .007);
+}
+
+function fitShadow(light, extent, bias) {
+  const { camera } = light.shadow;
+  Object.assign(camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: extent * .05, far: extent * 5 });
+  camera.updateProjectionMatrix();
+  light.shadow.normalBias = extent * bias;
+}
+
+export function aimLessonLights(lights, world) {
+  if (!lights.size) return;
+  const box = visibleBounds(world);
+  const center = box.getCenter(new THREE.Vector3());
+  const extent = Math.max(.25, box.getSize(new THREE.Vector3()).length() * .59);
+  const direction = new THREE.Vector3();
+  for (const [light, source] of lights) {
+    light.visible = source.visible;
+    source.traverseAncestors(parent => { if (!parent.visible) light.visible = false; });
+    if (!light.visible) continue;
+    source.getWorldPosition(direction);
+    if (direction.lengthSq() < 1e-8) direction.copy(yUp);
+    // Moving the virtual light and target together frames the shadow without changing ray direction.
+    light.target.position.copy(center);
+    light.position.copy(center).addScaledVector(direction.normalize(), extent * 2);
+    if (light.castShadow) fitShadow(light, extent, .004);
+  }
 }
 
 const lightKey = new THREE.Vector3(-1.24, 2.65, 1.28);

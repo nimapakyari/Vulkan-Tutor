@@ -21,7 +21,7 @@ function panel(parent: HTMLElement, label: string) {
 }
 
 export function mountObservations(footer: HTMLElement, spec: SceneSpec,
-  perform: (action: SceneAction) => boolean, elapsed: () => number, signal: AbortSignal,
+  perform: (action: SceneAction) => boolean, elapsed: () => number, seekMoment: (step: number, offset: number) => void, signal: AbortSignal,
   branchReadings: ReturnType<typeof createSceneState>["branchReadings"]) {
   const { trials, moments, allocation, branches } = spec.interactions ?? {};
   const sync: ((snapshot: SceneSnapshot) => void)[] = [];
@@ -69,7 +69,7 @@ export function mountObservations(footer: HTMLElement, spec: SceneSpec,
       list.replaceChildren(...(markers ?? []).map(({ step, offset }, index) => {
         const item = document.createElement("li");
         const timestamp = `${number.format((starts[step] + offset) / 1000)} s`;
-        item.append(control(`scene-moment-${index + 1}`, `${timestamp} · ${spec.timeline[step].title}`, () => perform({ type: "seek", step }), signal));
+        item.append(control(`scene-moment-${index + 1}`, `${timestamp} · ${spec.timeline[step].title}`, () => seekMoment(step, offset), signal));
         return item;
       }));
     });

@@ -4,7 +4,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const entryPoints = {
-  course: "shared/course/index.mjs",
+  course: "server/modules/generation/engine.mjs",
   interaction: "server/modules/practice/engine.mjs",
   adapters: "server/adapters/index.mjs",
 };

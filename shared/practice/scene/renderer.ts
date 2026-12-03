@@ -1,6 +1,7 @@
 import { defaultSceneStepMs, isScenePlot, sceneDragParameter, sceneSpecSchema, type SceneAction, type SceneConnection, type SceneNode, type SceneSpec, type SceneSpecInput } from "../../contracts/sceneSpec.ts";
 import { createSceneState, type Point3, type SceneSnapshot } from "./state.ts";
 import { sceneStyles } from "./styles.ts";
+import { mountHistogramInspector } from "./histogramInspector.ts";
 import { chartSeriesColor, sceneAspect, sceneCanOrbit } from "./layout.ts";
 import { mountPrediction } from "./prediction.ts";
 import { mountViewControls } from "./viewControls.ts";
@@ -64,7 +65,6 @@ const iconPaths = {
   undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2",
   adjust: "M4 7h8m4 0h4M4 17h4m4 0h8M12 5v4M8 15v4",
   ruler: "M3 16 16 3l5 5L8 21zM7 12l2 2m1-5 2 2m1-5 2 2",
-  inspect: "M3 12c2.4-3.8 5.4-5.7 9-5.7s6.6 1.9 9 5.7c-2.4 3.8-5.4 5.7-9 5.7S5.4 15.8 3 12Zm11.5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
 };
 
 function showIcon(button: HTMLButtonElement, type: keyof typeof iconPaths, name: string) {
@@ -82,8 +82,6 @@ function showIcon(button: HTMLButtonElement, type: keyof typeof iconPaths, name:
   svg.append(path);
   button.replaceChildren(svg);
   button.setAttribute("aria-label", name);
-  const activeHint = button.closest("[data-inline-icon-hints]")?.querySelector<HTMLElement>("[data-icon-hint]");
-  if (activeHint?.dataset.control === button.id) activeHint.textContent = button.dataset.shortHint ?? name;
 }
 
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
@@ -128,9 +126,6 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const status = element("p", "vk-scene-status");
   status.setAttribute("role", "status");
   status.hidden = true;
-  const hoverLabel = element("span", "vk-scene-hover-label");
-  hoverLabel.hidden = true;
-  hoverLabel.setAttribute("aria-hidden", "true");
   const footer = element("div", "vk-scene-ui");
   const is3d = spec.presentation.mode === "3d";
   const plotNodes = is3d ? spec.nodes.filter(isScenePlot) : [];
@@ -177,20 +172,35 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   });
   if (readings.length) (companionPlots.length ? analysis : footer).append(measurements);
   const legends = spec.nodes.flatMap(node => {
-    if (node.kind !== "data-chart" || node.series.length < 2) return [];
+    if (node.kind !== "data-chart") return [];
+    const series = node.histogram?.groups ?? node.series;
+    if (series.length < 2) return [];
     const list = element("ul", "vk-scene-chart-key");
     list.setAttribute("aria-label", node.label ? `${node.label} series` : "Chart series");
-    const entries = node.series.map((series, index) => {
-      const item = element("li", undefined, series.label);
-      item.style.setProperty("--scene-series-color", chartSeriesColor(series.color, index));
+    const entries = series.map((entry, index) => {
+      const item = element("li", undefined, entry.label);
+      item.style.setProperty("--scene-series-color", chartSeriesColor(entry.color, index));
       list.append(item);
-      return { item, visible: series.visible };
+      return { item, visible: "visible" in entry ? entry.visible : undefined };
     });
     (companionPlots.find(plot => plot.node === node)?.pane ?? footer).append(list);
     return [{ list, entries, node }];
   });
+  function chooseChartPoint(id: string, value: string) {
+    chartSelections.set(id, value);
+    for (const point of container.querySelectorAll<SVGElement>(`[data-scene-data-chart="${id}"] [data-chart-point]`)) {
+      const active = point.dataset.chartPoint === value;
+      point.toggleAttribute(point.hasAttribute("data-histogram-hit") ? "data-histogram-active" : "data-chart-current", active);
+    }
+  }
   const chartInspection = new Map(spec.nodes.flatMap(node => {
-    if (node.kind !== "data-chart" || !node.inspection) return [];
+    if (node.kind !== "data-chart") return [];
+    if (node.histogram) {
+      const panel = mountHistogramInspector(node, node.histogram, engine.evaluate, value => chooseChartPoint(node.id, value), signal);
+      (companionPlots.find(plot => plot.node === node)?.pane ?? footer).append(panel.element);
+      return [[node.id, { ...panel, node }] as const];
+    }
+    if (!node.inspection) return [];
     const config = node.inspection;
     const numeric = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
     const labels = new Map(node.categories?.map(({ at, label }) => [at, label]));
@@ -226,13 +236,10 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       if (note.textContent !== explanation) note.textContent = explanation;
       note.hidden = !explanation;
       panel.dataset.chartSelection = select.value;
-      chartSelections.set(node.id, select.value);
-      for (const point of visual.querySelectorAll<SVGElement>(`[data-scene-data-chart="${node.id}"] [data-chart-point]`)) {
-        point.toggleAttribute("data-chart-current", point.dataset.chartPoint === select.value);
-      }
+      chooseChartPoint(node.id, select.value);
     };
     select.addEventListener("change", read, { signal });
-    return [[node.id, { read, select }] as const];
+    return [[node.id, { element: panel, node, read, select }] as const];
   }));
   const chartBrushes = new Map(spec.nodes.flatMap(node => {
     if (node.kind !== "data-chart" || !node.brush) return [];
@@ -287,10 +294,6 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const toolbar = element("div", "vk-scene-toolbar");
   toolbar.setAttribute("role", "group");
   toolbar.setAttribute("aria-label", "Scene controls");
-  toolbar.dataset.inlineIconHints = "";
-  const toolbarHint = element("span", "vk-scene-control-hint");
-  toolbarHint.setAttribute("aria-hidden", "true");
-  toolbarHint.dataset.iconHint = "";
   const tools = element("div", "vk-scene-tools");
   const allowConnections = spec.interactions?.connect !== false;
   const canOrbit = sceneCanOrbit(spec);
@@ -313,6 +316,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   let playTimer: number | undefined;
   let stepStarted = 0;
   let pausedAt = 0;
+  let atMarkedMoment = false;
   const holds = timelineHolds(spec);
   let missingAssets = new Set<string>();
   const ruler = spec.interactions?.ruler;
@@ -350,7 +354,6 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   }
 
   if (is3d) {
-    stage.append(hoverLabel);
     stage.dataset.view3d = "";
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", "3D view");
@@ -530,7 +533,6 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     surface?.home();
   }, "vk-scene-icon vk-scene-reset");
   showIcon(reset, "reset", "Reset scene");
-  reset.dataset.shortHint = "Reset";
   const canReset = Boolean(ruler || prediction || spec.interactions?.compare || spec.interactions?.layers || spec.interactions?.magnifier || spec.interactions?.trials || chartBrushes.size || canOrbit || spec.controls.length || spec.timeline.length || spec.nodes.some(node =>
     node.selectable || sceneDragParameter(node) || (allowConnections && node.anchors?.length) || ("parts" in node && node.parts?.length)
   ));
@@ -620,15 +622,10 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     tools.prepend(adjust);
   }
 
-  const selection = element("div", "vk-scene-selection");
-  selection.id = "scene-parts";
-  selection.setAttribute("role", "group");
-  selection.setAttribute("aria-label", "Scene parts");
   const inspection = element("div", "vk-scene-inspection");
   const details = element("p", "vk-scene-details");
   details.setAttribute("aria-live", "polite");
   details.hidden = true;
-  const toggles = new Map<string, HTMLButtonElement>();
   const partVisibility = new Map<string, SceneNode>();
   const partLabels = new Map<string, string>();
   const partDetails = new Map<string, string>();
@@ -651,13 +648,13 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       anchorControls.push({ control, endpoint, node });
     }
   }
-  let picker: HTMLSelectElement | undefined;
+  const picker = partLabels.size ? element("select") : null;
+  const partPicker = picker ? element("div", "vk-scene-part-select") : null;
   const partOptions = new Map<string, HTMLOptionElement>();
-  if (partLabels.size > 4) {
-    picker = element("select");
+  if (picker && partPicker) {
     picker.id = "scene-part";
     picker.setAttribute("aria-label", "Inspect a part");
-    const placeholder = element("option", undefined, "Choose a part");
+    const placeholder = element("option", undefined, "Parts");
     placeholder.value = "";
     picker.append(placeholder);
     for (const [id, label] of partLabels) {
@@ -667,32 +664,11 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       picker.append(option);
     }
     picker.addEventListener("change", () => {
-      if (picker?.value) choosePart(picker.value);
+      if (picker.value) choosePart(picker.value);
       else perform({ type: "select", node: null });
     }, { signal });
-    selection.append(picker);
-  } else {
-    for (const [id, label] of partLabels) {
-      const control = button(`scene-select-${id}`, label, () => choosePart(id));
-      toggles.set(id, control);
-      selection.append(control);
-    }
-  }
-  if (selection.childElementCount) {
-    inspection.append(selection);
-    // Keep incidental inspection out of the way of a demonstration's playback controls.
-    if (spec.timeline.length && !spec.goal?.selected && !spec.timeline.some(frame => frame.actions.some(action => action.type === "select"))) {
-      selection.hidden = true;
-      const inspect = button("scene-inspect", "", () => {
-        selection.hidden = !selection.hidden;
-        inspect.setAttribute("aria-expanded", String(!selection.hidden));
-      }, "vk-scene-icon");
-      showIcon(inspect, "inspect", "Inspect parts");
-      inspect.dataset.shortHint = "Inspect";
-      inspect.setAttribute("aria-controls", selection.id);
-      inspect.setAttribute("aria-expanded", "false");
-      tools.append(inspect);
-    }
+    partPicker.append(picker);
+    tools.append(partPicker);
   }
   if (anchorControls.length) {
     const terminals = element("details", "vk-scene-terminals");
@@ -704,7 +680,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     terminals.append(element("summary", undefined, "Connect by name"), names);
     inspection.append(terminals);
   }
-  if (inspection.childElementCount) {
+  if (picker || inspection.childElementCount) {
     inspection.append(details);
     footer.append(inspection);
   }
@@ -715,10 +691,19 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", "Playback");
   const progress = element("span", "vk-scene-progress");
+  progress.setAttribute("role", "group");
+  const progressCurrent = element("span", "vk-scene-progress-current");
+  const progressTotal = element("span", "vk-scene-progress-total", ` / ${spec.timeline.length}`);
+  for (const item of [progressCurrent, progressTotal]) item.setAttribute("aria-hidden", "true");
+  progress.append(progressCurrent, progressTotal);
   if (spec.timeline.length >= 10) progress.style.setProperty("--scene-progress-width", "5.75ch");
+  let displayedStep: number | undefined;
+  let shownPartLabel: string | undefined;
+  let shownPartGuidance: string | undefined;
   const back = button("scene-back", "", () => perform({ type: "back" }), "vk-scene-icon");
   const next = button("scene-next", "", () => perform({ type: "next" }), "vk-scene-icon");
   const play = button("scene-play", "", () => togglePlay(), "vk-scene-icon vk-scene-primary vk-scene-play");
+  const hasPlayback = spec.timeline.length > 1 || Boolean(spec.interactions?.moments);
   const editable = Boolean(ruler || prediction || spec.interactions?.compare || spec.interactions?.layers || spec.interactions?.trials || spec.interactions?.moments || chartBrushes.size || spec.controls.length || anchorControls.length > 1 || spec.nodes.some(sceneDragParameter));
   const undo = button("scene-undo", "", () => perform({ type: "undo" }), "vk-scene-icon vk-scene-undo");
   showIcon(undo, "undo", "Undo last change");
@@ -726,15 +711,12 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   if (spec.timeline.length) {
     showIcon(back, "back", "Previous step");
     showIcon(next, "next", "Next step");
-    back.dataset.shortHint = "Back";
-    next.dataset.shortHint = "Next";
-    if (spec.timeline.length > 1) actions.append(back, play);
+    if (hasPlayback) actions.append(back, play);
     else next.classList.add("vk-scene-primary");
     actions.append(next);
-    if (spec.timeline.length > 1) actions.append(progress);
+    if (hasPlayback) actions.append(progress);
     toolbar.append(actions);
   }
-  toolbar.append(toolbarHint);
   if (tools.childElementCount) toolbar.append(tools);
   if (canReset) toolbar.append(reset);
   footer.prepend(
@@ -744,7 +726,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     ...(alternateControls.childElementCount ? [alternateControls] : []),
   );
   const syncObservations = mountObservations(footer, spec, perform, () => Math.min(30_000,
-    Math.round(stepElapsed())), signal, engine.branchReadings);
+    Math.round(stepElapsed())), (step, offset) => perform({ type: "seek", step }, offset), signal, engine.branchReadings);
   const goalResult = element("p", "vk-scene-goal-result");
   goalResult.id = "scene-goal-result";
   goalResult.setAttribute("role", "status");
@@ -789,33 +771,38 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       amount.textContent = Number.isFinite(current) ? `${format.format(current)}${unit ? ` ${unit}` : ""}` : "—";
     }
     for (const { node, pane } of companionPlots) pane.hidden = !nodeVisible(node);
+    for (const panel of chartInspection.values()) panel.element.hidden = !nodeVisible(panel.node);
     for (const { list, entries, node } of legends) {
       for (const { item, visible } of entries) item.hidden = visible !== undefined && !engine.evaluate(visible);
       list.hidden = !nodeVisible(node) || entries.every(({ item }) => item.hidden);
-    }
-    for (const [id, control] of toggles) {
-      const node = partVisibility.get(id);
-      control.hidden = Boolean(node && !nodeVisible(node));
-      control.disabled = Boolean(node && "asset" in node && missingAssets.has(node.asset));
-      control.setAttribute("aria-pressed", String(snapshot.selected === id));
     }
     for (const [id, option] of partOptions) {
       const node = partVisibility.get(id);
       option.hidden = Boolean(node && !nodeVisible(node));
       option.disabled = Boolean(node && "asset" in node && missingAssets.has(node.asset)) || option.hidden;
     }
-    if (picker) picker.value = snapshot.selected && partOptions.has(snapshot.selected) ? snapshot.selected : "";
+    if (picker && partPicker) {
+      const selectedOption = snapshot.selected && partOptions.get(snapshot.selected);
+      const value = selectedOption && !selectedOption.disabled ? selectedOption.value : "";
+      if (picker.value !== value) picker.value = value;
+      partPicker.hidden = [...partOptions.values()].every(option => option.disabled);
+    }
     for (const { control, endpoint, node } of anchorControls) {
       control.hidden = !nodeVisible(node);
       control.setAttribute("aria-pressed", String(activeEndpoint?.node === endpoint.node && activeEndpoint.anchor === endpoint.anchor));
     }
     const selected = snapshot.selected ? (nodes.get(snapshot.selected) ?? partVisibility.get(snapshot.selected)) : undefined;
     const guidance = activeEndpoint ? "Choose another connection point." : partDetails.get(snapshot.selected ?? "") ?? selected?.description;
-    const pickedLabel = !activeEndpoint && is3d && snapshot.selected ? partLabels.get(snapshot.selected) : undefined;
-    details.replaceChildren();
-    if (pickedLabel) details.append(element("strong", undefined, pickedLabel));
-    if (guidance) details.append(element("span", undefined, guidance));
-    details.hidden = !guidance && !pickedLabel;
+    const pickedLabel = !activeEndpoint && guidance && snapshot.selected ? partLabels.get(snapshot.selected) : undefined;
+    if (pickedLabel !== shownPartLabel || guidance !== shownPartGuidance) {
+      shownPartLabel = pickedLabel;
+      shownPartGuidance = guidance;
+      const copy = [];
+      if (pickedLabel) copy.push(element("strong", undefined, pickedLabel));
+      if (guidance) copy.push(element("span", undefined, guidance));
+      details.replaceChildren(...copy);
+      details.hidden = !guidance;
+    }
     const currentStep = spec.timeline[snapshot.step];
     undo.disabled = !engine.canUndo();
     back.disabled = snapshot.step < 0;
@@ -823,23 +810,21 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     if (spec.timeline.length) {
       if (back.disabled && document.activeElement === back) next.focus({ preventScroll: true });
       if (next.disabled && document.activeElement === next) (play.isConnected ? play : reset).focus({ preventScroll: true });
-      const resume = pausedAt > 0 && pausedAt < currentHold();
+      const resume = atMarkedMoment || (pausedAt > 0 && pausedAt < currentHold());
       const playLabel = playing ? "Pause demonstration" : resume ? "Resume demonstration" :
         next.disabled ? "Replay demonstration" : "Play demonstration";
       if (play.getAttribute("aria-label") !== playLabel) {
-        play.dataset.shortHint = playLabel.split(" ")[0];
         showIcon(play, playing ? "pause" : "play", playLabel);
       }
       play.dataset.playing = String(playing);
-      const progressText = `${snapshot.step + 1}/${spec.timeline.length}`;
-      if (progress.textContent !== progressText) {
-        progress.textContent = progressText;
+      if (displayedStep !== snapshot.step) {
+        displayedStep = snapshot.step;
+        progressCurrent.textContent = currentStep ? String(snapshot.step + 1) : "0";
         progress.setAttribute("aria-label", currentStep ? `Step ${snapshot.step + 1} of ${spec.timeline.length}` : `${spec.timeline.length} steps`);
-      }
-      step.hidden = !currentStep;
-      if (currentStep) {
-        step.replaceChildren(element("strong", undefined, currentStep.title));
-        if (currentStep.description) step.append(element("span", undefined, currentStep.description));
+        step.hidden = !currentStep;
+        const content = currentStep ? [element("strong", undefined, currentStep.title)] : [];
+        if (currentStep?.description) content.push(element("span", undefined, currentStep.description));
+        step.replaceChildren(...content);
       }
     }
   }
@@ -848,10 +833,10 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     if (renderFrame || signal.aborted) return;
     renderFrame = requestAnimationFrame(() => {
       renderFrame = 0;
+      for (const panel of chartInspection.values()) panel.read();
       try { surface?.render(); }
       catch { if (container.dataset.renderer === "webgl") fallback(); }
       for (const { surface } of companionPlots) surface.render();
-      for (const panel of chartInspection.values()) panel.read();
     });
   }
 
@@ -863,9 +848,9 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     return Math.min(currentHold(), Math.max(0, playing ? performance.now() - stepStarted : pausedAt));
   }
 
-  function pause() {
+  function pause(elapsed = stepElapsed()) {
     if (!playing) return;
-    pausedAt = stepElapsed();
+    pausedAt = elapsed;
     playing = false;
     window.clearTimeout(playTimer);
     playTimer = undefined;
@@ -881,7 +866,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   function advance() {
     if (!playing || document.hidden) { pause(); return; }
     const index = engine.getState().step;
-    if (index >= spec.timeline.length - 1) { pause(); return; }
+    if (index >= spec.timeline.length - 1) { pause(currentHold()); return; }
     stepStarted = performance.now();
     pausedAt = 0;
     if (!engine.dispatch({ type: "next" })) { pause(); return; }
@@ -891,10 +876,11 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   function togglePlay() {
     if (playing) { pause(); return; }
     const atEnd = engine.getState().step >= spec.timeline.length - 1;
-    if (atEnd && (pausedAt === 0 || pausedAt >= currentHold())) {
+    if (atEnd && !atMarkedMoment && (pausedAt === 0 || pausedAt >= currentHold())) {
       pausedAt = 0;
       engine.dispatch({ type: "seek", step: -1 });
     }
+    atMarkedMoment = false;
     playing = true;
     if (engine.getState().step < 0) { advance(); return; }
     stepStarted = performance.now() - pausedAt;
@@ -902,9 +888,15 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     scheduleAdvance();
   }
 
-  function perform(action: SceneAction) {
+  function perform(action: SceneAction, momentOffset?: number) {
     if (action.type !== "mark-moment") pause();
-    if (["next", "back", "seek", "reset", "undo"].includes(action.type)) pausedAt = 0;
+    if (action.type === "seek" && momentOffset !== undefined) {
+      pausedAt = Math.max(0, Math.min(holds[action.step] ?? 0, momentOffset));
+      atMarkedMoment = true;
+    } else if (["next", "back", "seek", "reset", "undo"].includes(action.type)) {
+      pausedAt = 0;
+      atMarkedMoment = false;
+    }
     activeEndpoint = null;
     if (action.type === "reset") goalResult.hidden = true;
     showRendererStatus();
@@ -944,14 +936,13 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); }, { signal });
-  motion.addEventListener("change", pause, { signal });
+  motion.addEventListener("change", () => pause(), { signal });
 
-  function bindPointers(viewport: HTMLElement, getSurface: () => Surface | null, orbit = false, hint?: HTMLElement) {
+  function bindPointers(viewport: HTMLElement, getSurface: () => Surface | null, orbit = false) {
     let pointer: { id: number; x: number; y: number; hit: Hit | null; moving: boolean; ruler?: boolean; brushStart?: number;
       grab?: { at: number; value: number } } | null = null;
     const clearPointer = () => { pointer = null; delete viewport.dataset.dragging; };
     viewport.addEventListener("pointerdown", event => {
-      if (hint) hint.hidden = true;
       const current = getSurface();
       if (event.button !== 0 || !current || (event.target instanceof Element && event.target.closest("button"))) return;
       if (rulerActive && rulerCursor && viewport === stage) {
@@ -978,11 +969,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       if (!current) return;
       if (!pointer) {
         if (rulerActive && viewport === stage) return;
-        if (!hint || event.pointerType !== "mouse" || !partLabels.size) return;
+        if (viewport !== stage || !is3d || event.pointerType === "touch" || !partLabels.size) return;
         const hit = event.target instanceof Element && event.target.closest("button") ? null : current.pick(event);
-        const name = hit && !hit.anchor && hit.node !== engine.getState().selected ? partLabels.get(hit.node) : undefined;
-        hint.textContent = name ?? "";
-        hint.hidden = !name;
         viewport.toggleAttribute("data-inspectable", Boolean(hit && !hit.anchor && partLabels.has(hit.node)));
         return;
       }
@@ -1055,12 +1043,11 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     viewport.addEventListener("pointercancel", clearPointer, { signal });
     viewport.addEventListener("lostpointercapture", clearPointer, { signal });
     viewport.addEventListener("pointerleave", () => {
-      if (hint) hint.hidden = true;
       viewport.removeAttribute("data-inspectable");
       if (pointer && !viewport.hasPointerCapture(pointer.id)) clearPointer();
     }, { signal });
   }
-  bindPointers(stage, () => surface, canOrbit, is3d ? hoverLabel : undefined);
+  bindPointers(stage, () => surface, canOrbit);
   for (const plot of companionPlots) bindPointers(plot.viewport, () => plot.surface);
 
   const unsubscribe = engine.subscribe(snapshot => {
@@ -1070,9 +1057,9 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     options.onState?.(snapshot);
   });
   refresh(engine.getState());
+  for (const panel of chartInspection.values()) panel.read();
   surface?.render();
   for (const { surface } of companionPlots) surface.render();
-  for (const panel of chartInspection.values()) panel.read();
 
   const ready = (async () => {
     if (spec.assets.length) showStatus("Loading scene media…");

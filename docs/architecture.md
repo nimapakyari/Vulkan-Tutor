@@ -13,12 +13,19 @@ flowchart LR
 
 The server is a Node process on loopback. The frontend is React and Vite. Shared Zod contracts describe build inputs, plans, saved items, attempts and generation events. There is one local SQLite database per environment.
 
-Run `npm run build:course-engine`, `npm run build:interaction-engine`, `npm run build:adapters` or `npm run build:ui` for independent builds. The first three commands put Node entry points under `node_modules/.cache/vulkan-engines/` by default. `npm run build` builds the browser activity libraries and the connected UI.
+Run the four build commands independently. The three Node builds write importable modules to `node_modules/.cache/vulkan-engines/` by default. `npm run build` builds the browser activity libraries and the connected UI. The running server uses the same source entry points as the Node builds.
+
+| Build command | Entry point | Responsibilities |
+| --- | --- | --- |
+| `npm run build:course-engine` | [Course engine](../server/modules/generation/engine.mjs) | Read and validate plans, apply course policy, and run the course worker. The worker takes the model registry, persistence, and an activity preparation function. |
+| `npm run build:interaction-engine` | [Interaction engine](../server/modules/practice/engine.mjs) | Prepare, compile, validate through an injected browser adapter, and repair activities. Image resolution is supplied by the app. |
+| `npm run build:adapters` | [Adapters](../server/adapters/index.mjs) | Model providers, SQLite persistence, and Chromium verification. |
+| `npm run build:ui` | [React entry point](../src/main.tsx) | Lessons, tutor, local activity host, and course management. |
 
 | Boundary | Code |
 | --- | --- |
 | Bootstrap, route selection, transport | [src/main.tsx](../src/main.tsx), [src/app](../src/app) |
-| Course policy, structured plan and chapter ranges | [shared/course](../shared/course) |
+| Course policy, structured plan and chapter ranges | [Course engine](../server/modules/generation/engine.mjs), [shared/course](../shared/course) |
 | Course and lesson presentation, tutor conversation | [src/features/study](../src/features/study), [src/features/courses](../src/features/courses) |
 | Interaction compilation and specialist renderers | [Practice engine](../server/modules/practice/engine.mjs), [Specialist modules](../server/modules/practice/interactions) |
 | Practice canvas, bridge, tools and loading | [src/features/practice](../src/features/practice), [shared/practice](../shared/practice) |
@@ -38,6 +45,8 @@ Vite builds the same React entry point with the offline transport. The scene com
 
 Course setup records the requested lesson count and whether it is exact or approximate. The selected coverage group determines the scope. Exercise difficulty and explanation depth are separate choices. Chapter ends identify contiguous ranges in the ordered lesson plan. The preview and lesson picker use those ranges. The lesson picker counts progress from stored completion records.
 
+A chapter addition generates one lesson and inserts it after that chapter’s last ready lesson. SQLite updates the lesson order and shifts saved quiz selections in the same transaction. New quiz attempts resolve their selections by lesson ID when saving, so an insertion during quiz generation preserves its coverage.
+
 The worker commits each complete lesson and its checkpoint in one transaction and then prepares any planned interaction. A lesson without an interaction settles immediately. A background build can request two later lessons in the same chapter in one model turn. Each lesson still has its own checkpoint and interaction verification. If the second draft is incomplete, the next request starts from the first missing lesson. Process leases allow interrupted work to continue from the checkpoint. Older jobs and extensions retain their automatic generation behavior. A hosted connection has separate limits of two course turns, two practice turns and one interactive turn. A local connection has one slot and starts queued questions ahead of queued lessons.
 
 SQLite events are replayable by SSE event ID. A connection refreshes the current view when it opens and after updates. Requests use backoff polling when the feed disconnects. UI drafts and the active study tab are scoped to the workspace. TanStack Query manages fetched course views and the saved, source and model catalogs.
@@ -46,13 +55,15 @@ SQLite events are replayable by SSE event ID. A connection refreshes the current
 
 [Theme tokens](../src/theme.css) supply the workspace and every lesson frame with their color roles, glass materials, type, spacing, control sizes, corner radii and motion curves. Edit this stylesheet to change the control scale, spacing, radii, display type and motion across the workspace. Its motion roles group press feedback, disclosures, synchronized workspace panels and ambient effects. The dashboard and tutor launcher read the same brand palette. The browser verifier loads the same stylesheet as the reader. Scene data can still specify meaningful colors for artwork, instruments and measured values.
 
-The desktop tutor uses the full height of its side of the workspace. The sound, saved items and creation controls fade out as the panel opens. The dashboard link and lesson picker remain accessible beside it. On compact screens the conversation opens as a near-full-height modal sheet. Click the close button or press Escape to dismiss the tutor. Reduced motion applies to both the lesson layout and the panel.
+The desktop tutor uses the full height of its side of the workspace. The sound, saved items and creation controls fade out as the panel opens. The dashboard link and lesson picker remain accessible beside it. On compact screens the conversation opens as a near-full-height modal sheet. The lesson reader and frame host use the same [activity loading component](../src/features/practice/ActivityLoading.tsx) for startup, building and recovery. Its height belongs to the activity slot, and status is announced separately from the busy frame. [Interface rules](../DESIGN.md)
 
 ## Interactive practice
 
 The approved outline records the learner action, observable consequence and optional scene kind. A general visual may use one scene or two individually planned scenes with a distinct action and observable consequence in each slot. A lesson can also count up to twenty built-in scenes for specialist sequences. For structured recipes the lesson writer returns `:::scene JSON`, or `:::scene N JSON` per numbered Markdown anchor. For a general visual the writer returns the text and anchors. The interaction engine builds and verifies the SceneSpec separately. The reading API sends the compiled activities and count. A lesson can omit practice when it adds no value.
 
 `ANY_INTERACTION_MODULES` accepts a comma-separated allowlist of `language`, `music` and `computing`. An unset value enables all three. An empty value leaves the generic tools available. The catalog applies this selection when naming, planning, authoring or repairing activities. Specialist renderers live under `server/modules/practice/interactions/`.
+
+The [recipe registry](../server/modules/practice/recipeRegistry.mjs) owns each recipe’s contract, authoring guidance, renderer and module association. The [recipe input parser](../server/modules/practice/recipeInput.mjs) checks the active registry before accepting a new recipe or patch. Course authoring and repair use the same parser. The shared [scene affordances](../shared/contracts/sceneAffordances.ts) describe the behavior a general exhibit must provide. Course planning may use either kind of interaction through its documented contract.
 
 The illustration recipe accepts bounded vector layers and one learning action. The renderer can mix measured ingredients, change a single contour width, edit and replay poses, or inspect evidence on individual parts. It draws SVG locally from silhouettes, paths, materials and installed Lucide symbols. Each action supplies its own browser checks. Playable shapes accept MIDI note numbers. The renderer derives equal-tempered frequencies, note names and signed intervals and uses the same audio playback and mute handling as the instrument scenes. Specialist scenes such as the guitar and circuits retain their own models.
 

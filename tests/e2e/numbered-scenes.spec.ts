@@ -48,8 +48,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();
   await page.reload();
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();
-  await page.getByRole("banner").getByRole("button", { name: "More lesson actions" }).click();
-  await page.getByRole("menuitem", { name: "Saved", exact: true }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Saved", exact: true }).click();
   const example = page.getByRole("dialog", { name: "Saved" }).locator(".notebook-note p").filter({ hasText: "I need a ticket to York." });
   await expect(example).toHaveCSS("direction", "ltr");
 });

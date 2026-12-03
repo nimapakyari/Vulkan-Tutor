@@ -15,13 +15,14 @@ type Props = {
   loading: boolean;
   conversation: ReturnType<typeof useLessonConversation>["conversation"];
   onClose: () => void;
+  onAfterClose?: () => void;
   onChange: (draft: string) => void;
   onSend: () => void;
   onRemoveSavedMaterial: () => void;
   onNext?: () => void;
 };
 
-export function LessonTutor({ lesson, courseName, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
+export function LessonTutor({ lesson, courseName, lessonNumber, open, loading, conversation, onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
   const { draft, pending, preview, error, savedMaterial } = conversation;
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerViewport = useRef<HTMLDivElement>(null);
@@ -38,7 +39,7 @@ export function LessonTutor({ lesson, courseName, lessonNumber, open, loading, c
     <span>Ask Vulcan</span>
     <small className="tutor-course" title={courseName} dir="auto"><BidiText text={courseName} /></small>
     <small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · <BidiText text={lesson.title} /></small>
-  </span>} className="tutor-panel" open={open} onClose={onClose} footer={<>
+  </span>} className="tutor-panel" open={open} onClose={onClose} onAfterClose={onAfterClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
     {savedMaterial && <div className="tutor-saved-context">
       <Bookmark size={15} aria-hidden="true" />

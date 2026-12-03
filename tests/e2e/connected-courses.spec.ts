@@ -148,8 +148,7 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await expect(page.getByRole("group", { name: "Save selected text" })).toBeVisible();
   await page.getByRole("button", { name: "Save table" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved to this course." })).toBeVisible();
-  await page.getByRole("button", { name: "More lesson actions" }).click();
-  await page.getByRole("menuitem", { name: "Saved", exact: true }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Saved", exact: true }).click();
   const notebook = page.getByRole("dialog", { name: "Saved" });
   await expect(notebook.getByRole("heading", { name: "Lenses" })).toBeVisible();
   await expect(notebook.getByRole("table").getByRole("cell", { name: "Focal length" })).toBeVisible();

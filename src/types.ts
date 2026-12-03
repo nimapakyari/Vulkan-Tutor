@@ -2,6 +2,7 @@ import type { CourseOutline, CourseSubject } from "../shared/contracts/course";
 import type { CourseChapterRange } from "../shared/course/chapters";
 import type { SceneRecipe } from "../shared/contracts/scene";
 import type { SceneSpec } from "../shared/contracts/sceneSpec";
+import type { LessonMediaId } from "../shared/contracts/lessonMedia";
 import type { EvidenceRecord } from "../shared/contracts/study";
 import type { ActivityLibrary } from "../shared/practice/libraries";
 import type { LessonChapter } from "../shared/practice/courseChapters";
@@ -11,9 +12,12 @@ export type Activity = {
   title: string;
   skill: string;
   html: string;
+  mediaAsset?: LessonMediaId;
   recipe?: {
     kind: SceneRecipe["kind"];
     version: SceneRecipe["v"];
+    visual?: true;
+    moments?: true;
     term?: string;
     bookmarks?: ({ term: string; note: string } | null)[];
     task1?: { prompt: string; chart: NonNullable<Extract<SceneRecipe, { kind: "writing" }>["graph"]>; criteria: string[] };
@@ -58,6 +62,7 @@ export type CourseBuild = {
   paced?: number;
   practiceReady?: number;
   outline: CourseOutline | null;
+  options?: { targetChapter?: Omit<LessonChapter, "position"> & { afterLessonId: string } };
 };
 
 export type Lesson = {

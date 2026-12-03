@@ -393,14 +393,11 @@ for (const forceMedia of [false, true]) {
     const decoded = () => scene.locator("body").evaluate(() => (window as Window & { guitarMedia?: { played: number } }).guitarMedia?.played);
     const muted = () => scene.locator("body").evaluate(() => (window as Window & { any?: { soundMuted(): boolean } }).any?.soundMuted());
     await expect(scene.locator("#guitar-reference-note")).toHaveText("B3");
-    const actions = page.getByRole("button", { name: "More lesson actions" });
-    await actions.click();
-    await page.getByRole("menuitem", { name: "Mute sound", exact: true }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Mute sound", exact: true }).click();
     await expect.poll(muted).toBe(true);
     await expect(listen).toBeDisabled();
     expect(await audio()).toEqual([]);
-    await actions.click();
-    await page.getByRole("menuitem", { name: "Unmute sound", exact: true }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Unmute sound", exact: true }).click();
     await expect.poll(muted).toBe(false);
     await scene.getByRole("button", { name: "String 3 · fret 4", exact: true }).press("Enter");
     await expect(scene.locator("#guitar-relationship")).toHaveText("Same pitch, different position");

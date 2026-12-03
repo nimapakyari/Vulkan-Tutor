@@ -163,6 +163,7 @@ export function migrateCurriculum(db) {
     }
     if (!hasColumn("lessons", "objective")) db.exec("ALTER TABLE lessons ADD COLUMN objective TEXT NOT NULL DEFAULT ''");
     if (!hasColumn("lessons", "practice_brief")) db.exec("ALTER TABLE lessons ADD COLUMN practice_brief TEXT NOT NULL DEFAULT ''");
+    if (!hasColumn("lessons", "sort_position")) db.exec("ALTER TABLE lessons ADD COLUMN sort_position INTEGER");
     db.exec(`
       CREATE TABLE IF NOT EXISTS lesson_questions (
         id TEXT PRIMARY KEY, lesson_id TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,

@@ -125,9 +125,6 @@
 .lesson-copy > section > :is(p, ul, ol, blockquote, .lesson-table) { max-inline-size: min(100%, 80ch); }
 .lesson-inner h1 { line-height: 1.13; font-size: clamp(31px, 3.4cqi, 47px); letter-spacing: -.04em; }
 .lesson-inner h1:dir(rtl) { line-height: 1.29; }
-.lesson-toolbar { margin-block-end: var(--space-4); }
-.lesson-label { color: var(--muted); }
-.lesson-label svg { color: var(--primary); }
 .lesson-copy { color: var(--body-ink); }
 
 button, .dashboard-back {
@@ -208,15 +205,6 @@ button:active:not(:disabled), .dashboard-back:active {
 }
 .tutor-answer { width: 100%; min-width: 0; }
 .streaming-answer { animation: answer-arrive var(--disclosure-duration) var(--ease-out) both; }
-.practice-loading { min-height: clamp(155px, 24cqi, 260px); justify-items: center; align-content: center; gap: var(--space-3); }
-.practice-loading strong { font-size: 14px; color: var(--ink); }
-.loading-orbit {
-  width: 53px;
-  height: 53px;
-  border-radius:var(--radius-panel);
-  color: var(--primary);
-  background: var(--accent);
-}
 .loader-grid {
   display: inline-grid;
   grid-template-columns: repeat(3, 4px);
@@ -231,8 +219,6 @@ button:active:not(:disabled), .dashboard-back:active {
   background: currentColor;
   animation: loader-cell var(--loading-cell-duration) ease-in-out calc(var(--cell-step) * var(--loading-cell-stagger)) infinite;
 }
-.loader-grid[data-pattern="orbit"] i { animation-duration: var(--loading-orbit-duration); animation-delay: calc(var(--cell-step) * var(--loading-orbit-stagger)); }
-.loader-grid i[data-idle] { animation: none; opacity: .13; }
 @keyframes loader-cell { 0%, 100% { opacity: .24; scale: .78; } 37% { opacity: 1; scale: 1; } }
 @keyframes answer-arrive { from { opacity: .5; } to { opacity: 1; } }
 @keyframes glass-arrive { from { opacity: .38; translate: 0 7px; scale: .992; } to { opacity: 1; translate: 0 0; scale: 1; } }
@@ -270,7 +256,6 @@ button:active:not(:disabled), .dashboard-back:active {
 .add-lessons-form textarea::placeholder { color: var(--muted); }
 
 @container (max-width: 820px) {
-  .lesson-toolbar { margin-block-end: 11px; }
   .lesson-inner h1 { font-size: clamp(31px, 6.7cqi, 46px); }
 }
 @media (max-width: 640px) {
@@ -290,10 +275,10 @@ button:active:not(:disabled), .dashboard-back:active {
   :is(.composer, .dialog).glass-surface { background: var(--paper); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .loader-grid i { animation: none; }
-  .loader-grid i:not([data-idle]) { opacity: .72; }
+  .loader-grid i { animation: none; opacity: .72; }
   button:active:not(:disabled), .dashboard-back:active { scale: 1; }
 }
+html[data-workspace-motion="reduced"] .loader-grid i { animation: none; opacity: .72; }
 
 @media (max-width: 520px) {
   .app-shell { --chrome-top: 66px; }

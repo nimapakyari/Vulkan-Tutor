@@ -27,7 +27,7 @@ export const teachingStage = `
     background:var(--accent); border-color:var(--accent-line); color:var(--on-accent);
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select):focus-visible {
-    outline:2px solid var(--focus); outline-offset:2px;
+    outline:2px solid var(--focus); outline-offset:-2px;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select):is(:disabled,[aria-disabled=true]) {
     background:var(--disabled-fill); border-color:var(--soft-line); color:var(--disabled-ink);
@@ -57,6 +57,19 @@ export const embeddedTeachingStage = `
     background:transparent; border:0; border-radius:0; color:var(--ink); padding:0;
   }
   html[data-any-embedded] .recipe[data-scene-kind=chart] > [data-any-figure] { --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper); }
+  @media (max-width:540px) {
+    html[data-any-embedded] .recipe[data-scene-kind=timeline-lab] .workshop-timeline {
+      grid-template-columns:minmax(0,1fr); grid-auto-flow:row; grid-auto-columns:auto;
+      gap:var(--space-1); overflow:visible; scroll-snap-type:none;
+    }
+    html[data-any-embedded] .recipe[data-scene-kind=timeline-lab] .workshop-timeline button {
+      grid-template: auto / minmax(0,4.75rem) 1.75rem minmax(0,1fr);
+      min-block-size:var(--control-size); block-size:auto; text-align:start;
+      gap:var(--space-2); padding:var(--space-1) var(--space-2);
+    }
+    html[data-any-embedded] .recipe[data-scene-kind=timeline-lab] .workshop-timeline span { align-self:center; }
+    html[data-any-embedded] .recipe[data-scene-kind=timeline-lab] .workshop-timeline i::before { display:none; }
+  }
   html[data-any-embedded] .recipe[data-scene-kind=quiz] { gap:.42rem; }
   html[data-any-embedded] .recipe[data-scene-kind=quiz] > [data-any-result] {
     min-block-size:0; background:transparent; border:0; border-radius:0; padding:.08rem 0;

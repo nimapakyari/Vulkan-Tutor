@@ -1,86 +1,152 @@
 import { useId, useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ChevronRight, Check, ChevronDown, Library } from "lucide-react";
+import { ChevronRight, Check, ChevronDown, ClipboardList, Library, Plus, RefreshCw } from "lucide-react";
 import { BidiText } from "./BidiText";
 import type { LessonSummary } from "../../types";
 import type { LessonChapter } from "../../../shared/practice/courseChapters";
 
-export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitle, buildActions, notice, onNext, nextLabel = "Next lesson", onOpen, onCourses }: {
-  lessons: LessonSummary[]; upcoming: { title: string; chapter?: LessonChapter }[]; lessonId?: string;
-  building?: { title: string; label: string }; courseTitle: string;
+type UpcomingLesson = { title: string; chapter?: LessonChapter };
+type LessonRow = UpcomingLesson & { number: number; id?: string; completed?: boolean; status?: string };
+
+export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuildStatus, courseTitle, buildActions, notice,
+  onNext, nextLabel = "Next lesson", onOpen, onCourses, onQuiz, onAdd, activityRevisions, practiceBusy }: {
+  lessons: LessonSummary[]; upcoming: UpcomingLesson[]; lessonId?: string; chapterId?: string;
+  nextBuildStatus?: string; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
   notice?: string; onNext?: () => void; nextLabel?: string;
   onOpen: (id: string) => void; onCourses: () => void;
+  onQuiz?: () => void; onAdd?: (chapter?: LessonChapter) => void;
+  activityRevisions: { title: string; run: () => void }[]; practiceBusy: boolean;
 }) {
-  const current = lessons.find(({ id }) => id === lessonId);
-  const currentIndex = current ? lessons.length - lessons.indexOf(current) : 0;
   const descriptionId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const navigating = useRef(false);
+  const actionAfterClose = useRef<(() => void) | null>(null);
   const [open, setOpen] = useState(false);
+  const [disclosures, setDisclosures] = useState<Record<string, boolean>>({});
   const [pendingAction, setPendingAction] = useState(false);
-  const total = lessons.length + upcoming.length;
-  const rows = [...lessons.toReversed().map(({ id, title, chapter, completed }) => ({ id, title, chapter, completed })),
-    ...(!building ? upcoming.map(({ title, chapter }) => ({ id: undefined, title, chapter, completed: false })) : [])];
-  const groups: { chapter?: LessonChapter; rows: ((typeof rows)[number] & { number: number })[] }[] = [];
-  rows.forEach((row, index) => {
+  const entries: Omit<LessonRow, "number">[] = lessons.toReversed();
+  for (const [index, lesson] of upcoming.entries()) {
+    const anchor = lesson.chapter ? entries.findLastIndex(row => row.chapter?.id === lesson.chapter?.id) : -1;
+    entries.splice(anchor < 0 ? entries.length : anchor + 1, 0,
+      { ...lesson, status: index === 0 && nextBuildStatus ? nextBuildStatus : "Not built yet" });
+  }
+  const rows: LessonRow[] = entries.map((entry, index) => ({ ...entry, number: index + 1 }));
+  const current = rows.find(row => row.id && row.id === lessonId);
+  const groups: { key: string; chapter?: LessonChapter; rows: LessonRow[] }[] = [];
+  for (const row of rows) {
     const prior = groups.at(-1);
-    if (!prior || prior.chapter?.id !== row.chapter?.id) groups.push({ chapter: row.chapter, rows: [] });
-    groups.at(-1)!.rows.push({ ...row, number: index + 1 });
-  });
+    if (!prior || prior.chapter?.id !== row.chapter?.id) groups.push({
+      key: row.chapter?.id ?? `lessons-${row.number}`, chapter: row.chapter, rows: [],
+    });
+    groups.at(-1)!.rows.push(row);
+  }
+  const chaptered = groups.some(group => group.chapter);
+  const active = groups.find(group => group.chapter && group.chapter.id === chapterId) ??
+    groups.find(group => current && group.rows.includes(current)) ??
+    groups.find(group => group.rows.some(row => row.status && row.status !== "Not built yet")) ?? groups[0];
+  const completed = lessons.filter(lesson => lesson.completed).length;
+  const direction = typeof document !== "undefined" && document.documentElement.dir === "rtl" ? "rtl" : "ltr";
 
-  return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root open={open} onOpenChange={setOpen}>
-    <Dropdown.Trigger className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson"
-      aria-describedby={current ? descriptionId : undefined} disabled={!total && !building && !buildActions.length && !notice}>
-      {currentIndex > 0 && <span className="lesson-picker-number" aria-hidden="true">{String(currentIndex).padStart(2, "0")}</span>}
+  function lessonRow({ id, title, completed, status, number }: LessonRow) {
+    return <Dropdown.Item key={number} disabled={!id} aria-current={id && id === lessonId ? "step" : undefined}
+      className="lesson-picker-row" onSelect={() => {
+        if (id && id !== lessonId) { navigating.current = true; onOpen(id); }
+      }}>
+      <span className="lesson-step-dot" data-complete={completed || undefined} aria-hidden="true">{completed && <Check size={11} strokeWidth={2.7} />}</span>
+      <span className="lesson-step-number">{String(number).padStart(2, "0")}</span>
+      <span className="lesson-picker-row-copy">
+        <span dir="auto"><BidiText text={title} /></span>
+        {status && <small className="lesson-picker-row-status">{status}</small>}
+      </span>
+      {completed && <span className="screen-reader-only">Completed</span>}
+    </Dropdown.Item>;
+  }
+
+  return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root dir={direction} open={open} onOpenChange={value => {
+    if (value) setDisclosures({});
+    setOpen(value);
+  }}>
+    <Dropdown.Trigger ref={trigger} className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson"
+      aria-describedby={current ? descriptionId : undefined} disabled={!rows.length && !buildActions.length && !notice}>
+      {current && <span className="lesson-picker-number" aria-hidden="true">{String(current.number).padStart(2, "0")}</span>}
       <span className="lesson-picker-caption" dir="auto"><BidiText text={current?.title ?? "Lessons"} /></span>
-      <span className="lesson-picker-course" dir="auto"><BidiText text={courseTitle} /></span>
+      <span className="lesson-picker-course lesson-course-name" dir="auto"><BidiText text={courseTitle} /></span>
       <ChevronDown className="lesson-picker-chevron" size={17} aria-hidden="true" />
-      {current && <span className="screen-reader-only" id={descriptionId}>Lesson {currentIndex}: {current.title}</span>}
+      {current && <span className="screen-reader-only" id={descriptionId}>Lesson {current.number}: {current.title}</span>}
     </Dropdown.Trigger>
     <Dropdown.Portal>
       <Dropdown.Content asChild align="start" sideOffset={9} collisionPadding={12} loop onCloseAutoFocus={(event) => {
         if (navigating.current) event.preventDefault();
         navigating.current = false;
+        const action = actionAfterClose.current;
+        actionAfterClose.current = null;
+        if (action) {
+          event.preventDefault();
+          trigger.current?.focus({ preventScroll: true });
+          action();
+        }
       }}>
         <div className="lesson-picker-menu glass-surface" aria-label="Course lessons">
-          {total > 0 && <Dropdown.Label className="lesson-picker-progress">{lessons.filter(({ completed }) => completed).length} of {total} completed</Dropdown.Label>}
+          <Dropdown.Label className="lesson-picker-summary">
+            <strong dir="auto"><BidiText text={courseTitle} /></strong>
+            {rows.length > 0 && <span className="lesson-picker-progress">{completed} of {rows.length} completed</span>}
+          </Dropdown.Label>
+          {onQuiz && <Dropdown.Item className="lesson-build-action lesson-picker-quiz" onSelect={() => { actionAfterClose.current = onQuiz; }}>
+            <ClipboardList size={17} aria-hidden="true" /><span>Create quiz</span><ChevronRight size={16} aria-hidden="true" />
+          </Dropdown.Item>}
+          {activityRevisions.length === 1 && <Dropdown.Item className="lesson-build-action lesson-picker-add" disabled={practiceBusy}
+            onSelect={() => { actionAfterClose.current = activityRevisions[0].run; }}>
+            <RefreshCw size={17} aria-hidden="true" />Revise interactive
+          </Dropdown.Item>}
+          {activityRevisions.length > 1 && <Dropdown.Sub>
+            <Dropdown.SubTrigger className="lesson-build-action lesson-picker-add" disabled={practiceBusy}>
+              <RefreshCw size={17} aria-hidden="true" />Revise interactive<ChevronRight size={15} aria-hidden="true" />
+            </Dropdown.SubTrigger>
+            <Dropdown.Portal><Dropdown.SubContent className="lesson-create-menu lesson-example-menu glass-surface" sideOffset={6} collisionPadding={8}>
+              {activityRevisions.map(({ title, run }, index) => <Dropdown.Item key={index} onSelect={() => { actionAfterClose.current = run; }}>
+                <bdi>{index + 1}. {title}</bdi>
+              </Dropdown.Item>)}
+            </Dropdown.SubContent></Dropdown.Portal>
+          </Dropdown.Sub>}
           <Dropdown.Item className="lesson-build-action lesson-picker-courses" onSelect={() => {
             navigating.current = true;
             onCourses();
           }}><Library size={17} aria-hidden="true" />Browse courses</Dropdown.Item>
-          {notice && <Dropdown.Label className="lesson-picker-notice">{notice}</Dropdown.Label>}
+          {notice && <Dropdown.Label className="lesson-picker-notice" role="status">{notice}</Dropdown.Label>}
           {buildActions.map(({ label, run }) => <Dropdown.Item key={label} className="lesson-build-action" disabled={pendingAction}
             onSelect={() => {
               setPendingAction(true);
               void run().finally(() => setPendingAction(false));
             }}>{label}</Dropdown.Item>)}
-          {groups.map(({ chapter, rows: steps }) => {
-            const completed = steps.filter(step => step.completed).length;
-            const labelId = `${descriptionId}-chapter-${steps[0].number}`;
-            return <Dropdown.Group key={chapter?.id ?? steps[0].number} aria-labelledby={groups.length > 1 ? labelId : undefined}
-              className={groups.length > 1 ? "lesson-picker-chapter" : undefined}>
-              {groups.length > 1 && <Dropdown.Label id={labelId} className="lesson-picker-chapter-label" dir="auto">
-                <BidiText text={chapter?.title ?? "Other lessons"} />
-                {chapter && <span className="lesson-chapter-progress" aria-label={`${completed} of ${chapter.count} completed`}>
-                  {completed}/{chapter.count}
-                </span>}
-              </Dropdown.Label>}
-              {steps.map(({ id, title, completed, number }) => <Dropdown.Item key={id ?? number}
-                disabled={!id} aria-current={id && id === lessonId ? "step" : undefined} className="lesson-picker-row" onSelect={() => {
-                  if (id && id !== lessonId) { navigating.current = true; onOpen(id); }
-                }}>
-                <span className="lesson-step-dot" data-complete={completed || undefined} aria-hidden="true">{completed && <Check size={11} strokeWidth={2.7} />}</span>
-                <span className="lesson-step-number">{String(number).padStart(2, "0")}</span>
-                <span dir="auto"><BidiText text={title} /></span>
-                {(!id || completed) && <span className="screen-reader-only">{id ? "Completed" : "Not built yet"}</span>}
-              </Dropdown.Item>)}
-            </Dropdown.Group>;
-          })}
-          {building && <Dropdown.Item disabled className="lesson-picker-row lesson-building-row">
-            <span className="lesson-step-dot" aria-hidden="true" />
-            <span className="lesson-building-copy"><span dir="auto"><BidiText text={building.title} /></span>
-              <small dir="auto">{building.label}</small></span>
+          {!chaptered && onAdd && <Dropdown.Item className="lesson-build-action lesson-picker-add" onSelect={() => { actionAfterClose.current = () => onAdd(); }}>
+            <Plus size={17} aria-hidden="true" />Add lesson
           </Dropdown.Item>}
+          {chaptered ? groups.map(({ key, chapter, rows: steps }) => {
+            const expanded = disclosures[key] ?? active?.key === key;
+            const panelId = `${descriptionId}-chapter-${steps[0].number}`;
+            const labelId = `${panelId}-label`;
+            const done = steps.filter(step => step.completed).length;
+            const addLabel = chapter ? `Add lesson to ${chapter.title}` : "Add lesson";
+            return <div key={key} className="lesson-picker-chapter">
+              <div className="lesson-picker-chapter-header"><Dropdown.Item className="lesson-picker-chapter-toggle" aria-expanded={expanded} aria-controls={panelId}
+                onSelect={event => {
+                  event.preventDefault();
+                  setDisclosures(values => ({ ...values, [key]: !expanded }));
+                }}>
+                <ChevronDown size={16} aria-hidden="true" />
+                <span id={labelId} dir="auto"><BidiText text={chapter?.title ?? "Other lessons"} /></span>
+                <span className="lesson-chapter-progress" aria-label={`${done} of ${steps.length} completed`}>{done}/{steps.length}</span>
+              </Dropdown.Item>
+              {onAdd && <Dropdown.Item className="lesson-picker-chapter-add" aria-label={addLabel} title={addLabel}
+                disabled={!steps.some(step => step.id)} onSelect={() => { actionAfterClose.current = () => onAdd(chapter); }}>
+                <Plus size={17} aria-hidden="true" />
+              </Dropdown.Item>}</div>
+              <Dropdown.Group id={panelId} aria-labelledby={labelId} className="lesson-picker-chapter-rows" hidden={!expanded}>
+                {expanded && steps.map(lessonRow)}
+              </Dropdown.Group>
+            </div>;
+          }) : rows.map(lessonRow)}
         </div>
       </Dropdown.Content>
     </Dropdown.Portal>

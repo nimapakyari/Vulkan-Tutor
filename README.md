@@ -41,7 +41,7 @@ Providers can stream plain text. Vulkan parses the plan and scene descriptions, 
 
 ## Inside a lesson
 
-Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button to mute all app audio. On a phone, find it under **More lesson actions** in the lesson toolbar. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
+Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
 <p>
   <img src="docs/showcase/lesson.png" width="560" alt="A system-design lesson with movable blocks and data routes">
@@ -61,7 +61,9 @@ Select the animated orb to open Ask Vulcan. **Review my answer** opens the same 
 
 On your first visit, a single-chapter course opens directly to lesson one. In a multi-chapter course, the chapter overview previews what you will learn. With **Build all lessons** off, use **Build chapter** when you are ready. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
-Use **+** in the lesson toolbar to create a quiz or add lessons. On a phone, these controls are under **More lesson actions**. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. After completing the course, you can return to the dashboard or plan a follow-up.
+Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. After completing the course, you can return to the dashboard or plan a follow-up.
+
+Choose **Revise interactive** in the lesson picker and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
 
 Use **Saved** to open your course notebook. Notes and excerpts are grouped by chapter and lesson. Use **Ask Vulcan** on an entry to discuss it in the original lesson.
 
@@ -82,9 +84,9 @@ Open the local address printed in the terminal. To host the preview on Vercel, i
 
 ## Develop
 
-Run `npm run dev` for the development server. To reproduce CI from a fresh checkout, follow the commands in the contributing guide.
+Run `npm run dev` for the development server. The course engine, interaction engine, adapters and UI have independent build commands. The architecture guide lists their entry points. To reproduce CI from a fresh checkout, follow the commands in the contributing guide.
 
-[Scene engine development and connected preview](docs/scene-engine.md)
+[Scene engine development and connected preview](docs/scene-engine.md) · [Interface system](DESIGN.md)
 
 Maintained by Nima.
 

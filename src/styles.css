@@ -67,9 +67,6 @@ p, h1, h2 { margin: 0; }
 .study { display: grid; position: relative; min-height: 0; grid-template-columns: minmax(0, 1fr); flex: 1; }
 .lesson-pane { min-width: 0; padding: clamp(26px, 4cqi, 52px) clamp(18px, 3.1cqi, 52px) 36px; background: var(--paper); }
 .lesson-inner { max-width: 740px; margin-inline: auto; }
-.lesson-toolbar { display: flex; min-height: 36px; align-items: center; margin-bottom: 18px; }
-.lesson-label { display: inline-flex; min-height: 28px; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 820; }
-.lesson-label svg { color: var(--focus); }
 .lesson-inner h1 { font-size: clamp(31px, 3.65cqi, 49px); line-height: 1.12; letter-spacing: -.055em; text-wrap: balance; margin-bottom: 22px; font-weight: 850; overflow-wrap: anywhere; }
 .lesson-inner h1:dir(rtl) { letter-spacing: normal; line-height: 1.26; }
 .lesson-copy { color: var(--body-ink); font-size: 16px; line-height: 1.82; overflow-wrap: anywhere; }
@@ -130,8 +127,6 @@ article.lesson-copy .lesson-table { inline-size: fit-content; }
 .skeleton-heading { height: clamp(32px, 4.2vw, 59px); margin-bottom: 10px; border-radius:var(--radius-control); }
 .skeleton-paragraph { display: grid; gap: 9px; margin-block: var(--space-5) 17px; }
 .skeleton-example { width: 79%; height: 46px; background: var(--stage); }
-.practice-loading { display: grid; gap: 15px; padding: 0; }
-.loading-orbit { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius:var(--radius-small); color: var(--focus); background: var(--accent); }
 .building-more { display: flex; align-items: center; gap: 7px; margin-top: var(--space-3); color: var(--muted); font-size: 12px; font-weight: 780; }
 .building-more span { width: 7px; height: 7px; border-radius: 50%; background: var(--focus); animation: breathe var(--loading-soft-duration) infinite alternate; }
 @keyframes breathe { from { opacity: .5; } to { opacity: 1; } }
@@ -202,7 +197,6 @@ article.lesson-copy .lesson-table { inline-size: fit-content; }
 }
 @container (max-width: 820px) {
   .lesson-pane { padding-inline: clamp(15px, 4cqi, 36px); }
-  .lesson-toolbar { margin-bottom: 11px; }
   .lesson-inner h1 { font-size: clamp(31px, 6.7cqi, 46px); margin-bottom: var(--space-4); }
 }
 @media (max-width: 640px) {

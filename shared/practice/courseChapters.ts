@@ -1,4 +1,5 @@
 import { maxChapterLessons, type CourseOutline } from "../contracts/course.ts";
+import { courseChapterRanges } from "../course/chapters.ts";
 
 export function withSingleChapter(outline: CourseOutline): CourseOutline {
   if (outline.chapters?.length || outline.lessons.length > maxChapterLessons) return outline;
@@ -7,12 +8,10 @@ export function withSingleChapter(outline: CourseOutline): CourseOutline {
 
 export function courseChapters(outline: CourseOutline) {
   const chapters = outline.chapters ?? [{ title: outline.title, objective: outline.goal, lessonCount: outline.lessons.length }];
-  let start = 0;
-  return chapters.map((chapter, index) => {
-    const end = start + chapter.lessonCount;
-    const range = { ...chapter, number: index + 1, start, end };
-    start = end;
-    return range;
+  return courseChapterRanges(chapters, outline.lessons.length).map(({ start, through }, index) => {
+    const chapter = chapters[index];
+    return { title: chapter.title, objective: chapter.objective ?? outline.lessons[start]?.objective ?? outline.goal,
+      lessonCount: through - start, number: index + 1, start, end: through };
   });
 }
 

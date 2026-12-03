@@ -3,6 +3,7 @@ import { opacityOf, positionOf, sceneColor, sizeOf, vectorOf, viewBounds, visibl
 import { sampleSceneSurface } from "./state.ts";
 import { chartSeriesColor, sceneOverlayLabel } from "./layout.ts";
 import { drawRuler } from "./ruler.ts";
+import { histogramData, histogramInterval } from "./histogram.ts";
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 let surfaceCount = 0;
@@ -25,11 +26,11 @@ function label(x, y, text, size, anchor = "middle", color = "var(--scene-plot-te
     ...(halo && { "paint-order": "stroke", stroke: "var(--scene-plot-halo)", "stroke-width": size * .11 }) }, text);
 }
 
-function tickValues(low, high) {
+function tickValues(low, high, minimumStep = 0) {
   const span = (high - low) / 5;
   const magnitude = 10 ** Math.floor(Math.log10(span));
   const size = span / magnitude;
-  const step = (size > 5 ? 10 : size > 2 ? 5 : size > 1 ? 2 : 1) * magnitude;
+  const step = Math.max(minimumStep, (size > 5 ? 10 : size > 2 ? 5 : size > 1 ? 2 : 1) * magnitude);
   const values = [];
   for (let value = Math.ceil(low / step) * step; value <= high + step * 1e-8 && values.length < 20; value += step) values.push(value);
   return values;
@@ -41,7 +42,7 @@ function plotAxes(node, origin, size, bounds, unit, axisUnit) {
   const [cx, cy] = node.position ? origin : [vx + vw * .54, vy + vh * .53];
   const [xmin, xmax] = node.xDomain, [ymin, ymax] = node.yDomain;
   const horizontal = node.categories ?? tickValues(xmin, xmax).map(at => ({ at, label: numberFormat.format(at) }));
-  const vertical = tickValues(ymin, ymax).map(at => ({ at, label: numberFormat.format(at) }));
+  const vertical = tickValues(ymin, ymax, node.histogram ? 1 : 0).map(at => ({ at, label: numberFormat.format(at) }));
   const widest = ticks => Math.max(0, ...ticks.map(tick => tick.label.length));
   const horizontalPadding = Math.min(vw * .15, axisUnit * (.34 + .24 * widest(horizontal)));
   const leftPadding = Math.max(horizontalPadding, Math.min(vw * .25, axisUnit * (.72 + .48 * widest(vertical))));
@@ -130,13 +131,67 @@ function drawGraph(node, origin, size, bounds, engine, unit, axisUnit, cursors) 
   return [guides, labels];
 }
 
-function drawDataChart(node, origin, size, bounds, engine, unit, axisUnit, selectedPoint, brushes) {
-  const { guides, labels, x, y, left, bottom, top, width, height, yAxis } = plotAxes(node, origin, size, bounds, unit, axisUnit);
-  const clipId = `clip-${node.id}`;
+function chartMarks(id, { guides, left, bottom, width, height }) {
+  const clipId = `clip-${id}`;
   const clip = svgElement("clipPath", { id: clipId });
   clip.append(svgElement("rect", { x: left, y: bottom, width, height }));
-  const plot = svgElement("g", { "clip-path": `url(#${clipId})`, "data-scene-data-chart": node.id });
+  const plot = svgElement("g", { "clip-path": `url(#${clipId})`, "data-scene-data-chart": id });
   guides.append(clip, plot);
+  return plot;
+}
+
+function drawHistogram(node, origin, size, bounds, engine, unit, axisUnit, selectedPoint) {
+  const data = histogramData(node.histogram, node.xDomain, engine.evaluate);
+  const countMax = Math.max(node.yDomain[1], data?.maxCount ?? 0);
+  const axes = plotAxes({ ...node, yLabel: node.yLabel ?? "Count", yDomain: [0, countMax] }, origin, size, bounds, unit, axisUnit);
+  const { guides, labels, x, y, bottom, height } = axes;
+  const background = guides.firstElementChild;
+  background.dataset.histogramBounds = node.id;
+  background.dataset.xMin = node.xDomain[0];
+  background.dataset.xMax = node.xDomain[1];
+  background.dataset.yMin = 0;
+  background.dataset.yMax = countMax;
+  const plot = chartMarks(node.id, axes);
+  plot.dataset.sceneHistogram = node.id;
+  if (!data) return [guides, labels];
+
+  const firstPopulated = data.bins.findIndex((_, index) => data.groups.some(group => group.members[index].length));
+  const selected = String(selectedPoint ?? Math.max(0, firstPopulated));
+  data.bins.forEach((bin, index) => {
+    plot.append(svgElement("rect", {
+      x: x(bin.lower), y: bottom, width: x(bin.upper) - x(bin.lower), height,
+      fill: "var(--scene-plot-selected)", "fill-opacity": .09,
+      "data-histogram-hit": index, "data-chart-point": index,
+      ...(selected === String(index) && { "data-histogram-active": "" }),
+    }));
+  });
+  data.groups.forEach((group, groupIndex) => {
+    const color = displayColor(chartSeriesColor(group.color, groupIndex));
+    const series = svgElement("g", { "data-chart-series": group.id, "data-histogram-group": group.id });
+    data.bins.forEach((bin, index) => {
+      const count = group.members[index].length;
+      const mark = svgElement("rect", {
+        x: x(bin.lower), y: bottom, width: x(bin.upper) - x(bin.lower), height: y(count) - bottom,
+        fill: color, "fill-opacity": data.groups.length === 1 ? .75 : .25,
+        stroke: color, "stroke-width": count ? 1.4 : 0, "vector-effect": "non-scaling-stroke",
+        ...(groupIndex > 0 && { "stroke-dasharray": groupIndex === 1 ? "6 3" : "2 3" }),
+        "data-histogram-bin": index, "data-chart-point": index, "data-bin-lower": bin.lower, "data-bin-upper": bin.upper,
+        "data-bin-count": count, ...(bin.final && { "data-bin-final": "" }),
+        ...(selected === String(index) && { "data-chart-current": "" }),
+      });
+      mark.append(svgElement("title", {}, `${group.label} · ${histogramInterval(bin, node.histogram.unit)} · ${count}`));
+      series.append(mark);
+    });
+    plot.append(series);
+  });
+  return [guides, labels];
+}
+
+function drawDataChart(node, origin, size, bounds, engine, unit, axisUnit, selectedPoint, brushes) {
+  if (node.histogram) return drawHistogram(node, origin, size, bounds, engine, unit, axisUnit, selectedPoint);
+  const axes = plotAxes(node, origin, size, bounds, unit, axisUnit);
+  const { guides, labels, x, y, left, bottom, top, width, height, yAxis } = axes;
+  const plot = chartMarks(node.id, axes);
   if (node.brush) {
     const [xmin, xmax] = node.xDomain;
     brushes.set(node.id, { left, width, xmin, xmax });
@@ -160,21 +215,24 @@ function drawDataChart(node, origin, size, bounds, engine, unit, axisUnit, selec
   const category = new Map((node.categories ?? []).map(item => [item.at, item.label]));
   node.series.forEach((series, index) => {
     if (series.visible !== undefined && !engine.evaluate(series.visible)) return;
+    const markKind = series.mark ?? node.mark;
     const color = displayColor(chartSeriesColor(series.color, index));
     const points = series.points.map(([a, b]) => [a, engine.evaluate(b)]).filter(([, value]) => Number.isFinite(value));
     const group = svgElement("g", { "data-chart-series": series.id });
     plot.append(group);
-    if (node.mark === "line" && points.length > 1) {
+    if (markKind === "line" && points.length > 1) {
       const sorted = [...points].sort(([a], [b]) => a - b);
       group.append(svgElement("polyline", { points: sorted.map(([a, b]) => `${x(a)},${y(b)}`).join(" "),
         fill: "none", stroke: color, "stroke-width": "2.5", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
     }
     for (const [a, b] of points) {
       const px = x(a), py = y(b);
-      if (py < bottom || py > top) continue;
-      const mark = node.mark === "bar" ? svgElement("rect", { x: px - groupWidth / 2 + barWidth * index, y: Math.min(py, yAxis),
+      const lineHandle = series.mark === "line";
+      if (py < bottom || py > top || (lineHandle && !node.inspection)) continue;
+      const mark = markKind === "bar" ? svgElement("rect", { x: px - groupWidth / 2 + barWidth * index, y: Math.min(py, yAxis),
         width: barWidth * .88, height: Math.abs(py - yAxis), rx: Math.min(unit * .11, barWidth * .14), fill: color }) :
-        svgElement("circle", { cx: px, cy: py, r: unit * .15, fill: color, stroke: "var(--scene-plot-halo)", "stroke-width": unit * .055 });
+        svgElement("circle", { cx: px, cy: py, r: unit * .15, fill: lineHandle ? "transparent" : color,
+          stroke: lineHandle ? "none" : "var(--scene-plot-halo)", "stroke-width": unit * .055 });
       if (node.inspection) {
         mark.dataset.chartPoint = a;
         mark.toggleAttribute("data-chart-current", selectedPoint === String(a));
@@ -429,7 +487,6 @@ export function createSurface2d(stage, spec, engine, urls, projection = false, c
     if (projection) show.sort((a, b) => localPoint(b)[2] - localPoint(a)[2]);
     for (const node of show) {
       const origin = project(localPoint(node)), size = sizeOf(node, engine);
-      const isSelected = selected === node.id || node.parts?.some(part => part.id === selected);
       const fill = displayColor(node.color);
       const [cx, cy] = origin;
       if (node.kind === "graph") {
@@ -451,8 +508,10 @@ export function createSurface2d(stage, spec, engine, urls, projection = false, c
       if (node.kind === "group" || node.kind === "light") continue;
       const group = svgElement("g");
       const target = interactionNode(node);
+      const isSelected = Boolean(selected && (selected === node.id || selected === target?.id || target?.parts?.some(part => part.id === selected)));
       if (target) group.dataset.node = target.id;
       else if (spec.interactions?.connect !== false && node.anchors?.length) group.dataset.node = node.id;
+      if (isSelected) group.dataset.sceneSelected = "";
       if (target?.drag) group.dataset.drag = "true";
       if (node.opacity !== undefined) group.setAttribute("opacity", String(opacityOf(node, engine)));
       const xBasis = project(localPoint(node, [1, 0, 0]));
@@ -485,11 +544,11 @@ export function createSurface2d(stage, spec, engine, urls, projection = false, c
         shape.setAttribute("fill", fill);
         if (!shape.hasAttribute("fill-opacity")) shape.setAttribute("fill-opacity", node.material === "glass" ? ".27" : ".72");
         shape.setAttribute("stroke", isSelected ? "var(--scene-plot-selected)" : fill);
-        if (!shape.hasAttribute("stroke-width")) shape.setAttribute("stroke-width", isSelected ? 2.5 : 1.1);
+        if (!shape.hasAttribute("stroke-width")) shape.setAttribute("stroke-width", isSelected ? 1.7 : 1.1);
         shape.setAttribute("vector-effect", "non-scaling-stroke");
         group.append(shape);
       }
-      if (node.label && (projection ? node.id === overlayLabel : node.showLabel === true || (!node.selectable && node.showLabel !== false))) {
+      if (!projection && node.label && (node.showLabel === true || (!node.selectable && node.showLabel !== false))) {
         viewItem(textLayer, node, [label(cx, cy + size[1] / 2 + unit * .55, node.label, Math.max(unit * .86, textFloor))]);
       }
       for (const anchor of node.anchors ?? []) {

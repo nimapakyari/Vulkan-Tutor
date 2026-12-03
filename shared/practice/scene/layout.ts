@@ -13,7 +13,7 @@ export function sceneCanOrbit({ presentation, description }: Pick<SceneSpec, "pr
 
 /** A 3D view can reserve one in-scene readout. Part names belong to inspection. */
 export function sceneOverlayLabel(spec: SceneSpec) {
-  return spec.nodes.find(node => node.showLabel === true && (node.kind === "text" || node.label))?.id;
+  return spec.nodes.find(node => node.kind === "text" && node.showLabel === true)?.id;
 }
 
 const seriesColors = ["#2675a5", "#168171", "#a35731", "#7454a2", "#ad426a", "#617189"];

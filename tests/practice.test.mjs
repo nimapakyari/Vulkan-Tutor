@@ -215,70 +215,89 @@ it("aborts a cancelled lesson follow-up and keeps the course’s practice slot r
   }
 });
 
+const comparisonIntent = { mode: "2d", experience: "explore", medium: "diagram" };
+const comparisonLesson = {
+  id: "one", courseId: "course", question: "Compare two positions", title: "Positions on a plane",
+  body: "Start with the first example.\n\n<!-- any:practice 1 -->\n\nCompare a second example.\n\n<!-- any:practice 2 -->",
+  activities: [],
+  scenePlan: { count: 2, form: "inspect", action: "Compare the two positions", observation: "The circle changes position",
+    sceneSlots: [
+      { scene: comparisonIntent, action: "Inspect the left offset", observation: "The circle is left of center" },
+      { scene: comparisonIntent, action: "Inspect the right offset", observation: "The circle is right of center" },
+    ] },
+};
+
+function comparisonScene(title, x) {
+  return { v: 1, title, presentation: { mode: "2d", viewBox: [-5, -3, 10, 6] },
+    nodes: [{ id: "circle", kind: "sphere", position: [x, 0, 0], size: [4, 4, 1], color: "#588aca" }] };
+}
+
 it("publishes the verified scene when a companion activity fails", async () => {
   const store = createStore(":memory:");
-  const lesson = { id: "one", courseId: "course", question: "Explain changes", title: "Changes",
-    body: "Learn how a total grows.", activities: [] };
-  store.saveLesson(lesson);
-  const fixture = await runDemo("Create original interactive practice", () => {}, {});
-  let calls = 0;
+  store.saveLesson(comparisonLesson);
+  const generate = vi.fn(async (_selection, _task, prompt) => JSON.stringify(prompt.includes("Inspect the right offset") ?
+    comparisonScene("Right offset", 2) : comparisonScene("Left offset", -2)));
   const prepare = createPracticeBuilder({
     store, practices: new Map(),
-    registry: { selectionFor: () => ({}), generate: async () => {
-      calls++;
-      return fixture + "\n" + fixture.replace("Compare two values", "Broken companion");
-    } },
+    registry: { selectionFor: () => ({}), generate },
     validator: { async validate(activity) {
-      if (activity.title === "Broken companion") throw new Error("The keyboard route did not work.");
-      return { state: "verified", keyCheck: "scene-numeric" };
+      if (activity.title === "Right offset") throw new Error("The keyboard route did not work.");
+      return { state: "verified", keyCheck: "scene" };
     } },
   });
   try {
-    const activities = await prepare(lesson, { requireVerified: true });
-    expect(calls).toBe(1);
-    expect(activities.map(({ title }) => title)).toEqual(["Compare two values"]);
-    expect(store.read(lesson.id).activities).toEqual(activities);
+    const activities = await prepare(comparisonLesson, { requireVerified: true });
+    expect(generate.mock.calls.map(([, task]) => task)).toEqual(["practice", "practice", "repair"]);
+    expect(generate.mock.calls[2][2]).toContain("The keyboard route did not work.");
+    expect(activities).toMatchObject([
+      { title: "Left offset", validation: { state: "verified" } },
+      { validation: { state: "fallback", keyCheck: "scene-build-incomplete" } },
+    ]);
+    expect(store.read(comparisonLesson.id).activities).toEqual(activities);
   } finally { store.close(); }
 });
 
 it("keeps numbered inline practice aligned when a scene is unverifiable", async () => {
   const store = createStore(":memory:");
-  const lesson = { id: "one", courseId: "course", question: "Explain changes", title: "Changes",
-    body: "Compare the first pair.\n\n<!-- any:practice 1 -->\n\nTry another case.\n\n<!-- any:practice 2 -->", activities: [] };
-  store.saveLesson(lesson);
-  const fixture = await runDemo("Create original interactive practice", () => {}, {});
-  let calls = 0;
+  store.saveLesson(comparisonLesson);
+  const generate = vi.fn(async (_selection, _task, prompt) => JSON.stringify(prompt.includes("Inspect the right offset") ?
+    comparisonScene("Right offset", 2) : { ...comparisonScene("Left offset", -2), nodes: [] }));
   const prepare = createPracticeBuilder({
     store, practices: new Map(),
-    registry: { selectionFor: () => ({}), generate: async () => {
-      calls++;
-      return fixture.replace("Compare two values", "Broken first scene") + "\n" + fixture;
-    } },
-    validator: { async validate(activity) {
-      if (activity.title === "Broken first scene") throw new Error("The first scene failed validation.");
-      return { state: "verified", keyCheck: "scene-numeric" };
+    registry: { selectionFor: () => ({}), generate },
+    validator: { async validate() {
+      return { state: "verified", keyCheck: "scene" };
     } },
   });
   try {
-    expect(await prepare(lesson)).toMatchObject([{ title: "Explain the idea", validation: { state: "fallback" } }]);
-    expect(calls).toBe(2);
-    expect(store.read(lesson.id).activities).toMatchObject([{ title: "Explain the idea" }]);
+    const activities = await prepare(comparisonLesson);
+    expect(generate.mock.calls.map(([, task]) => task)).toEqual(["practice", "repair", "practice"]);
+    expect(activities).toMatchObject([
+      { validation: { state: "fallback", keyCheck: "scene-build-incomplete" } },
+      { title: "Right offset", validation: { state: "verified" } },
+    ]);
+
+    const stored = store.read(comparisonLesson.id);
+    expect(stored.body).toBe(comparisonLesson.body);
+    expect(stored.activities).toEqual(activities);
+    generate.mockResolvedValueOnce(JSON.stringify(comparisonScene("Repaired left offset", -2)));
+    const repaired = await prepare(stored, { sceneIndex: 0, instructions: "Restore the missing circle." });
+    expect(repaired[0]).toMatchObject({ title: "Repaired left offset", validation: { state: "verified" } });
+    expect(repaired[1]).toEqual(activities[1]);
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect(store.read(comparisonLesson.id).activities).toEqual(repaired);
   } finally { store.close(); }
 });
 
 it("tries one repair and does not commit an invalid activity as verified", async () => {
   const stateDir = mkdtempSync(join(tmpdir(), "any-bad-practice-"));
   const models = [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }];
-  let calls = 0;
-  let repairPrompt;
-  const run = async (prompt) => {
-    calls++;
-    if (calls === 2) repairPrompt = prompt;
-    return ':::activity {"title":"Incomplete","skill":"comparison"}\n<script>const missing = ;</script>\n:::end';
-  };
+  const invalid = { ...comparisonScene("Incomplete scene draft", 0), nodes: [] };
+  const run = vi.fn(async () => JSON.stringify(invalid));
   const store = createStore(join(stateDir, "any.sqlite"));
-  store.saveLesson({ id: "one", courseId: "course", question: "Explain changes", title: "Changes", objective: "Compare a chart",
-    body: "Compare these two points using subtraction.", activities: [] });
+  store.saveLesson({ id: "one", courseId: "course", question: "Explain positions", title: "Positions", objective: "Compare a position with the center",
+    body: "Compare the center of the circle with the center of the view.", activities: [],
+    scenePlan: { scene: comparisonIntent, form: "inspect", action: "Locate the circle", observation: "The circle has a position in the view" } });
   store.close();
   const api = createApi({ directory: process.cwd(), stateDir,
     providerAdapters: [{ id: "broken-exercise", name: "Broken exercise", available: true, local: true, defaultModel: "fixture", models, run }] });
@@ -293,10 +312,12 @@ it("tries one repair and does not commit an invalid activity as verified", async
     });
     expect(response.status).toBe(200);
     const { activities } = await response.json();
-    expect(calls).toBe(2);
-    expect(repairPrompt).toContain("const missing = ;");
-    expect(activities[0]).toMatchObject({ validation: { state: "fallback", keyCheck: "ungraded" } });
-    expect(activities[0].html).not.toContain("const missing");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1][0]).toMatch(/Previous candidate failed this check: "nodes: .*1.* items?"/u);
+    expect(activities).toMatchObject([{ validation: { state: "fallback", keyCheck: "scene-build-incomplete" } }]);
+    expect(activities[0].html).not.toContain(invalid.title);
+    const { lesson } = await (await fetch(origin + "/api/course/course?lesson=one")).json();
+    expect(lesson.activities).toEqual(activities);
   } finally {
     await new Promise((done) => server.close(done));
     await api.close();

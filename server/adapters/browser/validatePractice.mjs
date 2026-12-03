@@ -6,9 +6,11 @@ import { chromium } from "playwright";
 import { practiceDocument } from "../../../shared/practice/frame.ts";
 import { checkPractice } from "../../../shared/practice/check.ts";
 import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
+import { getLessonMedia, lessonMediaByteLimit } from "../../../shared/contracts/lessonMedia.ts";
 import { hasFigurePanel } from "../../modules/practice/recipe.mjs";
 import { evaluateNumbers, verifyLearningScene } from "./verifyLearningScene.mjs";
 import { verifySceneArtifact } from "./verifySceneArtifact.mjs";
+import { verifyLessonMedia } from "./verifyLessonMedia.mjs";
 
 const chromeOnMac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const chromeOnLinux = "/usr/bin/google-chrome";
@@ -163,8 +165,13 @@ export function createPracticeValidator(directory) {
     const customScene = Boolean(scene && !activity.recipe?.kind);
     const figurePanel = Boolean(scene && hasFigurePanel(activity.recipe?.kind));
     const sceneArtifact = mode === "practice" ? activity.scene : null;
-    const keyCheck = sceneArtifact ? "scene-engine" : interaction ? "interaction" : checkAnswerFixture(verification);
+    const hasMedia = mode === "practice" && activity.recipe?.kind === "media";
+    const media = hasMedia ? getLessonMedia(activity.mediaAsset) : undefined;
+    if (hasMedia && !media) throw new Error("Use an approved lesson media asset.");
+    const keyCheck = sceneArtifact ? "scene-engine" : media ? "media-playback" : interaction ? "interaction" : checkAnswerFixture(verification);
     const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
+    const mediaBytes = media ? await readFile(join(directory, "public", "lesson-media", media.file)) : undefined;
+    if (mediaBytes && (!mediaBytes.byteLength || mediaBytes.byteLength > lessonMediaByteLimit)) throw new Error("Invalid lesson media size.");
     const tools = (activity.libraries ?? []).filter(isActivityLibrary);
     const libraries = await Promise.all(tools.map((id) => {
       const file = readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8");
@@ -178,24 +185,38 @@ export function createPracticeValidator(directory) {
       // The QA frame uses the same opaque-origin, offline runtime as the app.
       // Give srcdoc a stable parent origin without contacting a server.
       const harness = "http://practice-check.test/";
-      await context.route("**/*", (route) => route.request().url() === harness && route.request().isNavigationRequest()
-        ? route.fulfill({ contentType: "text/html", body: '<iframe title="Practice check" sandbox="allow-scripts allow-forms" style="border:0;width:100%;height:740px"></iframe>' })
-        : route.abort());
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        if (request.url() === harness && request.isNavigationRequest()) {
+          return route.fulfill({ contentType: "text/html", body: '<iframe title="Practice check" sandbox="allow-scripts allow-forms" style="border:0;width:100%;height:740px"></iframe>' });
+        }
+        return media && /^(?:blob|data):/.test(request.url()) ? route.continue() : route.abort();
+      });
       const page = await context.newPage();
       const errors = [];
       await page.goto(harness, { timeout: 3000 });
-      await page.evaluate(() => {
+      await page.evaluate((media) => {
         window.__grades = [];
         addEventListener("message", ({ source, origin, data, ports }) => {
           if (!window.__practicePort && origin === "null" && source === document.querySelector("iframe")?.contentWindow &&
               data?.app === "any-practice" && data.token === "qa" && ports[0]) {
             window.__practicePort = ports[0];
+            let mediaRequests = 0;
             ports[0].onmessage = ({ data }) => {
               if (data.kind === "answer") window.__grades.push(data.data);
+              if (data.kind === "lesson-media" && media && Number.isInteger(data.data?.id)) {
+                const id = data.data.id;
+                if (++mediaRequests === 1) {
+                  ports[0].postMessage({ id, error: "The clip is temporarily unavailable." });
+                  return;
+                }
+                const bytes = Uint8Array.from(atob(media.base64), char => char.charCodeAt(0)).buffer;
+                ports[0].postMessage({ id, result: { bytes, mime: media.mime } }, [bytes]);
+              }
             };
           }
         });
-      });
+      }, media && { base64: mediaBytes.toString("base64"), mime: media.mime });
       page.on("pageerror", (error) => errors.push(error.message));
       const html = practiceDocument(activity.html, "qa", null, libraries, { palette, embedded: customScene || figurePanel });
       const mount = async () => {
@@ -210,6 +231,14 @@ export function createPracticeValidator(directory) {
       };
       await mount();
       const frame = page.frameLocator("iframe");
+      if (media) {
+        await verifyLessonMedia(frame, media, activity.recipe.moments, signal);
+        await page.setViewportSize({ width: 320, height: 740 });
+        await mount();
+        await verifyLessonMedia(frame, media, activity.recipe.moments, signal);
+        if (errors.length) throw new Error("The media player raised a browser error: " + errors[0]);
+        return { state: "verified", keyCheck };
+      }
       if (sceneArtifact) {
         const renderer = await verifySceneArtifact(frame, sceneArtifact, signal);
         await page.emulateMedia({ reducedMotion: "reduce" });

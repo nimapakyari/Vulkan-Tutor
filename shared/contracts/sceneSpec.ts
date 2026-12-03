@@ -14,6 +14,7 @@ export const revolutionSegments = 56;
 export const tubeSegments = 48;
 export const tubeSides = 12;
 export const defaultSceneStepMs = 1400;
+export const maxHistogramBins = 32;
 const expression = label(160);
 const scalar = z.union([number, expression]);
 const vector = z.tuple([scalar, scalar, scalar]);
@@ -65,8 +66,11 @@ const sceneNode = z.discriminatedUnion("kind", [
     brush: z.strictObject({ label: label(42).optional(), unit: label(24).optional(), initial: z.tuple([number, number]).optional() }).optional(),
     inspection: z.strictObject({ label: label(32).optional(), unit: label(24).optional(),
       notes: z.array(z.strictObject({ at: number, text: label(165) })).max(10).optional() }).optional(),
-    series: z.array(z.strictObject({ id, label: label(42), color: color.optional(), visible: scalar.optional(),
-      points: z.array(z.tuple([number, scalar])).min(1).max(120) })).min(1).max(6) }),
+    series: z.array(z.strictObject({ id, label: label(42), color: color.optional(), visible: scalar.optional(), mark: z.enum(["line", "point"]).optional(),
+      points: z.array(z.tuple([number, scalar])).min(1).max(120) })).max(6).default([]),
+    histogram: z.strictObject({ binWidth: z.union([positive, variable]), unit: label(24).optional(), summary: z.literal(true).optional(),
+      groups: z.array(z.strictObject({ id, label: label(42), color: color.optional(),
+        values: z.array(scalar).min(1).max(80) })).min(1).max(3) }).optional() }),
   z.strictObject({ ...node, kind: z.literal("surface"), uDomain: domain, vDomain: domain,
     segments: z.tuple([surfaceSegments, surfaceSegments]), sample: vector }),
   z.strictObject({ ...node, kind: z.literal("image"), asset: id }),
@@ -75,7 +79,8 @@ const sceneNode = z.discriminatedUnion("kind", [
   z.strictObject({ ...node, kind: z.literal("globe"), grid: z.boolean().optional(),
     parts: z.array(z.strictObject({ id, label: label(60), description: label(230),
       latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })).max(24).optional() }),
-  z.strictObject({ ...node, kind: z.literal("light"), intensity: scalar.optional(), castShadow: z.boolean().optional() }),
+  z.strictObject({ ...node, kind: z.literal("light"), lightType: z.enum(["point", "directional"]).optional(),
+    intensity: scalar.optional(), castShadow: z.boolean().optional() }),
 ]);
 
 const stateAction = z.discriminatedUnion("type", [
@@ -388,6 +393,33 @@ export const sceneSpecSchema = z.strictObject({
     }
     if (item.kind === "data-chart") {
       if (item.mark === "bar" && (item.yDomain[0] > 0 || item.yDomain[1] < 0)) issue([...path, "yDomain"], "Include zero on the y-axis for bars.");
+      if (item.histogram) {
+        const histogramPath = [...path, "histogram"];
+        const { binWidth, groups } = item.histogram;
+        const [low, high] = item.xDomain;
+        const span = high - low;
+        const width = typeof binWidth === "string" ? spec.parameters.find(parameter => parameter.id === binWidth) :
+          { min: binWidth, max: binWidth };
+        if (item.mark !== "bar" || item.series.length || item.categories || item.brush || item.inspection) {
+          issue(histogramPath, "Use a bar chart with histogram data and its built-in bin inspector.");
+        }
+        if (item.yDomain[0] !== 0 || item.yDomain[1] < 1) issue([...path, "yDomain"], "Use a count axis starting at zero.");
+        if (!width || width.min < span / maxHistogramBins || width.max > span) {
+          issue([...histogramPath, "binWidth"], `Use widths within the domain that create at most ${maxHistogramBins} bins.`);
+        } else if (typeof binWidth === "string" && !rangeControls.has(binWidth)) {
+          issue([...histogramPath, "binWidth"], "Give the learner a range control for bin width.");
+        }
+        unique(groups, [...histogramPath, "groups"]);
+        groups.forEach((group, groupIndex) => group.values.forEach((value, valueIndex) => {
+          const valuePath = [...histogramPath, "groups", groupIndex, "values", valueIndex];
+          validateExpression(value, valuePath);
+          const input = typeof value === "number" ? { min: value, max: value } :
+            spec.parameters.find(parameter => parameter.id === value);
+          if (input && (input.min < low || input.max > high)) issue(valuePath, "Include the full range of this reading on the x-axis.");
+        }));
+      } else if (!item.series.length) {
+        issue([...path, "series"], "Provide at least one series for this chart.");
+      }
       const interval = item.brush?.initial;
       if (interval && (interval[0] < item.xDomain[0] || interval[1] > item.xDomain[1] || interval[0] > interval[1])) {
         issue([...path, "brush", "initial"], "Use an ordered interval inside the x-axis.");
@@ -400,6 +432,7 @@ export const sceneSpecSchema = z.strictObject({
       unique(item.series, [...path, "series"]);
       item.series.forEach((series, i) => {
         const seriesPath = [...path, "series", i];
+        if (series.mark && item.mark === "bar") issue([...seriesPath, "mark"], "Mix points and lines on a line or point chart.");
         if (series.visible !== undefined) validateExpression(series.visible, [...seriesPath, "visible"]);
         series.points.forEach(([x, y], j) => {
           if (x < item.xDomain[0] || x > item.xDomain[1] || (positions.size > 0 && !positions.has(x))) {

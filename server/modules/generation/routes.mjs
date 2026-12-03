@@ -149,28 +149,36 @@ export async function generationRoutes({ request, response, url, store, registry
     if (input.outline && (existing || courseLengthIssue(input.outline.lessons.length, input.options) || courseOutlineAvailabilityIssue(input.outline))) {
       return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
     }
-    if (repeated && (repeated.courseId !== (existing?.id ?? id) || repeated.options.revision)) {
+    if (repeated && (repeated.courseId !== (existing?.id ?? id) || repeated.options.revision ||
+      repeated.options.targetChapter?.id !== input.targetChapterId)) {
       return sendJson(response, 409, { error: "This course request is already in use." });
     }
     const prior = existing ? store.builds.latest(existing.id) : null;
+    let targetChapter = repeated?.options.targetChapter;
+    if (input.targetChapterId && !repeated) {
+      const anchor = existing && store.courseView(existing.id)?.lessons.find(({ chapter }) => chapter?.id === input.targetChapterId);
+      if (!anchor) return sendJson(response, 422, { error: "Choose a chapter that has a ready lesson." });
+      const { id, title, objective, count } = anchor.chapter;
+      targetChapter = { id, title, objective, count, afterLessonId: anchor.id };
+    }
     let selection;
     let size;
     try {
       if (input.options?.provider && input.options.model) await registry.listModels();
       selection = repeated ? registry.selectionFor(repeated.options, repeated.provider) :
-        input.options || input.provider || !prior ? registry.select(input.options, input.provider) :
+        input.options?.provider || input.options?.model || input.provider || !prior ? registry.select(input.options, input.provider) :
           registry.selectionFor(prior.options, prior.provider);
       size = repeated?.options.size ?? input.options?.size ?? prior?.options.size ?? "auto";
     } catch (error) { return sendJson(response, 422, { error: error.message }); }
     const question = input.question;
     const { build, busy } = store.builds.enqueue({
       id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
-      provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: input.options?.buildAll,
-        lessonCount: input.options?.lessonCount, lessonCountMode: input.options?.lessonCountMode,
+      provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: targetChapter ? true : input.options?.buildAll,
+        lessonCount: targetChapter ? 1 : input.options?.lessonCount, lessonCountMode: targetChapter ? "exact" : input.options?.lessonCountMode,
         difficulty: input.options?.difficulty ?? prior?.options.difficulty, depth: input.options?.depth ?? prior?.options.depth,
         language: input.options?.language ?? prior?.options.language, research: input.options?.research ?? prior?.options.research,
-        chapterSteps: !existing && input.options?.buildAll === false },
-      previousId: typeof input.previousId === "string" ? input.previousId : null,
+        chapterSteps: !existing && input.options?.buildAll === false, targetChapter },
+      previousId: targetChapter?.afterLessonId ?? (typeof input.previousId === "string" ? input.previousId : null),
       previousActivity: Number.isInteger(input.previousActivity) ? input.previousActivity : null,
       outline: input.outline && completeCourseChapters(input.outline),
     }, existing);
