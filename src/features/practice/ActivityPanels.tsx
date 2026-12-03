@@ -4,7 +4,7 @@ const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default:
 
 type FrameProps = {
   lesson: Lesson; index: number; onAttempt: (attempt: Attempt, index: number) => void;
-  onSpeak: (text: string, language?: string) => void; onRepair: (error: string) => void;
+  onSpeak: (text: string, language?: string) => void; onRepair?: (error: string) => void;
   onCoach: (request: CoachingRequest, index: number, signal?: AbortSignal) => Promise<CoachingResult>;
   onState?: (state: unknown) => void;
 };

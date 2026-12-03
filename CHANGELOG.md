@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Try the static web demo with six courses and 18 hands-on lessons. It shares the connected app’s reader and interaction components and runs without a server or API key.
+- Use a compact lesson toolbar on phones with the lesson number and title, a next arrow, and one menu for additional actions. Exercise submissions and tutor replies appear together in **Ask Vulcan**.
+- Read lessons with text, tables, and activities aligned to the same left edge. Interactive scenes have more room, wide tables scroll within the lesson, and controls use softer corners.
+- Hear a quieter ambient score with a gentler fade-in and softer, lower chords across the dashboard and lessons.
+
+Run `npm ci` and `npm run build` before restarting a local installation. See the [README](README.md#offline-web-preview) for the browser preview and hosting instructions.
+
 ## 0.3.0
 
 - Start a course immediately or preview and revise its plan. Course builds run in the background and can continue after the browser tab closes. Optional web research informs the outline.

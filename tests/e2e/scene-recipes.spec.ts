@@ -88,7 +88,7 @@ test("organizes twenty language targets into four labs and keeps a draft when ch
   await expect(first.locator("#lab-clock-row")).toBeVisible();
   await expect(first.getByRole("textbox")).toHaveValue("");
   const savedPhrase = page.waitForResponse(response => response.url().endsWith("/saved") && response.request().method() === "POST");
-  await page.locator(".inline-practice").first().getByRole("button", { name: "Save phrase" }).click();
+  await clickActivity(page.locator(".inline-practice").first().getByRole("button", { name: "Save phrase" }));
   expect((await (await savedPhrase).json()).item).toMatchObject({
     category: "structure", excerpt: "Do you mean…?", note: "Do you mean noon today or tomorrow?",
   });
@@ -260,7 +260,7 @@ test("reviews a long draft and keeps feedback attached to the version submitted"
   await draft.fill(answer);
   await expect(revision).toBeEnabled();
   await revision.press("Enter");
-  const tutor = page.getByRole("dialog", { name: /Lesson tutor/ });
+  const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
   await expect(tutor.getByLabel("Tutor answer")).toContainText("free buses helps → free buses help");
   await expect(tutor.locator(".learner-question")).toHaveText(answer);
   await expect(scene.locator("body")).not.toContainText("Use a plural verb.");
@@ -391,11 +391,17 @@ for (const forceMedia of [false, true]) {
     const listen = scene.getByRole("button", { name: "Hear both" });
     const audio = () => scene.locator("body").evaluate(() => (window as Window & { guitarAudio?: { hz: number; when: number }[] }).guitarAudio);
     const decoded = () => scene.locator("body").evaluate(() => (window as Window & { guitarMedia?: { played: number } }).guitarMedia?.played);
+    const muted = () => scene.locator("body").evaluate(() => (window as Window & { any?: { soundMuted(): boolean } }).any?.soundMuted());
     await expect(scene.locator("#guitar-reference-note")).toHaveText("B3");
-    await page.getByRole("button", { name: "Mute sound", exact: true }).click();
+    const actions = page.getByRole("button", { name: "More lesson actions" });
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Mute sound", exact: true }).click();
+    await expect.poll(muted).toBe(true);
     await expect(listen).toBeDisabled();
     expect(await audio()).toEqual([]);
-    await page.getByRole("button", { name: "Unmute sound", exact: true }).click();
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Unmute sound", exact: true }).click();
+    await expect.poll(muted).toBe(false);
     await scene.getByRole("button", { name: "String 3 · fret 4", exact: true }).press("Enter");
     await expect(scene.locator("#guitar-relationship")).toHaveText("Same pitch, different position");
     await expect(scene.locator("#guitar-current-hz")).toHaveAttribute("data-hz", String(440 * 2 ** ((59 - 69) / 12)));
@@ -794,7 +800,7 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(draft).toHaveValue(attempt);
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await clickActivity(scene.getByRole("button", { name: "Review my answer" }));
-  const panel = page.getByRole("dialog", { name: /Lesson tutor/ });
+  const panel = page.getByRole("dialog", { name: /Ask Vulcan/ });
   await expect(panel.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
   await expect(scene.locator("body")).not.toContainText("The reasoning matches the rule");
   await panel.getByRole("button", { name: "Close dialog" }).click();
@@ -806,8 +812,8 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(scene.locator("#scene-worked-answer")).toContainText("One ticket costs $7.");
   await expect(scene.locator("#scene-worked-why")).toContainText("Remove the single fee");
   await expect(page.locator(".lesson-copy")).not.toContainText("One ticket costs $7.");
-  const openTutor = page.getByRole("button", { name: "Open lesson tutor" });
-  const conversation = page.getByRole("dialog", { name: /Lesson tutor/ });
+  const openTutor = page.getByRole("button", { name: "Ask Vulcan" });
+  const conversation = page.getByRole("dialog", { name: /Ask Vulcan/ });
   await openTutor.click();
   await expect(conversation.locator(".learner-question")).toHaveText(attempt);
   await expect(conversation.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");

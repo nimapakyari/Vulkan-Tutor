@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -9,7 +8,7 @@ import { chromium } from "playwright";
 import { browserPath, createPracticeValidator } from "../server/adapters/browser/validatePractice.mjs";
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { practiceDocument } from "../shared/practice/frame.ts";
-import { seedShowcase, showcaseActivity, showcaseScenes } from "./showcase.mjs";
+import { showcaseActivity, showcaseScenes } from "./showcase.mjs";
 
 const directory = fileURLToPath(new URL("../", import.meta.url));
 const output = join(directory, "docs", "showcase");
@@ -17,9 +16,9 @@ const isolated = join(output, "isolated");
 const previews = join(output, "previews");
 const readmeScenes = new Set(["orbital-period", "request-flow", "guitar-score"]);
 const readmeOnly = process.argv.includes("--readme");
+const appOnly = process.argv.includes("--app");
 await mkdir(isolated, { recursive: true });
 await mkdir(previews, { recursive: true });
-const state = await mkdtemp(join(tmpdir(), "vulkan-showcase-"));
 const validator = createPracticeValidator(directory);
 let server;
 let browser;
@@ -27,7 +26,7 @@ let browser;
 function serverURL(child) {
   return new Promise((resolve, reject) => {
     const lines = createInterface({ input: child.stdout });
-    const timer = setTimeout(() => fail(new Error("The preview server did not start. Build the app first.")), 6000);
+    const timer = setTimeout(() => fail(new Error("The preview server did not start. Run npm run build:preview first.")), 6000);
     function clean() { clearTimeout(timer); lines.close(); child.off("error", fail); child.off("exit", exit); }
     function fail(error) { clean(); reject(error); }
     function exit() { fail(new Error("The preview server exited.")); }
@@ -41,13 +40,13 @@ function serverURL(child) {
 }
 
 async function captureApp(base) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1180 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
     const shot = (name) => page.screenshot({ path: join(output, name + ".png"), animations: "disabled" });
     const openCourse = (slug) => page.goto(base + "/?course=showcase-" + slug);
     await page.goto(base);
-    await page.locator('[data-course-id="showcase-interface"] .library-course').waitFor();
+    await page.locator('[data-course-id="showcase-systems"] .library-course').waitFor();
     await page.locator(".dashboard-field canvas").waitFor();
     await page.evaluate(() => document.fonts.ready);
     await shot("dashboard");
@@ -66,8 +65,6 @@ async function captureApp(base) {
     await page.setViewportSize({ width: 393, height: 852 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openCourse("physics");
-    await page.getByRole("button", { name: "Choose lesson" }).click();
-    await page.getByRole("menuitem", { name: /Halve the distance/ }).click();
     const field = page.frameLocator("iframe.activity-frame");
     const probe = field.getByRole("button", { name: "Probe", exact: true });
     await probe.press("Shift+ArrowLeft");
@@ -179,12 +176,11 @@ async function captureScenes() {
 try {
   browser = await chromium.launch({ executablePath: browserPath(), chromiumSandbox: true });
   if (!readmeOnly) {
-    seedShowcase(state);
-    server = spawn(process.execPath, ["server/start.mjs"], { cwd: directory,
-      env: { ...process.env, ANY_DEMO: "1", ANY_STATE_DIR: state, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
+    server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--mode", "offline", "--host", "127.0.0.1", "--port", "0", "--bypass-lock"],
+      { cwd: directory, stdio: ["ignore", "pipe", "inherit"] });
     await captureApp(await serverURL(server));
   }
-  await captureScenes();
+  if (!appOnly) await captureScenes();
 } finally {
   await browser?.close();
   await validator.close();
@@ -193,5 +189,4 @@ try {
     server.kill();
     await finished;
   }
-  await rm(state, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 });
 }

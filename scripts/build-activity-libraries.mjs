@@ -27,9 +27,11 @@ await Promise.all(Object.entries(activityLibraries).map(([key, library]) => buil
 })));
 console.log("Built " + Object.keys(activityLibraries).length + " local activity libraries.");
 
-const { copyFile } = await import("node:fs/promises");
-const pythonRuntime = resolve(root, "public/python-runtime");
-await mkdir(pythonRuntime, { recursive: true });
-for (const name of ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]) {
-  await copyFile(resolve(root, "node_modules/pyodide", name), resolve(pythonRuntime, name));
+if (!process.argv.includes("--offline")) {
+  const { copyFile } = await import("node:fs/promises");
+  const pythonRuntime = resolve(root, "public/python-runtime");
+  await mkdir(pythonRuntime, { recursive: true });
+  for (const name of ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]) {
+    await copyFile(resolve(root, "node_modules/pyodide", name), resolve(pythonRuntime, name));
+  }
 }

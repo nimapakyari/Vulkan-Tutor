@@ -2,32 +2,27 @@
 
 **Turn something you want to understand into a course you can work through.**
 
-[Download Vulkan 0.3.0 source](https://github.com/nimapakyari/Vulkan-Tutor/releases/tag/v0.3.0) · [Release history](CHANGELOG.md)
+[Try the web demo](#offline-web-preview) · [Download a release](https://github.com/nimapakyari/Vulkan-Tutor/releases) · [Changelog](CHANGELOG.md)
 
 Vulkan turns a learning goal into an editable English lesson plan. Work through examples, run code, move a model, or write a response and ask a tutor for feedback. Lessons, progress, and saved notes live in a local SQLite database.
 
 ![Vulkan dashboard with a fresh set of sample courses](docs/showcase/dashboard.png)
 
-## Try it locally
+## Run Vulkan locally
 
 Install **Node.js 24+** and npm, then run these commands in a terminal.
 
 ```sh
-git clone --branch v0.3.0 https://github.com/nimapakyari/Vulkan-Tutor.git
+git clone https://github.com/nimapakyari/Vulkan-Tutor.git
 cd Vulkan-Tutor
 npm ci
 npx playwright install chromium
-npm run demo
 ```
-
-Open [the demo](http://127.0.0.1:4391) to explore 12 sample courses. The demo runs without an account or API key and stores its database in `.demo-state/` by default.
 
 On supported Linux distributions that need Chromium system libraries, replace the browser install command above with `npx playwright install --with-deps chromium`.
 
-## Make it your tutor
-
 1. Sign in to the Codex CLI, or configure another provider below.
-2. Run `npm run build` and `npm start`. Open **Settings** beside **New course** to pick the provider and model.
+2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
 3. Enter what you want to learn. Choose **Build course** to start immediately, or **Preview plan** to edit the outline first. By default the local server finishes every lesson, even with the browser closed. Turn off **Settings → New courses → Build all lessons** to prepare lessons as you study.
 
 | Provider | Setup |
@@ -46,7 +41,7 @@ Providers can stream plain text. Vulkan parses the plan and scene descriptions, 
 
 ## Inside a lesson
 
-The speaker button on the dashboard and in lessons controls all app audio. In **Settings → Sound**, select Mira, Deep focus, Night air, or the preset that follows the page. Vulkan enables its browser-generated score by default and remembers when you mute it. Browsers that require a gesture for audio start the score after your first interaction.
+Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button to mute all app audio. On a phone, find it under **More lesson actions** in the lesson toolbar. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
 <p>
   <img src="docs/showcase/lesson.png" width="560" alt="A system-design lesson with movable blocks and data routes">
@@ -62,9 +57,24 @@ The speaker button on the dashboard and in lessons controls all app audio. In **
 
 [See the full gallery and transparent interaction assets](docs/showcase/README.md).
 
-Select the animated orb to open the lesson tutor. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
+Select the animated orb to open Ask Vulcan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
 
-Use **+** in the lesson toolbar to create a quiz or add lessons. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination of lessons. At the end of a lesson, **Complete and continue** opens the next ready lesson. If it is still building, you can mark the current lesson complete and continue when it is ready.
+Use **+** in the lesson toolbar to create a quiz or add lessons. On a phone, these controls are under **More lesson actions**. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination of lessons. At the end of a lesson, **Complete and continue** opens the next ready lesson. If it is still building, you can mark the current lesson complete and continue when it is ready.
+
+## Offline web preview
+
+Open the [Vulkan web demo](https://vulkan-tutorial.vercel.app/) to try it in your browser.
+
+Explore 18 interactive lessons across six sample courses in the same dashboard and lesson reader as the full app. The preview runs in the browser without an AI account, API key, or database. Course creation, quizzes, and saved items are disabled. Ask Vulcan gives a demo reply with a link to the source. Progress and tutor messages reset when you refresh.
+
+To run the preview locally, install the project dependencies with `npm ci`, then run:
+
+```sh
+npm run build:preview
+npm run preview:offline
+```
+
+Open the local address printed in the terminal. To host the preview on Vercel, import the repository and use **Node.js 24.x**. The project configuration builds the preview and serves `dist-preview/`. Leave environment variables empty.
 
 ## Develop
 

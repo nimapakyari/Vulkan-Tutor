@@ -1,28 +1,32 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ChevronRight, Check, ChevronDown } from "lucide-react";
+import { ChevronRight, Check, ChevronDown, Library } from "lucide-react";
 import { BidiText } from "./BidiText";
 import type { LessonSummary } from "../../types";
 
-export function LessonPicker({ lessons, upcoming, lessonId, building, buildActions, notice, onNext, onOpen }: {
+export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitle, buildActions, notice, onNext, onOpen, onCourses }: {
   lessons: LessonSummary[]; upcoming: { title: string }[]; lessonId?: string;
-  building?: { title: string; label: string };
+  building?: { title: string; label: string }; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
   notice?: string; onNext?: () => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string) => void; onCourses: () => void;
 }) {
   const current = lessons.find(({ id }) => id === lessonId);
   const currentIndex = current ? lessons.length - lessons.indexOf(current) : 0;
+  const descriptionId = useId();
   const navigating = useRef(false);
   const [open, setOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(false);
   const total = lessons.length + upcoming.length;
 
   return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root open={open} onOpenChange={setOpen}>
-    <Dropdown.Trigger className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson" disabled={!total && !building && !buildActions.length && !notice}>
+    <Dropdown.Trigger className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson"
+      aria-describedby={current ? descriptionId : undefined} disabled={!total && !building && !buildActions.length && !notice}>
       {currentIndex > 0 && <span className="lesson-picker-number" aria-hidden="true">{String(currentIndex).padStart(2, "0")}</span>}
       <span className="lesson-picker-caption" dir="auto"><BidiText text={current?.title ?? "Lessons"} /></span>
-      <ChevronDown size={17} aria-hidden="true" />
+      <span className="lesson-picker-course" dir="auto"><BidiText text={courseTitle} /></span>
+      <ChevronDown className="lesson-picker-chevron" size={17} aria-hidden="true" />
+      {current && <span className="screen-reader-only" id={descriptionId}>Lesson {currentIndex}: {current.title}</span>}
     </Dropdown.Trigger>
     <Dropdown.Portal>
       <Dropdown.Content asChild align="start" sideOffset={9} collisionPadding={12} loop onCloseAutoFocus={(event) => {
@@ -31,6 +35,10 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, buildActio
       }}>
         <div className="lesson-picker-menu glass-surface" aria-label="Course lessons">
           <Dropdown.Label className="lesson-picker-progress">{lessons.filter(({ completed }) => completed).length} of {total} completed</Dropdown.Label>
+          <Dropdown.Item className="lesson-build-action lesson-picker-courses" onSelect={() => {
+            navigating.current = true;
+            onCourses();
+          }}><Library size={17} aria-hidden="true" />Browse courses</Dropdown.Item>
           {notice && <Dropdown.Label className="lesson-picker-notice">{notice}</Dropdown.Label>}
           {buildActions.map(({ label, run }) => <Dropdown.Item key={label} className="lesson-build-action" disabled={pendingAction}
             onSelect={() => {

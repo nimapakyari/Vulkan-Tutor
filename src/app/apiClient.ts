@@ -1,5 +1,13 @@
+import { offlinePreview } from "./offlinePreview";
+
+export async function apiRequest(path: string, init?: RequestInit): Promise<Response> {
+  if (!offlinePreview) return fetch(path, init);
+  const { offlineRequest } = await import("./offlineApi");
+  return offlineRequest(path, init);
+}
+
 export async function json<T>(path: string, init?: RequestInit) {
-  const response = await fetch(path, init);
+  const response = await apiRequest(path, init);
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error || "Unable to complete this request. Try again.");
   return data as T;

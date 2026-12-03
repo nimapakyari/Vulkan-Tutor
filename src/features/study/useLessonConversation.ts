@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { post, streamEvents } from "../../app/apiClient";
+import { apiRequest, post, streamEvents } from "../../app/apiClient";
 import type { Lesson, LessonQuestion, Memory, QuestionEvent } from "../../types";
 
 const emptyConversation = { draft: "", pending: "", preview: "", error: "" };
@@ -37,7 +37,7 @@ export function useLessonConversation(lessonId: string, addTurn: (lesson: Lesson
     patchConversation(lesson.id, { draft: "", pending: question, preview: "", error: "" });
     try {
       const request = post({ lessonId: lesson.id, question });
-      const response = await fetch("/api/lesson-question", { ...request,
+      const response = await apiRequest("/api/lesson-question", { ...request,
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" } });
       let turn;
       for await (const event of streamEvents<QuestionEvent>(response)) {

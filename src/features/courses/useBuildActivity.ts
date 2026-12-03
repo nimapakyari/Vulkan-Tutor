@@ -1,11 +1,11 @@
 import { useEffect } from "react";
-import { post } from "../../app/apiClient";
+import { apiRequest, post } from "../../app/apiClient";
 
 export function useBuildActivity(buildId: string | null | undefined, lessonId: string) {
   useEffect(() => {
     if (!buildId || !lessonId) return;
     const attend = () => {
-      void fetch("/api/course-builds/" + encodeURIComponent(buildId) + "/activity", post({ lessonId })).catch(() => {});
+      void apiRequest("/api/course-builds/" + encodeURIComponent(buildId) + "/activity", post({ lessonId })).catch(() => {});
     };
     attend();
     window.addEventListener("online", attend);

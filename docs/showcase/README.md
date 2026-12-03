@@ -1,6 +1,6 @@
 # Vulkan showcase
 
-The screenshots use original sample courses in a separate demo workspace. The ten interaction PNGs have transparent backgrounds.
+The dashboard, lesson, and mobile screenshots show sample courses in the static web preview. The isolated interaction PNGs have transparent backgrounds for reuse.
 
 - [Dashboard](dashboard.png)
 - [Teaching screen with a system-design canvas](lesson.png)
@@ -19,4 +19,4 @@ The screenshots use original sample courses in a separate demo workspace. The te
 | [UX alignment canvas](isolated/layout-canvas.png) | Move content and action blocks and measure their alignment. |
 | [Language and audience](isolated/audience-and-tone.png) | Write the same request for two audiences and compare your draft with examples. |
 
-With Chromium installed, run `npm run build` and `npm run showcase:capture` to regenerate the gallery and the opaque interaction previews used in the project README. To refresh just those three previews, run `npm run showcase:capture -- --readme`.
+With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to regenerate the gallery and the opaque interaction previews used in the project README. To refresh just those three previews, run `npm run showcase:capture -- --readme`.

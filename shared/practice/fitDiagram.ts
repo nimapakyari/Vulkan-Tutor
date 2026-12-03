@@ -57,8 +57,7 @@ export function fitDiagram() {
     if (!Number.isFinite(left)) return;
     const width = right-left+24, height = bottom-top+24;
     svg.setAttribute("viewBox", [left-12,top-12,width,height].join(" "));
-    svg.style.maxInlineSize = width + "px";
-    svg.style.marginInline = "auto";
+    svg.style.maxInlineSize = "min(var(--practice-figure-measure, 46rem), " + Math.ceil(width * 1.35) + "px)";
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fit, {once:true});
   else void fit();

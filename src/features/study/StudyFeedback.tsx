@@ -1,8 +1,10 @@
+import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { lazy, Suspense } from "react";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
 import type { Lesson } from "../../types";
+const tutorReferences = offlinePreview ? [sourceRepository] : undefined;
 const LessonMarkdown = lazy(() => import("./Markdown").then(({ LessonMarkdown }) => ({ default: LessonMarkdown })));
 
 export function LessonSkeleton() {
@@ -39,7 +41,7 @@ export function LessonQuestions({ lesson, language, pending, preview, anchor }: 
         <p className="learner-question" dir={readingDirection(question)}><BidiText text={question} /></p>
         <Suspense fallback={null}>
           <div className="lesson-copy tutor-answer" aria-label="Tutor answer" dir={direction}>
-            <LessonMarkdown body={answer} direction={direction} />
+            <LessonMarkdown body={answer} direction={direction} references={tutorReferences} />
           </div>
         </Suspense>
       </div>;

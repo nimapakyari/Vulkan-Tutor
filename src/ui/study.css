@@ -178,32 +178,25 @@
 .quiz-session-toolbar span { display: inline-flex; align-items: center; gap: 6px; color: var(--violet-ink); }
 
 .inline-practice {
-  display: grid; align-items: start; overflow: visible; min-width: 0; margin-block: 1.4rem 1.65rem;
+  display: grid; align-items: start; overflow: visible; inline-size: 100%; min-inline-size: 0; margin-block: 1.4rem 1.65rem;
   padding-block: .38rem .1rem; border-block-start: 1px solid var(--accent-line); background: transparent;
-}
-.inline-practice:is([data-activity-kind="chart"],[data-activity-kind="diagram"],[data-activity-kind="distribution"],
-  [data-activity-kind="orbit"],[data-activity-kind="refraction"]) { max-inline-size:35rem; }
-.inline-practice:is([data-activity-kind="writing"], [data-activity-kind="language-lab"], [data-activity-kind="voice-shift"],
-  [data-activity-kind="register-shift"], [data-activity-kind="tense-timeline"], [data-activity-kind="worked"]) {
-  max-inline-size: var(--compact-practice-measure);
 }
 .inline-practice-heading { display: flex; align-items: center; gap: .55rem; margin-block-end: .48rem; }
 .inline-practice .inline-practice-heading h2 { flex: 1; margin: 0; color: var(--ink); font-size: 1rem; font-weight: 750; line-height: 1.45; }
 .inline-practice-actions { display: flex; justify-content: end; flex-shrink: 0; }
-.inline-practice-actions button { min-inline-size: 44px; min-block-size: 44px; background: transparent; }
+.inline-practice-actions button { min-inline-size: 44px; min-block-size: 44px; border-radius: var(--practice-control-radius); background: transparent; }
 .inline-practice .activity-frame { border-radius: 0; }
 .inline-practice .activity-mount[aria-busy="true"] { min-height: 112px; }
 .inline-practice[data-compact], .lesson-inline-slot[data-compact] > .inline-practice { margin-block: .8rem 1.05rem; padding-block: 0; }
 .inline-practice[data-compact] .inline-practice-heading, .lesson-inline-slot[data-compact] .inline-practice-heading { margin-block-end: .05rem; }
 .inline-practice[data-compact] .inline-practice-heading h2, .lesson-inline-slot[data-compact] .inline-practice-heading h2 { font-size: .94rem; }
 .lesson-exercise[data-multiple] {
-  margin-block: 1.3rem 1.85rem; border-inline-start: 1px solid var(--accent-line);
-  padding-inline-start: clamp(.65rem, 1.65cqi, 1.15rem);
+  margin-block: 1.3rem 1.85rem;
 }
 .lesson-exercise[data-multiple] > .lesson-inline-slot > .inline-practice { border-color: var(--soft-line); margin-block: .75rem 1rem; }
 .lesson-exercise[data-multiple] > .lesson-inline-slot:first-child > .inline-practice { border: 0; padding-block-start: 0; }
 .practice-placeholder {
-  min-block-size: 12rem; appearance: none; border: 1px dashed var(--line); border-radius: var(--radius-small);
+  min-block-size: 12rem; appearance: none; border: 1px dashed var(--line); border-radius: var(--practice-control-radius);
   background: transparent; color: var(--muted); font: inherit; font-size: .86rem;
 }
 .inline-practice[data-compact] .practice-placeholder, .lesson-inline-slot[data-compact] .practice-placeholder { min-block-size: 7rem; }
@@ -377,7 +370,7 @@
   field-sizing:content; min-block-size:3.75rem; padding:.65rem .8rem;
   font-family:inherit; font-size:1rem; line-height:1.6; font-weight:400;
   color:var(--ink); background:color-mix(in srgb,var(--paper) 60%,transparent);
-  border:1px solid var(--line); border-radius:var(--radius-small);
+  border:1px solid var(--line); border-radius:var(--radius-control);
 }
 .lesson-task:is([data-task-kind=code],[data-task-kind=python],[data-task-kind=javascript]) > label textarea {
   font:400 .94rem/1.55 ui-monospace,monospace; min-block-size:7.8rem; tab-size:4; background:var(--stage);
@@ -390,7 +383,7 @@
 .lesson-task-actions, .task-record { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); margin-block:.35rem; }
 .lesson-task button {
   appearance:none; cursor:pointer; padding:var(--space-1) 10px; min-block-size:36px; border:1px solid transparent;
-  border-radius:var(--radius-small); color:var(--on-accent); background:transparent; font:inherit; font-size:.85rem; font-weight:650;
+  border-radius:var(--practice-control-radius); color:var(--on-accent); background:transparent; font:inherit; font-size:.85rem; font-weight:650;
 }
 .lesson-task button:not(:disabled):hover { background:var(--accent); }
 .lesson-task .task-primary, .lesson-task .task-primary:not(:disabled):hover { color:var(--surface-bright); background:var(--primary); }

@@ -10,14 +10,14 @@ export const teachingStage = `
     border-radius:14px; background:var(--stage); overflow:hidden;
   }
   [data-any-scene] > [data-any-figure] > :is(svg,canvas,img,video) {
-    display:block; max-inline-size:100%; block-size:auto; margin-inline:auto;
+    display:block; max-inline-size:100%; block-size:auto; margin-inline:0;
   }
   [data-any-scene] > [data-any-figure] figcaption { color:var(--muted); font-size:.8rem; margin-block-start:.4rem; }
   [data-any-scene] > [data-any-controls] {
     display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .6rem; min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
-    border-radius:var(--radius-control); min-block-size:44px; max-inline-size:100%; box-shadow:none;
+    border-radius:var(--practice-control-radius); min-block-size:44px; max-inline-size:100%; box-shadow:none;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button])[aria-pressed="true"],
   [data-any-scene] > [data-any-controls] [data-any-primary] {

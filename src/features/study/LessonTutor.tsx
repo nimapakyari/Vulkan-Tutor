@@ -32,7 +32,7 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
     composer.current?.focus({ preventScroll: true });
   }
   return <Dialog desktopPanel title={<span className="tutor-heading">
-    <span>Lesson tutor<small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · {lesson.title}</small></span>
+    <span>Ask Vulcan<small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · {lesson.title}</small></span>
   </span>} className="tutor-panel" open={open} onClose={onClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
     <form className="composer tutor-composer" onSubmit={event => { event.preventDefault(); onSend(); }}>

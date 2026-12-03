@@ -88,6 +88,7 @@ export function adaptActivityTheme() {
     adaptNewNode(document.documentElement);
     const roots = [...document.body.children].filter((child) => !child.matches("style,script,template,link"));
     if (roots.length === 1 && roots[0].matches("div,main,section,article,form")) {
+      roots[0].setAttribute("data-any-layout-root", "");
       const painted = (element: Element) => {
         const css = getComputedStyle(element);
         return css.backgroundColor !== "rgba(0, 0, 0, 0)" || css.backgroundImage !== "none" ||

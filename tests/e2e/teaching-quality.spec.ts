@@ -17,12 +17,16 @@ async function lesson(page: Page, body: string, activities: ReturnType<typeof co
 test("keeps the master sound switch in sync between the library and lesson frames", async ({ page }) => {
   await page.addInitScript(() => {
     const ActualAudioContext = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    const ambient = { supported: Boolean(ActualAudioContext), contexts: [] as AudioContext[], filters: [] as BiquadFilterNode[], chordNotes: 0 };
+    const ambient = { supported: Boolean(ActualAudioContext), contexts: [] as AudioContext[], filters: [] as BiquadFilterNode[], master: null as GainNode | null };
     Object.defineProperty(window, "ambientTest", { value: ambient });
     if (!ActualAudioContext) return;
     class TrackedAudio extends ActualAudioContext {
       constructor() { super(); ambient.contexts.push(this); }
-      createOscillator() { ambient.chordNotes++; return super.createOscillator(); }
+      createGain() {
+        const gain = super.createGain();
+        ambient.master ??= gain;
+        return gain;
+      }
       createBiquadFilter() { const filter = super.createBiquadFilter(); ambient.filters.push(filter); return filter; }
     }
     window.AudioContext = TrackedAudio;
@@ -31,8 +35,15 @@ test("keeps the master sound switch in sync between the library and lesson frame
     nodes: [["Start", "client", 23, 45], ["Relay", "server", 72, 45]] });
   await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "sound-test" }]);
   const ambient = () => page.evaluate(() => {
-    const state = (window as unknown as { ambientTest: { supported: boolean; contexts: AudioContext[]; filters: BiquadFilterNode[]; chordNotes: number } }).ambientTest;
-    return { supported: state.supported, notes: state.chordNotes, state: state.contexts[0]?.state ?? "uncreated", cutoffs: state.filters.map((filter) => filter.frequency.value) };
+    const state = (window as unknown as { ambientTest: {
+      supported: boolean; contexts: AudioContext[]; filters: BiquadFilterNode[]; master: GainNode | null;
+    } }).ambientTest;
+    return {
+      supported: state.supported,
+      state: state.contexts[0]?.state ?? "uncreated",
+      cutoffs: state.filters.map((filter) => filter.frequency.value),
+      gain: state.master?.gain.value,
+    };
   });
   const frame = page.frameLocator("iframe.activity-frame");
   const muted = () => frame.locator("body").evaluate(() => (window as unknown as { any: { soundMuted: () => boolean } }).any.soundMuted());
@@ -43,13 +54,14 @@ test("keeps the master sound switch in sync between the library and lesson frame
   const { supported } = await ambient();
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   if (supported) {
-    await expect.poll(ambient).toMatchObject({ state: "running", notes: 4 });
-    expect((await ambient()).cutoffs).toContain(900);
+    await expect.poll(ambient).toMatchObject({ state: "running" });
+    await expect.poll(async () => (await ambient()).cutoffs).toContain(760);
+    await expect.poll(async () => (await ambient()).gain).toBeCloseTo(.16, 2);
   }
   await page.locator(".library-course").filter({ hasText: "Applied practice" }).click();
   await expect(mute()).toBeVisible();
   await expect.poll(muted).toBe(false);
-  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(620);
+  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(540);
   await mute().click();
   await expect.poll(muted).toBe(true);
   if (supported) await expect.poll(ambient).toMatchObject({ state: "suspended" });
@@ -63,7 +75,7 @@ test("keeps the master sound switch in sync between the library and lesson frame
   await expect(choice).toHaveValue("night");
   await page.keyboard.press("Escape");
   await enable().click();
-  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(490);
+  if (supported) await expect.poll(async () => (await ambient()).cutoffs).toContain(420);
 });
 
 test("checks normal and edge cases against an editable program and clears stale verdicts", async ({ page }) => {
@@ -254,7 +266,7 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
   await clickActivity(frame.getByRole("button", { name: "Review my answer" }));
   expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
     answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
-  const panel = page.getByRole("dialog", { name: /Lesson tutor/ });
+  const panel = page.getByRole("dialog", { name: /Ask Vulcan/ });
   await expect(panel.getByLabel("Tutor answer")).toContainText("offer a first pass");
   await expect(frame.locator("body")).not.toContainText("offer a first pass");
   await panel.getByRole("button", { name: "Close dialog" }).click();
@@ -345,21 +357,34 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   await expect(search.getByText("Simulated results")).toBeVisible();
 });
 
-test("keeps an IELTS-sized chart near the control at desktop and mobile widths", async ({ page }) => {
+test("aligns a wider chart and a responsive table with the lesson text", async ({ page }) => {
   const scene = compileSceneRecipe({ v: 1, kind: "chart", lang: "en", title: "Travel figures", control: "Choose a year",
     graph: { labels: ["2020", "2022", "2024"], unit: "thousand trips", series: [{ name: "Rail", values: [20, 30, 42] }] } });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await lesson(page, "Compare trips at each point.\n\n<!-- any:practice -->", [scene]);
+  const figures = [
+    "Compare trips at each point.",
+    "| Year | Rail | Bus | Ferry | Metro | Walking | Cycling |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| 2024 | 42 | 32 | 13 | 20 | 14 | 9 |",
+  ];
+  await lesson(page, figures[0] + "\n\n" + figures.slice(1).join("\n") + "\n\n<!-- any:practice -->", [scene]);
   const frame = page.frameLocator('iframe[title="Travel figures"]');
   const chart = frame.locator("svg.scene-chart");
   await expect(chart).toBeVisible();
-  expect((await chart.boundingBox())!.width).toBeLessThanOrEqual(560);
-  expect((await chart.boundingBox())!.height).toBeLessThanOrEqual(272);
+  expect((await chart.boundingBox())!.width).toBeGreaterThan(560);
+  expect((await chart.boundingBox())!.width).toBeLessThanOrEqual(736);
   const title = (await page.locator(".lesson-flow h1").boundingBox())!;
   const stage = (await frame.locator("main.recipe").boundingBox())!;
   expect(Math.abs(title.x - stage.x)).toBeLessThanOrEqual(1);
+  const table = page.locator(".lesson-table");
+  await expect(table).toBeVisible();
+  expect(Math.abs(title.x - (await table.boundingBox())!.x)).toBeLessThanOrEqual(1);
+  expect((await table.boundingBox())!.width).toBeCloseTo(title.width, 0);
   await page.setViewportSize({ width: 350, height: 740 });
   await expect.poll(async () => (await chart.boundingBox())!.width).toBeLessThan(350);
+  const tableOverflow = await table.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(tableOverflow).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(350);
   const years = frame.getByRole("group", { name: "Choose a year" });
   await years.getByRole("button", { name: "2024", exact: true }).press("Enter");
   await expect(frame.locator("#scene-value-0")).toHaveText("42");

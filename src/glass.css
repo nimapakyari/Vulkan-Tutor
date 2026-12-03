@@ -143,8 +143,8 @@ button, .dashboard-back {
 button:active:not(:disabled), .dashboard-back:active {
   scale: var(--control-scale);
 }
-.icon-button, .subtle-button, .secondary-button, .continue-button, .primary-button, .danger-button, .activity-tabs button { border-radius: var(--action-radius); }
-.primary-button, .send-button, .continue-button, .secondary-button, .danger-button {
+.icon-button, .subtle-button, .secondary-button, .primary-button, .danger-button, .activity-tabs button { border-radius: var(--action-radius); }
+.primary-button, .send-button, .secondary-button, .danger-button {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-bright) 23%, transparent), 0 1px 4px color-mix(in srgb, var(--primary-hover) 11%, transparent);
 }
 .new-course, .add-lessons {
@@ -157,17 +157,6 @@ button:active:not(:disabled), .dashboard-back:active {
 .add-lessons { min-height: 34px; }
 :is(.new-course,.add-lessons):hover:not(:disabled) { color: var(--on-primary); background: var(--primary-hover); }
 
-.composer-dock {
-  position: relative;
-  inset: auto;
-  z-index: 1;
-  inline-size: 100%;
-  container-type: inline-size;
-  border: 0;
-  background: var(--surface-grain) var(--lesson-surface);
-  padding: 13px clamp(10px, 2vw, 22px) max(15px, env(safe-area-inset-bottom));
-}
-.composer-dock:not(:has(.composer-row, .composer-error)) { display: none; }
 .composer {
   position: relative;
   max-width: 760px;
@@ -198,12 +187,6 @@ button:active:not(:disabled), .dashboard-back:active {
 }
 .send-button:hover:not(:disabled) { color: var(--glass-action-ink); background: var(--primary-hover); }
 .send-button:disabled { background: var(--disabled-fill); border-color: var(--soft-line); color: var(--disabled-ink); }
-.continue-button {
-  color: var(--on-accent);
-  background: var(--glass-fill);
-  border-color: var(--glass-rim);
-}
-.continue-button:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .glass-definitions { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .lesson-question-status {
   display: flex;
@@ -299,9 +282,7 @@ button:active:not(:disabled), .dashboard-back:active {
   .app-shell { --chrome-top: 61px; }
   .top-bar { padding: 7px var(--chrome-inset); }
   .library-list.library-shelf { grid-template-columns: minmax(0, 1fr); }
-  .composer-dock { padding-inline: 9px; }
   .composer { gap: 5px; min-height: 56px; }
-  .continue-button { padding-inline: var(--space-2); }
 }
 @media (max-width: 450px) { .library-search { inline-size: min(100%, 13rem); } }
 @media (pointer: coarse) { .library-search .icon-button { min-inline-size: 44px; min-block-size: 44px; } }
@@ -323,27 +304,7 @@ button:active:not(:disabled), .dashboard-back:active {
   .app-shell { --chrome-top: 66px; }
 }
 
-.composer-row {
-  inline-size: min(100%, 760px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: clamp(6px, 1.3vw, var(--space-3));
-  margin-inline: auto;
-}
-.composer-row .composer { grid-column: 1; inline-size: 100%; margin: 0; }
-.composer-next {
-  align-self: stretch;
-  position: relative;
-  min-height: 44px;
-  padding-inline: 15px;
-  border-radius:var(--radius-surface);
-}
 @media (max-width: 360px) {
   .dashboard-back { min-inline-size: 44px; padding-inline: 0; }
   .dashboard-back span { display: none; }
-}
-@container (max-width: 365px) {
-  .composer-next { min-inline-size: 46px; padding-inline: var(--space-3); }
-  .composer-next span { display: none; }
 }

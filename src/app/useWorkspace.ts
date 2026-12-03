@@ -1,10 +1,11 @@
+import { workspaceStorage } from "./workspaceStorage";
 import { useLessonConversation } from "../features/study/useLessonConversation";
 import { useLessonPractice } from "../features/practice/useLessonPractice";
 import { useQueryClient } from "@tanstack/react-query";
 import type { CourseOptions, CourseOutline } from "../../shared/contracts/course";
 import { useGenerationFeed } from "../features/courses/useGenerationFeed";
 import { useBuildActivity } from "../features/courses/useBuildActivity";
-import { json, post } from "./apiClient";
+import { apiRequest, json, post } from "./apiClient";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Attempt, Bootstrap, CoachingRequest, CoachingResult, Course, CourseBuild, CourseView, Lesson, LessonQuestion, Memory } from "../types";
 import { activeBuild, courseLocked, pendingBuildRequests, rememberBuildRequest, requestCourseId, withPendingBuilds, type BuildRequest } from "../features/courses/buildRequests";
@@ -68,7 +69,7 @@ export function useWorkspace() {
   }
 
   function rememberLesson(key: string, lessonId?: string) {
-    if (lessonId) localStorage.setItem("any-lesson/" + key, lessonId);
+    if (lessonId) workspaceStorage.setItem("any-lesson/" + key, lessonId);
   }
 
   function choose(key: string) {
@@ -92,7 +93,7 @@ export function useWorkspace() {
   useEffect(() => {
     let mounted = true;
     const preferred = courseFromUrl();
-    const savedLesson = preferred ? localStorage.getItem("any-lesson/" + preferred) : null;
+    const savedLesson = preferred ? workspaceStorage.getItem("any-lesson/" + preferred) : null;
     const pendingCreation = pendingBuildRequests().some((request) => !request.courseId && requestCourseId(request) === preferred);
     const revision = feedRevision.current;
     const params = new URLSearchParams();
@@ -164,7 +165,7 @@ export function useWorkspace() {
     const version = (viewRequests.current.get(id) ?? 0) + 1;
     viewRequests.current.set(id, version);
     if (interactive) patch(id, { loading: true, error: "" });
-    const requested = lessonId ?? localStorage.getItem("any-lesson/" + id);
+    const requested = lessonId ?? workspaceStorage.getItem("any-lesson/" + id);
     try {
       const view = await queryClient.fetchQuery({
         queryKey: ["course-view", id, requested ?? null],
@@ -218,7 +219,7 @@ export function useWorkspace() {
     if (state === "waiting" || activeBuild(state)) return;
     sending.current.add(id);
     try {
-      const response = await fetch("/api/learn", { ...post(request, AbortSignal.timeout(12_000)), keepalive: !request.outline });
+      const response = await apiRequest("/api/learn", { ...post(request, AbortSignal.timeout(12_000)), keepalive: !request.outline });
       if (response.status >= 500) return;
       const result = await response.json();
       if (deletedCourses.current.has(id)) {
@@ -400,7 +401,7 @@ export function useWorkspace() {
     feedRevision.current++;
     for (const pending of outbox) if (requestCourseId(pending) === id) removePending(pending);
     viewRequests.current.delete(id);
-    localStorage.removeItem("any-lesson/" + id);
+    workspaceStorage.removeItem("any-lesson/" + id);
     setCourses((previous) => previous.filter((course) => course.id !== id));
     setSlots((previous) => {
       const next = { ...previous };

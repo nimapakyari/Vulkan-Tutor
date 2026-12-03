@@ -1,6 +1,6 @@
 {
   "name": "vulkan-tutor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,8 +17,8 @@
     "storybook": "storybook dev -p 6006",
     "storybook:build": "storybook build",
     "benchmark": "node scripts/benchmark.mjs",
-    "predemo": "npm run build",
-    "demo": "node scripts/start-demo.mjs --showcase",
+    "build:preview": "tsc --noEmit && npm run build:activities -- --offline && vite build --mode offline",
+    "preview:offline": "vite preview --mode offline --host 127.0.0.1",
     "showcase:capture": "node scripts/capture-showcase.mjs"
   },
   "dependencies": {

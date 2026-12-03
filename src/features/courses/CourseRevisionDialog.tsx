@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../../app/workspaceStorage";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, PencilLine } from "lucide-react";
@@ -11,12 +12,12 @@ import { BidiText } from "../study/BidiText";
 const draftKey = (id: string) => "vulkan-course-revision/" + id;
 
 export function discardCourseRevisionDraft(id: string) {
-  try { localStorage.removeItem(draftKey(id)); } catch { /* Storage may be disabled. */ }
+  try { workspaceStorage.removeItem(draftKey(id)); } catch { /* Storage may be disabled. */ }
 }
 
 function readDraft(id: string) {
   try {
-    const saved = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null");
+    const saved = JSON.parse(workspaceStorage.getItem(draftKey(id)) ?? "null");
     const parsed = courseRevisionApplySchema.safeParse({ ...saved?.proposal, instruction: saved?.instruction, requestId: saved?.requestId });
     return {
       instruction: typeof saved?.instruction === "string" ? saved.instruction.slice(0, 1800) : "",
@@ -52,8 +53,8 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     try {
-      if (instruction.trim()) localStorage.setItem(draftKey(course.id), JSON.stringify({ instruction, excluded, proposal, requestId: applyId.current }));
-      else localStorage.removeItem(draftKey(course.id));
+      if (instruction.trim()) workspaceStorage.setItem(draftKey(course.id), JSON.stringify({ instruction, excluded, proposal, requestId: applyId.current }));
+      else workspaceStorage.removeItem(draftKey(course.id));
     } catch { /* The revision stays available in this tab. */ }
   }, [course.id, instruction, excluded, proposal]);
   useEffect(() => {

@@ -1,8 +1,9 @@
+import { offlinePreview } from "./offlinePreview";
 import { installIconTooltips } from "../../shared/ui/iconTooltips";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, ArrowRight, Bookmark, CircleAlert, X,
+  ArrowLeft, Bookmark, CircleAlert, X,
 } from "lucide-react";
 import { useSpeech } from "../features/study/useSpeech";
 import { newCourseKey, useWorkspace } from "./useWorkspace";
@@ -254,6 +255,12 @@ export function App() {
   }
 
   const page = work.studying ? "study" : "library";
+  const lessonActions = {
+    disabled: isLoading || !lessons.length,
+    canAdd: Boolean(readyLesson) && !work.queuedExtension,
+    onAdd: offlinePreview ? undefined : () => setAddOpen(true),
+    onQuiz: offlinePreview ? undefined : () => setQuizOpen(true),
+  };
   return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page} data-tutor-open={chatOpen || undefined}>
     <style>{reviewActionStyle}</style>
     <a className="skip-link" href={work.studying ? "#study-main" : "#library-title"}>Skip to content</a>
@@ -266,18 +273,30 @@ export function App() {
           openLibrary();
           }}><ArrowLeft size={19} aria-hidden="true" /></a>
         </div>
-        <LessonPicker lessons={lessons} upcoming={revision ? [] : upcoming} lessonId={lesson?.id} building={building}
+        <LessonPicker lessons={lessons} upcoming={revision ? [] : upcoming} lessonId={lesson?.id} building={building} courseTitle={courseName}
           onNext={nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined}
-          buildActions={buildActions} notice={buildNotice}
+          buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
         <div className="workspace-actions" inert={chatOpen} aria-hidden={chatOpen || undefined}>
           {course && <div className="workspace-lesson-actions">
-            <SoundButton enabled={sound.enabled} onClick={toggleSound} />
-            <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved" disabled={isLoading}
-              onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
-            <LessonActions disabled={isLoading || !lessons.length} canAdd={Boolean(readyLesson) && !work.queuedExtension}
-              onAdd={() => setAddOpen(true)} onQuiz={() => setQuizOpen(true)} />
-            </div>}
+            <div className="workspace-desktop-actions">
+              <SoundButton enabled={sound.enabled} onClick={toggleSound} />
+              <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
+                disabled={offlinePreview || isLoading}
+                onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
+              <LessonActions {...lessonActions} />
+            </div>
+            <div className="workspace-mobile-actions">
+              <LessonActions {...lessonActions} mobile={{
+                soundEnabled: sound.enabled, onToggleSound: toggleSound, onCourses: openLibrary,
+                savedDisabled: isLoading, onSaved: offlinePreview ? undefined : () => setSavedOpen(true),
+                onNewCourse: offlinePreview ? undefined : () => {
+                  work.openLibrary();
+                  openBuilder();
+                },
+              }} />
+            </div>
+          </div>}
         </div>
       </div>
     </header>}
@@ -305,14 +324,14 @@ export function App() {
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
                   references={slot.data?.references?.map(({ url }) => url)}
-                  target={savedTarget} onSave={readyLesson ? save : undefined} onQuickSave={readyLesson ? quickSave : undefined}
+                  target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}
                   practice={readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
                     <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
                       onCoach={(target, index, input, signal) => {
                         setChatLesson(target.id);
                         return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
                       }}
-                      onQuickSave={quickSave} onSpeak={voice.speak} />) : undefined} />}
+                      onQuickSave={offlinePreview ? undefined : quickSave} onSpeak={voice.speak} />) : undefined} />}
                 {readyLesson && <footer className="lesson-finish">
                   {work.practice.busy && <span className="inline-status" role="status"><LoaderGrid />Preparing activity</span>}
                   {work.practice.error && <span className="inline-status" role="alert">{work.practice.error}</span>}
@@ -324,7 +343,7 @@ export function App() {
               </div></Suspense> : buildPaused ? <h1 dir={readingDirection(courseName)}><BidiText text={courseName} /></h1> :
                 <div className="first-lesson">
                   <h1>{course ? courseName : "Courses"}</h1>
-                  {!course && <button className="primary-button" type="button" onClick={() => {
+                  {!offlinePreview && !course && <button className="primary-button" type="button" onClick={() => {
                     work.openLibrary();
                     openBuilder();
                   }}>New course</button>}
@@ -332,20 +351,15 @@ export function App() {
             </div>
           </section>
           <div className="composer-dock" ref={glass.dock}>
-
             {slot.error && <div className="composer-error" role="alert">
               <CircleAlert size={17} /><span>{slot.error}</span>
               {slot.retry && <button type="button" className="subtle-button" onClick={() => ask(slot.retry)}>Retry</button>}
               <button type="button" className="icon-button" aria-label="Dismiss message" onClick={work.clearError}><X size={16} /></button>
             </div>}
             {voice.error && <div className="composer-error" role="status"><CircleAlert size={17} /><span>{voice.error}</span></div>}
-            {readyLesson && <div className="composer-row">
+            {readyLesson &&
               <TutorLauncher working={Boolean(work.conversation.pending)} open={chatOpen} motion={preferences.motion} onOpen={() => setChatLesson(readyLesson.id)} />
-              {nextLesson && course && <button className="continue-button composer-next glass-surface" data-glass type="button"
-                disabled={isLoading} aria-label="Next lesson" aria-keyshortcuts="Alt+ArrowRight" title="Next lesson · Alt + Right Arrow" onClick={() => open(course.id, nextLesson.id, null, preferences.motion)}>
-                <span>Next lesson</span><ArrowRight size={17} />
-              </button>}
-            </div>}
+            }
           </div>
         </main>
       </div>
@@ -353,6 +367,7 @@ export function App() {
     {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} open={chatOpen} onClose={() => setChatLesson("")}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
       onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
+    {!offlinePreview && <>
     <Dialog title="Settings" className="workspace-settings-dialog" open={!work.studying && settingsOpen} onClose={() => setSettingsOpen(false)}>
       {settingsOpen && <Suspense fallback={<p className="settings-status" role="status">Opening settings…</p>}>
         <WorkspaceSettings settings={preferences} onChange={setPreferences} />
@@ -419,5 +434,6 @@ export function App() {
         </button>
       </div>
     </Dialog>
+    </>}
   </div></OutputMuted.Provider>;
 }

@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { reviewLabel } from "../../../shared/practice/reviewControl";
 import type { LessonCodeCase, LessonTask } from "../../../shared/practice/lessonTasks";
@@ -11,7 +12,7 @@ type Work = { draft: string; turns?: unknown[] };
 type CaseResult = Pick<LessonCodeCase, "name" | "expected"> & { actual: string; passed: boolean };
 function readWork(key: string, starter: string, previousKey?: string): Work {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? (previousKey && localStorage.getItem(previousKey)) ?? "null");
+    const saved = JSON.parse(workspaceStorage.getItem(key) ?? (previousKey && workspaceStorage.getItem(previousKey)) ?? "null");
     if (typeof saved?.draft === "string") return saved;
   } catch { /* A new attempt also works when storage is unavailable. */ }
   return { draft: starter };
@@ -70,7 +71,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
   const execution = useRef<AbortController | null>(null);
   useEffect(() => () => { execution.current?.abort(); }, []);
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(work)); setStorageError(false); } catch { setStorageError(true); }
+    try { workspaceStorage.setItem(key, JSON.stringify(work)); setStorageError(false); } catch { setStorageError(true); }
   }, [key, work]);
   const runnable = task.kind === "python" || task.kind === "javascript";
   const code = runnable || task.kind === "code";

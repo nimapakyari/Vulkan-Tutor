@@ -128,11 +128,14 @@ const loadMath = () => mathPlugins ??= Promise.all([
   import("remark-math"), import("rehype-katex"), import("katex/dist/katex.min.css"),
 ]).then(([remark, rehype]) => ({ remarkMath: remark.default, rehypeKatex: rehype.default })).catch(() => null);
 
-export function LessonMarkdown({ body, direction }: { body: string; direction: ReadingDirection }) {
+export function LessonMarkdown({ body, direction, references }: {
+  body: string; direction: ReadingDirection; references?: readonly string[];
+}) {
   const text = protectTableHighlights(body).replace(/\\\((.+?)\\\)/g, (_, formula) => "$" + formula + "$")
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, formula) => "\n\n$$\n" + formula.trim() + "\n$$\n\n");
-  return /\$\$|\$[^$\n]+\$/.test(text) ? <MathMarkdown text={text} direction={direction} /> :
+  const content = /\$\$|\$[^$\n]+\$/.test(text) ? <MathMarkdown text={text} direction={direction} /> :
     <Markdown text={text} direction={direction} />;
+  return references ? <LessonReferences.Provider value={references}>{content}</LessonReferences.Provider> : content;
 }
 
 function MathMarkdown({ text, direction }: { text: string; direction: ReadingDirection }) {

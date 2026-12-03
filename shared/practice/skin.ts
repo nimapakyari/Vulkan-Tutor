@@ -19,6 +19,7 @@ export const practiceSkin = `
   :where(h2) { font-size: clamp(1.22rem, 4.2vw, 1.55rem); }
   :where(p, ul, ol, figure, fieldset) { margin-block: 0 1rem; }
   :where(figure) { margin-inline: 0; }
+  :where(table) { inline-size: 100%; margin-inline: 0; }
   :where(figcaption, small) { color: var(--muted); }
   :where(form:not([class], [style])) { display: grid; align-items: start; gap: .65rem; }
   :where(form:not([class], [style]) > :is(button, [role="button"])) { justify-self: start; }
@@ -28,7 +29,7 @@ export const practiceSkin = `
     max-inline-size: 100%;
     padding: .56rem .85rem;
     border: 1px solid var(--line);
-    border-radius: var(--radius-control);
+    border-radius: var(--practice-control-radius);
     background: var(--stage);
     color: var(--ink);
     font: 720 .875rem/1.35 Any Latin, system-ui, sans-serif;

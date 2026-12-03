@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../app/workspaceStorage";
 import { createContext, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { AmbientScore, type Soundscape } from "./ambientScore";
@@ -8,7 +9,7 @@ const soundPreference = "vulkan.workspace-audio";
 
 export function useWorkspaceSound(mode: Soundscape) {
   const [enabled, setEnabled] = useState(() => {
-    try { return localStorage.getItem(soundPreference) !== "muted"; }
+    try { return workspaceStorage.getItem(soundPreference) !== "muted"; }
     catch { return true; }
   });
   const score = useRef<AmbientScore | null>(null);
@@ -41,7 +42,7 @@ export function useWorkspaceSound(mode: Soundscape) {
   function toggle() {
     const next = !enabled;
     setEnabled(next);
-    try { localStorage.setItem(soundPreference, next ? "enabled" : "muted"); }
+    try { workspaceStorage.setItem(soundPreference, next ? "enabled" : "muted"); }
     catch { /* The preference still applies for this session. */ }
   }
 

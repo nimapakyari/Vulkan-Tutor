@@ -1,3 +1,5 @@
+import { apiRequest } from "../../app/apiClient";
+import { offlinePreview } from "../../app/offlinePreview";
 import { useRef, useState } from "react";
 
 export function useSpeech(localVoice: boolean, muted = false) {
@@ -23,7 +25,8 @@ export function useSpeech(localVoice: boolean, muted = false) {
     if (!window.speechSynthesis) throw new Error("Speech unavailable");
     const voices = window.speechSynthesis.getVoices();
     const base = language.split("-")[0];
-    const candidates = voices.filter((voice) => voice.lang.split("-")[0] === base);
+    const candidates = voices.filter((voice) => voice.lang.split("-")[0] === base && (!offlinePreview || voice.localService));
+    if (offlinePreview && !candidates.length) throw new Error("Offline speech unavailable");
     const preferred = base === "en" && candidates.find((voice) => /samantha|ava|allison|jenny|zira|aria|google us english/i.test(voice.name));
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language;
@@ -44,7 +47,7 @@ export function useSpeech(localVoice: boolean, muted = false) {
     controller.current = playback;
     try {
       if (!localVoice || language.split("-")[0] !== "en") return browserSpeak(text, language, playback.signal);
-      const response = await fetch("/api/speak", {
+      const response = await apiRequest("/api/speak", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }), signal: playback.signal,
       });

@@ -16,7 +16,12 @@ test("samples two regions of an offline museum painting inside a lesson", async 
   await expect(practice.getByText(/Art Institute of Chicago/)).toBeVisible();
   await expect.poll(() => practice.getByRole("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(330);
 
-  await practice.getByRole("button", { name: "Sample the wall" }).press("Enter");
+  const wall = practice.getByRole("button", { name: "Sample the wall" });
+  await expect(wall).toBeEnabled();
+  await expect(wall).toHaveCSS("color", "rgb(255, 255, 255)");
+  await wall.hover();
+  await expect(wall).toHaveCSS("color", "rgb(255, 255, 255)");
+  await wall.press("Enter");
   await expect(practice.getByRole("status")).toContainText("Blue wall");
   const firstColor = await practice.locator("#hex").innerText();
   expect(firstColor).toMatch(/^#[0-9a-f]{6}$/);

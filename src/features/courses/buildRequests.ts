@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../../app/workspaceStorage";
 import type { CourseOptions, CourseOutline } from "../../../shared/contracts/course";
 import type { BuildState, Course } from "../../types";
 
@@ -24,9 +25,9 @@ export const requestCourseId = (request: BuildRequest) => request.courseId ?? re
 
 export function pendingBuildRequests(): BuildRequest[] {
   try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(prefix)).flatMap((key) => {
+    return workspaceStorage.keys().filter((key) => key.startsWith(prefix)).flatMap((key) => {
       try {
-        const request = JSON.parse(localStorage.getItem(key) ?? "null") as BuildRequest | null;
+        const request = JSON.parse(workspaceStorage.getItem(key) ?? "null") as BuildRequest | null;
         return request?.requestId && typeof request.question === "string" ? [request] : [];
       } catch { return []; }
     });
@@ -36,8 +37,8 @@ export function pendingBuildRequests(): BuildRequest[] {
 export function rememberBuildRequest(request: BuildRequest, saved: boolean) {
   try {
     const key = prefix + request.requestId;
-    if (saved) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(request));
+    if (saved) workspaceStorage.removeItem(key);
+    else workspaceStorage.setItem(key, JSON.stringify(request));
   } catch { /* The server can still save the request when browser storage is unavailable. */ }
 }
 

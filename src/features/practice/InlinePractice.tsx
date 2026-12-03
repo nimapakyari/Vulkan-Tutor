@@ -1,3 +1,4 @@
+import { offlinePreview } from "../../app/offlinePreview";
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "
 
 export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onSpeak }: {
   lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
-  onQuickSave: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
+  onQuickSave?: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
 }) {
   const activity = lesson.activities[index];
   const container = useRef<HTMLElement>(null);
@@ -42,7 +43,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const blockId = `activity-${index}`;
   const saved = useQuery({
     queryKey: savedItemsKey(lesson.courseId), queryFn: ({ signal }) => readSavedItems(lesson.courseId, signal),
-    enabled: Boolean(term && mounted), staleTime: 45_000,
+    enabled: Boolean(onQuickSave && term && mounted), staleTime: 45_000,
     select: ({ items }) => items.some((item) => item.lessonId === lesson.id && item.blockId === blockId && item.excerpt === term),
   });
   if (!activity) return null;
@@ -57,7 +58,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   async function bookmark(value: string) {
     setSaving(true);
     try {
-      await onQuickSave({ kind: "quote", category: word ? "vocabulary" : "structure", lessonId: lesson.id,
+      await onQuickSave?.({ kind: "quote", category: word ? "vocabulary" : "structure", lessonId: lesson.id,
         blockId, heading: value, excerpt: value, note: current?.note });
     } finally { setSaving(false); }
   }
@@ -68,14 +69,14 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     <div className="inline-practice-heading">
       <h2 id={headingId} dir="auto"><BidiText text={title} /></h2>
       <div className="inline-practice-actions">
-        {term && mounted && <button className="practice-bookmark subtle-button" type="button"
+        {onQuickSave && term && mounted && <button className="practice-bookmark subtle-button" type="button"
           aria-label={bookmarkLabel} title={term} aria-disabled={savedHere || saving}
           onClick={() => { if (!savedHere && !saving) void bookmark(term); }}>
           {savedHere ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
           <span>{bookmarkLabel}</span>
         </button>}
-        <PracticeMenu busy={actions.practice.busy}
-          onRegenerate={(request) => void actions.buildPractice(lesson, request, target)} />
+        {!offlinePreview && <PracticeMenu busy={actions.practice.busy}
+          onRegenerate={(request) => void actions.buildPractice(lesson, request, target)} />}
       </div>
     </div>
     {!mounted ? <button type="button" className="practice-placeholder" onClick={() => setOpened(true)}>
@@ -87,7 +88,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
       } : undefined}
       onAttempt={(attempt, activityIndex) => void actions.record(lesson, activityIndex, attempt)}
       onCoach={(request, activityIndex, signal) => onCoach(lesson, activityIndex, request, signal)} onSpeak={onSpeak}
-      onRepair={(error) => void actions.buildPractice(lesson, "Rebuild the practice and address this error: " + error, target)} />}
+      onRepair={offlinePreview ? undefined : (error) => void actions.buildPractice(lesson, "Rebuild the practice and address this error: " + error, target)} />}
     {activity.validation?.state === "fallback" && <p className="practice-fallback">Reading practice</p>}
   </aside>;
 }

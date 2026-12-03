@@ -1,3 +1,4 @@
+import { offlinePreview } from "../../app/offlinePreview";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { generationEventSchema } from "../../../shared/contracts/course";
 
@@ -27,6 +28,7 @@ export function useGenerationFeed({ active, initializing, studying, selectedKey,
   });
 
   useEffect(() => {
+    if (offlinePreview) return;
     const recover = () => { void update(); };
     const interval = window.setInterval(() => {
       if (!connected.current || pendingRequests) recover();
@@ -42,7 +44,7 @@ export function useGenerationFeed({ active, initializing, studying, selectedKey,
   }, [active, initializing, studying, selectedKey, pendingRequests]);
 
   useEffect(() => {
-    if (initializing || typeof EventSource === "undefined") return;
+    if (offlinePreview || initializing || typeof EventSource === "undefined") return;
     const events = new EventSource("/api/generation/events");
     const ready = () => { connected.current = true; void update(); };
     const message = (event: MessageEvent<string>) => {

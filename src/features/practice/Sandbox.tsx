@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
 import { installActivityContrast } from "./activityContrast";
@@ -14,7 +15,7 @@ const maxStateLength = 16_000;
 
 function parseState(key: string) {
   try {
-    const saved = localStorage.getItem(key);
+    const saved = workspaceStorage.getItem(key);
     return saved && saved.length <= maxStateLength ? JSON.parse(saved) : null;
   } catch { return null; }
 }
@@ -22,7 +23,7 @@ function parseState(key: string) {
 export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, embedded = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
-  onRepair: (error: string) => void;
+  onRepair?: (error: string) => void;
   onState?: (state: unknown) => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -174,7 +175,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           const saved = JSON.stringify(message.data);
           if (!saved || saved.length > maxStateLength) return;
           handlers.current.onState?.(message.data);
-          localStorage.setItem(storageKey, saved);
+          workspaceStorage.setItem(storageKey, saved);
         } catch { /* A malformed progress update does not affect practice. */ }
       } else if (message.kind === "error" && typeof message.data === "string") {
         setError(message.data.slice(0, 280));
@@ -225,7 +226,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       <span>Use this reading practice to keep going.</span>
       {activeAssets?.error
         ? <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
-        : <button className="secondary-button" type="button" onClick={() => onRepair(error)}>Rebuild activity</button>}
+        : onRepair && <button className="secondary-button" type="button" onClick={() => onRepair(error)}>Rebuild activity</button>}
     </div>}
     <div className="activity-mount" aria-busy={!ready}>
       {!ready && <div className="activity-opening" role="status"><span className="skeleton" />
@@ -236,7 +237,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     </div>
     {!fallback && (error || checkNotice) && <div className="artifact-error" role="status">
       <span>{error ? "Part of this activity couldn’t run." : checkNotice}</span>
-      {(error || checkNotice.startsWith("No feedback")) && <button className="secondary-button" type="button"
+      {onRepair && (error || checkNotice.startsWith("No feedback")) && <button className="secondary-button" type="button"
         onClick={() => onRepair(error || checkNotice)}>Rebuild activity</button>}
     </div>}
   </>;

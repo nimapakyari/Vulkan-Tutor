@@ -176,7 +176,7 @@ test("keeps the guitar TAB and note controls clear of the tutor launcher", async
     await page.setViewportSize(viewport);
     await lowest.scrollIntoViewIfNeeded();
     await expect(lowest).toBeInViewport();
-    const dock = (await page.getByRole("button", { name:"Open lesson tutor" }).boundingBox())!;
+    const dock = (await page.getByRole("button", { name:"Ask Vulcan" }).boundingBox())!;
     const note = (await lowest.boundingBox())!;
     expect(note.x + note.width <= dock.x || note.y + note.height <= dock.y || note.y >= dock.y + dock.height).toBe(true);
     const fits = await frame.locator(".guitar-score-bar svg").evaluate((node) => {

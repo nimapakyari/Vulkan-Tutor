@@ -5,29 +5,42 @@ export const sceneAppearance = `
     --accent:var(--activity-accent); --soft-line:var(--activity-line);
   }
   html[data-any-embedded] body { padding:0; }
+  /* The lesson owns the width and leading edge, including for previously saved activities. */
+  html[data-any-embedded] :is([data-any-scene],[data-any-layout-root],[data-any-activity-root]) {
+    inline-size:100%!important; max-inline-size:100%!important;
+    min-inline-size:0; margin-inline:0!important; justify-self:start!important; text-align:start;
+  }
   html[data-any-embedded] .recipe[data-scene-kind=diagram] > [data-any-figure] { background:transparent; border:0; padding:0; }
-  html[data-any-embedded] .recipe:is([data-scene-kind=chart],[data-scene-kind=diagram],[data-scene-kind=orbit],[data-scene-kind=refraction]) {
-    inline-size:min(100%, 35rem);
-    justify-self:start;
-    margin-inline:0;
+  html[data-any-embedded] .recipe:is([data-scene-kind=canvas],[data-scene-kind=chart],[data-scene-kind=diagram],
+    [data-scene-kind=orbit],[data-scene-kind=refraction],[data-scene-kind=illustration]) {
+    max-inline-size:var(--practice-figure-measure)!important;
+  }
+  html[data-any-embedded] .recipe[data-scene-kind=canvas]:has(#canvas-board:is([data-mode=triangle],[data-mode=field])) {
+    max-inline-size:var(--practice-square-measure)!important;
+  }
+  html[data-any-embedded] :is(.art-study figure,.recipe .guitar-model,.recipe .guitar-score-bar svg,
+    .recipe .applied-stage .scene-svg,.recipe .distribution-dots,.recipe .applied-cells,.recipe .writing-evidence .scene-svg) {
+    inline-size:100%; max-inline-size:var(--practice-figure-measure); margin-inline:0;
   }
   html[data-any-embedded] .recipe:is([data-scene-kind=rc],[data-scene-kind=studio]) > [data-any-figure] .scene-svg {
-    max-inline-size:35rem;
-    margin-inline-start:0;
+    max-inline-size:var(--practice-figure-measure);
+    margin-inline:0;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=writing] {
-    inline-size:min(100%, var(--essay-measure));
-    margin-inline-start:0;
+  html .art-study .color-controls > #sample-wall:not(:disabled) {
+    background:var(--primary)!important; border-color:var(--primary); color:var(--on-primary)!important;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=illustration] { margin-inline-start:0; }
-  html[data-any-embedded] .recipe[data-scene-kind=writing] .writing-evidence .scene-svg { inline-size:min(100%, 29rem); }
+  @media (hover:hover) and (pointer:fine) {
+    html .art-study .color-controls > #sample-wall:not(:disabled):hover {
+      background:var(--primary-hover)!important; border-color:var(--primary-hover);
+    }
+  }
   html .recipe[data-scene-kind=diagram] svg > .scene-grid { display:none; }
   html .recipe[data-scene-kind=diagram] svg.scene-svg { display:block; block-size:auto; }
   html[data-any-embedded] .recipe textarea { field-sizing:content; }
   html .recipe :is(.lab-editor,.writing-editor,.writing-drills,.tense-editor,.voice-editor,.worked-editor,.register-draft) textarea {
     inline-size:min(100%,var(--answer-measure)); color-scheme:light;
   }
-  html .recipe .writing-editor:has(#writing-count) textarea { inline-size:min(100%,var(--essay-measure)); }
+  html[data-any-embedded] .recipe .writing-editor textarea { inline-size:100%; }
   html .recipe select[data-scene-step-picker] {
     min-block-size:var(--control-size); max-inline-size:100%; min-inline-size:0;
     border:1px solid var(--soft-line); border-radius:var(--field-radius); color:var(--ink); background-color:var(--activity-control);
@@ -230,5 +243,9 @@ export const sceneAppearance = `
   html .recipe :is(.draft-feedback, .writing-drill-feedback, #lab-review-feedback):not([hidden]):not(:empty) {
     padding:.45rem .7rem; border-inline-start:2px solid var(--accent-line); border-radius:3px;
     background:color-mix(in srgb,var(--activity-accent) 24%,transparent);
+  }
+  /* Diagram pieces, ports and fret positions keep the geometry of the visual model. */
+  html :is(button,[role=button],select,input[type=button],input[type=submit]):not(.canvas-node,.canvas-port,.guitar-board button) {
+    border-radius:var(--practice-control-radius)!important;
   }
 `;

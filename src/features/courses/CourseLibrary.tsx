@@ -1,3 +1,4 @@
+import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { useRef, useState } from "react";
 import { ArrowDownRight, ArrowRight, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
@@ -15,6 +16,12 @@ import { SoundButton } from "../../ui/WorkspaceSound";
 
 type LibraryNode = { id: string; title: string; subject: CourseSubject; parent?: string | null } &
   ({ kind: "plan"; draft: CoursePlanDraft } | { kind: "course"; course: Course });
+
+const previewSubjects: Partial<Record<CourseSubject, string>> = {
+  engineering: "Software engineering",
+  computing: "Programming",
+  language: "English writing",
+};
 
 type Actions = {
   onOpen: (id: string) => void;
@@ -73,13 +80,22 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
             </div>
             <h1 id="library-title" tabIndex={-1}>What are you curious about?</h1>
           </div>
+          {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
+            <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
+            <p>Explore six interactive courses and see how Vulkan helps you learn by doing.</p>
+            <p className="offline-preview-source">
+              <img src="/github-mark.svg" width="16" height="16" alt="" />
+              <span><a href={sourceRepository}>Get the source on GitHub</a> and run Vulkan locally with your own AI provider.</span>
+            </p>
+          </div>}
           <div className="dashboard-launch">
             <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
-              disabled={loading || Boolean(error)} aria-haspopup="dialog"
+              disabled={offlinePreview || loading || Boolean(error)} aria-describedby={offlinePreview ? "offline-preview-notice" : undefined}
+              aria-haspopup={offlinePreview ? undefined : "dialog"}
               onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>
-            <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
+            {!offlinePreview && <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
               aria-label="Settings" title="Settings" aria-haspopup="dialog"
-              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>
+              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>}
             <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
           </div>
         </div>
@@ -96,7 +112,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
         <div className="course-library-toolbar">
           <h2 id="library-collection-title" className="screen-reader-only">Your courses</h2>
           <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder="Search your courses"
+            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder={offlinePreview ? "Search sample courses" : "Search your courses"}
               value={search} onChange={(event) => setSearch(event.target.value)} />
             {search && <button type="button" className="icon-button" aria-label="Clear search" onClick={() => {
               setSearch("");
@@ -149,7 +165,9 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
       <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
     </div>
     <div className="course-card-content">
-      <div className="course-lineage-slot">{parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
+      <div className="course-lineage-slot">{offlinePreview
+        ? <p className="course-preview-subject">{previewSubjects[node.subject] ?? subjectLabels[node.subject]}</p>
+        : parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
         <ArrowDownRight size={14} aria-hidden="true" /><span>From <bdi>{parent.title}</bdi></span>
       </button>}</div>
       <button type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
@@ -165,7 +183,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
       </button>
       <div className="course-card-footer">
         {total > 0 && <progress className="resume-steps course-row-meter" aria-label="Lessons completed" max={total} value={completed} />}
-        <div className="course-row-actions">
+        {!offlinePreview && <div className="course-row-actions">
           {course && (paused || emptyAfterLeaving) && <button type="button" className="icon-button course-retry" title={resumeAction} disabled={pending}
             aria-label={`${resumeAction} for ${node.title}`} onClick={() => void apply(onRetry)}>
             {course.buildState === "failed" ? <RotateCcw size={16} /> : <Play size={16} />}
@@ -184,7 +202,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
             aria-label={`${plan ? "Discard plan" : "Delete course"}: ${node.title}`}
             disabled={plan?.pending === "build" || course?.buildMessage === "Saving your request"}
             onClick={(event) => openFromButton(event, () => plan ? onDeletePlan(plan) : course && onDelete(course))}><Trash2 size={16} /></button>
-        </div>
+        </div>}
       </div>
       {(plan || building) && <span className="screen-reader-only" role="status">{phase}</span>}
     </div>

@@ -7,7 +7,7 @@ flowchart LR
     Commands --> SQLite["SQLite repositories"]
     Commands --> Models["Model registry and work lanes"]
     Commands --> Browser["Offline Chromium validation"]
-    Models --> Adapters["Codex, OpenClaw, AI SDK, demo"]
+    Models --> Adapters["Codex, OpenClaw, AI SDK, test fixture"]
     SQLite --> API
 ```
 
@@ -23,6 +23,10 @@ The server is a Node process on loopback. The frontend is React and Vite. Shared
 | Application operations | [server/modules](../server/modules) |
 | Model, browser and SQLite adapters | [server/adapters](../server/adapters) |
 | Wire contracts | [shared/contracts](../shared/contracts) |
+
+## Offline web preview
+
+Vite builds the same React entry point with the offline transport. The scene compiler turns the sample course recipes into the usual lesson activity payloads at build time. The preview serves static files from `dist-preview/`. A page-local transport supplies the course and lesson data, accepts temporary completion and returns a fixed tutor reply. The preview has no SQLite state, provider connections or generation event feed. The connected app continues to use the HTTP transport and `dist/`.
 
 ## Course generation
 

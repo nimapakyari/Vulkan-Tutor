@@ -1,3 +1,4 @@
+import { workspaceStorage } from "../../app/workspaceStorage";
 import { useRef, useState } from "react";
 import { coursePlanRequestSchema, type CourseOptions, type CourseOutline } from "../../../shared/contracts/course";
 import { json, post } from "../../app/apiClient";
@@ -18,9 +19,9 @@ const prefix = "vulkan-course-plan/";
 
 function storedPlans(): CoursePlanDraft[] {
   try {
-    return Object.keys(localStorage).filter((key) => key.startsWith(prefix)).flatMap((key) => {
+    return workspaceStorage.keys().filter((key) => key.startsWith(prefix)).flatMap((key) => {
       try {
-        const value = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<CoursePlanDraft> | null;
+        const value = JSON.parse(workspaceStorage.getItem(key) ?? "null") as Partial<CoursePlanDraft> | null;
         const plan = coursePlanRequestSchema.safeParse(value);
         const id = key.slice(prefix.length);
         if (!plan.success || !value || typeof value.updated !== "number" || !Number.isFinite(value.updated) || value.id !== id) return [];
@@ -47,8 +48,8 @@ export function useCoursePlans(createCourse: (question: string, options: CourseO
     current.current = draft ? [draft, ...rest] : rest;
     setDrafts(current.current);
     try {
-      if (draft) localStorage.setItem(prefix + id, JSON.stringify(draft));
-      else localStorage.removeItem(prefix + id);
+      if (draft) workspaceStorage.setItem(prefix + id, JSON.stringify(draft));
+      else workspaceStorage.removeItem(prefix + id);
     } catch { /* The plan remains available in this tab. */ }
   }
 
