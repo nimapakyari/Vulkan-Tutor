@@ -1,4 +1,4 @@
-import { guitarPitch, standardTuning } from "../../../shared/practice/fretboard.ts";
+import { midiPitch, standardTuning } from "../../../shared/practice/fretboard.ts";
 import { createPluckPlayer } from "./fretboardAudio.mjs";
 import { html } from "./recipeVisuals.mjs";
 
@@ -114,7 +114,7 @@ export function guitarScore({ lang, prompt, beats, measures, tempo }) {
   const labels = { play: "Play phrase", stop: "Stop phrase", tempo: "Tempo", string: "String", fret: "Fret", beat: "beat", beats: "beats" };
   const tempoText = tempo + " BPM";
   const engravings = measures.map((bar) => bar.map(({ string, fret, duration }) => {
-    const pitch = guitarPitch(standardTuning[string - 1] + fret);
+    const pitch = midiPitch(standardTuning[string - 1] + fret);
     const written = pitch.midi + 12;
     return { string, fret, pitch: pitch.note, hz: pitch.hz, beats: durationBeats[duration], duration: notationDurations[duration],
       written: writtenNames[written % 12] + "/" + (Math.floor(written / 12) - 1) };

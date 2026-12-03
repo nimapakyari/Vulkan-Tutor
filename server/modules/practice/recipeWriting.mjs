@@ -121,7 +121,7 @@ const style = `
     display:flex; align-items:center; gap:.52rem; min-block-size:44px; padding:.18rem .12rem; cursor:pointer;
     border:0; border-block-end:1px solid var(--lab-grid); border-radius:0; background:transparent;
   }
-  .recipe .writing-checklist input { appearance:auto; flex:none; margin:0; inline-size:1.15rem; block-size:1.15rem; accent-color:#87d6bb; }
+  .recipe .writing-checklist input { appearance:auto; flex:none; margin:0; inline-size:1.15rem; block-size:1.15rem; accent-color:var(--line); }
   .recipe .chart-data table { border-collapse:collapse; inline-size:100%; table-layout:fixed; text-align:start; font-variant-numeric:tabular-nums; }
   .recipe .chart-data :is(td,th) { text-align:start; border-block-end:1px solid var(--lab-grid); padding:.33rem .4rem; overflow-wrap:anywhere; }
   .recipe[data-scene-kind=writing] > [data-any-controls] { margin-block-start:.62rem; }
@@ -155,8 +155,8 @@ const style = `
   }
   html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure] { background:transparent; padding:0; border-radius:0; color:var(--lab-ink); }
   html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.scene-chart) { --lab-active:#aed1ff; --lab-compare:#efc18c; }
-  html[data-any-embedded] .recipe .writing-editor textarea { background:#242930; border-color:#697986; color:var(--lab-ink); }
-  html[data-any-embedded] .recipe .writing-editor textarea:focus-visible { outline-color:#a7ddcc; }
+  html[data-any-embedded] .recipe .writing-editor textarea { background:var(--ink); border-color:var(--disabled-ink); color:var(--lab-ink); }
+  html[data-any-embedded] .recipe .writing-editor textarea:focus-visible { outline-color:var(--brand-ice); }
 `;
 
 const rightToLeft = /^(?:ar|ckb|dv|he|ps|sd|ug|ur|yi)(?:-|$)/i;

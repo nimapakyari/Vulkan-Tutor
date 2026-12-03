@@ -154,22 +154,22 @@ const style = `
     touch-action:manipulation; position:relative; display:grid; place-items:center; width:100%; height:clamp(39px, 9.8vw, 47px);
     min-block-size:0; margin:0; padding:0; border-radius:4px; border:0; color:inherit; background:transparent; box-shadow:none;
   }
-  .recipe .guitar-board button:focus-visible { outline:2px solid #eaf3f5; outline-offset:-4px; z-index:1; }
+  .recipe .guitar-board button:focus-visible { outline:2px solid var(--disabled-fill); outline-offset:-4px; z-index:1; }
   .recipe .guitar-finger {
     display:grid; place-items:center; width:clamp(1.3rem,4.7vw,1.68rem); aspect-ratio:1; border:1px solid transparent;
     border-radius:50%; position:relative; pointer-events:none;
   }
   .recipe .guitar-finger::after { content:""; width:.31rem; aspect-ratio:1; border-radius:50%; background:transparent; }
-  .recipe .guitar-board button:is(:hover,:focus-visible) .guitar-finger { border-color:#bfaa9b; background:#33353d; }
-  .recipe .guitar-board button[data-reference] .guitar-finger { border:2px solid var(--guitar-ref); background:#483b37; }
+  .recipe .guitar-board button:is(:hover,:focus-visible) .guitar-finger { border-color:var(--notice-line); background:var(--ink); }
+  .recipe .guitar-board button[data-reference] .guitar-finger { border:2px solid var(--guitar-ref); background:var(--body-ink); }
   .recipe .guitar-board button[aria-pressed=true] .guitar-finger { background:var(--guitar-now); border-color:var(--guitar-now); }
-  .recipe .guitar-board button[aria-pressed=true] .guitar-finger::after { background:#244840; }
+  .recipe .guitar-board button[aria-pressed=true] .guitar-finger::after { background:var(--body-ink); }
   .recipe .guitar-board button[data-reference][aria-pressed=true] .guitar-finger { box-shadow:0 0 0 2px var(--guitar-ref); }
   .recipe[data-scene-kind=fretboard] > [data-any-controls] { justify-content:flex-start; }
   .recipe[data-scene-kind=fretboard] > [data-any-controls] .guitar-audible[aria-pressed=true] {
-    background:#32443f; border-color:#6b8b7e; color:#dcf4ea;
+    background:var(--body-ink); border-color:var(--success-line); color:var(--success-fill);
   }
-  .recipe .guitar-audio-status:not(:empty) { color:#ffd9ae; font-size:.8rem; }
+  .recipe .guitar-audio-status:not(:empty) { color:var(--notice-fill); font-size:.8rem; }
   .recipe[data-scene-kind=fretboard] > [data-any-result] { padding:.5rem 0 .1rem; border:0; background:transparent; }
   .recipe .guitar-readouts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
   .recipe .guitar-readout { display:grid; gap:.19rem; border-inline-start:2px solid var(--guitar-ref); padding-inline-start:.6rem; min-width:0; }

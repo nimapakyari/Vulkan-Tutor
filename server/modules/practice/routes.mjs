@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.ts";
 import { defaultQuizOptions, quizOptionsSchema } from "../../../shared/contracts/course.ts";
@@ -12,7 +13,15 @@ function quizRange(start, end, limit) {
   const startLesson = ordinal(start);
   const endLesson = ordinal(end);
   return Number.isSafeInteger(startLesson) && Number.isSafeInteger(endLesson) &&
-    startLesson >= 1 && endLesson >= startLesson && endLesson <= limit ? { startLesson, endLesson } : null;
+    startLesson >= 1 && endLesson >= startLesson && endLesson <= limit ?
+    Array.from({ length: endLesson - startLesson + 1 }, (_, index) => startLesson + index) : null;
+}
+
+function quizSelection(value, limit) {
+  const values = typeof value === "string" ? value.split(",").map(ordinal) : value;
+  if (!Array.isArray(values) || !values.length || values.length > limit ||
+      !values.every(number => Number.isSafeInteger(number) && number >= 1 && number <= limit)) return null;
+  return Array.from(new Set(values)).sort((a, b) => a - b);
 }
 
 export async function practiceRoutes({ request, response, url, store, registry, preparePractice, coaching, findActivity, shutdownSignal }) {
@@ -23,10 +32,11 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     if (!course) return sendJson(response, 404, { error: "This course is unavailable." });
     const input = method === "POST" ? await readBody(request) : {
       startLesson: url.searchParams.get("startLesson"), endLesson: url.searchParams.get("endLesson"),
+      lessonNumbers: url.searchParams.get("lessonNumbers"),
     };
-    const { replace, startLesson, endLesson } = input;
-    const requested = quizRange(startLesson, endLesson, course.lessonCount);
-    if (requested === null) return sendJson(response, 400, { error: "Choose an ordered range of ready lessons." });
+    const { replace, startLesson, endLesson, lessonNumbers } = input;
+    const requested = lessonNumbers == null ? quizRange(startLesson, endLesson, course.lessonCount) : quizSelection(lessonNumbers, course.lessonCount);
+    if (requested === null) return sendJson(response, 400, { error: "Choose at least one ready lesson." });
     const existing = store.quiz(course.id, requested);
     if (method === "GET") return sendJson(response, 200, { quiz: existing });
     const options = quizOptionsSchema.parse(input);
@@ -39,16 +49,17 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const view = store.courseView(course.id);
     if (!view.lesson) return sendJson(response, 409, { error: "Finish a lesson before creating a course quiz." });
     try {
-      const range = requested ?? { startLesson: 1, endLesson: view.lessons.length };
-      const selected = view.lessons.slice().reverse().slice(range.startLesson - 1, range.endLesson);
+      const ordered = view.lessons.toReversed();
+      const scope = requested ?? ordered.map((_, index) => index + 1);
+      const selected = scope.map(number => ordered[number - 1]);
       const excerptLength = Math.min(3200, Math.floor(18_000 / selected.length));
       const lessons = selected.map(({ id, title, objective }, index) => ({
-        number: range.startLesson + index, title, objective, excerpt: store.read(id)?.body.slice(0, excerptLength),
+        number: scope[index], title, objective, excerpt: store.read(id)?.body.slice(0, excerptLength),
       }));
       const anchor = store.read(selected[0].id);
       const [activity] = await preparePractice(anchor, { signal: responseSignal(response, shutdownSignal),
-        quiz: { course, lessons, range, options, lessonIds: selected.map(({ id }) => id) } });
-      return sendJson(response, 200, { quiz: { ...range, ...options, activity, lessonId: anchor.id } });
+        quiz: { course, lessons, lessonNumbers: scope, options, lessonIds: selected.map(({ id }) => id) } });
+      return sendJson(response, 200, { quiz: { lessonNumbers: scope, startLesson: scope[0], endLesson: scope.at(-1), ...options, activity, lessonId: anchor.id } });
     } catch (error) {
       if (response.destroyed) return true;
       console.error("[Vulkan] quiz:", error.name);
@@ -102,20 +113,23 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     try {
       const latest = store.builds.latest(found.courseId);
       const context = store.context(found.courseId, prompt, lessonId, activityIndex);
-      const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId));
+      const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId), prompt);
+      study.recentDiscussion = store.recentDiscussion(lessonId);
       const selection = registry.selectionFor(latest?.options, writing ? latest?.provider : provider ?? latest?.provider);
       const raw = await registry.generate(selection, "coach", buildCoachPrompt(study, { prompt, answer, rubric, writing,
         scene: { title: found.activity.title, skill: found.activity.skill } }), () => {},
         { signal, maxOutputTokens: writing ? 1600 : undefined });
       signal.throwIfAborted();
       const result = readCoaching(raw, writing ? answer : undefined);
-      if (result.verdict !== "unscored" && findActivity(lessonId, activityIndex, found.activity.id)) {
-        store.attempt(lessonId, found.courseId, found.activity.skill, {
-          question: prompt.slice(0, 500), answer: answer.slice(0, 500),
-          expected: rubric.slice(0, 500), correct: result.verdict === "met", activityId,
-        });
-      }
-      return sendJson(response, 200, { result, memory: store.memory(found.courseId), courseId: found.courseId });
+      const reply = [result.feedback, result.hint, ...(result.edits ?? []).map(({ original, revision, reason }) =>
+        [original + " → " + revision, reason].join("\n"))].filter(Boolean).join("\n\n");
+      const turn = { id: randomUUID(), question: answer, exercise: prompt, answer: reply, created: Date.now() };
+      const scored = result.verdict !== "unscored" && findActivity(lessonId, activityIndex, found.activity.id);
+      store.saveQuestion(lessonId, turn, [], scored ? {
+        skill: found.activity.skill, question: prompt.slice(0, 500), answer: answer.slice(0, 500),
+        expected: rubric.slice(0, 500), correct: result.verdict === "met", activityId: found.activity.id,
+      } : undefined);
+      return sendJson(response, 200, { result, turn, memory: store.memory(found.courseId), courseId: found.courseId });
     } catch (cause) {
       if (!signal.aborted) console.error("[Vulkan] coaching:", cause instanceof Error ? cause.name : "Error");
       if (!response.destroyed) return sendJson(response, 502, { error: "Feedback was unavailable. Try checking your answer again." });

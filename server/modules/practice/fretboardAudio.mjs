@@ -6,9 +6,9 @@ export function createPluckPlayer() {
   const waves = new Map();
   const spacing = 0.61;
   const duration = 0.57;
-  const partials = (string) => Float32Array.from([0, 1, 0.43, 0.23, 0.17, 0.084, 0.043, 0.027],
+  const partials = (string) => string === undefined ? Float32Array.of(0, 1) : Float32Array.from([0, 1, 0.43, 0.23, 0.17, 0.084, 0.043, 0.027],
     (amplitude, harmonic) => amplitude * (1 - (string - 1) * harmonic * 0.013));
-  const brightness = (string) => 1 + (3 - string) * 0.1;
+  const brightness = (string = 3) => 1 + (3 - string) * 0.1;
 
   function clearMedia() {
     if (!media) return;

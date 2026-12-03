@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import DemoOne from "../components/ui/demo";
 import { Dialog } from "./Dialog";
 import { CourseOptionsPanel } from "../features/settings/CourseOptionsPanel";
 import { LessonSkeleton } from "../features/study/StudyFeedback";
@@ -24,6 +25,7 @@ const meta = { title: "Vulkan/Study" } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const CourseOptionsControls: Story = { render: () => <CourseOptionsPreview /> };
+export const TutorWorking: Story = { render: () => <DemoOne /> };
 export const EmptySaved: Story = { render: () => <DialogPreview /> };
 export const ErrorState: Story = { render: () => <DialogPreview error="Saved items could not load. Try again." /> };
 export const LoadingLesson: Story = { render: () => <div style={{ maxWidth: 480, padding: "1rem" }}><LessonSkeleton /></div> };

@@ -5,7 +5,7 @@ test("renders a two-column lesson, local formulas and compact interactions on th
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: /^(New course|Course plan)$/ });
+  const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByRole("textbox", { name: "What would you like to learn?" })
     .fill("Teach weighted means in one lesson using two columns and a formula.");
   await dialog.getByRole("button", { name: "Preview plan" }).click();

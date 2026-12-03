@@ -104,17 +104,12 @@ it("commits a partial batch before failure and resumes only the remaining lesson
   }
 });
 
-it("writes only the approved lesson in reach and cancels background work on leave", async () => {
+it("finishes requested lessons without an attendance heartbeat and waits at the approved boundary", async () => {
   const store = createStore(":memory:");
   const id = "approved";
   const approved = { ...plan, lessons: plan.lessons.map((lesson, index) => index === 0 ? { ...lesson, practiceBrief: "" } : lesson) };
-  let lessonTwoCalls = 0;
-  const generate = vi.fn(async (_selection, _task, prompt, _update, { signal }) => {
+  const generate = vi.fn(async (_selection, _task, prompt) => {
     const number = Number(prompt.match(/Write only lessons (\d+) through \1/)?.[1]);
-    expect(number).toBeGreaterThan(0);
-    if (number === 2 && ++lessonTwoCalls === 1) {
-      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
-    }
     return write(number);
   });
   const preparePractice = vi.fn(async () => { throw new Error("Scene unavailable"); });
@@ -127,15 +122,9 @@ it("writes only the approved lesson in reach and cancels background work on leav
     expect(preparePractice).not.toHaveBeenCalled();
     expect(store.builds.attend(id, store.lessonPosition(id, id))).toBe(true);
     worker.wake();
-    await vi.waitFor(() => expect(lessonTwoCalls).toBe(1));
-    expect(store.builds.leave(id)).toBe(true);
-    worker.abort(id);
-    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "waiting", ready: 1 }));
-    expect(store.builds.attend(id, 1)).toBe(true);
-    worker.wake();
     await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "waiting", ready: 2, practiceReady: 2 }));
     expect(preparePractice).toHaveBeenCalledTimes(1);
-    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate).toHaveBeenCalledTimes(2);
     const next = store.courseView(id).lessons[0];
     expect(store.builds.attend(id, store.lessonPosition(id, next.id))).toBe(true);
     worker.wake();
@@ -170,7 +159,6 @@ it("finishes the approved plan in the background after the reader leaves and the
     expect(store.builds.finishAll(id)).toBe(false);
     worker.wake();
     await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
-    expect(store.builds.leave(id)).toBe(false);
     await worker.close();
     worker = undefined;
     store.close();

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export function normalizeSource(text) {
+function normalizeSource(text) {
   return text.normalize("NFKC").toLowerCase();
 }
 

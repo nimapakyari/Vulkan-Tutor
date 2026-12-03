@@ -13,7 +13,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
     signal?.throwIfAborted();
     if (!lesson) throw new Error("This lesson is unavailable.");
     const key = revisionId ? `revision:${revisionId}:${lesson.id}` : quiz
-      ? `quiz:${lesson.courseId}:${JSON.stringify([quiz.range, quiz.options])}`
+      ? `quiz:${lesson.courseId}:${JSON.stringify([quiz.lessonNumbers, quiz.options])}`
       : lesson.id;
     const task = practices.get(key);
     const current = revisionId ? lesson : store.read(lesson.id);
@@ -49,6 +49,10 @@ export function createPracticeBuilder({ store, registry, validator, practices })
       };
       const render = async (draft, kind, language, { group, preset } = {}) => {
         if (!draft || (kind && draft.kind !== kind)) throw new Error(kind ? "Use the approved kind: " + kind : "A scene is missing.");
+        const behavior = lesson.scenePlan?.behavior;
+        if (kind === "illustration" && behavior && !(behavior === "poseEdit" ? draft.frames && draft.adjust : draft[behavior])) {
+          throw new Error("The learner must be able to perform the planned illustration action: " + behavior);
+        }
         if (preset && draft.preset !== preset) throw new Error("Use the approved studio preset: " + preset + ".");
         if (language && draft.lang.split("-")[0] !== language) throw new Error("Use the approved teaching language: " + language + ".");
         if (group) {
@@ -63,7 +67,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
       const compose = async () => {
         const { kind, recipe, language, presets } = lesson.scenePlan;
         const slot = { preset: presets?.[0] };
-        let reason = instructions ?? "The lesson is missing valid scene data.";
+        let reason = instructions ?? lesson.scenePlan.repairHint ?? "The lesson is missing valid scene data.";
         if (!instructions && recipe) {
           try { return [await render(recipe, kind, language, slot)]; }
           catch (error) {
@@ -73,7 +77,11 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         }
         const repaired = await generateWithModel("repair", buildSceneRecipeRepair(lesson, reason),
           ["language-lab", "reading-evidence", "reading-headings"].includes(kind) ? 3200 : 2400);
-        return [await render(readSceneRecipeLine(repaired), kind, language, slot)];
+        const replacement = readSceneRecipeLine(repaired);
+        const activity = await render(replacement, kind, language, slot);
+        savedPlan = { ...lesson.scenePlan, recipe: replacement };
+        delete savedPlan.repairHint;
+        return [activity];
       };
       const composeBatch = async () => {
         const { count, kind, kinds, language, recipes, items, groups, presets } = lesson.scenePlan;
@@ -103,7 +111,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
             const repairTokens = pending.reduce((budget, { number }) => {
               const selected = kinds?.[number - 1] ?? kind;
               return budget + (selected === "language-lab" ? 1300 : ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
-                ["source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
+                ["illustration", "source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
             }, 450);
             const raw = await generateWithModel("repair", buildSceneBatchRepair(lesson, pending, instructions),
               Math.min(10_000, repairTokens));
@@ -135,11 +143,13 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         const parsed = readCourseQuizSet(raw, quiz.options, language);
         return [await verify(compileCourseQuiz(parsed))];
       };
+      let previousDraft;
       const generate = async (repair, reason) => {
         const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id);
-        const prompt = buildPracticePrompt(lesson, context, reason || instructions, repair);
+        const prompt = buildPracticePrompt(lesson, context, reason || instructions, repair, previousDraft);
         const task = repair ? "repair" : "practice";
-        const { activities, failed } = readPractice(await generateWithModel(task, prompt, 10_000));
+        previousDraft = await generateWithModel(task, prompt, 10_000);
+        const { activities, failed } = readPractice(previousDraft);
         if (numberedScenes && (activities.length !== numberedScenes || failed)) {
           throw new Error(`Return exactly ${numberedScenes} complete activity blocks in lesson order.`);
         }
@@ -188,7 +198,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         return activities;
       }
       if (cancellation.aborted || !activities.length ||
-          !(quiz ? store.saveQuiz(lesson, activities[0], quiz.range, quiz.options) : store.savePractice(lesson, activities, savedPlan))) {
+          !(quiz ? store.saveQuiz(lesson, activities[0], quiz.lessonNumbers, quiz.options) : store.savePractice(lesson, activities, savedPlan))) {
         throw new Error("Practice did not finish or the lesson was removed.");
       }
       return activities;

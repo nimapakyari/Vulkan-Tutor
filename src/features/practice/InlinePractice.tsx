@@ -10,10 +10,10 @@ import { ActivityFrame } from "./ActivityPanels";
 import { PracticeMenu } from "./PracticeMenu";
 import { getRelativityExample, RelativityScene, relativityTitle } from "./RelativityScene";
 
-type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record" | "coach">;
+type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
 
-export function InlinePractice({ lesson, index, actions, onQuickSave, onSpeak }: {
-  lesson: Lesson; index: number; actions: PracticeActions;
+export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onSpeak }: {
+  lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
   onQuickSave: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
 }) {
   const activity = lesson.activities[index];
@@ -86,7 +86,7 @@ export function InlinePractice({ lesson, index, actions, onQuickSave, onSpeak }:
         setTurnIndex(typeof next === "number" && Number.isInteger(next) && next >= 0 && next < (bookmarks?.length ?? 0) ? next : 0);
       } : undefined}
       onAttempt={(attempt, activityIndex) => void actions.record(lesson, activityIndex, attempt)}
-      onCoach={(request, activityIndex, signal) => actions.coach(lesson, activityIndex, request, signal)} onSpeak={onSpeak}
+      onCoach={(request, activityIndex, signal) => onCoach(lesson, activityIndex, request, signal)} onSpeak={onSpeak}
       onRepair={(error) => void actions.buildPractice(lesson, "Rebuild the practice and address this error: " + error, target)} />}
     {activity.validation?.state === "fallback" && <p className="practice-fallback">Reading practice</p>}
   </aside>;

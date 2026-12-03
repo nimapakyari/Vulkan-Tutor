@@ -89,7 +89,71 @@ const canvasLink = z.tuple([z.number().int().min(0).max(7), z.number().int().min
   z.enum(["flow", "line"]).optional()]);
 const registerContext = z.object({ person: text(28), relationship: text(36), cue: text(76), sample: text(190), why: text(125) });
 
+// A layer has a 100 × 100 local drawing space inside the 200 × 120 stage.
+const vectorShape = z.union([z.enum(["oval", "panel", "bottle", "drop", "leaf", "capsule", "figure", "profile"]),
+  z.string().regex(/^icon:[A-Z][a-zA-Z0-9]{0,40}$/),
+  text(320).regex(/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9., +\-]*$/, "Use SVG path coordinates only.")]);
+const size = z.number().positive().max(210);
+const layerIndex = z.number().int().min(0).max(11);
+const offset = z.number().min(-200).max(200);
+const stretch = z.number().min(0.1).max(4);
+const pose = z.tuple([layerIndex, offset, offset, z.number().min(-360).max(360)]).rest(stretch).refine((p) => p.length <= 6);
+const segment = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("M"), points: z.tuple([point]) }),
+  z.object({ op: z.literal("L"), points: z.tuple([point]) }),
+  z.object({ op: z.literal("Q"), points: z.tuple([point, point]) }),
+  z.object({ op: z.literal("C"), points: z.tuple([point, point, point]) }),
+  z.object({ op: z.literal("Z"), points: z.tuple([]) }),
+]);
+const illustration = z.object({ ...common, kind: z.literal("illustration"), task: text(260),
+  layers: z.array(z.object({ shape: vectorShape, box: z.tuple([z.number().min(0).max(200), z.number().min(0).max(120), size, size]),
+    profile: z.array(z.tuple([coordinate, coordinate])).min(2).max(9).optional(),
+    color: hex, finish: z.enum(["ink", "glass", "fabric", "paper", "metal"]).optional() }).refine((l) => l.shape !== "profile" ? !l.profile :
+      Boolean(l.profile?.some(([, w]) => w > 0) && l.profile.every(([y], i, a) => !i || y > a[i - 1][0])), "Profiles need ordered [height, width] stations.")).min(1).max(12),
+  pathEdit: z.object({ landmarks: z.array(z.object({ segment:z.number().int().nonnegative(), point:z.number().int().min(0).max(2), label:text(32) })).max(4).optional(), layer: layerIndex, segments: z.array(segment).min(2).max(22),
+    handles: z.array(z.object({ segment: z.number().int().nonnegative(), point: z.number().int().min(0).max(2),
+      label: text(32), axis: z.enum(["x","y","both"]).default("both") })).min(1).max(6)
+  }).optional(),
+  shapeEdit: z.object({ layer: layerIndex, station: z.number().int().min(0).max(8), label: text(26),
+    fullWidth: z.number().positive().max(10000), unit: text(8) }).optional(),
+  adjust: z.object({ layer: layerIndex, label: text(26), property: z.enum(["angle", "dx", "dy", "width", "height"]),
+    range: z.tuple([offset, offset]).refine(([lo, hi]) => lo <= 0 && hi >= 0 && hi > lo && Number.isInteger(lo) && Number.isInteger(hi)),
+  }).optional(),
+  pitches: z.array(z.object({ layer: layerIndex, midi: z.number().int().min(0).max(127) })).min(2).max(12).optional(),
+  spots: z.array(z.object({ layer: layerIndex, label: text(36), finding: text(220) })).min(2).max(6).optional(),
+  mix: z.object({ layer: layerIndex, unit: text(8), target: z.array(z.number().int().nonnegative().max(500)).min(2).max(4).optional(), parts: z.array(z.object({
+    name: text(22), color: hex, max: z.number().int().positive().max(500), start: z.number().int().nonnegative(),
+  }).refine((p) => p.start <= p.max)).min(2).max(4) }).optional(),
+  frames: z.array(z.object({ name: text(36), note: text(220), poses: z.array(pose).max(12) })).min(2).max(8).optional(),
+}).refine(({ layers, mix, frames, adjust, spots, pitches, shapeEdit, pathEdit }) => {
+  if (pitches) return !shapeEdit && !pathEdit && !spots && !mix && !frames && !adjust &&
+    pitches.every(({ layer }) => layer < layers.length) && new Set(pitches.map(p => p.layer)).size === pitches.length;
+  if (pathEdit) {
+    const { segments, handles, layer, landmarks = [] } = pathEdit;
+    return !shapeEdit && !adjust && !spots && !mix && !frames && layers[layer]?.shape === "panel" &&
+      segments[0].op === "M" && segments.some(s => ["L","Q","C"].includes(s.op)) &&
+      [...handles, ...landmarks].every(h => segments[h.segment]?.points[h.point]) &&
+      landmarks.every(a => !handles.some(h => h.segment === a.segment && h.point === a.point)) &&
+      new Set(handles.map(h => h.segment + ":" + h.point)).size === handles.length;
+  }
+  if (shapeEdit) return !adjust && !spots && !mix && !frames && Boolean(layers[shapeEdit.layer]?.profile?.[shapeEdit.station]);
+  if (spots) return !adjust && !mix && !frames && spots.every((s) => s.layer < layers.length) &&
+    new Set(spots.map((s) => s.layer)).size === spots.length && new Set(spots.map((s) => s.label)).size === spots.length;
+  if (adjust && (mix || adjust.layer >= layers.length || (["width", "height"].includes(adjust.property) && adjust.range[0] <= -100))) return false;
+  if (mix) return !frames && mix.layer < layers.length && !layers[mix.layer].shape.startsWith("icon:") && layers[mix.layer].shape !== "figure" &&
+    new Set(mix.parts.map((p) => p.name)).size === mix.parts.length &&
+    (!mix.target || (mix.target.length === mix.parts.length && mix.target.some((n) => n > 0) && mix.target.every((n, i) => n <= mix.parts[i].max)));
+  if (!frames || !frames.every((f) => new Set(f.poses.map(([i]) => i)).size === f.poses.length &&
+    f.poses.every(([i]) => i < layers.length))) return false;
+  const transforms = frames.map((f) => JSON.stringify(layers.map((_, i) => {
+    const [, x, y, angle, sx = 1, sy = 1] = f.poses.find(([j]) => j === i) ?? [i, 0, 0, 0];
+    return [x, y, angle, sx, sy];
+  })));
+  return new Set(transforms).size > 1 && new Set(frames.map((f) => f.name)).size === frames.length;
+}, "Choose exactly one behavior: mix, frames, pathEdit, shapeEdit, pitches or spots. Refer to existing layers and profile station indices.");
+
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
+  illustration,
   z.object({ ...common, kind: z.literal("canvas"), mode: z.enum(["flow", "layout", "triangle", "field"]),
     task: text(115), nodes: z.array(canvasNode).min(2).max(8), links: z.array(canvasLink).max(12).optional(),
     tools: z.array(z.enum(canvasTools)).min(1).max(8).optional(),

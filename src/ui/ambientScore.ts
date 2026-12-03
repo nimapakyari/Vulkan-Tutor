@@ -60,7 +60,7 @@ export class AmbientScore {
   }
 
   setAudible(audible: boolean) {
-    if (audible === this.audible) return;
+    if (audible === this.audible && (!audible || this.context.state === "running")) return;
     this.audible = audible;
     clearTimeout(this.sleepTimer);
     const { context } = this;

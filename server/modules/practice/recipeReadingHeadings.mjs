@@ -129,7 +129,7 @@ const style = `
   .recipe .headings-gist { display:grid; gap:.22rem; margin-block-start:.74rem; }
   .recipe .headings-gist label { color:var(--muted); font-size:.76rem; font-weight:710; }
   .recipe .headings-gist input {
-    min-inline-size:0; min-block-size:44px; padding:.45rem .64rem; border:1px solid var(--soft-line); border-radius:12px;
+    min-inline-size:0; min-block-size:44px; padding:.45rem .64rem; border:1px solid var(--soft-line); border-radius:var(--radius-control);
     box-sizing:border-box; color:var(--ink); background:var(--paper); font:inherit; font-size:16px;
   }
   .recipe .headings-options { display:grid; gap:.34rem; }

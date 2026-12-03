@@ -75,9 +75,9 @@ const style = `
   .recipe[data-scene-kind=tense-timeline] > [data-any-figure] { display:grid; gap:.68rem; background:transparent; padding:0; border-radius:0; }
   .recipe .tense-context { font-size:.89rem; color:#c4d4df; margin:0; }
   .recipe .tense-windows { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
-  .recipe .tense-windows button { min-block-size:44px; padding:.4rem .7rem; border:1px solid #5c727e; border-radius:8px; color:#dfebf2; background:#29323d; font-size:.86rem; font-weight:720; }
-  .recipe .tense-windows button[aria-pressed=true] { background:#473c31; border-color:#ebbc82; color:#ffe0b9; }
-  .recipe .tense-windows button[data-window=through][aria-pressed=true] { background:#29433d; border-color:#9ed8c7; color:#d0f1e7; }
+  .recipe .tense-windows button { min-block-size:44px; padding:.4rem .7rem; border:1px solid var(--disabled-ink); border-radius:8px; color:var(--divider); background:var(--ink); font-size:.86rem; font-weight:720; }
+  .recipe .tense-windows button[aria-pressed=true] { background:var(--body-ink); border-color:var(--notice-line); color:var(--notice-fill); }
+  .recipe .tense-windows button[data-window=through][aria-pressed=true] { background:var(--body-ink); border-color:var(--brand-ice); color:var(--success-fill); }
   .recipe .tense-scale { --window-ink:#ffc992; position:relative; margin-inline:.2rem; min-block-size:56px; margin-block:0 .08rem; }
   .recipe .tense-scale[data-window-mode=through] { --window-ink:#b0e7d6; }
   .recipe .tense-axis,.recipe .tense-band,.recipe .tense-event,.recipe .tense-now { position:absolute; }
@@ -93,7 +93,7 @@ const style = `
   .recipe #tense-boundary { color:#bacbd5; }
   .recipe .tense-editor { display:grid; gap:.4rem; font-size:.9rem; }
   .recipe .tense-editor label { font-weight:730; }
-  .recipe .tense-editor textarea { display:block; inline-size:100%; min-block-size:4.2rem; padding:.57rem .67rem; background:#252e38; color:#edf3f5; border:1px solid #778994; border-radius:8px; text-align:start; }
+  .recipe .tense-editor textarea { display:block; inline-size:100%; min-block-size:4.2rem; padding:.57rem .67rem; background:var(--ink); color:var(--disabled-fill); border:1px solid var(--success-line); border-radius:8px; text-align:start; }
   .recipe[data-scene-kind=tense-timeline] > [data-any-result] { background:transparent; border-radius:0; padding:0; min-block-size:0; }
   .recipe .tense-model { display:grid; gap:.35rem; padding:.42rem .63rem; border-inline-start:2px solid #acc9e4; }
   .recipe .tense-model strong { color:#c4dff1; font-size:.78rem; }

@@ -2,9 +2,7 @@ import { lazy, Suspense } from "react";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
-import { QuestionPractice } from "../practice/QuestionPractice";
 import type { Lesson } from "../../types";
-import type { useWorkspace } from "../../app/useWorkspace";
 const LessonMarkdown = lazy(() => import("./Markdown").then(({ LessonMarkdown }) => ({ default: LessonMarkdown })));
 
 export function LessonSkeleton() {
@@ -24,9 +22,8 @@ export function PracticeLoading({ phase }: { phase: string }) {
   </div>;
 }
 
-export function LessonQuestions({ lesson, language, actions, onSpeak, pending, preview, anchor }: {
-  lesson: Lesson; language: "en"; actions: Pick<ReturnType<typeof useWorkspace>, "record" | "coach">;
-  onSpeak: (text: string, language?: string) => void;
+export function LessonQuestions({ lesson, language, pending, preview, anchor }: {
+  lesson: Lesson; language: "en";
   pending: string; preview: string; anchor: React.RefObject<HTMLDivElement | null>;
 }) {
   const { questions } = lesson;
@@ -38,12 +35,12 @@ export function LessonQuestions({ lesson, language, actions, onSpeak, pending, p
       const { id, question, answer } = turn;
       const direction = readingDirection(answer);
       return <div className="lesson-exchange" key={id}>
+        {turn.exercise && <details className="tutor-exercise"><summary>Exercise</summary><p dir="auto">{turn.exercise}</p></details>}
         <p className="learner-question" dir={readingDirection(question)}><BidiText text={question} /></p>
         <Suspense fallback={null}>
           <div className="lesson-copy tutor-answer" aria-label="Tutor answer" dir={direction}>
             <LessonMarkdown body={answer} direction={direction} />
           </div>
-          <QuestionPractice lesson={lesson} turn={turn} language={language} actions={actions} onSpeak={onSpeak} />
         </Suspense>
       </div>;
     })}
@@ -51,7 +48,7 @@ export function LessonQuestions({ lesson, language, actions, onSpeak, pending, p
       <p className="learner-question" dir={readingDirection(pending)}><BidiText text={pending} /></p>
       {preview ? <div className="lesson-copy tutor-answer streaming-answer" dir={readingDirection(preview)} aria-busy="true">
         <Suspense fallback={null}><LessonMarkdown body={preview} direction={readingDirection(preview)} /></Suspense>
-      </div> : <p className="lesson-question-status" lang={language} dir="ltr" role="status"><LoaderGrid />The tutor is answering</p>}
+      </div> : <p className="lesson-question-status" lang={language} dir="ltr" role="status">The tutor is answering…</p>}
     </div>}
     <div ref={anchor} />
   </section>;

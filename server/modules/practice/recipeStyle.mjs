@@ -1,9 +1,9 @@
 export const recipeStyle = `
   html:root { overflow-y:hidden }
   .recipe {
-    --lab-paper:#f7f4ea; --lab-ink:#202a45; --lab-muted:#53637b;
-    --lab-active:#166b60; --lab-compare:#ab4926; --lab-quiet:#50698d;
-    --lab-grid:#d9dedb;
+    --lab-paper:var(--lesson-surface); --lab-ink:var(--ink); --lab-muted:var(--muted);
+    --lab-active:var(--canvas-teal); --lab-compare:var(--canvas-copper); --lab-quiet:var(--muted);
+    --lab-grid:var(--soft-line);
   }
   .recipe > [data-any-figure] {
     padding:clamp(.65rem, 3vw, 1.15rem);
@@ -30,7 +30,7 @@ export const recipeStyle = `
   .recipe .scene-handle { touch-action:none; cursor:grab }
   .recipe .scene-handle:active { cursor:grabbing }
   .recipe .scene-selectable { cursor:crosshair }
-  .recipe > [data-any-figure]:has(.scene-chart) { --lab-active:#32669f; --lab-compare:#ab4926 }
+  .recipe > [data-any-figure]:has(.scene-chart) { --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper) }
   .recipe .chart-zero { stroke:var(--lab-muted); stroke-width:1.5; fill:none }
   .recipe .chart-band { fill:var(--lab-active); opacity:0; pointer-events:none }
   .recipe .chart-group[data-chart-active] .chart-band { opacity:.12 }
@@ -74,10 +74,10 @@ export const recipeStyle = `
   .recipe .scene-editor { display:grid; gap:.35rem }
   .recipe .scene-editor label { font-weight:680; font-size:.92rem; line-height:1.45 }
   .recipe .scene-editor textarea {
-    background:#fffefa; color:var(--lab-ink); border-color:#adb9be;
+    background:var(--surface-bright); color:var(--lab-ink); border-color:var(--line);
     line-height:1.5; min-block-size:5.5rem; max-block-size:15rem;
   }
-  .recipe .scene-editor textarea:focus-visible { outline-color:#176c60 }
+  .recipe .scene-editor textarea:focus-visible { outline-color:var(--canvas-teal) }
   .recipe .scene-code textarea, .recipe .scene-console { font-family:ui-monospace, "Cascadia Code", Consolas, monospace }
   .recipe .scene-console { display:block; text-align:start; margin-block-start:.3rem; white-space:pre-wrap; font-size:.88rem }
   .recipe .scene-enter { animation:scene-enter 150ms ease-out }

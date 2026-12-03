@@ -20,7 +20,18 @@ export function compactCourseContext(context) {
   };
 }
 
-export function compactStudyContext(context, lesson, outline) {
+function lessonExcerpt(body, focus) {
+  if (!body || body.length <= 6500 || !focus) return excerpt(body, 6500);
+  const words = new Set(focus.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
+  const sections = body.split(/\n(?=#{1,4} )|\n\s*\n/).map((text,index) => ({
+    text, index, score:[...new Set(text.toLowerCase().match(/[a-z0-9]{4,}/g))].filter(word => words.has(word)).length
+  }));
+  const relevant = sections.filter(s => s.score && s.index).sort((a,b) => b.score-a.score).slice(0,4);
+  return [excerpt(sections[0].text, 900), ...relevant.sort((a,b) => a.index-b.index).map(s => excerpt(s.text,1300)),
+    excerpt(body.slice(-400),400)].join("\n\n");
+}
+
+export function compactStudyContext(context, lesson, outline, focus) {
   const { course, notes, learnerProfile, recentEvidence } = compactCourseContext(context);
   const steps = outline?.lessons ?? [];
   const position = steps.findIndex(({ id }) => id && id === lesson?.id);
@@ -35,7 +46,8 @@ export function compactStudyContext(context, lesson, outline) {
       objective: current < 0 || Math.abs(start + index - current) <= 2 ? excerpt(objective, 185) : undefined,
       nextStep: start + index === current ? excerpt(nextStep, 155) : undefined,
     })),
-    lesson: lesson && { title: lesson.title, objective: lesson.objective, body: excerpt(lesson.body, 6500) },
+    lesson: lesson && { title: lesson.title, objective: lesson.objective, body: lessonExcerpt(lesson.body, focus) },
+    earlierCourseDiscussion: context?.dialogue,
     strengthsAndGaps: (context?.skillStages ?? []).slice(0, 4),
     notes: notes?.slice(0, 3), profile: learnerProfile?.slice(0, 2), evidence: recentEvidence?.slice(0, 3),
   };

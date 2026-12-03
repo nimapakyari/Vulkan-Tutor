@@ -36,7 +36,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
     response.once("close", disconnected);
     const emit = request.headers.accept?.includes("application/x-ndjson") ? beginStream(response) : null;
     try {
-      const recent = exercise ? [] : store.questions(lesson.id, 4).map(({ question, answer }) => ({ question: question.slice(0, 700), answer: answer.slice(0, 900) }));
+      const recent = store.recentDiscussion(lesson.id);
       const context = store.context(lesson.courseId, (task?.prompt ?? question).slice(0, 1600), lesson.id);
       const attempt = exercise ? {
         intent: review ? "review" : "ask", type: task?.kind, codeLanguage: task?.language, task: task?.prompt ?? exercise.prompt,
@@ -60,8 +60,10 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       const { answer: reply, notes } = readLessonAnswer(raw);
       const answer = reply.slice(0, 15_000);
       if (!answer || abort.signal.aborted) throw new Error("No usable answer.");
-      const turn = { id: randomUUID(), question: question.trim(), answer, created: Date.now() };
-      if (!exercise) store.saveQuestion(lesson.id, turn, notes);
+      const learnerText = review ? exercise.draft : exercise?.draft.trim() ? [question.trim(), exercise.draft].join("\n\n") : question.trim();
+      const turn = { id: randomUUID(), question: learnerText, answer, created: Date.now(),
+        ...(exercise ? { exercise: task?.prompt ?? exercise.prompt } : {}) };
+      store.saveQuestion(lesson.id, turn, exercise ? [] : notes);
       if (emit) emit({ type: "done", turn, memory: !exercise && notes.length ? store.memory(lesson.courseId) : undefined });
       else return sendJson(response, 200, { lessonId: lesson.id, turn });
     } catch (error) {

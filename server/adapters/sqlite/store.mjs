@@ -90,8 +90,7 @@ export function createStore(path) {
     "(SELECT id FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS latestLessonId, " +
     "(SELECT next_step FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS nextStep," +
     `b.id AS buildId,CASE WHEN ${pacedBuildWaiting} THEN 'waiting' ELSE b.state END AS buildState,` +
-    "CASE WHEN b.paced=1 AND b.finish_in_background=0 AND b.state IN ('queued','building') AND b.active_until<=unixepoch('subsec')*1000 " +
-    "THEN 'Paused while you’re away' ELSE b.message END AS buildMessage,b.ready AS buildReady, " +
+    "b.message AS buildMessage,b.ready AS buildReady, " +
     "CASE WHEN b.paced=1 THEN b.practice_ready END AS buildSettled, " +
     "b.finish_in_background AS buildFinishing, " +
     "CASE WHEN json_type(b.options,'$.revision')='array' THEN 'revision' END AS buildKind, " +
@@ -126,21 +125,24 @@ export function createStore(path) {
   const readQuiz = db.prepare("SELECT lesson_id AS lessonId, artifact FROM course_quizzes WHERE course_id=?");
   const writeQuiz = db.prepare("INSERT INTO course_quizzes(course_id,lesson_id,artifact) VALUES(?,?,?) " +
     "ON CONFLICT(course_id) DO UPDATE SET lesson_id=excluded.lesson_id,artifact=excluded.artifact");
-  const quizColumns = "lesson_id AS lessonId,artifact,start_lesson AS startLesson,end_lesson AS endLesson,question_count AS questionCount,difficulty,format,instruction";
-  const readQuizRange = db.prepare(`SELECT ${quizColumns} FROM course_quiz_ranges WHERE course_id=? AND start_lesson=? AND end_lesson=?`);
-  const readLatestQuiz = db.prepare(`SELECT ${quizColumns} FROM course_quiz_ranges WHERE course_id=? ORDER BY updated DESC,rowid DESC LIMIT 1`);
-  const findQuizActivity = db.prepare(`SELECT ${quizColumns} FROM course_quiz_ranges WHERE lesson_id=? AND json_extract(artifact,'$.id')=?`);
+  const quizColumns = "lesson_id AS lessonId,artifact,lesson_numbers AS selection,question_count AS questionCount,difficulty,format,instruction";
+  const readQuizSelection = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE course_id=? AND lesson_numbers=?`);
+  const readLatestQuiz = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE course_id=? ORDER BY updated DESC,rowid DESC LIMIT 1`);
+  const findQuizActivity = db.prepare(`SELECT ${quizColumns} FROM course_quiz_selections WHERE lesson_id=? AND json_extract(artifact,'$.id')=?`);
   const findLegacyQuizActivity = db.prepare("SELECT lesson_id AS lessonId,artifact FROM course_quizzes WHERE lesson_id=? AND json_extract(artifact,'$.id')=?");
-  const writeQuizRange = db.prepare("INSERT INTO course_quiz_ranges(course_id,lesson_id,artifact,start_lesson,end_lesson,updated,question_count,difficulty,format,instruction) VALUES(?,?,?,?,?,?,?,?,?,?) " +
-    "ON CONFLICT(course_id,start_lesson,end_lesson) DO UPDATE SET lesson_id=excluded.lesson_id,artifact=excluded.artifact,updated=excluded.updated," +
+  const writeQuizSelection = db.prepare("INSERT INTO course_quiz_selections(course_id,lesson_id,artifact,lesson_numbers,updated,question_count,difficulty,format,instruction) VALUES(?,?,?,?,?,?,?,?,?) " +
+    "ON CONFLICT(course_id,lesson_numbers) DO UPDATE SET lesson_id=excluded.lesson_id,artifact=excluded.artifact,updated=excluded.updated," +
     "question_count=excluded.question_count,difficulty=excluded.difficulty,format=excluded.format,instruction=excluded.instruction");
   const writeResume = db.prepare("UPDATE courses SET resume_lesson_id=? WHERE id=? AND EXISTS (SELECT 1 FROM lessons WHERE id=? AND course_id=?)");
-  const questionColumns = "id,question,answer,created,json_extract(practice,'$.state') AS practiceState";
+  const questionColumns = "id,question,answer,created,exercise,json_extract(practice,'$.state') AS practiceState";
   const selectQuestions = db.prepare(`SELECT ${questionColumns} FROM lesson_questions WHERE lesson_id=? ORDER BY rowid DESC LIMIT ?`);
+  const pastConversation = db.prepare(`SELECT l.title, q.question, q.answer
+    FROM lesson_questions q JOIN lessons l ON l.id=q.lesson_id
+    WHERE l.course_id=? AND l.id<>? ORDER BY q.rowid DESC LIMIT 20`);
   const selectQuestion = db.prepare(`SELECT ${questionColumns},practice FROM lesson_questions WHERE lesson_id=? AND id=?`);
   const writeQuestionPractice = db.prepare("UPDATE lesson_questions SET practice=? WHERE lesson_id=? AND id=?");
   const findQuestionActivity = db.prepare("SELECT practice FROM lesson_questions WHERE lesson_id=? AND json_extract(practice,'$.activity.id')=?");
-  const insertQuestion = db.prepare("INSERT INTO lesson_questions(id,lesson_id,question,answer,created) VALUES(?,?,?,?,?)");
+  const insertQuestion = db.prepare("INSERT INTO lesson_questions(id,lesson_id,question,answer,created,exercise) VALUES(?,?,?,?,?,?)");
   const insertNote = db.prepare("INSERT INTO course_notes (course_id,kind,note,evidence) VALUES (?,?,?,?) ON CONFLICT(course_id,kind,note) DO UPDATE SET evidence=excluded.evidence, updated=datetime('now')");
   const insertAttempt = db.prepare("INSERT INTO attempts (lesson,course_id,skill,question,answer,expected,correct,help,misconception,activity_id) VALUES(?,?,?,?,?,?,?,?,?,?)");
   const selectNotes = db.prepare("SELECT id,kind,note,evidence FROM course_notes WHERE course_id=? ORDER BY updated DESC,id DESC LIMIT 100");
@@ -163,11 +165,13 @@ export function createStore(path) {
 
   function decodeQuiz(row) {
     if (!row) return null;
-    const { artifact, ...details } = row;
-    return { ...details, activity: JSON.parse(artifact) };
+    const { artifact, selection, ...details } = row;
+    const lessonNumbers = selection?.split(",").map(Number);
+    return { ...details, activity: JSON.parse(artifact),
+      ...(lessonNumbers && { lessonNumbers, startLesson: lessonNumbers[0], endLesson: lessonNumbers.at(-1) }) };
   }
 
-  const questions = (lessonId, limit = 100) => selectQuestions.all(lessonId, limit).reverse();
+  const questions = (lessonId, limit = -1) => selectQuestions.all(lessonId, limit).reverse();
 
   function memory(courseId) {
     return {
@@ -189,6 +193,10 @@ export function createStore(path) {
     const words = (text) => new Set(skillKey(text).match(/[\p{L}\p{N}]{3,}/gu) ?? []);
     const target = words(question + " " + (prior?.title ?? "") + " " + (selected?.skill ?? ""));
     const relevance = (text) => [...words(text)].filter((word) => target.has(word)).length;
+    const dialogue = previousId ? pastConversation.all(courseId, previousId)
+      .map(turn => ({ turn, score: relevance(turn.title + " " + turn.question) }))
+      .filter(item => item.score > 0).sort((a,b) => b.score - a.score).slice(0, 2)
+      .map(({ turn }) => ({ lesson:turn.title, question:turn.question.slice(0,300), answer:turn.answer.slice(0,420) })) : [];
     const weight = { needs_practice: 4, checking: 2, improving: 1, observed: 0, steady: 0 };
     const ranked = summarizePractice(rows).sort((a, b) =>
       (relevance(b.skill) - relevance(a.skill)) * 10 + weight[b.stage] - weight[a.stage]
@@ -202,8 +210,8 @@ export function createStore(path) {
         ({ id, skill, question: prompt, answer, expected, correct: Boolean(correct), help, misconception }));
     return {
       course: courseAt(courseId) ?? null,
-      continuation,
-      explicitNotes: selectNotes.all(courseId).slice(0, 12).map(({ kind, note }) => ({ kind, note })),
+      continuation, dialogue,
+      explicitNotes: selectNotes.all(courseId).sort((a,b) => relevance(b.note) - relevance(a.note)).slice(0, 12).map(({ kind, note }) => ({ kind, note })),
       learnerProfile: profile,
       skillStages: ranked.map(({ skill, stage, attempts, lastPractice }) => ({ skill, stage, attempts, lastPractice })),
       recentEvidence,
@@ -311,18 +319,24 @@ export function createStore(path) {
   }
 
   return {
+    recentDiscussion: (lessonId) => questions(lessonId, 3).map(({ question, answer, exercise }, index, turns) => {
+      const limit = index === turns.length - 1 ? 5000 : 800;
+      const excerpt = question.length <= limit ? question :
+        question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
+      return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300) };
+    }),
     builds, saved, sources, records, course: courseAt, courses: () => listCourses.all(), courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
-    quiz(courseId, range) {
-      return decodeQuiz(range ? readQuizRange.get(courseId, range.startLesson, range.endLesson) :
+    quiz(courseId, lessonNumbers) {
+      return decodeQuiz(lessonNumbers ? readQuizSelection.get(courseId, lessonNumbers.join(",")) :
         readLatestQuiz.get(courseId) ?? readQuiz.get(courseId));
     },
     quizForActivity(lessonId, activityId) {
       return decodeQuiz(findQuizActivity.get(lessonId, activityId) ?? findLegacyQuizActivity.get(lessonId, activityId));
     },
-    saveQuiz(lesson, activity, range, options) {
+    saveQuiz(lesson, activity, lessonNumbers, options) {
       if (!selectLesson.get(lesson.id)) return false;
       const artifact = JSON.stringify(activity);
-      return (range ? writeQuizRange.run(lesson.courseId, lesson.id, artifact, range.startLesson, range.endLesson, Date.now(),
+      return (lessonNumbers ? writeQuizSelection.run(lesson.courseId, lesson.id, artifact, lessonNumbers.join(","), Date.now(),
         options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
         writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
     },
@@ -346,12 +360,14 @@ export function createStore(path) {
     resume: (courseId, lessonId) => writeResume.run(lessonId, courseId, lessonId, courseId).changes > 0,
     lessonPosition: (courseId, lessonId) => lessonPosition.get(courseId, lessonId, courseId).position,
     completeLesson: (lessonId, completed) => markCompletion.run(Number(completed), lessonId).changes > 0,
-    saveQuestion(lessonId, turn, notes = []) {
+    saveQuestion(lessonId, turn, notes = [], attempt) {
       db.exec("BEGIN IMMEDIATE");
       try {
         const lesson = read(lessonId);
         if (!lesson) throw new Error("The lesson was removed.");
-        insertQuestion.run(turn.id, lessonId, turn.question, turn.answer, turn.created);
+        insertQuestion.run(turn.id, lessonId, turn.question, turn.answer, turn.created, turn.exercise ?? null);
+        if (attempt) insertAttempt.run(lessonId, lesson.courseId, attempt.skill, attempt.question, attempt.answer,
+          attempt.expected, Number(attempt.correct), "unknown", null, attempt.activityId ?? null);
         saveLearnerNotes(lesson.courseId, turn.question, notes);
         db.exec("COMMIT");
       } catch (error) {

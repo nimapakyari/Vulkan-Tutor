@@ -1,16 +1,14 @@
-import { html, svg } from "./recipeVisuals.mjs";
+import { html, sceneSelect, svg } from "./recipeVisuals.mjs";
 
 const button = (id, label, extra = "") => '<button type="button" id="' + id + '" ' + extra + ">" + html(label) + "</button>";
 const check = (control, target, expected, attribute, action = "click", key) =>
   ({ action, control, ...(key && { key }), verify: [{ target, expected, ...(attribute && { attribute }) }] });
-const controls = (label, maximum, initial = 0) =>
-  '<input id="lab-range" aria-label="' + html(label) + '" type="range" min="0" max="' + maximum + '" value="' + initial + '" dir="ltr">';
 const compare = (items) => items.map((name, index) => button("lab-choice-" + index, name, 'aria-pressed="' + (index === 0) + '"')).join("");
 const meter = (text) => '<div class="applied-meter" id="lab-meter" dir="auto">' + html(text) + "</div>";
 
 function mountLab({ rows }) {
   const get = (id) => document.getElementById(id);
-  const range = get("lab-range");
+  const picker = get("lab-step");
   const back = get("lab-back");
   const forward = get("lab-next");
   const stage = get("lab-stage");
@@ -27,10 +25,7 @@ function mountLab({ rows }) {
     current = index;
     stage.dataset.step = String(index + 1);
     result.textContent = state.note;
-    if (range) {
-      range.value = index;
-      range.setAttribute("aria-valuetext", state.label);
-    }
+    if (picker) picker.value = index;
     if (back) {
       back.setAttribute("aria-disabled", String(index === 0));
       forward.setAttribute("aria-disabled", String(index === rows.length - 1));
@@ -70,7 +65,7 @@ function mountLab({ rows }) {
       }
     }
   }
-  range?.addEventListener("input", () => render(Number(range.value)));
+  picker?.addEventListener("change", () => render(Number(picker.value)));
   back?.addEventListener("click", () => render(Math.max(0, current - 1)));
   forward?.addEventListener("click", () => render(Math.min(rows.length - 1, current + 1)));
   rows.forEach((_, index) => get("lab-choice-" + index)?.addEventListener("click", () => render(index)));
@@ -102,11 +97,16 @@ function mountFocusOrder({ orders, elements }) {
   render();
 }
 
-function stepControl(lang, count) {
-
-  return button("lab-back", "Previous") + controls("Step", count - 1) +
+function stepControl(rows) {
+  const options = rows.map(({ label }, index) => (index + 1) + " of " + rows.length + " · " + label);
+  return button("lab-back", "Previous") + sceneSelect("lab-step", "Step", options) +
     button("lab-next", "Next", "data-any-primary");
 }
+
+const lastStep = (rows, target, expected, attribute) => ({
+  action: "select", control: "lab-step", value: String(rows.length - 1),
+  verify: [{ target, expected, ...(attribute && { attribute }) }],
+});
 
 const stage = (label, contents, className = "") =>
   '<div id="lab-stage" class="applied-stage ' + className + '" data-any-object data-step="1"><strong id="lab-heading" dir="auto">' +
@@ -163,8 +163,8 @@ export function algorithmSort({ lang, algorithm, values }) {
   const cells = '<div class="applied-cells" dir="ltr" role="list">' + values.map((value, index) =>
     '<span data-cell role="listitem" id="lab-cell-' + index + '">' + value + "</span>").join("") + "</div>";
   const steps = [check("lab-next", "lab-heading", events[1]),
-    check("lab-range", "lab-meter", rows.at(-1).note, undefined, "key", "End")];
-  return play(stage(rows[0].label, cells), stepControl(lang, rows.length), rows, steps);
+    lastStep(rows, "lab-meter", rows.at(-1).note)];
+  return play(stage(rows[0].label, cells), stepControl(rows), rows, steps);
 }
 
 export function bufferTrace({ lang, mode, operations }) {
@@ -183,9 +183,9 @@ export function bufferTrace({ lang, mode, operations }) {
   for (const row of rows) while (row.cells.length < capacity) row.cells.push({ value: "–" });
   const cells = '<div class="applied-cells" dir="ltr" role="list">' + rows[0].cells.map(() =>
     '<span data-cell role="listitem">–</span>').join("") + "</div>";
-  return play(stage(rows[0].label, cells), stepControl(lang, rows.length), rows, [
+  return play(stage(rows[0].label, cells), stepControl(rows), rows, [
     check("lab-next", "lab-meter", rows[1].note),
-    check("lab-range", "lab-stage", String(rows.length), "data-step", "key", "End"),
+    lastStep(rows, "lab-stage", String(rows.length), "data-step"),
   ]);
 }
 
@@ -213,8 +213,10 @@ export function stepMotion({ lang, objects, frames, caption }) {
     '" style="transform:' + rows[0].transforms[index].transform + '"><circle class="scene-shape" r="' +
     rows[0].transforms[index].radius + '"/><text y="18" text-anchor="middle" dir="auto">' + html(label) + "</text></g>").join("");
   const graphic = svg(caption, '<path class="scene-grid" d="M32 44H448M32 100H448M32 156H448M72 24V190M240 24V190M408 24V190"/><g id="lab-marker">' + markers + "</g>");
-  return play(stage(rows[0].label, graphic), stepControl(lang, rows.length), rows, [
-    check("lab-next", "lab-stage", "2", "data-step"), check("lab-range", "lab-meter", rows.at(-1).note, undefined, "key", "End"),
+  const states = '<div data-scene-step-picker class="chart-choices" role="group" aria-label="Choose a frame">' +
+    compare(rows.map(({ label }) => label)) + '</div>';
+  return play(stage(rows[0].label, graphic), states, rows, [
+    check("lab-choice-1", "lab-stage", "2", "data-step"), check("lab-choice-0", "lab-meter", rows[0].note),
   ]);
 }
 
@@ -358,7 +360,6 @@ const labStyle = `
   .recipe .applied-focus span[data-current=true] { border-color:#415fad; background:#e2e9ff; outline:2px solid #415fad; outline-offset:1px; }
   .recipe .applied-stage .scene-svg { display:block; max-inline-size:30rem; border-radius:10px; background:#fbfaf5; margin-inline:auto; }
   .recipe .applied-stage .scene-svg text { font-size:13px; paint-order:stroke; stroke:#fbfaf5; stroke-width:3px; }
-  .recipe > [data-any-controls] #lab-range { flex:1 1 6rem; inline-size:auto; }
   .recipe .applied-design,.recipe .applied-palette,.recipe .applied-source { border-radius:12px; padding:clamp(.58rem,2vw,.9rem); overflow-wrap:anywhere; }
   .recipe .applied-design { background:#f1f3fd; color:#253759; display:grid; gap:calc(var(--demo-gap,8px) * 2); align-content:start; min-block-size:10.3rem; }
   .recipe .applied-design-group { display:grid; gap:var(--demo-gap,8px); justify-items:start; }

@@ -155,3 +155,8 @@ export function circularOrbitRadius(index) {
   const radius = 0.5 + index * 0.25;
   return { radius, period: Math.sqrt(radius ** 3), pixels: radius * 48 };
 }
+
+export function sceneSelect(id, label, options) {
+  return '<select data-scene-step-picker id="' + id + '" aria-label="' + html(label) + '">' +
+    options.map((option, index) => '<option value="' + index + '">' + html(option) + '</option>').join("") + '</select>';
+}

@@ -3,11 +3,11 @@ export const practiceSkin = `
 @layer any-practice {
   :root {
     --scene-active: var(--focus);
-    --scene-compare: #a4d6d2;
+    --scene-compare: var(--brand-ice);
   }
 
   body {
-    padding: clamp(7px, 1.7vw, 12px);
+    padding: clamp(7px, 1.7vw, var(--space-3));
     color: var(--ink);
     text-wrap: pretty;
     accent-color: var(--focus);
@@ -24,11 +24,11 @@ export const practiceSkin = `
   :where(form:not([class], [style]) > :is(button, [role="button"])) { justify-self: start; }
 
   :where(button, [role="button"], input[type="submit"], input[type="button"]) {
-    min-block-size: 44px;
+    min-block-size: var(--control-size);
     max-inline-size: 100%;
     padding: .56rem .85rem;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     background: var(--stage);
     color: var(--ink);
     font: 720 .875rem/1.35 Any Latin, system-ui, sans-serif;
@@ -57,12 +57,12 @@ export const practiceSkin = `
   }
 
   :where(input:not([type="button"], [type="submit"], [type="range"], [type="color"], [type="file"], [type="checkbox"], [type="radio"]), select, textarea) {
-    min-block-size: 44px;
+    min-block-size: var(--control-size);
     min-inline-size: 0;
     max-inline-size: 100%;
     padding: .55rem .72rem;
     border: 1px solid var(--line);
-    border-radius: 11px;
+    border-radius: var(--radius-control);
     background: var(--paper);
     color: var(--ink);
     font: inherit;
@@ -77,7 +77,7 @@ export const practiceSkin = `
     padding: .4rem .65rem; border: 1px solid var(--soft-line); border-radius: 10px;
   }
   :where(label:has(> input:checked)) { background: var(--accent); border-color: var(--accent-line); }
-  :where(fieldset) { padding: .65rem .8rem; border: 1px solid var(--soft-line); border-radius: 12px; }
+  :where(fieldset) { padding: .65rem .8rem; border: 1px solid var(--soft-line); border-radius: var(--radius-control); }
   :where(legend) { padding-inline: .35rem; font-weight: 710; }
 
   :where([data-any-feedback], [role="status"]):not(:empty) {

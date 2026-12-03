@@ -7,7 +7,7 @@ export const learnerNoteSchema = z.object({
 });
 
 const savedNoteSchema = z.string().trim().max(4000);
-export const savedCategorySchema = z.enum(["note", "vocabulary", "structure", "practice"]);
+const savedCategorySchema = z.enum(["note", "vocabulary", "structure", "practice"]);
 export type SavedCategory = z.infer<typeof savedCategorySchema>;
 export const savedFieldsSchema = z.object({
   note: savedNoteSchema.default(""),
@@ -39,7 +39,7 @@ const activityRef = {
 };
 export const attemptSchema = answerMessageSchema.extend(activityRef);
 export const maxCoachingAnswer = 5000;
-export const writingFeedbackRequestSchema = z.object({
+const writingFeedbackRequestSchema = z.object({
   focus: z.enum(["task1", "task2", "grammar", "short"]),
   language: z.literal("en"),
   draftLanguage: z.literal("en"),
@@ -52,14 +52,6 @@ export const coachMessageSchema = z.object({
 });
 export const coachingSchema = coachMessageSchema.extend({ ...activityRef, provider: z.string().optional() });
 
-export const practiceCheckSchema = z.object({
-  question: z.string().min(1).max(500),
-  answer: z.string().max(500),
-  expected: z.union([z.string().min(1).max(500), z.array(z.string().min(1).max(500)).min(1).max(12)]),
-  mode: z.enum(["exact", "words"]).optional(),
-  hint: z.string().max(500).optional(),
-  misconception: z.string().max(100).optional(),
-});
 const elementId = z.string().regex(/^[a-zA-Z][\w-]{0,80}$/);
 const sceneAttribute = z.string().regex(/^(?:aria-[a-z-]+|data-[a-z0-9-]+|value|[xy][12]?|cx|cy|r|width|height|d|points|transform)$/);
 const sceneKey = z.enum(["Enter", "Space", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"]);
@@ -69,7 +61,7 @@ const keyAction = z.object({
   count: z.number().int().min(1).max(12).optional(),
 });
 
-export const numericOperations = ["sum", "difference", "product", "ratio", "maximum", "minimum"] as const;
+const numericOperations = ["sum", "difference", "product", "ratio", "maximum", "minimum"] as const;
 const numericResult = z.object({
   operation: z.enum(numericOperations),
   numbers: z.array(z.number().finite()).min(1).max(12),

@@ -1,3 +1,4 @@
+import { reviewLabel } from "../../../shared/practice/reviewControl.ts";
 import katex from "katex";
 import { html } from "./recipeVisuals.mjs";
 
@@ -70,7 +71,10 @@ function mountWorked({ steps, transfer, labels }) {
     const comparison = independent && revealed;
     progress.textContent = (index + 1) + " / " + cases.length;
     progress.setAttribute("aria-valuenow", String(index + 1));
-    track.forEach((segment, position) => segment.dataset.step = position < index ? "past" : position === index ? "current" : "later");
+    track.forEach((segment, position) => {
+      segment.dataset.step = position < index ? "past" : position === index ? "current" : "later";
+      segment.setAttribute("aria-current", position === index ? "step" : "false");
+    });
     get("phase").textContent = independent ? labels.independent : labels.guided;
     get("phase").toggleAttribute("data-independent", independent);
     show("given", item.given);
@@ -98,6 +102,11 @@ function mountWorked({ steps, transfer, labels }) {
     result.dataset.view = comparison ? "compare" : revealed ? "step" : cue ? "hint" : "empty";
   }
 
+  track.forEach((tab, position) => tab.addEventListener("click", () => {
+    index = position;
+    render();
+    save();
+  }));
   hint.addEventListener("click", () => {
     entries[index].cue = true;
     window.any.markHelp("hint");
@@ -161,10 +170,8 @@ const style = `
   .worked-head strong { color:var(--muted); font-size:.77rem; font-weight:760; }
   .worked-head strong[data-independent] { color:var(--on-accent); }
   .worked-track { flex:1 1 7rem; display:flex; align-items:center; gap:.28rem; }
-  .worked-track i { flex:1; block-size:4px; border-radius:7px; background:var(--soft-line,#dbe3ee); }
-  .worked-track i[data-step=past] { background:#a0c5bc; }
-  .worked-track i[data-step=current] { background:#2d795f; }
-  .worked-track i:last-child[data-transfer][data-step=current] { background:var(--focus); }
+  .recipe .worked-track button { display:grid;place-items:center;min-height:44px;min-width:44px;padding:0;border-radius:50%;border:1px solid var(--soft-line);background:var(--paper);color:var(--muted);font:inherit;font-weight:650; }
+  .recipe .worked-track button[data-step=current] { background:var(--accent);border-color:var(--focus);color:var(--on-accent); }
   #scene-worked-progress { color:var(--muted); font-size:.72rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .worked-given {
     min-inline-size:0; margin:0; padding:.64rem .72rem; background:var(--accent);
@@ -177,7 +184,7 @@ const style = `
   .recipe[data-scene-kind=worked] math { direction:ltr; unicode-bidi:isolate; }
   .worked-editor textarea {
     inline-size:100%; min-block-size:3.2rem; resize:vertical; border-radius:11px;
-    padding:.52rem .66rem; background:var(--paper,#fff); color:var(--ink); font-size:1rem;
+    padding:.52rem .66rem; background:var(--paper,var(--surface-bright)); color:var(--ink); font-size:1rem;
     line-height:1.44;
   }
   .recipe[data-scene-kind=worked] > [data-any-controls] { gap:.5rem; }
@@ -206,7 +213,7 @@ export function worked({ steps, transfer, lang }) {
     hint: "Get a hint", reveal: "See the worked step", next: "Next step", repeat: "Try again",
     guided: "Guided practice", independent: "On your own", progress: "Practice step", newCase: "Try a new problem",
     compare: "Compare with a sample", attempt: "Your attempt", model: "Sample answer", revisit: "See previous steps",
-    review: "Review my reasoning", reviewing: "Reviewing…", retry: "Feedback didn’t finish. Try again.",
+    review: reviewLabel, reviewing: "Reviewing…", retry: "Feedback didn’t finish. Try again.",
   };
   const cases = transfer ? [...steps, transfer] : steps;
   const first = steps[0];
@@ -233,8 +240,8 @@ export function worked({ steps, transfer, lang }) {
     sharedStyle: false, style,
     figure: `<div data-any-object class="scene-worked">
       <div class="worked-head"><strong id="scene-worked-phase">${labels.guided}</strong>
-        <span class="worked-track" id="scene-worked-track" aria-hidden="true">${cases.map((_, index) =>
-          `<i${index === steps.length ? " data-transfer" : ""}></i>`).join("")}</span>
+        <span class="worked-track" id="scene-worked-track" role="group" aria-label="Choose a practice step">${cases.map((_, index) =>
+          `<button type="button" aria-label="Go to step ${index+1}"${index === steps.length ? " data-transfer" : ""}>${index+1}</button>`).join("")}</span>
         <span id="scene-worked-progress" role="progressbar" aria-label="${labels.progress}" aria-valuemin="1" aria-valuemax="${cases.length}" aria-valuenow="1" dir="ltr">1 / ${cases.length}</span>
       </div>
       <p class="worked-given" id="scene-worked-given" dir="auto">${rich[0].given ?? html(first.given)}</p>

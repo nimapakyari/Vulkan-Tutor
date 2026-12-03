@@ -81,10 +81,10 @@ const style = `
   .recipe .context-slider { display:grid; grid-template-columns:1fr auto; gap:0 .55rem; flex:1 0 min(100%,14rem); align-items:center; }
   .recipe .context-slider label { font-size:.83rem; font-weight:700; color:var(--contrast-ink); }
   .recipe .context-slider span { color:#b5e6d5; font-size:.81rem; font-variant-numeric:tabular-nums; }
-  .recipe .context-slider input { grid-column:1/-1; min-block-size:44px; margin:0; inline-size:100%; accent-color:#9cddc8; cursor:ew-resize; }
+  .recipe .context-slider input { grid-column:1/-1; min-block-size:44px; margin:0; inline-size:100%; accent-color:var(--brand-ice); cursor:ew-resize; }
   .recipe .context-slider input:disabled { opacity:.56; cursor:default; }
   .recipe[data-scene-kind=color-context] > [data-any-result] {
-    background:transparent; border:0; padding:.43rem 0 .1rem; min-block-size:2.6rem; color:#c2d1da; font-size:.84rem;
+    background:transparent; border:0; padding:.43rem 0 .1rem; min-block-size:2.6rem; color:var(--activity-line); font-size:.84rem;
     border-block-start:1px solid var(--contrast-line); border-radius:0;
   }
   .recipe .context-proof { display:flex; flex-wrap:wrap; align-items:center; gap:.28rem .55rem; }

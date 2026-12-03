@@ -25,9 +25,9 @@ const labels = {
 type Language = "en";
 type Fields = { note: string; category: SavedCategory };
 
-function SaveFields({ note, category, onSave, pending, error, lang, editing = false }: {
+function SaveFields({ note, category, onSave, pending, error, editing = false }: {
   note?: string; category: SavedCategory; onSave: (fields: Fields) => void; pending: boolean; error?: Error | null;
-  lang: Language; editing?: boolean;
+  editing?: boolean;
 }) {
   const [chosen, setChosen] = useState(category);
   const [noteOpen, setNoteOpen] = useState(Boolean(note) || editing);
@@ -68,7 +68,7 @@ export function SaveForm({ courseId, input, onSaved, lang = "en" }: {
       <span className="notebook-preview-icon" aria-hidden="true"><Bookmark size={19} /></span>
       <p dir="auto"><BidiText text={input.excerpt || input.heading || ""} /></p>
     </div>
-    <SaveFields category={category} onSave={(fields) => save.mutate(fields)} pending={save.isPending} error={save.error} lang={lang} />
+    <SaveFields category={category} onSave={(fields) => save.mutate(fields)} pending={save.isPending} error={save.error} />
   </div>;
 }
 
@@ -142,7 +142,7 @@ export function SavedPanel({ courseId, onOpenLesson, lang = "en" }: {
           <strong dir="auto"><BidiText text={short ? excerpt : item.heading || item.lessonTitle} /></strong>
           {excerpt && !short && (excerpt.length <= 280 ? <p className="notebook-excerpt" dir="auto"><BidiText text={excerpt} /></p> :
             <details className="saved-excerpt notebook-excerpt"><summary>{labels.full}</summary><p dir="auto"><BidiText text={excerpt} /></p></details>)}
-          {editing === item.id ? <SaveFields key={item.id} note={item.note} category={category} lang={lang} editing
+          {editing === item.id ? <SaveFields key={item.id} note={item.note} category={category} editing
             onSave={(fields) => change.mutate({ id: item.id, fields })} pending={change.isPending} error={change.error} /> :
             item.note && <div className="notebook-note">
               {item.note.split(/\r?\n[ \t]*\r?\n/).map((block, index) => <div key={index}>

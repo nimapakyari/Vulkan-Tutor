@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Clock3, GitBranch } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock3, GitBranch, ListTree } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { CourseOptions } from "../../../shared/contracts/course";
@@ -9,20 +9,17 @@ import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import type { CoursePlanDraft, PlanRefinement } from "./useCoursePlans";
 
-const startingPoints = [
-  ["IELTS Writing", "Help me write a clear IELTS Writing Task 2 argument and practise it on new prompts."],
-  ["English grammar", "Teach me how to use active and passive voice in everyday English, with practice."],
-  ["Everyday electronics", "Teach me how a simple circuit works with an interactive example I can change."],
-];
-
-export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId, onParentChange, onClose, onPreview, onApprove, onAfterClose }: {
+export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId, onParentChange, onClose, onPreview, onDirect, onApprove, onAfterClose }: {
   open: boolean; draft?: CoursePlanDraft; defaults?: CourseOptions; onClose: () => void; onAfterClose: () => void;
   parents: Course[]; parentCourseId?: string; onParentChange: (id?: string) => void;
+  onDirect: (goal: string, options: CourseOptions) => Promise<boolean>;
   onPreview: (goal: string, options: CourseOptions, refinement?: PlanRefinement) => Promise<boolean>;
   onApprove: () => Promise<boolean>;
 }) {
   const goalId = useId();
   const setupFormId = useId();
+  const planTip = useId();
+  const buildTip = useId();
   const lessonAccordion = useId();
   const [goal, setGoal] = useState(draft?.question ?? "");
   const [options, setOptions] = useState<CourseOptions>(draft?.options ?? defaults ?? {});
@@ -72,14 +69,22 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
     <button type="button" className="primary-button" disabled={Boolean(pending)} onClick={() => void build()}>
       {pending === "build" ? "Queuing course…" : "Build course"}
     </button>
-  </div> : <div className="dialog-actions">
-    <button type="button" className="secondary-button" onClick={close}>{pending === "plan" ? "Continue in background" : "Cancel"}</button>
-    <button type="submit" form={setupFormId} className="primary-button" disabled={Boolean(pending) || !goal.trim()}>
-      {pending === "plan" ? <><LoaderGrid />Planning…</> : <>Preview plan <ArrowRight size={16} /></>}
-    </button>
+  </div> : <div className="dialog-actions course-start-actions">
+    {pending === "plan" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
+      <span className="course-action">
+        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || !goal.trim()}
+          onClick={() => void draftPlan()}><ListTree size={16} /> Preview plan</button>
+        <span role="tooltip" id={planTip}>Review and edit the lesson outline before building.</span>
+      </span>}
+    <span className="course-action">
+      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || !goal.trim()}>
+        {pending ? <><LoaderGrid />{pending === "build" ? "Queuing…" : "Planning…"}</> : <>Build course <ArrowRight size={16} /></>}
+      </button>
+      <span role="tooltip" id={buildTip}>Start writing lessons immediately using these settings.</span>
+    </span>
   </div>;
 
-  return <Dialog title={showPlan ? "Course plan" : parentTitle ? "Continue as new course" : "New course"}
+  return <Dialog title={showPlan ? "Course plan" : "What would you like to learn?"}
     className={"new-course-dialog" + (showPlan ? " course-plan-dialog" : "")}
     open={open} onClose={close} onAfterClose={onAfterClose} busy={pending === "build"} footer={footer}>
     {open && (showPlan && outline ? <div className="course-plan">
@@ -162,16 +167,12 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       {pending === "revision" && <p className="screen-reader-only" role="status">Revising your learning path</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </div> : <form id={setupFormId} className="study-form new-course-form"
-      onSubmit={(event) => { event.preventDefault(); void draftPlan(); }}>
+      onSubmit={(event) => { event.preventDefault(); if (goal.trim() && !pending) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
       <div className="course-builder-input">
-        <label className="prompt-field" htmlFor={goalId}><span>What would you like to learn?</span>
+        <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
           <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={4} maxLength={3500} data-initial-focus disabled={Boolean(pending)}
-            placeholder="A topic, your starting point, or a goal" value={goal} onChange={(event) => setGoal(event.target.value)} />
+            placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => setGoal(event.target.value)} />
         </label>
-        {!parentTitle && !goal.trim() && <div className="course-builder-examples" aria-label="Example topics" role="group">
-          {startingPoints.map(([title, example]) => <button type="button" className="subtle-button" key={title} disabled={Boolean(pending)}
-            onClick={() => { setGoal(example); goalField.current?.focus(); }}>{title}</button>)}
-        </div>}
       </div>
       {parents.length > 0 && <label className="course-branch-picker">
         <span><GitBranch size={16} aria-hidden="true" /> Continue from</span>

@@ -33,6 +33,30 @@ export function checkAnswerFixture(check) {
   return "independent";
 }
 
+// Inspect the rendered figure; deliberate overlaps between artwork layers are allowed.
+function figureLayoutIssue(root) {
+  for (const svg of root.querySelectorAll("figure svg:not(svg svg)")) {
+    const bounds = svg.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) continue;
+    const boxes = [];
+    for (const label of svg.querySelectorAll("text")) {
+      if (label.closest("defs, symbol, [aria-hidden=true]") || !label.textContent.trim()) continue;
+      const style = getComputedStyle(label);
+      const box = label.getBoundingClientRect();
+      if (!box.width || !box.height || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+      if (box.left < bounds.left - 3 || box.right > bounds.right + 3 ||
+          box.top < bounds.top - 3 || box.bottom > bounds.bottom + 3) return "Keep label inside the figure: " + label.textContent.slice(0,40);
+      for (const prior of boxes) {
+        const w = Math.max(0, Math.min(box.right, prior.right) - Math.max(box.left, prior.left));
+        const h = Math.max(0, Math.min(box.bottom, prior.bottom) - Math.max(box.top, prior.top));
+        if (w*h > .45 * Math.min(box.width*box.height, prior.width*prior.height)) return "Separate overlapping labels near: " + label.textContent.slice(0,40);
+      }
+      boxes.push(box);
+    }
+  }
+  return "";
+}
+
 export function createPracticeValidator(directory) {
   // Concurrent tabs in one Chromium process can steal keyboard focus in the verifier.
   const workers = Array.from({ length: Math.min(2, availableParallelism()) }, () => ({ busy: false }));
@@ -156,11 +180,19 @@ export function createPracticeValidator(directory) {
       await mount();
       const frame = page.frameLocator("iframe");
       if (scene) {
+        const flexible = !activity.recipe?.kind || activity.recipe.kind === "illustration";
+        async function checkLayout() {
+          if (!flexible) return;
+          const issue = await frame.locator("body").evaluate(figureLayoutIssue);
+          if (issue) throw new Error(issue);
+        }
+        await checkLayout();
         const result = await verifyLearningScene(page, frame, scene, { signal });
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 320, height: 740 });
         await mount();
         await verifyLearningScene(page, frame, scene, { keyboard: true, signal });
+        await checkLayout();
         const body = frame.locator("body");
         if (await body.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)) {
           throw new Error("The scene scrolls sideways on a narrow screen.");

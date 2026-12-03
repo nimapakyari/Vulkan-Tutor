@@ -164,6 +164,27 @@ const migrations = [
       END;
     `);
   }],
+  [15, "Exercise context in lesson conversations", (db) => {
+    addColumn(db, "lesson_questions", "exercise", "TEXT");
+  }],
+  [16, "Individual lesson choices for course quizzes", (db) => {
+    db.exec(`
+      CREATE TABLE course_quiz_selections (
+        course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        lesson_id TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+        lesson_numbers TEXT NOT NULL, artifact TEXT NOT NULL, updated INTEGER NOT NULL,
+        question_count INTEGER, difficulty TEXT, format TEXT, instruction TEXT,
+        PRIMARY KEY(course_id, lesson_numbers)
+      );
+    `);
+    const insert = db.prepare("INSERT INTO course_quiz_selections VALUES(?,?,?,?,?,?,?,?,?)");
+    for (const row of db.prepare("SELECT * FROM course_quiz_ranges ORDER BY rowid").iterate()) {
+      const numbers = Array.from({ length: row.end_lesson - row.start_lesson + 1 }, (_, index) => row.start_lesson + index);
+      insert.run(row.course_id, row.lesson_id, numbers.join(","), row.artifact, row.updated,
+        row.question_count, row.difficulty, row.format, row.instruction);
+    }
+    db.exec("DROP TABLE course_quiz_ranges");
+  }],
 ];
 
 export function migrateStudyFeatures(db) {

@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 import { ArrowDownRight, ArrowRight, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
-import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import type { CourseSubject } from "../../../shared/contracts/course";
 import { openFromButton } from "../../ui/Dialog";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import { BidiText } from "../study/BidiText";
 import { activeBuild, courseLocked, pausedBuild } from "./buildRequests";
+import { version } from "../../../package.json";
 import { DashboardField } from "./DashboardField";
 import { courseCover, courseSubject, subjectLabels } from "./courseCover";
 import { coursePlanTitle, type CoursePlanDraft } from "./useCoursePlans";
@@ -62,20 +63,24 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
     });
   }
 
-  return <LazyMotion features={domAnimation}>
-    <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
+  return <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
       <div className="library-hero">
         <DashboardField motion={motion} engaged={Boolean(term)} working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
-        <SoundButton dashboard enabled={soundEnabled} onClick={onToggleSound} />
         <div className="library-hero-content">
-          <h1 id="library-title" className={empty ? "screen-reader-only" : undefined} tabIndex={-1}>What are you<br className="desktop-hero-break" /> curious about?</h1>
+          <div className="library-hero-title">
+            <div className="library-brand"><span className="library-wordmark">Vulkan</span>
+              <small className="workspace-version" aria-label={`Version ${version}`}>{version}</small>
+            </div>
+            <h1 id="library-title" tabIndex={-1}>What are you curious about?</h1>
+          </div>
           <div className="dashboard-launch">
-          <m.button className="primary-button new-course dashboard-create" type="button" disabled={loading || Boolean(error)} aria-haspopup="dialog"
-            whileHover={reduce ? undefined : { scale: 1.04 }} whileTap={reduce ? undefined : { scale: .96 }}
-            transition={{ type: "spring", stiffness: 410, damping: 25, mass: .62 }}
-            onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus size={19} strokeWidth={1.85} aria-hidden="true" />New course</m.button>
-          <button className="icon-button dashboard-settings glass-surface" data-glass type="button" aria-label="Settings" title="Settings"
-            aria-haspopup="dialog" onClick={(event) => openFromButton(event, onSettings)}><Settings2 size={19} aria-hidden="true" /></button>
+            <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
+              disabled={loading || Boolean(error)} aria-haspopup="dialog"
+              onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>
+            <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
+              aria-label="Settings" title="Settings" aria-haspopup="dialog"
+              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>
+            <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
           </div>
         </div>
       </div>
@@ -89,9 +94,9 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
         <h2>Couldn’t load courses</h2><button className="secondary-button" type="button" onClick={() => window.location.reload()}>Try again</button>
       </div> : !empty && <section className="library-collection" aria-labelledby="library-collection-title">
         <div className="course-library-toolbar">
-          <h2 id="library-collection-title" className="library-shelf-title">Your courses</h2>
+          <h2 id="library-collection-title" className="screen-reader-only">Your courses</h2>
           <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder="Search courses"
+            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder="Search your courses"
               value={search} onChange={(event) => setSearch(event.target.value)} />
             {search && <button type="button" className="icon-button" aria-label="Clear search" onClick={() => {
               setSearch("");
@@ -106,8 +111,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
         </ul>
         {!visible.length && <p className="library-search-empty" role="status">No courses match this search.</p>}
       </section>}
-    </main>
-  </LazyMotion>;
+    </main>;
 }
 
 function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan, onDeletePlan, onDelete, onRetry, onStop }:
@@ -145,14 +149,17 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
       <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
     </div>
     <div className="course-card-content">
-      {parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
+      <div className="course-lineage-slot">{parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
         <ArrowDownRight size={14} aria-hidden="true" /><span>From <bdi>{parent.title}</bdi></span>
-      </button>}
+      </button>}</div>
       <button type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
         onClick={(event) => plan ? openFromButton(event, () => onOpenPlan(node.id)) : onOpen(node.id)}>
         <strong dir="auto"><BidiText text={node.title} /></strong>
         <small className={"course-row-status" + (plan ? " plan-row-status" : "")} data-state={course?.buildState ?? undefined}>
-          {(building || plan?.pending) && <LoaderGrid />}{phase || (course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
+          {!error && (building || plan?.pending) && <LoaderGrid />}
+          <span className="course-status-copy" role={error ? "alert" : undefined}>
+            {error || phase || (course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
+          </span>
         </small>
         <ArrowRight size={17} className="library-chevron" aria-hidden="true" />
       </button>
@@ -167,8 +174,8 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
             aria-label={`Stop build for ${node.title}`} disabled={pending || !course.buildId || course.buildMessage === "Saving your request"}
             onClick={() => void apply(onStop)}><Pause size={16} /></button>}
           {course && !locked && course.lessonCount > 0 && <>
-            <button type="button" className="icon-button" title="Continue as new course" aria-haspopup="dialog"
-              aria-label={`Continue as new course: ${node.title}`} onClick={(event) => openFromButton(event, () => onNew(node.id))}><GitBranch size={17} /></button>
+            <button type="button" className="icon-button" data-tooltip="Create a follow-up course" aria-haspopup="dialog"
+              aria-label={`Create a follow-up course from ${node.title}`} onClick={(event) => openFromButton(event, () => onNew(node.id))}><GitBranch size={17} /></button>
             <button type="button" className="icon-button" title={!revising && unfinished ? "Finish building this course to revise it" : "Revise course"} aria-haspopup="dialog"
               aria-label={`Revise course: ${node.title}`} disabled={building || waiting || (!revising && unfinished)}
               onClick={(event) => openFromButton(event, () => onRevise(course))}><PencilLine size={16} /></button>
@@ -180,7 +187,6 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
         </div>
       </div>
       {(plan || building) && <span className="screen-reader-only" role="status">{phase}</span>}
-      {error && <p className="course-row-error" role="alert">{error}</p>}
     </div>
   </article>;
 }

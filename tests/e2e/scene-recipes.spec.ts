@@ -4,7 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 async function planAndOpen(page: Page, question: string, course: RegExp) {
   await page.goto("/");
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: /^(New course|Course plan)$/ });
+  const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByRole("textbox", { name: "What would you like to learn?" }).fill(question);
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
@@ -80,7 +80,8 @@ test("organizes twenty language targets into four labs and keeps a draft when ch
   const progress = first.getByRole("progressbar");
   await expect(progress).toHaveAttribute("aria-valuemax", "5");
   await first.getByRole("textbox").fill("Could you send the file please?");
-  await clickActivity(first.getByRole("button", { name: "See a sample" }));
+  await first.getByRole("button", { name: "See a sample" }).press("Enter");
+  await expect(first.locator("#lab-reply")).toBeVisible();
   await expect(first.locator("#lab-reply")).toHaveText("Sure, I'll forward it now.");
   await first.getByRole("button", { name: "Next" }).press("Enter");
   await expect(progress).toHaveAttribute("aria-valuenow", "2");
@@ -224,7 +225,7 @@ test("opens a full Task 2 draft after the position and support turns", async ({ 
   await scene.getByRole("textbox").fill("Reliable buses make work more accessible.");
   await expect(scene.locator("#lab-words")).toHaveText("6 words");
   const sample = scene.getByRole("button", { name: "See a sample" });
-  const review = scene.getByRole("button", { name: "Review my writing" });
+  const review = scene.getByRole("button", { name: "Review my answer" });
   await page.setViewportSize({ width: 320, height: 800 });
   await expect(scene.locator("html")).toHaveCSS("color-scheme", "light");
   await expect(scene.getByRole("textbox")).toHaveCSS("background-color", "rgb(251, 250, 248)");
@@ -242,7 +243,8 @@ test("reviews a long draft and keeps feedback attached to the version submitted"
     const request = route.request().postDataJSON();
     submitted = request.answer;
     expect(request.writing).toEqual({ focus: "task2", language: "en", draftLanguage: "en" });
-    await route.fulfill({ json: { result: {
+    await route.fulfill({ json: { turn: { id: "review", created: 1, question: submitted, exercise: request.prompt,
+      answer: "The position is clear. Develop the example.\n\nfree buses helps → free buses help\nUse a plural verb." }, memory: { notes: [], skills: [], profile: [] }, result: {
       verdict: "unscored", feedback: "The position is clear. Develop the example.", hint: "Describe a worker’s actual journey.",
       edits: [{ original: "free buses helps", revision: "free buses help", reason: "Use a plural verb." }],
     } } });
@@ -251,20 +253,22 @@ test("reviews a long draft and keeps feedback attached to the version submitted"
   for (let i = 0; i < 3; i++) await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
   const draft = scene.getByRole("textbox");
   await expect(draft).toHaveAttribute("data-mode", "essay");
-  const revision = scene.getByRole("button", { name: "Review my writing" });
+  const revision = scene.getByRole("button", { name: "Review my answer" });
   await expect(revision).toBeDisabled();
   const answer = "I think free buses helps. " + "This is supporting evidence. ".repeat(120).trim();
   expect(answer.length).toBeGreaterThan(3200);
   await draft.fill(answer);
   await expect(revision).toBeEnabled();
   await revision.press("Enter");
-  const feedback = scene.locator("#writing-review-result");
-  await expect(feedback.locator("ins")).toHaveText("free buses help");
+  const tutor = page.getByRole("dialog", { name: /Lesson tutor/ });
+  await expect(tutor.getByLabel("Tutor answer")).toContainText("free buses helps → free buses help");
+  await expect(tutor.locator(".learner-question")).toHaveText(answer);
+  await expect(scene.locator("body")).not.toContainText("Use a plural verb.");
+  await tutor.getByRole("button", { name: "Close dialog" }).click();
   expect(submitted).toBe(answer);
   await expect(draft).toHaveValue(answer);
   await expect(revision).toBeDisabled();
   await draft.fill(answer.replace("buses helps", "buses help"));
-  await expect(feedback).toHaveAttribute("data-review-state", "prior");
   await expect(revision).toBeEnabled();
 });
 
@@ -388,9 +392,10 @@ for (const forceMedia of [false, true]) {
     const audio = () => scene.locator("body").evaluate(() => (window as Window & { guitarAudio?: { hz: number; when: number }[] }).guitarAudio);
     const decoded = () => scene.locator("body").evaluate(() => (window as Window & { guitarMedia?: { played: number } }).guitarMedia?.played);
     await expect(scene.locator("#guitar-reference-note")).toHaveText("B3");
+    await page.getByRole("button", { name: "Mute sound", exact: true }).click();
     await expect(listen).toBeDisabled();
     expect(await audio()).toEqual([]);
-    await page.getByRole("button", { name: "Enable sound", exact: true }).click();
+    await page.getByRole("button", { name: "Unmute sound", exact: true }).click();
     await scene.getByRole("button", { name: "String 3 · fret 4", exact: true }).press("Enter");
     await expect(scene.locator("#guitar-relationship")).toHaveText("Same pitch, different position");
     await expect(scene.locator("#guitar-current-hz")).toHaveAttribute("data-hz", String(440 * 2 ** ((59 - 69) / 12)));
@@ -458,13 +463,13 @@ test("shows the orbit at the chosen radius and supports a quarter turn without a
   await expect(scene.getByRole("button", { name: "Advance a quarter" })).toHaveAttribute("aria-pressed", "false");
 });
 
-test("uses a time slider and the two readings at the same point on a line chart", async ({ page }) => {
+test("selects recorded time points and reads both lines at the same point on a chart", async ({ page }) => {
   const scene = await planAndOpen(page, "Teach me to compare the cooling curves for a plain cup and an insulated cup.", /^Two Cups Cooling/);
-  const slider = scene.getByRole("slider", { name: "Read at the same minute" });
+  const time = scene.getByRole("button", { name: "15 min", exact: true });
   await expect(scene.locator("#scene-visual polyline")).toHaveCount(2);
   await expect(scene.locator("#scene-gap")).toHaveText("0");
-  await slider.press("End");
-  await expect(slider).toHaveAttribute("aria-valuetext", "15 min");
+  await time.press("Enter");
+  await expect(time).toHaveAttribute("aria-pressed", "true");
   await expect(scene.locator("#scene-value-0")).toHaveText("45");
   await expect(scene.locator("#scene-value-1")).toHaveText("56");
   await expect(scene.locator("#scene-gap")).toHaveText("+11");
@@ -497,9 +502,12 @@ test("links a circuit's load, voltage curve and time controls inside the English
   await expect(scene.locator("#rc-voltage")).toHaveText("4.63");
 
   const plot = scene.getByRole("img", { name: /^Capacitor voltage over time/ });
-  await plot.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    const size = (await plot.boundingBox())!;
+    await plot.hover({ position: { x: size.width * 0.3, y: size.height / 2 } });
+    expect(await plot.evaluate(element => element.matches(":hover"))).toBe(true);
+  }).toPass({ timeout: 5000 });
   const box = (await plot.boundingBox())!;
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
@@ -777,13 +785,19 @@ test("keeps the English independent problem and its attempt after reload", async
   const compare = scene.getByRole("button", { name: "Compare with a sample" });
   await expect(compare).toBeDisabled();
   await draft.fill(attempt);
+  await scene.getByRole("button", { name: "Go to step 1" }).click();
+  await scene.getByRole("button", { name: "Go to step 3" }).click();
+  await expect(draft).toHaveValue(attempt);
   await page.waitForFunction((draft) => Object.keys(localStorage).some((key) =>
     key.startsWith("any-activity/") && localStorage.getItem(key)?.includes(draft)), attempt);
   await page.reload();
   await expect(draft).toHaveValue(attempt);
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
-  await clickActivity(scene.getByRole("button", { name: "Review my reasoning" }));
-  await expect(scene.locator("#scene-worked-feedback")).toContainText("The reasoning matches the rule");
+  await clickActivity(scene.getByRole("button", { name: "Review my answer" }));
+  const panel = page.getByRole("dialog", { name: /Lesson tutor/ });
+  await expect(panel.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
+  await expect(scene.locator("body")).not.toContainText("The reasoning matches the rule");
+  await panel.getByRole("button", { name: "Close dialog" }).click();
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await compare.press("Enter");
   await expect(scene.locator("#scene-worked-attempt")).toHaveText(attempt);
@@ -792,4 +806,13 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(scene.locator("#scene-worked-answer")).toContainText("One ticket costs $7.");
   await expect(scene.locator("#scene-worked-why")).toContainText("Remove the single fee");
   await expect(page.locator(".lesson-copy")).not.toContainText("One ticket costs $7.");
+  const openTutor = page.getByRole("button", { name: "Open lesson tutor" });
+  const conversation = page.getByRole("dialog", { name: /Lesson tutor/ });
+  await openTutor.click();
+  await expect(conversation.locator(".learner-question")).toHaveText(attempt);
+  await expect(conversation.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
+  await page.reload();
+  await openTutor.click();
+  await expect(conversation.locator(".learner-question")).toHaveText(attempt);
+  await expect(conversation.getByLabel("Tutor answer")).toContainText("Try the same rule on a new example");
 });

@@ -24,9 +24,10 @@ function LessonTarget({ target }: { target?: string | null }) {
   return null;
 }
 
-export function LessonContent({ lessonId, title, body, direction, language, target, onSave, onQuickSave, practice, openingPractice, references }: {
+export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onReview, practice, openingPractice, references }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
-  onQuickSave?: (item: SaveItemInput) => Promise<boolean>; language?: "en"; practice?: readonly ReactNode[];
+  onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
+  onReview?: (prompt: string, draft: string, output: string) => Promise<void>;
   openingPractice?: number; references?: readonly string[];
 }) {
 
@@ -83,7 +84,7 @@ export function LessonContent({ lessonId, title, body, direction, language, targ
           const occurrence = seenPrompts.get(signature) ?? 0;
           seenPrompts.set(signature, occurrence + 1);
           const stable = signature + "/" + occurrence;
-          items.push(<LessonTaskPanel key={lessonId + stable} lessonId={lessonId} slot={stable} previousSlot={slot} task={piece} />);
+          items.push(<LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable} previousSlot={slot} task={piece} />);
         });
         continue;
       }
@@ -117,7 +118,7 @@ export function LessonContent({ lessonId, title, body, direction, language, targ
           {part.columns.map((column, index) => <div className="lesson-column" key={index}>{renderFlow(column, section.id + "/" + partIndex + "/" + index)}</div>)}
         </div> : <Fragment key={partIndex}>{renderFlow(part.flow, section.id + "/" + partIndex)}</Fragment>)}
       {section.legacy && <details className="section-practice"><summary>Practise this section</summary>
-        <LessonTaskPanel key={lessonId + section.id} lessonId={lessonId} slot={section.id + "/practice"}
+        <LessonTaskPanel onReview={onReview} key={lessonId + section.id} lessonId={lessonId} slot={section.id + "/practice"}
           task={section.legacy} /></details>}
       </LessonGlossary>
       {!anchors.length && sectionIndex === 0 && renderPractice(null)}

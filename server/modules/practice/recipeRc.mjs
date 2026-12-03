@@ -260,11 +260,11 @@ const rcStyle = `
   .recipe .rc-load-options button, .recipe .rc-actions button { min-inline-size:44px; min-block-size:44px; }
   .recipe .rc-load-options > span { color:#44575e; font-size:.78rem; }
   .recipe .rc-load-options button {
-    background:#f8f7ed; color:#303b47; border:1px solid #a8b4b5; border-radius:8px; padding:.45rem .18rem;
+    background:var(--lesson-surface); color:var(--body-ink); border:1px solid var(--line); border-radius:8px; padding:.45rem .18rem;
     font-size:.79rem; font-variant-numeric:tabular-nums; box-shadow:none; overflow-wrap:anywhere;
   }
-  .recipe .rc-load-options button[aria-pressed=true] { background:#f4dfc9; color:#783819; border-color:#a7633e; font-weight:760; }
-  .recipe .rc-load-options button:focus-visible { outline-color:#1b6e61; outline-offset:2px; }
+  .recipe .rc-load-options button[aria-pressed=true] { background:var(--notice-fill); color:var(--notice-ink); border-color:var(--canvas-copper); font-weight:760; }
+  .recipe .rc-load-options button:focus-visible { outline-color:var(--canvas-teal); outline-offset:2px; }
   .recipe .rc-scrub label { font-size:.84rem; color:var(--muted); }
   .recipe .rc-scrub input { flex:1 0 min(145px,100%); }
   .recipe .rc-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.36rem .55rem; font-variant-numeric:tabular-nums }

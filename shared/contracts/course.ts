@@ -26,13 +26,15 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   depth: z.enum(["auto", "foundation", "advanced"]).optional(),
   language: z.literal("en").optional(),
   research: z.boolean().optional(),
+  buildAll: z.boolean().optional(),
 });
 
-export const lessonDepthSchema = z.enum(["foundation", "core", "advanced"]);
+const lessonDepthSchema = z.enum(["foundation", "core", "advanced"]);
 
 export const sceneKindSchema = z.enum(sceneRecipeSchema.options.map((recipe) => recipe.shape.kind.value));
 
 export const scenePlanSchema = z.object({
+  behavior: z.enum(["mix", "frames", "poseEdit", "shapeEdit", "pathEdit", "pitches", "spots"]).optional().catch(undefined),
   form: z.enum(["adjust", "compare", "inspect", "assemble", "run"]),
   kind: sceneKindSchema.or(z.literal("custom")).optional(),
   kinds: z.array(sceneKindSchema).min(2).max(maxLessonScenes).optional(),
@@ -122,7 +124,6 @@ export const courseRevisionApplySchema = z.object({
 }).refine(({ plan, targets }) => plan.lessons.length === targets.length);
 export type CourseRevisionProposal = { plan: CourseOutline; targets: z.infer<typeof courseRevisionApplySchema>["targets"] };
 
-export const quizQuestionCounts = [5, 8, 12] as const;
 export const quizDifficulties = ["review", "standard", "challenge", "progressive"] as const;
 export const quizFormats = ["mixed", "choice", "fill"] as const;
 export const maxQuizQuestions = 24;

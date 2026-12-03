@@ -37,7 +37,7 @@ export function coursePlanTitle(draft: CoursePlanDraft) {
   return draft.outline?.title ?? (topic.length > 74 ? topic.slice(0, 73).trimEnd() + "…" : topic);
 }
 
-export function useCoursePlans(createCourse: (question: string, options: CourseOptions, outline: CourseOutline, id: string, parentCourseId?: string) => Promise<string | undefined>) {
+export function useCoursePlans(createCourse: (question: string, options: CourseOptions, outline: CourseOutline | undefined, id: string, parentCourseId?: string) => Promise<string | undefined>) {
   const [drafts, setDrafts] = useState(storedPlans);
   const current = useRef(drafts);
   const requests = useRef(new Map<string, AbortController>());
@@ -75,12 +75,12 @@ export function useCoursePlans(createCourse: (question: string, options: CourseO
     }
   }
 
-  async function approve(id: string) {
-    const draft = current.current.find((entry) => entry.id === id);
-    if (!draft?.outline || draft.pending) return false;
+  async function build(draft: CoursePlanDraft) {
+    const { id } = draft;
+    if (current.current.find((entry) => entry.id === id)?.pending) return false;
     update(id, { ...draft, pending: "build", error: undefined });
     let failure: string | undefined;
-    try { failure = await createCourse(draft.question, draft.options, draft.outline, draft.id, draft.parentCourseId); }
+    try { failure = await createCourse(draft.question, { ...draft.options, buildAll: draft.options.buildAll ?? true }, draft.outline, draft.id, draft.parentCourseId); }
     catch { failure = "This course could not be queued. Try again."; }
     if (failure) update(id, { ...draft, pending: null, error: failure });
     else update(id);
@@ -92,5 +92,14 @@ export function useCoursePlans(createCourse: (question: string, options: CourseO
     update(id);
   }
 
-  return { drafts, preview, approve, discard };
+  function approve(id: string) {
+    const draft = current.current.find((entry) => entry.id === id);
+    return draft?.outline ? build(draft) : Promise.resolve(false);
+  }
+
+  function buildDirect(id: string, goal: string, options: CourseOptions, parentCourseId?: string) {
+    return build({ id, question: goal.trim(), options, parentCourseId, pending: null, updated: Date.now() });
+  }
+
+  return { drafts, preview, approve, buildDirect, discard };
 }

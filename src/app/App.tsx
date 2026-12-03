@@ -1,22 +1,26 @@
+import { installIconTooltips } from "../../shared/ui/iconTooltips";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, ArrowRight, ArrowUp, Bookmark, CircleAlert, ClipboardCheck, Layers3, Plus, X,
+  ArrowLeft, ArrowRight, Bookmark, CircleAlert, X,
 } from "lucide-react";
-import TextareaAutosize from "react-textarea-autosize";
 import { useSpeech } from "../features/study/useSpeech";
 import { newCourseKey, useWorkspace } from "./useWorkspace";
 import { useGlassChrome } from "../ui/useGlassChrome";
-import { GlassLens } from "../ui/GlassLens";
 import { LoaderGrid } from "../ui/LoaderGrid";
 import { readingDirection } from "../features/study/bidi";
 import { BidiText } from "../features/study/BidiText";
 import { Dialog, openFromButton } from "../ui/Dialog";
 import { CourseLibrary } from "../features/courses/CourseLibrary";
+import { reviewActionStyle } from "../../shared/practice/reviewControl";
+import { LessonActions } from "../features/study/LessonActions";
 import { LessonPicker } from "../features/study/LessonPicker";
-import { LessonSkeleton, LessonQuestions } from "../features/study/StudyFeedback";
+import { TutorLauncher } from "../features/study/TutorLauncher";
+import { LessonTutor } from "../features/study/LessonTutor";
+import { LessonSkeleton } from "../features/study/StudyFeedback";
 import { InlinePractice } from "../features/practice/InlinePractice";
 import { getRelativityExample } from "../features/practice/RelativityScene";
+import { ProposalPanel } from "../features/study/ProposalPanel";
 import { LessonCompletion } from "../features/study/LessonCompletion";
 import { SavedPanel, SaveForm, saveCourseItem, savedItemsKey } from "../features/saved/SavedPanel";
 import type { SavedItem, SaveItemInput } from "../../shared/contracts/study";
@@ -28,7 +32,6 @@ import { CourseQuiz } from "../features/practice/CourseQuiz";
 import { useWorkspacePreferences } from "../ui/useWorkspacePreferences";
 import { OutputMuted, SoundButton, useWorkspaceSound } from "../ui/WorkspaceSound";
 
-const CourseMemory = lazy(() => import("../features/study/CourseMemory").then((module) => ({ default: module.CourseMemory })));
 const loadLessonContent = () => import("../features/study/LessonContent");
 const LessonContent = lazy(() => loadLessonContent().then((module) => ({ default: module.LessonContent })));
 const WorkspaceSettings = lazy(() => import("../features/settings/WorkspaceSettings").then((module) => ({ default: module.WorkspaceSettings })));
@@ -56,12 +59,8 @@ export function App() {
     if (sound.enabled) voice.stop();
     sound.toggle();
   }
-  const memoryAction = useRef<() => void>(null);
   const savedAction = useRef<() => void>(null);
   const lessonPane = useRef<HTMLElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const composerForm = useRef<HTMLFormElement>(null);
-  const questionAnchor = useRef<HTMLDivElement>(null);
   const lessonFocus = useRef<{ courseId: string; lessonId?: string; target?: string | null }>(null);
   const [lessonMotion, setLessonMotion] = useState<{ lessonId: string; direction: "next" | "previous" } | null>(null);
   const [newCourseOpen, setNewCourseOpen] = useState(false);
@@ -70,7 +69,8 @@ export function App() {
   const [revisionId, setRevisionId] = useState<string>();
   const [revisionIds, setRevisionIds] = useState<string[]>([]);
   const glass = useGlassChrome(work.studying);
-  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [chatLesson, setChatLesson] = useState("");
+  const chatOpen = Boolean(lesson && chatLesson === lesson.id && work.studying);
   const [addOpen, setAddOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -90,7 +90,7 @@ export function App() {
   const openingPractice = readyLesson?.activities.findIndex((activity) => getRelativityExample(activity.html)) ?? -1;
   const upcoming = slot.build?.outline?.lessons.slice(settledCount ?? slot.build.ready) ?? [];
   const hasBuildControl = Boolean(slot.build?.paced) && (slot.busy || slot.waiting || buildPaused);
-  const finishingAll = Boolean(course?.buildFinishing) && slot.busy;
+  const finishingAll = Boolean(course?.buildFinishing);
   const buildActions = [];
   if (hasBuildControl && !finishingAll) buildActions.push({ label: "Build all lessons", run: work.finishBuild });
   if (buildPaused) buildActions.push({ label: course?.buildState === "stopped" ? "Resume build" : "Retry build", run: work.retryBuild });
@@ -104,7 +104,8 @@ export function App() {
   const buildNotice = work.queuedExtension ? "Extra lessons queued" : buildPaused || slot.waiting ? slot.status : "";
   const nextLesson = index > 0 ? lessons[index - 1] : undefined;
   const draft = work.conversation.draft;
-  const questionPending = Boolean(work.conversation.pending);
+
+  useEffect(installIconTooltips, []);
 
   useEffect(() => {
     if (!saveStatus) return;
@@ -118,16 +119,10 @@ export function App() {
   }, [work.studying, work.selectedKey, lesson?.id]);
 
   useEffect(() => {
-    if (!work.conversation.pending) return;
-    questionAnchor.current?.scrollIntoView({ block: "nearest" });
-  }, [work.conversation.pending]);
-
-  useEffect(() => {
     if (work.studying) {
       void loadLessonContent().catch(() => {});
     } else {
       voice.stop();
-      setMemoryOpen(false);
       setAddOpen(false);
       setQuizOpen(false);
       setSavedOpen(false);
@@ -137,6 +132,7 @@ export function App() {
 
   function openLibrary() {
     setSettingsOpen(false);
+    setChatLesson("");
     work.openLibrary();
     requestAnimationFrame(() => document.getElementById("library-title")?.focus({ preventScroll: true }));
   }
@@ -165,7 +161,7 @@ export function App() {
     setSaveStatus("");
     voice.stop();
     voice.clearError();
-    setMemoryOpen(false);
+    setChatLesson("");
     setAddOpen(false);
     const destination = lessonId ? lessons.findIndex((item) => item.id === lessonId) : -1;
     setLessonMotion(animate && lessonId && id === work.selectedKey && destination >= 0 && index >= 0 && destination !== index
@@ -179,7 +175,7 @@ export function App() {
     if (!question.trim() || slot.loading || work.queuedExtension) return;
     voice.stop();
     voice.clearError();
-    setMemoryOpen(false);
+    setChatLesson("");
     setAddOpen(false);
     void work.ask(question);
   }
@@ -258,31 +254,29 @@ export function App() {
   }
 
   const page = work.studying ? "study" : "library";
-  return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page}>
+  return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page} data-tutor-open={chatOpen || undefined}>
+    <style>{reviewActionStyle}</style>
     <a className="skip-link" href={work.studying ? "#study-main" : "#library-title"}>Skip to content</a>
     {work.studying && <header className="top-bar workspace-bar">
       <div className="workspace-controls">
         <div className="workspace-brand">
-          <a className="dashboard-back glass-surface" data-glass href="/" aria-label="Back to dashboard" title="Back to dashboard" onClick={(event) => {
+          <a className="dashboard-back glass-surface" data-control="glass" data-glass href="/" aria-label="Back to dashboard" title="Back to dashboard" onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           openLibrary();
           }}><ArrowLeft size={19} aria-hidden="true" /></a>
         </div>
         <LessonPicker lessons={lessons} upcoming={revision ? [] : upcoming} lessonId={lesson?.id} building={building}
+          onNext={nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined}
           buildActions={buildActions} notice={buildNotice}
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
-        <div className="workspace-actions">
-          {course && <div className="workspace-lesson-actions glass-surface" data-glass>
+        <div className="workspace-actions" inert={chatOpen} aria-hidden={chatOpen || undefined}>
+          {course && <div className="workspace-lesson-actions">
             <SoundButton enabled={sound.enabled} onClick={toggleSound} />
-            <button type="button" className="icon-button" aria-label="Course memory" title="Course memory" disabled={isLoading}
-              onClick={(event) => openFromButton(event, () => setMemoryOpen(true))}><Layers3 size={18} /></button>
-            <button type="button" className="icon-button" aria-label="Saved" title="Saved" disabled={isLoading}
+            <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved" disabled={isLoading}
               onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
-            <button type="button" className="icon-button" aria-label="Course quiz" title="Course quiz" disabled={isLoading || !lessons.length}
-              onClick={(event) => openFromButton(event, () => setQuizOpen(true))}><ClipboardCheck size={19} /></button>
-            {readyLesson && <button className="icon-button study-add-lesson" type="button" onClick={(event) => openFromButton(event, () => setAddOpen(true))}
-              disabled={work.queuedExtension || isLoading} aria-label="Add lessons" aria-haspopup="dialog" title="Add lessons"><Plus size={20} /></button>}
+            <LessonActions disabled={isLoading || !lessons.length} canAdd={Boolean(readyLesson) && !work.queuedExtension}
+              onAdd={() => setAddOpen(true)} onQuiz={() => setQuizOpen(true)} />
             </div>}
         </div>
       </div>
@@ -305,20 +299,27 @@ export function App() {
               {openingLesson ? <LessonSkeleton /> : hasLesson ? <Suspense key={lesson?.id} fallback={<LessonSkeleton />}><div className="lesson-flow"
                 data-motion={lessonMotion?.lessonId === lesson?.id ? lessonMotion?.direction : undefined}>
                 <h1 ref={focusLesson} tabIndex={-1} dir={lessonDirection}><BidiText text={lessonTitleText} direction={lessonDirection} /></h1>
-                {lesson?.body && <LessonContent lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} language={lessonLanguage}
+                {lesson?.body && <LessonContent onReview={(prompt, answer, output) => {
+                  setChatLesson(lesson.id);
+                  return work.reviewTask(lesson, prompt, answer, output);
+                }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
                   references={slot.data?.references?.map(({ url }) => url)}
                   target={savedTarget} onSave={readyLesson ? save : undefined} onQuickSave={readyLesson ? quickSave : undefined}
                   practice={readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
                     <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
+                      onCoach={(target, index, input, signal) => {
+                        setChatLesson(target.id);
+                        return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
+                      }}
                       onQuickSave={quickSave} onSpeak={voice.speak} />) : undefined} />}
-                {readyLesson && <LessonQuestions lesson={readyLesson} language={lessonLanguage} actions={work} onSpeak={voice.speak} pending={work.conversation.pending}
-                  preview={work.conversation.preview} anchor={questionAnchor} />}
                 {readyLesson && <footer className="lesson-finish">
                   {work.practice.busy && <span className="inline-status" role="status"><LoaderGrid />Preparing activity</span>}
                   {work.practice.error && <span className="inline-status" role="alert">{work.practice.error}</span>}
-                  <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)} lang={lessonLanguage}
-                    onChange={(completed) => work.setLessonCompleted(readyLesson, completed)} />
+                  <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)}
+                    buildingNext={!nextLesson && !revision && (work.queuedExtension || (Boolean(building) && (!slot.build?.outline || upcoming.length > 0)))}
+                    onChange={completed => work.setLessonCompleted(readyLesson, completed)}
+                    onNext={nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />
                 </footer>}
               </div></Suspense> : buildPaused ? <h1 dir={readingDirection(courseName)}><BidiText text={courseName} /></h1> :
                 <div className="first-lesson">
@@ -331,38 +332,17 @@ export function App() {
             </div>
           </section>
           <div className="composer-dock" ref={glass.dock}>
-            <GlassLens target={composerForm} />
+
             {slot.error && <div className="composer-error" role="alert">
               <CircleAlert size={17} /><span>{slot.error}</span>
               {slot.retry && <button type="button" className="subtle-button" onClick={() => ask(slot.retry)}>Retry</button>}
               <button type="button" className="icon-button" aria-label="Dismiss message" onClick={work.clearError}><X size={16} /></button>
             </div>}
-            {work.conversation.error && <div className="composer-error" role="alert"><CircleAlert size={17} /><span>{work.conversation.error}</span></div>}
             {voice.error && <div className="composer-error" role="status"><CircleAlert size={17} /><span>{voice.error}</span></div>}
             {readyLesson && <div className="composer-row">
-              <form ref={composerForm} className="composer glass-surface" data-glass
-                onClick={(event) => { if (event.target === event.currentTarget) composer.current?.focus(); }}
-                onSubmit={(event) => { event.preventDefault(); sendQuestion(); }}>
-                <TextareaAutosize ref={composer} minRows={1} maxRows={5} dir="auto" aria-label="Ask about this lesson"
-                  placeholder="Ask about this lesson…" maxLength={3500}
-                  value={draft} onChange={(event) => work.updateQuestion(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.altKey && event.key === "ArrowRight" && !draft && nextLesson && course && !isLoading) {
-                      event.preventDefault();
-                      open(course.id, nextLesson.id);
-                      return;
-                    }
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                      event.preventDefault();
-                      sendQuestion();
-                    }
-                  }} />
-
-                <button className="send-button" type="submit" aria-label="Send lesson question"
-                  disabled={isLoading || questionPending || !draft.trim()}>{questionPending ? <LoaderGrid /> : <ArrowUp size={20} />}</button>
-              </form>
+              <TutorLauncher working={Boolean(work.conversation.pending)} open={chatOpen} motion={preferences.motion} onOpen={() => setChatLesson(readyLesson.id)} />
               {nextLesson && course && <button className="continue-button composer-next glass-surface" data-glass type="button"
-                disabled={isLoading} aria-label="Next lesson" aria-keyshortcuts="Alt+ArrowRight" title="Next lesson · Alt + Right Arrow" onClick={(event) => open(course.id, nextLesson.id, null, event.detail > 0)}>
+                disabled={isLoading} aria-label="Next lesson" aria-keyshortcuts="Alt+ArrowRight" title="Next lesson · Alt + Right Arrow" onClick={() => open(course.id, nextLesson.id, null, preferences.motion)}>
                 <span>Next lesson</span><ArrowRight size={17} />
               </button>}
             </div>}
@@ -370,6 +350,9 @@ export function App() {
         </main>
       </div>
     </div>}
+    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} open={chatOpen} onClose={() => setChatLesson("")}
+      conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
+      onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
     <Dialog title="Settings" className="workspace-settings-dialog" open={!work.studying && settingsOpen} onClose={() => setSettingsOpen(false)}>
       {settingsOpen && <Suspense fallback={<p className="settings-status" role="status">Opening settings…</p>}>
         <WorkspaceSettings settings={preferences} onChange={setPreferences} />
@@ -379,6 +362,7 @@ export function App() {
       draft={plans.drafts.find((draft) => draft.id === activePlanId)} onClose={() => setNewCourseOpen(false)}
       parents={work.courses.filter(({ lessonCount }) => lessonCount > 0)}
       parentCourseId={parentCourseId} onParentChange={setParentCourseId}
+      onDirect={(goal, options) => plans.buildDirect(activePlanId, goal, options, parentCourseId)}
       onPreview={(goal, options, refinement) => plans.preview(activePlanId, goal, options, refinement, parentCourseId)}
       onApprove={() => plans.approve(activePlanId)} onAfterClose={() => {
         if (document.activeElement !== document.body) return;
@@ -392,16 +376,6 @@ export function App() {
     {course && <CourseQuiz key={"quiz-" + course.id} courseId={course.id} lessonCount={lessons.length}
       language="en" open={work.studying && quizOpen}
       onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
-    <Dialog title="Course memory" open={work.studying && memoryOpen} onClose={() => setMemoryOpen(false)}
-      onAfterClose={() => runDialogAction(memoryAction)}>
-      {memoryOpen && <Suspense fallback={<p className="dialog-empty" role="status">Opening course memory…</p>}><CourseMemory key={work.selectedKey} memory={work.memory} courseId={course?.id}
-        onEvidence={(id) => {
-          if (!course) return;
-          memoryAction.current = () => open(course.id, id);
-          setMemoryOpen(false);
-        }}
-        onForget={work.forget} /></Suspense>}
-    </Dialog>
     <Dialog title="Saved" lang={lessonLanguage}
       className="saved-dialog" open={Boolean(course && savedOpen)} onClose={() => setSavedOpen(false)}
       onAfterClose={() => runDialogAction(savedAction)}>
@@ -424,6 +398,7 @@ export function App() {
         <button type="submit" form="add-lesson-form" className="primary-button" disabled={!slot.draft.trim() || work.queuedExtension}>Add lessons</button>
       </div>
     }>
+      {addOpen && course && <ProposalPanel courseId={course.id} canSuggest={Boolean(work.memory.evidence?.some(item => !item.correct))} />}
       <form id="add-lesson-form" className="add-lessons-form" onSubmit={(event) => { event.preventDefault(); ask(slot.draft); }}>
         {(slot.busy || slot.waiting) && <p className="dialog-empty">These lessons will start after the current plan.</p>}
         <label htmlFor="add-lesson-topic">What should this course cover next?</label>

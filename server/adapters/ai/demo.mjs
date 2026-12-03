@@ -315,8 +315,15 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
       topicFor(lesson.title ?? "") === "art" ? demoArtScene : exercise(/\bVec\b|Rust/i.test(prompt));
   } else if (prompt.includes("unscored")) {
     result = '{"verdict":"met","feedback":"The reasoning matches the rule.","hint":"Try the same rule on a new example."}';
-  } else result = "A difference measures the amount of change. Test it on a fresh example." +
-    (reference ? "\n\n[Read the course source](" + reference + ")" : "");
+  } else {
+    const study = JSON.parse(prompt.match(/^Study context: (\{.+\})$/m)?.[1] ?? "{}");
+    const question = prompt.match(/^Learner asks: (.*)$/m)?.[1] ?? "";
+    const passage = study.lesson?.body?.split(/\n\s*\n/).find(part =>
+      part.length >= 30 && !/^\s*(?:#|<!--|```|\|)/.test(part));
+    const reply = /difference|increase|decrease/i.test(question) ? "A difference measures the amount of change. Test it on a fresh example." :
+      passage ? "From this lesson:\n\n" + passage.slice(0, 550) : "Try applying the lesson’s example with one value changed. What do you expect to happen?";
+    result = reply + (reference ? "\n\n[Read the course source](" + reference + ")" : "");
+  }
   if (process.env.ANY_DEMO_DELAY_MS) {
     const { setTimeout } = await import("node:timers/promises");
     await setTimeout(Number(process.env.ANY_DEMO_DELAY_MS), undefined, { signal });

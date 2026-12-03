@@ -108,8 +108,8 @@ const style = `
   .recipe .reading-verdicts,.recipe .reading-nav { display:flex; gap:.35rem; flex-wrap:wrap; }
   .recipe .reading-nav { margin-inline-start:auto; }
   .recipe[data-scene-kind=reading-evidence] > [data-any-result] { padding:0; background:transparent; min-block-size:0; }
-  .recipe .reading-feedback { display:grid; gap:.32rem; border-inline-start:2px solid #e7bf85; padding:.48rem .62rem; }
-  .recipe .reading-feedback[data-reading-state=supported] { border-color:#9bdac2; }
+  .recipe .reading-feedback { display:grid; gap:.32rem; border-inline-start:2px solid var(--notice-line); padding:.48rem .62rem; }
+  .recipe .reading-feedback[data-reading-state=supported] { border-color:var(--brand-ice); }
   .recipe .reading-answer { color:#d7f4e8; font-weight:750; }
   .recipe .reading-witness { font-size:.82rem; color:#c5d5df; }
 `;

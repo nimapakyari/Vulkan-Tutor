@@ -8,7 +8,7 @@ const libraryGuide = Object.entries(activityLibraries).map(([key, item]) =>
 
 export const practiceInstructions = `
 ## Output
-Start each activity with :::activity {"title":"short localized title","skill":"stable specific skill name"} on its own line. Write one HTML fragment with inline <style> and a classic <script> after the markup. End on a line containing :::end. Write instructions, controls, feedback and accessible names in English. Reuse the skill identifier when reviewing it.
+Start each activity with :::activity {"title":"short title","skill":"specific skill","interaction":{"steps":[...]}} on its own line. Write one HTML fragment with inline <style> and a classic <script> after the markup. End on a line containing :::end. Write instructions, controls, feedback and accessible names in English. Reuse the skill identifier when reviewing it.
 
 ## Visual and interaction hierarchy
 Pick one focal task based on the lesson, such as a graph to inspect, a trace to step through, or a decision with consequences. Start with the situation and the learner's next action. The host displays the activity title. Within each step, put the visual or prompt first, then the inputs and primary action, then feedback next to the action. Keep hints, reset and worked solutions subordinate. Emphasize a single primary action using data-any-primary or --primary and --on-primary. Show progress only when there are multiple meaningful steps.
@@ -17,9 +17,10 @@ Make the first task reachable at 540px. At 286px, keep the reading order, stack 
 For Hint, update a nearby persistent region below the action row and keep the trigger and answer DOM nodes mounted. Preserve focus, answer text and scroll position. Reserve room for short feedback and hints. Avoid smooth scrolling, viewport-based heights, and transitions on layout properties. Use a brief opacity change for a hint only if it helps; keep it instant with reduced motion.
 
 ## Runtime
-HTML, CSS, SVG, Canvas and Web Audio are available. Optional local libraries: ${libraryGuide}. Declare requested IDs in the activity metadata as "libraries": ["d3"]. Use their documented globals. Provide a non-WebGL fallback if using Three.js. Keep assets local and avoid remote calls or links.
+Use a slider for a quantity that can vary across a range. Use labeled choices or a select for named states, recorded data points or an ordered sequence. If Previous and Next already navigate the sequence, add a jump control only when there are enough steps to make jumping useful. Give each visible control a distinct job that helps the learner complete the task.
+Prefer a minimal, readable 2D model. Keep fixed landmarks fixed as the learner edits. Use a single viewBox with clear margins; ensure hit targets remain reachable in overlapping layers. For direct manipulation capture the pointer and convert client coordinates with the inverse screen transform. Provide a keyboard alternative. Use an actual equation, dated evidence or tuned pitches when the subject requires them. Label a schematic or simplified model and its assumptions. Verify an initial and a changed result against an independently computed example. HTML, CSS, SVG, Canvas and Web Audio are available. Optional local libraries: ${libraryGuide}. Declare requested IDs in the activity metadata as "libraries": ["d3"]. Use their documented globals. Provide a non-WebGL fallback if using Three.js. Keep assets local and avoid remote calls or links.
 If an activity includes an optional check, use native forms or a type="button" Check control. Keep the answer visible. Show feedback in a nearby live region for blank, wrong and correct answers. Grade locally using window.any.check({question,answer,expected,mode,hint,misconception}); accepted values may be a string or an array. Mark hint or solution use with window.any.markHelp.
-For an open response, explicitly invoke window.any.coach({prompt,answer,rubric}), show checking state, then present the returned feedback or a retry. Restore controls on failure. Use window.any.speak(text) for optional audio, window.any.initialState and window.any.saveState(state) for meaningful progress, and window.any.download({filename,text}) for an explicit learner download of text, Markdown, CSV or JSON.
+For an open response use one button labelled "Review my answer" marked data-ai-review. Keep hints or extra tools in a secondary disclosure when controls crowd the task. On review explicitly invoke window.any.coach({prompt,answer,rubric}), show checking state and let the lesson tutor display the submission and its feedback. Allow a retry on failure. Restore controls on failure. Use window.any.speak(text) for optional audio, window.any.initialState and window.any.saveState(state) for meaningful progress, and window.any.download({filename,text}) for an explicit learner download of text, Markdown, CSV or JSON.
 Check every control and verify the script against its markup. Use getElementById or querySelector for a stable activity root. Output only activity blocks and use no tools.
 `;
 
@@ -113,7 +114,8 @@ export function checkTeachingScene(activity) {
   const words = inspect(root).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c-]*/gu) ?? [];
   if (!visualNodes.size) throw new Error("The figure must teach through a visible object, diagram or image.");
   if (words.length > 36) throw new Error("Keep visible copy outside the figure and code within 36 words.");
-  if (!activity.interaction?.steps.some((step) => step.verify.some(({ target }) => measuredIds.has(target)))) {
+  if (!activity.interaction?.steps.length) throw new Error('Include "interaction":{"steps":[...]} on the :::activity line with a reachable action and expected result.');
+  if (!activity.interaction.steps.some((step) => step.verify.some(({ target }) => measuredIds.has(target)))) {
     throw new Error("Verify a visual or result inside the scene after the learner acts.");
   }
 }

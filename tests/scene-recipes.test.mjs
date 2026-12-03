@@ -10,7 +10,7 @@ import { createPracticeBuilder } from "../server/modules/practice/builder.mjs";
 import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
 import { rcState, rcVoltage } from "../server/modules/practice/recipeRc.mjs";
 import { chartVisual, circularOrbitRadius, traceLight } from "../server/modules/practice/recipeVisuals.mjs";
-import { guitarPitch, guitarPositions } from "../shared/practice/fretboard.ts";
+import { midiPitch, guitarPositions } from "../shared/practice/fretboard.ts";
 import { demoGroupedLanguage } from "../server/adapters/ai/demoLanguage.mjs";
 import { demoWordLesson } from "../server/adapters/ai/demoWords.mjs";
 import { blendSurround, contextPalettes } from "../server/modules/practice/recipeColorContext.mjs";
@@ -23,6 +23,24 @@ const chart = {
 const make = (kind, fields) => ({ v: 1, lang: "en", kind, title: "Explore " + kind, ...fields });
 const dialogue = demoRecipe("dialogue", "Polite Requests");
 const fixtures = [
+  make("illustration", { task: "Blend a sample and read each share.", layers: [
+    { shape: "bottle", box: [70, 8, 60, 99], color: "#bba675", finish: "glass" },
+  ], mix: { layer: 0, unit: "g", parts: [{ name: "Oil", color: "#cc9765", max: 20, start: 5 },
+    { name: "Carrier", color: "#cdb396", max: 30, start: 10 }] } }),
+  make("illustration", { task: "Alter just the opening.", layers: [
+    { shape: "profile", profile: [[0, 0], [20, 100], [100, 50]], box: [58, 8, 84, 100], color: "#769c93", finish: "fabric" },
+  ], shapeEdit: { layer: 0, station: 2, fullWidth: 42, unit: "cm", label: "Opening width" } }),
+  make("illustration", { task: "Edit the landing and replay the action.", layers: [
+    { shape: "figure", box: [72, 22, 52, 83], color: "#ad775c" },
+  ], frames: [{ name: "Push off", note: "The body compresses.", poses: [[0, 0, 3, 0, 1.15, .82]] },
+    { name: "Jump", note: "The body extends upward.", poses: [[0, 3, -9, -4]] }],
+    adjust: { layer: 0, label: "Stretch", property: "height", range: [-24, 24] } }),
+  make("illustration", { task: "Inspect both instruments.", layers: [
+    { shape: "icon:Thermometer", box: [44, 15, 34, 88], color: "#877080" },
+    { shape: "icon:Gauge", box: [106, 20, 66, 70], color: "#417b72" },
+  ], spots: [{ layer: 0, label: "Temperature", finding: "Temperature is stable." },
+    { layer: 1, label: "Pressure", finding: "Pressure has fallen since the last reading." }] }),
+
   ...studioPresets.map((preset) => make("studio", { preset, title: "Studio: " + preset, prompt: "Change one setting and compare the result." })),
   make("studio", { preset: "target-acquisition", target: { distance: 192, width: 24 }, prompt: "Compare clickable widths at 192 pixels." }),
   make("studio", { preset: "feedback-flow", prompt: "Compare how both interfaces handle a booking.", flow: {
@@ -223,7 +241,7 @@ describe("the lesson recipe path", () => {
     expect(at(3, 2)).toMatchObject({ note: "A3", hz: 220 });
     expect(at(3, 4)).toMatchObject({ note: "B3", hz: at(2, 0).hz });
     expect(at(3, 5).note).toBe("C4");
-    expect(guitarPitch(69).hz).toBe(440);
+    expect(midiPitch(69).hz).toBe(440);
     expect(sceneRecipeSchema.safeParse({ ...demoRecipe("fretboard", "", "en"), reference: { string: 6, fret: 0 } }).success).toBe(false);
     expect(sceneRecipeSchema.safeParse({ ...demoRecipe("fretboard", "", "en"), firstFret: 6, reference: { string: 6, fret: 5 } }).success).toBe(false);
   });
@@ -310,7 +328,7 @@ describe("the lesson recipe path", () => {
     const directive = "\n:::scene " + JSON.stringify(dialogue);
     expect(previewCourseSection(raw + directive, 1)).toBe(body);
     expect(readCourseLessonBlocks(raw + directive + "\n:::end").get(1)).toEqual({ body, recipe: dialogue });
-    expect(readCourseLessonBlocks(raw + "\n:::scene {broken}\n:::end").get(1)).toEqual({ body, recipe: undefined });
+    expect(readCourseLessonBlocks(raw + "\n:::scene {broken}\n:::end").get(1)).toEqual({ body, recipe: undefined, recipeIssue: "Return valid JSON for the scene." });
     expect(readCourseLessonBlocks(raw + directive + directive + "\n:::end").get(1)?.recipe).toBeUndefined();
   });
 

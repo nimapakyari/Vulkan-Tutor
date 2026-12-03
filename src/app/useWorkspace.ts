@@ -6,7 +6,7 @@ import { useGenerationFeed } from "../features/courses/useGenerationFeed";
 import { useBuildActivity } from "../features/courses/useBuildActivity";
 import { json, post } from "./apiClient";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Attempt, Bootstrap, CoachingRequest, CoachingResult, Course, CourseBuild, CourseView, Lesson, Memory } from "../types";
+import type { Attempt, Bootstrap, CoachingRequest, CoachingResult, Course, CourseBuild, CourseView, Lesson, LessonQuestion, Memory } from "../types";
 import { activeBuild, courseLocked, pendingBuildRequests, rememberBuildRequest, requestCourseId, withPendingBuilds, type BuildRequest } from "../features/courses/buildRequests";
 
 export const newCourseKey = ":new";
@@ -42,7 +42,6 @@ export function useWorkspace() {
   const feedRevision = useRef(0);
   const viewRequests = useRef(new Map<string, number>());
   const deletedCourses = useRef(new Set<string>());
-  const initialBuilds = useRef(new Set(outbox.filter((request) => request.outline).map((request) => request.requestId)));
   const listedCourses = withPendingBuilds(courses, outbox);
   const currentCourse = listedCourses.find((course) => course.id === selectedKey);
   const savedSlot = slots[selectedKey] ?? emptySlot;
@@ -58,9 +57,7 @@ export function useWorkspace() {
   const lessonId = savedSlot.lesson?.id ?? "";
   const activeStudyBuild = studying && (busy || waiting) && currentCourse?.buildSettled != null &&
     !currentCourse.buildFinishing ? currentCourse.buildId : null;
-  const firstBuilds = listedCourses.filter((item) => item.buildId && initialBuilds.current.has(item.buildId) &&
-    item.buildSettled === 0 && !item.buildFinishing && activeBuild(item.buildState)).map((item) => item.buildId).join(",");
-  useBuildActivity(activeStudyBuild, lessonId, firstBuilds);
+  useBuildActivity(activeStudyBuild, lessonId);
 
   function patch(key: string, change: Partial<Slot> | ((current: Slot) => Partial<Slot>)) {
     setSlots((previous) => {
@@ -182,10 +179,17 @@ export function useWorkspace() {
         if (courseFromUrl() === id) navigate(null, true);
         return;
       }
-      patch(id, (current) => ({
-        data: view, build: view.build, lesson: view.lesson, loading: false,
-        activity: current.lesson?.id === view.lesson?.id ? current.activity : 0,
-      }));
+      patch(id, current => {
+        let lesson = view.lesson;
+        if (lesson && current.lesson?.id === lesson.id) {
+          // A build refresh may have started before an exercise review finished.
+          const serverIds = new Set(lesson.questions.map(turn => turn.id));
+          const newer = current.lesson.questions.filter(turn => !serverIds.has(turn.id));
+          if (newer.length) lesson = { ...lesson, questions: [...lesson.questions, ...newer].sort((a, b) => a.created - b.created) };
+        }
+        return { data: { ...view, lesson }, build: view.build, lesson, loading: false,
+          activity: current.lesson?.id === lesson?.id ? current.activity : 0 };
+      });
       if (selected.current === id && page.current) {
         rememberLesson(id, view.lesson?.id);
         if (view.lesson && lessonId && interactive) {
@@ -241,13 +245,12 @@ export function useWorkspace() {
     }
   }
 
-  function createCourse(text: string, options: CourseOptions, outline: CourseOutline, requestId: string, parentCourseId?: string) {
+  function createCourse(text: string, options: CourseOptions, outline: CourseOutline | undefined, requestId: string, parentCourseId?: string) {
     const request: BuildRequest = { requestId, question: text.trim(), created: Date.now(), options, outline, parentCourseId };
     return enqueueBuild(request);
   }
 
   function enqueueBuild(request: BuildRequest) {
-    if (request.outline) initialBuilds.current.add(request.requestId);
     rememberBuildRequest(request, false);
     setOutbox((previous) => [...previous, request]);
     return sendBuild(request);
@@ -309,7 +312,6 @@ export function useWorkspace() {
     try {
       const path = "/api/course-builds/" + encodeURIComponent(job);
       const wakeFirst = action === "retry" && item?.buildState === "waiting" && (!item.lessonCount || item.buildSettled === 0);
-      if (action === "retry" && item?.buildSettled === 0) initialBuilds.current.add(job);
       if (wakeFirst) {
         const response = await fetch(path + "/activity", post({}));
         if (!response.ok) throw new Error("This course could not resume. Try again.");
@@ -325,7 +327,7 @@ export function useWorkspace() {
     }
   }
 
-  function updateLesson(lesson: Lesson, update: (current: Lesson) => Lesson, activity?: number) {
+  function updateLesson(lesson: Pick<Lesson, "id" | "courseId">, update: (current: Lesson) => Lesson, activity?: number) {
     patch(lesson.courseId, (value) => {
       if (value.lesson?.id !== lesson.id) return {};
       const next = update(value.lesson);
@@ -334,6 +336,13 @@ export function useWorkspace() {
         data: value.data ? { ...value.data, lesson: next } : null,
         activity: activity ?? value.activity,
       };
+    });
+  }
+
+  function addTurn(lesson: Pick<Lesson, "id" | "courseId">, turn: LessonQuestion) {
+    void queryClient.invalidateQueries({ queryKey: ["course-view", lesson.courseId], refetchType: "none" });
+    updateLesson(lesson, current => current.questions.some(item => item.id === turn.id) ? current : {
+      ...current, questions: [...current.questions, turn].sort((a, b) => a.created - b.created),
     });
   }
 
@@ -375,18 +384,15 @@ export function useWorkspace() {
   }
 
   async function coach(lesson: Pick<Lesson, "id" | "courseId" | "activities">, index: number, request: CoachingRequest, signal?: AbortSignal) {
-    const data = await json<{ result: CoachingResult; memory: Memory }>("/api/coach", post({
+    const data = await json<{ result: CoachingResult; turn: LessonQuestion; memory: Memory }>("/api/coach", post({
       lessonId: lesson.id, activityIndex: index, activityId: lesson.activities[index]?.id, ...request,
     }, signal));
     applyMemory(lesson.courseId, data.memory);
+    addTurn(lesson, data.turn);
     return data.result;
   }
 
-  async function forget(id: number) {
-    const courseId = selected.current;
-    const result = await json<{ memory: Memory }>("/api/course/" + encodeURIComponent(courseId) + "/memory/" + id, { method: "DELETE" });
-    applyMemory(courseId, result.memory);
-  }
+
 
   async function deleteCourse(id: string) {
     const result = await json<{ courses: Course[] }>("/api/course/" + encodeURIComponent(id), { method: "DELETE" });
@@ -406,13 +412,21 @@ export function useWorkspace() {
     return true;
   }
 
-  const conversation = useLessonConversation(lessonId, updateLesson, applyMemory);
+  const conversation = useLessonConversation(lessonId, addTurn, applyMemory);
+  async function reviewTask(lesson: Lesson, prompt: string, draft: string, output: string) {
+    await conversation.review(lesson.id, draft, async () => {
+      const { turn } = await json<{ turn: LessonQuestion }>("/api/lesson-question", post({
+        lessonId: lesson.id, question: "Review my answer", exercise: { intent: "review", prompt, draft, output },
+      }));
+      addTurn(lesson, turn);
+    });
+  }
   const practice = useLessonPractice(savedSlot.lesson, studying, updateLesson);
 
   return {
-    ...conversation, ...practice, courses: listedCourses, selectedKey, slot, studying, localVoice, initializing, libraryError, createCourse, ask, openCourse, enterCourse,
+    ...conversation, ...practice, reviewTask, addTurn, courses: listedCourses, selectedKey, slot, studying, localVoice, initializing, libraryError, createCourse, ask, openCourse, enterCourse,
     queuedExtension: outbox.some((request) => request.courseId === selectedKey),
-    openLibrary: () => navigate(null), record, coach, forget, deleteCourse, setLessonCompleted,
+    openLibrary: () => navigate(null), record, coach, deleteCourse, setLessonCompleted,
     applyLibraryBuild: (course: Course) => {
       feedRevision.current++;
       setCourses((previous) => previous.map((item) => item.id === course.id ? course : item));

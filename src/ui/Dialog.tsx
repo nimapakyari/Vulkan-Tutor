@@ -3,12 +3,22 @@ import { X } from "lucide-react";
 
 type Props = {
   title: ReactNode; open: boolean; onClose: () => void; onAfterClose?: () => void; children: ReactNode;
-  descriptionId?: string; busy?: boolean; className?: string; lang?: "en"; footer?: ReactNode;
+  desktopPanel?: boolean; descriptionId?: string; busy?: boolean; className?: string; lang?: "en"; footer?: ReactNode;
 };
 
-export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, busy = false, className = "", lang, footer }: Props) {
+export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, desktopPanel = false, busy = false, className = "", lang, footer }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [wide, setWide] = useState(() => matchMedia("(min-width: 716px)").matches);
+  useLayoutEffect(() => {
+    if (!desktopPanel) return;
+    const viewport = matchMedia("(min-width: 716px)");
+    const update = () => setWide(viewport.matches);
+    update();
+    viewport.addEventListener("change", update);
+    return () => viewport.removeEventListener("change", update);
+  }, [desktopPanel]);
+  const modeless = desktopPanel && wide;
   const trigger = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState<{ title: ReactNode; children: ReactNode; className: string; footer?: ReactNode } | null>(null);
   const actions = open ? footer : visible?.footer;
@@ -23,9 +33,11 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
 
     if (open) {
       delete dialog.dataset.closing;
-      if (dialog.open) return;
-      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
+      if (dialog.open && dialog.matches(":modal") === !modeless) return;
+      if (dialog.open) dialog.close();
+      else trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (modeless) dialog.show();
+      else dialog.showModal();
       dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus({ preventScroll: true });
       return;
     }
@@ -37,17 +49,24 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     }
 
     dialog.dataset.closing = "";
-    const close = () => { if (dialog.open) dialog.close(); };
-    function end(event: TransitionEvent) {
-      if (event.target === dialog && event.propertyName === "opacity" && !event.pseudoElement) close();
-    }
-    dialog.addEventListener("transitionend", end);
-    const backup = window.setTimeout(close, 300);
-    return () => {
-      window.clearTimeout(backup);
-      dialog.removeEventListener("transitionend", end);
+    let interrupted = false;
+    const transitions = dialog.getAnimations().map(animation => animation.finished);
+    void Promise.allSettled(transitions).then(() => {
+      if (!interrupted && dialog.open) dialog.close();
+    });
+    return () => { interrupted = true; };
+  }, [open, modeless, desktopPanel]);
+
+  useLayoutEffect(() => {
+    if (!open || !modeless) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const activeLayer = (event.target as Element | null)?.closest?.('[role="menu"], dialog[open]');
+      if (!activeLayer || activeLayer === ref.current) onClose();
     };
-  }, [open]);
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open, modeless, onClose]);
 
   function finish() {
     if (ref.current?.open) return;
@@ -65,7 +84,7 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     lang={lang} dir={undefined}
     aria-labelledby={titleId} aria-describedby={descriptionId} onClose={finish}
     onCancel={(event) => { event.preventDefault(); if (!busy && open) onClose(); }}
-    onClick={(event) => { if (!busy && open && event.target === event.currentTarget) onClose(); }}>
+    onClick={(event) => { if (!desktopPanel && !busy && open && event.target === event.currentTarget) onClose(); }}>
     <div className="dialog-content" inert={!open}>
       <div className="dialog-header">
         <h2 id={titleId}>{open ? title : visible?.title}</h2>

@@ -64,8 +64,8 @@ export type Lesson = {
   version?: string;
 };
 
-export type QuestionPracticeResult = { state: "ready"; activity: Activity } | { state: "skipped"; reason: string };
-export type LessonQuestion = { id: string; question: string; answer: string; created: number;
+type QuestionPracticeResult = { state: "ready"; activity: Activity } | { state: "skipped"; reason: string };
+export type LessonQuestion = { exercise?: string | null; id: string; question: string; answer: string; created: number;
   practiceState?: QuestionPracticeResult["state"] | null };
 export type QuestionEvent =
   | { type: "text"; answer: string }
@@ -83,11 +83,11 @@ export type Attempt = {
 
 export type CoachingRequest = { prompt: string; answer: string; rubric: string;
   writing?: { focus: "task1" | "task2" | "grammar" | "short"; language: "en"; draftLanguage: "en" } };
-export type CoachingEdit = { original: string; revision: string; reason: string };
+type CoachingEdit = { original: string; revision: string; reason: string };
 export type CoachingResult = { verdict: "met" | "needs_work" | "unscored"; feedback: string; hint: string; edits?: CoachingEdit[] };
 
 export type LessonSummary = Pick<Lesson, "id" | "courseId" | "title" | "question" | "objective" | "completed">;
-export type PracticeStage = "observed" | "checking" | "needs_practice" | "improving" | "steady";
+type PracticeStage = "observed" | "checking" | "needs_practice" | "improving" | "steady";
 
 export type Memory = {
   evidence?: EvidenceRecord[];

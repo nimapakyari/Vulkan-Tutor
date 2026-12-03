@@ -297,7 +297,7 @@ const studioStyle = `
 .recipe .studio-results > span { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.28rem }
 .recipe .studio-results strong { font-variant-numeric:tabular-nums }
 .recipe .studio-targets { position:relative; min-block-size:clamp(105px,22vw,145px); }
-.recipe .studio-targets button:is(.studio-start,.studio-goal) { position:absolute; inset-block-start:50%; transform:translate(-50%,-50%); margin:0; color:#304578; background:#fff; border:1px solid #889dd1; border-radius:9px; }
+.recipe .studio-targets button:is(.studio-start,.studio-goal) { position:absolute; inset-block-start:50%; transform:translate(-50%,-50%); margin:0; color:var(--primary-hover); background:var(--surface-bright); border:1px solid var(--accent-line); border-radius:9px; }
 .recipe .studio-targets .studio-start { left:13.54167%; min-inline-size:0; inline-size:auto; padding:0 .36rem; min-block-size:44px; font-size:.69rem; }
 .recipe .studio-targets .studio-start[data-started] { background:#cfddf8; }
 .recipe .studio-targets .studio-goal { min-inline-size:0; min-block-size:44px; inline-size:var(--target-size); left:var(--target-center); padding:0; background:#9eb1e9; }
@@ -322,7 +322,7 @@ const studioStyle = `
 .recipe .studio-flow-form { display:grid; gap:.45rem; width:min(100%,22rem); padding:.85rem; border:1px solid #d2d9ed; border-radius:13px; background:#fcfdff; min-inline-size:0 }
 .recipe .studio-flow-form strong { font-size:.88rem; color:#283759; overflow-wrap:anywhere }
 .recipe .studio-flow-form small { line-height:1.35; color:#58678b; font-size:.74rem; display:block; }
-.recipe .studio-flow-form button { justify-self:start; background:#dce8fc; color:#334f84; border-radius:8px; min-block-size:43px; padding:.25rem .62rem; font-size:.78rem; font-weight:750; }
+.recipe .studio-flow-form button { justify-self:start; background:var(--accent-hover); color:var(--primary-hover); border-radius:8px; min-block-size:43px; padding:.25rem .62rem; font-size:.78rem; font-weight:750; }
 .recipe .studio-flow-form button[aria-disabled="true"] { opacity:.76; cursor:default; }
 .recipe .studio-flow-form p { min-block-size:1.2em; margin:0; color:#365e54; font-size:.76rem; font-weight:720; }
 .recipe .studio-flow-modes { display:flex; flex-wrap:wrap; gap:.42rem }

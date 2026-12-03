@@ -3,6 +3,8 @@ import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
 import { compileSceneRecipe } from "../practice/recipe.mjs";
 
+const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
+
 function publicView(view) {
   const lesson = view?.lesson;
   if (!lesson?.scenePlan) return view;
@@ -10,7 +12,10 @@ function publicView(view) {
   const activities = lesson.activities.map((activity, index) => {
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
-    if (source.kind === "canvas" && !activity.html.includes('data-canvas-layout="aligned"')) {
+    if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="aligned"')) ||
+        (source.kind === "worked" && !activity.html.includes('aria-label="Choose a practice step"')) ||
+        (discreteSceneKinds.has(source.kind) && !activity.html.includes("data-scene-step-picker")) ||
+        (source.kind === "orbit" && !activity.html.includes("data-scene-quantity"))) {
       try { return { ...activity, ...compileSceneRecipe(source) }; }
       catch { return activity; }
     }
@@ -18,7 +23,7 @@ function publicView(view) {
     const bookmarks = sceneBookmarks(source);
     return bookmarks ? { ...activity, recipe: { ...activity.recipe, bookmarks } } : activity;
   });
-  return { ...view, lesson: { ...lesson, activities, scenePlan: count > 1 ? { count } : lesson.scenePlan } };
+  return { ...view, lesson: { ...lesson, activities, scenePlan: { count: count ?? 1 } } };
 }
 
 export async function courseRoutes({ request, response, url, store, courseWorker, cancelStudy }) {

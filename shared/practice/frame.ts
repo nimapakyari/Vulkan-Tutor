@@ -1,3 +1,5 @@
+import { installIconTooltips } from "../ui/iconTooltips.ts";
+import { installReviewControls, reviewActionStyle, reviewLabel } from "./reviewControl.ts";
 import { fitDiagram } from "./fitDiagram.ts";
 import { practiceSkin } from "./skin.ts";
 import { checkPractice } from "./check.ts";
@@ -27,11 +29,12 @@ export function practiceDocument(source: string, token: string, initialState: un
     'html:root,html body,[data-any-activity-root]{background:transparent!important}',
     'html:root,html body{height:auto!important;min-height:0!important;scroll-behavior:auto!important}',
     'html:root[data-any-embedded]{overflow-y:hidden!important}',
+    'html[data-any-embedded] :is(#scene-worked-feedback,#scene-code-feedback,#register-feedback){display:none!important}',
     '[data-any-activity-root]{box-shadow:none!important;border-color:transparent!important;padding:0!important}',
     'button,input,select,textarea{font:inherit} button{cursor:pointer} button:disabled{cursor:default}',
-    ':where(button,input,textarea,select,[role=button]){transition:background-color 150ms ease-out,border-color 150ms ease-out}',
+    ':where(button,input,textarea,select,[role=button]){transition:background-color var(--press-duration) ease,border-color var(--press-duration) ease}',
     ':is(button,[role=button],input[type=submit]){animation:none!important}',
-    ':where(button:not(:disabled),[role=button]:not([aria-disabled=true])):active{scale:.97}',
+    ':where(button:not(:disabled),[role=button]:not([aria-disabled=true])):active{scale:var(--control-scale)}',
     ':where(input,textarea)::placeholder{color:var(--muted);opacity:1}',
     practiceSkin,
     teachingStage,
@@ -51,7 +54,9 @@ export function practiceDocument(source: string, token: string, initialState: un
     'const afterGesture=(kind,data)=>{if(recentGesture())send(kind,data)};',
     'const requests=new Map();let sequence=0;',
     'function coach(data){ if(!recentGesture())return Promise.reject(new Error("Choose Check answer to request feedback.")); return new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{requests.delete(id);reject(new Error("Feedback took too long. Try again."))},95000);requests.set(id,{resolve,reject,timer});send("coach",{id,data})}); }',
-    writingFeedback ? '(' + installWritingFeedback.toString() + ')(coach,' + maxCoachingAnswer + ');' : "",
+    writingFeedback ? '(' + installWritingFeedback.toString() + ')(coach,' + maxCoachingAnswer + ',' + JSON.stringify(reviewLabel) + ');' : "",
+    '(' + installIconTooltips.toString() + ')();',
+    '(' + installReviewControls.toString() + ')(' + JSON.stringify(reviewLabel) + ');',
     'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
@@ -64,9 +69,9 @@ export function practiceDocument(source: string, token: string, initialState: un
     'addEventListener("submit",event=>event.preventDefault(),true);',
     'let checkSequence=0;document.addEventListener("click",event=>{const button=event.target.closest?.("button,[role=button]");if(!event.isTrusted||!button||!/^(check|submit|validate|grade)(?:\\s|$)/i.test((button.getAttribute("aria-label")||button.textContent||"").trim()))return;const index=++checkSequence;send("check-notice","");const before=document.body.innerText;setTimeout(()=>{if(index!==checkSequence||requests.size||document.body.innerText!==before||button.hasAttribute("disabled"))return;const invalid=button.form&&!button.form.checkValidity();send("check-notice",invalid?"Complete the required fields, then check again.":"No feedback appeared. Try again or rebuild this practice.")},850)},true);',
     'let measuredFonts=false,lastHeight=0;function measure(force=false){const body=document.body;if(!measuredFonts||!body||!document.documentElement.clientWidth)return;const height=Math.ceil(Math.max(1,body.getBoundingClientRect().height,body.scrollHeight));if(force||height!==lastHeight){lastHeight=height;send("height",{pixels:height,interacted:recentGesture()})}}',
-    'document.addEventListener("DOMContentLoaded",()=>{document.fonts.ready.then(()=>{measuredFonts=true;new ResizeObserver(()=>measure()).observe(document.body);measure(true)})});',
+    'document.addEventListener("DOMContentLoaded",()=>{const show=()=>{if(!measuredFonts){measuredFonts=true;new ResizeObserver(()=>measure()).observe(document.body)}measure(true)};const fallback=setTimeout(show,800);document.fonts.ready.then(()=>{clearTimeout(fallback);show()})});',
     '})();', '(' + fitDiagram.toString() + ')();', ...enhancements.map((script) => '(' + script + ')();'), '</script>',
     ...libraries.map((bundle) => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>'),
-    '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, '</style></body></html>',
+    '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, '</style></body></html>',
   ].join("\n");
 }

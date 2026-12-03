@@ -132,23 +132,23 @@ const style = `
   .quiz-run #quiz-progress::before { content:""; display:block; width:var(--quiz-progress); height:100%; border-radius:6px; background:#a9e6d6; }
   .quiz-run #quiz-question { font-weight:760; font-size:clamp(1rem,4.5vw,1.26rem); white-space:pre-line; margin-block:.22rem .7rem; line-height:1.46; }
   .quiz-run .quiz-choice-bank { display:grid; grid-template-columns:1fr; gap:.48rem; }
-  .quiz-run button,.quiz-run input { min-block-size:44px; border:1px solid #637986; border-radius:10px; color:#e4eff2; background:#2a3745; }
-  .quiz-run button { font-weight:710; padding:.43rem .68rem; box-shadow:0 3px 0 #1c2934; }
+  .quiz-run button,.quiz-run input { min-block-size:44px; border:1px solid var(--disabled-ink); border-radius:10px; color:var(--rail); background:var(--ink); }
+  .quiz-run button { font-weight:710; padding:.43rem .68rem; box-shadow:0 3px 0 var(--ink); }
   .quiz-run .quiz-choice-bank button { display:flex; gap:.64rem; align-items:center; width:100%; text-align:start; }
   .quiz-run .quiz-choice-bank span { flex:none; min-inline-size:1.65rem; text-align:center; border-radius:5px; padding:.15rem; color:#cbd9e2; background:#1e2b34; font-size:.75rem; }
-  .quiz-run .quiz-choice-bank button[aria-pressed=true],.quiz-run .quiz-choice-bank button[data-key] { border-color:#9fe0d0; background:#294740; color:#d8f6ed; }
-  .quiz-run .quiz-choice-bank button[aria-pressed=true] span,.quiz-run .quiz-choice-bank button[data-key] span { color:#162e29; background:#b5eedf; }
-  .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) { border-color:#eabb8b; background:#493c34; color:#ffe2c7; }
-  .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) span { color:#3b2b23; background:#efca9f; }
-  .quiz-run button[aria-disabled=false]:hover,.quiz-run button:not([aria-disabled]):hover { border-color:#b6dedc; }
+  .quiz-run .quiz-choice-bank button[aria-pressed=true],.quiz-run .quiz-choice-bank button[data-key] { border-color:var(--brand-ice); background:var(--body-ink); color:var(--success-fill); }
+  .quiz-run .quiz-choice-bank button[aria-pressed=true] span,.quiz-run .quiz-choice-bank button[data-key] span { color:var(--ink); background:var(--brand-ice); }
+  .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) { border-color:var(--notice-line); background:var(--body-ink); color:var(--notice-fill); }
+  .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) span { color:var(--ink); background:var(--activity-line); }
+  .quiz-run button[aria-disabled=false]:hover,.quiz-run button:not([aria-disabled]):hover { border-color:var(--brand-ice); }
   .quiz-run #quiz-answer { width:100%; padding:.5rem .68rem; text-align:start; }
-  .quiz-run #quiz-feedback { display:grid; gap:.34rem; border-inline-start:2px solid #e9be8e; color:#e7eef4; padding:.5rem .68rem; font-size:.9rem; }
-  .quiz-run #quiz-feedback[data-result=correct] { border-color:#9bdac7; }
+  .quiz-run #quiz-feedback { display:grid; gap:.34rem; border-inline-start:2px solid var(--notice-line); color:var(--rail); padding:.5rem .68rem; font-size:.9rem; }
+  .quiz-run #quiz-feedback[data-result=correct] { border-color:var(--brand-ice); }
   .quiz-run #quiz-outcome { color:#ffdbaf; font-weight:780; }
-  .quiz-run #quiz-feedback[data-result=correct] #quiz-outcome { color:#b9eddf; }
+  .quiz-run #quiz-feedback[data-result=correct] #quiz-outcome { color:var(--brand-ice); }
   .quiz-run #quiz-key:empty,.quiz-run #quiz-reason:empty { display:none; }
   .quiz-run .quiz-run-actions { display:flex; gap:.5rem; flex-wrap:wrap; justify-content:end; min-block-size:45px; }
-  .quiz-run button.quiz-primary { background:#b8eddb; color:#182d28; border-color:#b8eddb; }
+  .quiz-run button.quiz-primary { background:var(--brand-ice); color:var(--ink); border-color:var(--brand-ice); }
   .quiz-run button:disabled { display:none; }
   .quiz-run #quiz-score { display:block; width:fit-content; font-size:2.1rem; color:#b7e7d9; font-weight:780; margin-bottom:.5rem; }
   .quiz-run #quiz-missed { padding-inline-start:1.2rem; }

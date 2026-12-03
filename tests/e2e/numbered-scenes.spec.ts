@@ -6,7 +6,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: /^(New course|Course plan)$/ });
+  const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach 20 train travel words in one lesson with one activity per word.");
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   const plan = dialog.getByRole("list", { name: "Planned lessons" });
@@ -42,7 +42,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await cards.first().scrollIntoViewIfNeeded();
   await expect(frame.locator("#word-example-1")).toBeVisible();
   const saved = page.waitForResponse(response => response.url().endsWith("/saved") && response.request().method() === "POST");
-  await cards.first().getByRole("button", { name: "Save word" }).click();
+  await clickActivity(cards.first().getByRole("button", { name: "Save word" }));
   expect((await (await saved).json()).item).toMatchObject({ category: "vocabulary", excerpt: "ticket", blockId: "activity-0",
     note: expect.stringContaining("I need a ticket to York.") });
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();

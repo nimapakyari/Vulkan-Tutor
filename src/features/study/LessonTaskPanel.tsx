@@ -1,23 +1,20 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { reviewLabel } from "../../../shared/practice/reviewControl";
 import type { LessonCodeCase, LessonTask } from "../../../shared/practice/lessonTasks";
-import { json, post } from "../../app/apiClient";
 import { LessonMarkdown } from "./Markdown";
-import { readingDirection } from "./bidi";
 import { runLessonCode } from "./runLessonCode";
 import { OutputMuted } from "../../ui/WorkspaceSound";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-type Turn = { question: string; answer: string };
-type Work = { draft: string; turns: Turn[] };
+type Work = { draft: string; turns?: unknown[] };
 type CaseResult = Pick<LessonCodeCase, "name" | "expected"> & { actual: string; passed: boolean };
 function readWork(key: string, starter: string, previousKey?: string): Work {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? (previousKey && localStorage.getItem(previousKey)) ?? "null");
-    if (typeof saved?.draft === "string" && Array.isArray(saved.turns)) return saved;
+    if (typeof saved?.draft === "string") return saved;
   } catch { /* A new attempt also works when storage is unavailable. */ }
-  return { draft: starter, turns: [] };
+  return { draft: starter };
 }
 
 function VoiceAttempt() {
@@ -61,20 +58,17 @@ function VoiceAttempt() {
     {error && <span role="alert">{error}</span>}</div>;
 }
 
-export function LessonTaskPanel({ task, lessonId, slot, previousSlot }: { task: LessonTask; lessonId: string; slot: string; previousSlot?: string }) {
+export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }: { onReview?: (prompt: string, draft: string, output: string) => Promise<void>; task: LessonTask; lessonId: string; slot: string; previousSlot?: string }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
   const [work, setWork] = useState(() => readWork(key, task.starter, previousSlot && "lesson-work/" + lessonId + "/" + previousSlot));
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState<"code" | "cases" | null>(null);
   const [output, setOutput] = useState("");
   const [caseResults, setCaseResults] = useState<CaseResult[]>([]);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
-  const request = useRef<AbortController | null>(null);
   const execution = useRef<AbortController | null>(null);
-  useEffect(() => () => { request.current?.abort(); execution.current?.abort(); }, []);
+  useEffect(() => () => { execution.current?.abort(); }, []);
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(work)); setStorageError(false); } catch { setStorageError(true); }
   }, [key, work]);
@@ -82,22 +76,16 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot }: { task: 
   const code = runnable || task.kind === "code";
   const codeLanguage = task.kind === "code" ? task.language ?? "" : task.kind;
   const speaking = task.kind === "speak";
-  const review = "Review my answer";
-  async function ask(message: string, intent: "ask" | "review" = "ask") {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true); setError("");
+  async function review() {
+    if (!onReview || busy) return;
+    setBusy(true);
+    setError("");
     try {
-      const { turn } = await json<{ turn: Turn }>("/api/lesson-question", post({
-        lessonId, question: message, exercise: { intent, prompt: task.prompt, draft: work.draft,
-          output: output || caseResults.map(({ name, expected, actual }) => name + " · expected " + expected + " · got " + actual).join("\n"),
-          history: work.turns.slice(-3).map(turn => ({ question: turn.question, answer: turn.answer.slice(0, 2400) })) },
-      }, controller.signal));
-      setWork(previous => ({ ...previous, turns: [...previous.turns, turn].slice(-20) }));
-      setQuestion("");
-    } catch (reason) { if (!controller.signal.aborted) setError((reason as Error).message); }
-    finally { request.current = null; setBusy(false); }
+      const results = output || caseResults.map(({ name, expected, actual }) =>
+        name + " · expected " + expected + " · got " + actual).join("\n");
+      await onReview(task.prompt, work.draft, results);
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setBusy(false); }
   }
   async function run(mode: "code" | "cases") {
     if (!runnable || execution.current) return;
@@ -142,10 +130,8 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot }: { task: 
         {running === "code" ? ("Running…") : ("Run code")}</button>}
       {task.cases && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
         {running === "cases" ? ("Testing…") : ("Run test cases")}</button>}
-      <button type="button" className={runnable ? "task-review" : "task-primary task-review"} disabled={!work.draft.trim() || busy}
-        onClick={() => ask(review, "review")}><Sparkles size={16} aria-hidden="true" />{review}</button>
-      <button className="task-help-toggle" type="button" aria-expanded={helpOpen} onClick={() => setHelpOpen(!helpOpen)}>
-        {"Ask the tutor"}</button>
+      <button type="button" data-ai-review disabled={!onReview || !work.draft.trim() || busy}
+        onClick={() => void review()}>{busy ? "Reviewing…" : reviewLabel}</button>
     </div>
     {output && <div className="task-output" role="status"><span>Output</span><pre dir="auto">{output}</pre></div>}
     {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
@@ -156,14 +142,6 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot }: { task: 
           {"Got"} <code dir="auto">{actual || ("No output")}</code></span>}
       </li>)}</ul>
     </div>}
-    {work.turns.map((turn, i) => <details className="task-turn" key={i} open={i === work.turns.length - 1}>
-      <summary>{turn.question}</summary><LessonMarkdown body={turn.answer} direction={readingDirection(turn.answer)} /></details>)}
-    {helpOpen && <div className="task-help">
-      <form onSubmit={event => { event.preventDefault(); if (question.trim()) void ask(question.trim()); }}>
-        <label>Ask about this exercise or course<textarea rows={2} maxLength={3500} value={question} dir="auto" onChange={e => setQuestion(e.target.value)} /></label>
-        <button type="submit" disabled={!question.trim() || busy}>Send question</button>
-      </form></div>}
-    {busy && <p role="status">The tutor is responding…</p>}
     {error && <p role="alert">{error}</p>}
     {storageError && <p role="status">Your browser could not save this draft.</p>}
   </div>;

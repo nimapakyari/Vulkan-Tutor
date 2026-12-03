@@ -35,8 +35,8 @@ test("continues across subjects, links cards in the flat library and keeps the c
   await page.goto("/");
   const parent = page.locator(`[data-course-id="${id}"]`);
   await expect(parent).toHaveAttribute("data-subject", "arts");
-  await parent.getByRole("button", { name: /^Continue as new course:/ }).press("Enter");
-  const builder = page.getByRole("dialog", { name: /^(Continue as new course|Course plan)$/ });
+  await parent.getByRole("button", { name: /^Create a follow-up course from/ }).press("Enter");
+  const builder = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await expect(builder.getByLabel("Continue from")).toHaveValue(id);
   await builder.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach me IELTS chart writing for the usability study");
   await builder.getByLabel("Course length").selectOption("short");
@@ -154,7 +154,7 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   expect((await replay.json()).build.id).toBe((await applied.json()).build.id);
 });
 
-test("keeps the guitar TAB and note controls above a separate question dock", async ({ page }) => {
+test("keeps the guitar TAB and note controls clear of the tutor launcher", async ({ page }) => {
   const id = "guitar-layout-fixture";
   const activity = compileSceneRecipe({ v: 1, kind: "guitar-score", lang: "en", title: "Read four notes",
     prompt: "Tap one note on each of the four different strings.", tempo: 82, beats: 4,
@@ -176,9 +176,9 @@ test("keeps the guitar TAB and note controls above a separate question dock", as
     await page.setViewportSize(viewport);
     await lowest.scrollIntoViewIfNeeded();
     await expect(lowest).toBeInViewport();
-    const dock = (await page.locator(".composer-dock").boundingBox())!;
-    const pane = (await page.getByRole("region", { name: "Lesson", exact: true }).boundingBox())!;
-    expect(pane.y + pane.height).toBeLessThanOrEqual(dock.y + 1);
+    const dock = (await page.getByRole("button", { name:"Open lesson tutor" }).boundingBox())!;
+    const note = (await lowest.boundingBox())!;
+    expect(note.x + note.width <= dock.x || note.y + note.height <= dock.y || note.y >= dock.y + dock.height).toBe(true);
     const fits = await frame.locator(".guitar-score-bar svg").evaluate((node) => {
       const svg = node as SVGSVGElement;
       const glyphs = [...svg.querySelectorAll<SVGGraphicsElement>('[id*="guitar-notation-tab-"]')];

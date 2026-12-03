@@ -1,3 +1,4 @@
+import manifest from "../../../package.json" with { type: "json" };
 import { createInterface } from "node:readline";
 import { start, errorOutput } from "./process.mjs";
 
@@ -78,7 +79,7 @@ function connect({ command, cwd }) {
     }
   });
 
-  const initialized = request("initialize", { clientInfo: { name: "vulkan", title: "Vulkan", version: "0.2.0" } },
+  const initialized = request("initialize", { clientInfo: { name: "vulkan", title: "Vulkan", version: manifest.version } },
     AbortSignal.timeout(6500)).then(() => send({ method: "initialized" })).catch((error) => { close(error); throw error; });
   return { request, listeners, close, initialized, get closed() { return closed; } };
 }

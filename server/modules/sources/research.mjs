@@ -30,7 +30,7 @@ const guides = [
   [/\b(?:orbit|solar system|astronomy|planet\w*)\b/iu, "https://science.nasa.gov/solar-system/"],
 ];
 
-const headers = { "User-Agent": "Vulkan/0.2 (learning reference lookup)", "Accept": "text/html, application/json" };
+const headers = { "User-Agent": "Vulkan (learning reference lookup)", "Accept": "text/html, application/json" };
 const boundedText = async (response, max = 450_000) => {
   if (!response.ok || !response.body) return "";
   const reader = response.body.getReader();
@@ -59,27 +59,43 @@ async function readGuide(url, query, signal, fetcher) {
   const response = await fetcher(url, { signal, headers, redirect: "error" });
   if (!response.headers.get("content-type")?.includes("text/html")) return;
   const pages = [];
-  let title;
+  const syllabusTopics = [];
+  const headings = [];
+  const document = parse(await boundedText(response));
+  function find(node, name) {
+    if (node.nodeName === name) return node;
+    for (const child of node.childNodes ?? []) {
+      const match = find(child, name);
+      if (match) return match;
+    }
+  }
+  const title = plain(find(document, "title") ?? {});
+  let topicList = false;
   const visit = (node) => {
     if (["script", "style", "nav", "header", "footer"].includes(node.nodeName)) return;
-    if (node.nodeName === "title" && node.parentNode?.nodeName === "head") title = plain(node);
-    if (node.nodeName === "p") {
+
+    if (["h2", "h3"].includes(node.nodeName)) {
+      const heading = normalize(plain(node));
+      topicList = /topics|contents|schedule|outline|curriculum/i.test(heading);
+      if (heading.length >= 4 && heading.length <= 110 && headings.length < 12) headings.push(heading);
+    }
+    if (node.nodeName === "p" || node.nodeName === "li") {
       const text = normalize(plain(node));
+      if (topicList && node.nodeName === "li" && text.length >= 4 && text.length <= 220) syllabusTopics.push(text);
       if (text.length >= 85) pages.push(text);
     }
     for (const child of node.childNodes ?? []) visit(child);
   };
-  visit(parse(await boundedText(response)));
+  visit(find(document, "main") ?? find(document, "article") ?? document);
   const terms = tokens(query);
   const rank = (paragraph) => [...tokens(paragraph)].filter((word) => terms.has(word)).length;
-  return pickReference(title, url, pages.toSorted((a, b) => rank(b) - rank(a)).slice(0, 2).join(" "));
+  return pickReference(title, url, [...syllabusTopics.slice(0, 7), ...headings.slice(0, 6), ...pages.toSorted((a, b) => rank(b) - rank(a)).slice(0, 2)].join(" · "));
 }
 
-async function searchWikipedia(query, signal, fetcher) {
-  const host = "en.wikipedia.org";
+async function searchWiki(query, signal, fetcher, host = "en.wikipedia.org") {
   const url = new URL("https://" + host + "/w/api.php");
   url.search = new URLSearchParams({ action: "query", generator: "search", gsrsearch: query,
-    gsrlimit: "3", prop: "extracts|info", exintro: "1", explaintext: "1", exchars: "780", inprop: "url", format: "json", formatversion: "2" });
+    gsrlimit: "3", prop: "extracts|info", ...(host === "en.wikipedia.org" ? { exintro: "1" } : {}), explaintext: "1", exchars: "780", inprop: "url", format: "json", formatversion: "2" });
   const response = await fetcher(url, { signal, headers, redirect: "error" });
   const pages = JSON.parse(await boundedText(response, 32_000)).query?.pages ?? [];
   const terms = tokens(query);
@@ -90,7 +106,21 @@ async function searchWikipedia(query, signal, fetcher) {
     if (!inTitle && inExtract < Math.min(2, terms.size)) return [];
     const item = pickReference(page.title, page.fullurl, page.extract);
     return item ? [item] : [];
-  });
+  }).slice(0, 1);
+}
+
+async function searchSyllabus(topic, signal, fetcher) {
+  const url = new URL("https://api.learn.mit.edu/api/v1/learning_resources_search/");
+  url.search = new URLSearchParams({ q:topic, resource_type:"course", platform:"ocw", limit:"2" });
+  const response = await fetcher(url, { signal, headers, redirect:"error" });
+  const { results = [] } = JSON.parse(await boundedText(response, 64_000));
+  const terms = tokens(topic);
+  const match = results.find(item => /^https:\/\/ocw\.mit\.edu\/courses\/[a-z0-9-]+\/$/.test(item.url) &&
+    [...tokens(item.title)].some(word => terms.has(word)));
+  if (!match) return;
+  const overview = pickReference(match.title, match.url, match.description);
+  const syllabus = await readGuide(match.url + "pages/syllabus/", topic, signal, fetcher).catch(() => undefined);
+  return syllabus || overview;
 }
 
 const boilerplate = /\b(?:teach me|i want to|create me|i need to|help me|learn how to|a course on|from scratch|explain|build|create|comprehensive|beginner-to-project|beginner|advanced|introduction to|course|learn)\b/giu;
@@ -112,7 +142,7 @@ export async function researchCourse(question, { signal, fetcher = fetch } = {})
   const known = guides.filter(([matcher]) => matcher.test(query)).slice(0, 2);
   const topic = focusedTopics.flatMap((phrase) => query.match(phrase)?.[0] ?? [])[0] ?? query;
   const results = await Promise.allSettled([
-    ...known.map(([, url]) => readGuide(url, query, withinTime, fetcher)), searchWikipedia(topic, withinTime, fetcher),
+    searchSyllabus(topic, withinTime, fetcher), ...known.map(([, url]) => readGuide(url, query, withinTime, fetcher)), searchWiki(topic, withinTime, fetcher, "en.wikibooks.org"), searchWiki(topic, withinTime, fetcher),
   ]);
   const references = results.flatMap((result) => result.status === "fulfilled" && result.value ? result.value : [])
     .filter(({ url }, index, list) => list.findIndex((item) => item.url === url) === index).slice(0, 4);

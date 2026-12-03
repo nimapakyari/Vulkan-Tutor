@@ -1,30 +1,31 @@
 import { useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronRight, Check, ChevronDown } from "lucide-react";
 import { BidiText } from "./BidiText";
 import type { LessonSummary } from "../../types";
 
-export function LessonPicker({ lessons, upcoming, lessonId, building, buildActions, notice, onOpen }: {
+export function LessonPicker({ lessons, upcoming, lessonId, building, buildActions, notice, onNext, onOpen }: {
   lessons: LessonSummary[]; upcoming: { title: string }[]; lessonId?: string;
   building?: { title: string; label: string };
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
-  notice?: string;
+  notice?: string; onNext?: () => void;
   onOpen: (id: string) => void;
 }) {
   const current = lessons.find(({ id }) => id === lessonId);
   const currentIndex = current ? lessons.length - lessons.indexOf(current) : 0;
   const navigating = useRef(false);
+  const [open, setOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(false);
   const total = lessons.length + upcoming.length;
 
-  return <Dropdown.Root>
+  return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root open={open} onOpenChange={setOpen}>
     <Dropdown.Trigger className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson" disabled={!total && !building && !buildActions.length && !notice}>
       {currentIndex > 0 && <span className="lesson-picker-number" aria-hidden="true">{String(currentIndex).padStart(2, "0")}</span>}
       <span className="lesson-picker-caption" dir="auto"><BidiText text={current?.title ?? "Lessons"} /></span>
       <ChevronDown size={17} aria-hidden="true" />
     </Dropdown.Trigger>
     <Dropdown.Portal>
-      <Dropdown.Content asChild sideOffset={9} collisionPadding={12} loop onCloseAutoFocus={(event) => {
+      <Dropdown.Content asChild align="start" sideOffset={9} collisionPadding={12} loop onCloseAutoFocus={(event) => {
         if (navigating.current) event.preventDefault();
         navigating.current = false;
       }}>
@@ -58,5 +59,6 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, buildActio
         </div>
       </Dropdown.Content>
     </Dropdown.Portal>
-  </Dropdown.Root>;
+  </Dropdown.Root>{onNext && <div className="picker-next-slot" inert={open}><button type="button" className="picker-next" aria-label="Next lesson"
+    title="Next lesson" onClick={onNext}><span>Next</span><ChevronRight aria-hidden="true" /></button></div>}</div>;
 }

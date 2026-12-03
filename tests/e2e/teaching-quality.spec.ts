@@ -36,13 +36,12 @@ test("keeps the master sound switch in sync between the library and lesson frame
   });
   const frame = page.frameLocator("iframe.activity-frame");
   const muted = () => frame.locator("body").evaluate(() => (window as unknown as { any: { soundMuted: () => boolean } }).any.soundMuted());
-  const enable = () => page.getByRole("button", { name: "Enable sound", exact: true });
+  const enable = () => page.getByRole("button", { name: "Unmute sound", exact: true });
   const mute = () => page.getByRole("button", { name: "Mute sound", exact: true });
-  await expect.poll(muted).toBe(true);
+  await expect(mute()).toBeVisible();
+  await expect.poll(muted).toBe(false);
   const { supported } = await ambient();
-  expect(await ambient()).toMatchObject({ notes: 0, state: "uncreated", cutoffs: [] });
   await page.getByRole("link", { name: "Back to dashboard" }).click();
-  await enable().click();
   if (supported) {
     await expect.poll(ambient).toMatchObject({ state: "running", notes: 4 });
     expect((await ambient()).cutoffs).toContain(900);
@@ -111,7 +110,14 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   await page.mouse.up();
   await expect(from).not.toHaveAttribute("data-position", "22,27");
   await expect(wire).not.toHaveAttribute("d", oldPath!);
-  await clickActivity(frame.getByRole("button", { name: "Pause flow" }));
+  // Scroll the iframe's toolbar into the reading pane before moving the pointer across frames.
+  const pause = frame.getByRole("button", { name: "Pause flow" });
+  const control = (await pause.boundingBox())!;
+  await page.locator(".lesson-pane").evaluate((pane, y) => {
+    const { top, height } = pane.getBoundingClientRect();
+    pane.scrollTop += y - (top + height / 2);
+  }, control.y);
+  await clickActivity(pause);
   await expect(board).toHaveAttribute("data-paused", "");
   await expect(packet).toHaveCSS("animation-play-state", "paused");
   await clickActivity(frame.getByRole("button", { name: "Play flow" }));
@@ -231,6 +237,8 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
         sample: "Would Monday work if I share the outline on Friday?", why: "Offer a way to review on time." },
     ] });
   await page.route("**/api/coach", (route) => route.fulfill({ json: {
+    turn: { id: "review", created: 1, question: "Could I send the draft on Monday instead?",
+      answer: "Name Monday and offer a first pass on Friday.\n\nOffer an outline." },
     result: { verdict: "met", feedback: "Name Monday and offer a first pass on Friday.", hint: "Offer an outline." },
     memory: { notes: [], skills: [], profile: [] },
   } }));
@@ -243,10 +251,13 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
   await expect(draft).toHaveValue("");
   await draft.fill("Could I send the draft on Monday instead?");
   const request = page.waitForRequest((event) => event.url().endsWith("/api/coach"));
-  await clickActivity(frame.getByRole("button", { name: "Ask the tutor" }));
+  await clickActivity(frame.getByRole("button", { name: "Review my answer" }));
   expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
     answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
-  await expect(frame.locator("#register-feedback")).toContainText("offer a first pass");
+  const panel = page.getByRole("dialog", { name: /Lesson tutor/ });
+  await expect(panel.getByLabel("Tutor answer")).toContainText("offer a first pass");
+  await expect(frame.locator("body")).not.toContainText("offer a first pass");
+  await panel.getByRole("button", { name: "Close dialog" }).click();
   await clickActivity(frame.getByRole("button", { name: "See a sample" }));
   await expect(frame.locator("#register-sample")).toContainText("share the outline");
   await page.reload();
@@ -297,10 +308,14 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   const frame = (title: string) => page.frameLocator('iframe[title="' + title + '"]');
   const reveal = (title: string) => page.getByRole("heading", { name: title, exact: true }).scrollIntoViewIfNeeded();
   await reveal("Trace insertion");
-  await frame("Trace insertion").getByRole("slider", { name: "Step" }).press("End");
+  const sortSteps = frame("Trace insertion").getByRole("combobox", { name: "Step" });
+  await expect(sortSteps).toBeVisible();
+  await sortSteps.selectOption({ index: await sortSteps.locator("option").count() - 1 });
   await expect(frame("Trace insertion").locator("[data-cell]")).toHaveText(["-3", "1", "4", "7"]);
   await reveal("Follow the queue");
-  await frame("Follow the queue").getByRole("slider", { name: "Step" }).press("End");
+  const queueSteps = frame("Follow the queue").getByRole("combobox", { name: "Step" });
+  await expect(queueSteps).toBeVisible();
+  await queueSteps.selectOption({ index: await queueSteps.locator("option").count() - 1 });
   await expect(frame("Follow the queue").locator("#lab-meter")).toHaveText("Nothing to remove");
   await reveal("Compare the spacing");
   await clickActivity(frame("Compare the spacing").getByRole("button", { name: "Open", exact: true }));
@@ -318,7 +333,8 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   await expect(frame("Evaluate the result").locator("#lab-meter")).toContainText("No evidence");
   await reveal("Watch a signal move");
   const motion = frame("Watch a signal move");
-  await clickActivity(motion.getByRole("button", { name: "Next" }));
+  await clickActivity(motion.getByRole("button", { name: "Output", exact: true }));
+  await expect(motion.getByRole("slider")).toHaveCount(0);
   await expect(motion.locator("#lab-meter")).toContainText("reaches the receiver");
   await expect(motion.locator("#lab-marker g")).toHaveAttribute("style", /translate\(363\.6px/);
   expect(await motion.locator("#lab-marker g").evaluate((element) => element.getAnimations().length)).toBe(0);
@@ -339,9 +355,13 @@ test("keeps an IELTS-sized chart near the control at desktop and mobile widths",
   await expect(chart).toBeVisible();
   expect((await chart.boundingBox())!.width).toBeLessThanOrEqual(560);
   expect((await chart.boundingBox())!.height).toBeLessThanOrEqual(272);
+  const title = (await page.locator(".lesson-flow h1").boundingBox())!;
+  const stage = (await frame.locator("main.recipe").boundingBox())!;
+  expect(Math.abs(title.x - stage.x)).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 350, height: 740 });
   await expect.poll(async () => (await chart.boundingBox())!.width).toBeLessThan(350);
-  await frame.getByRole("slider", { name: "Choose a year" }).press("End");
+  const years = frame.getByRole("group", { name: "Choose a year" });
+  await years.getByRole("button", { name: "2024", exact: true }).press("Enter");
   await expect(frame.locator("#scene-value-0")).toHaveText("42");
 });
 
@@ -365,8 +385,52 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
   await clickActivity(frame.getByRole("button", { name: "Next", exact: true }));
-  await expect(frame.getByRole("button", { name: "Review my writing" })).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Review my answer" })).toBeVisible();
   await clickActivity(frame.getByRole("button", { name: "Previous", exact: true }));
   await expect(input).toHaveValue("A round-trip ticket.");
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
+});
+
+test("edits a curve directly and from the keyboard with its landmarks fixed", async ({ page }) => {
+  const segments = [{op:"M",points:[[5,78]]},{op:"Q",points:[[48,24],[95,75]]}];
+  const scene = compileSceneRecipe({v:1,lang:"en",kind:"illustration",title:"Shape the bend",task:"Move the bend while both ends stay fixed.",
+    layers:[{shape:"panel",box:[20,15,160,90],color:"#39838c"}],
+    pathEdit:{layer:0,segments,handles:[{segment:1,point:0,label:"Bend",axis:"both"}],
+      landmarks:[{segment:0,point:0,label:"Bridge"},{segment:1,point:1,label:"Confluence"}]}});
+  await lesson(page, "Change the route.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const handle = frame.locator("#path-handle-0");
+  await handle.scrollIntoViewIfNeeded();
+  const box = (await handle.boundingBox())!;
+  const center = {x:box.x+box.width/2,y:box.y+box.height/2};
+  await page.mouse.move(center.x,center.y);
+  await page.mouse.down();
+  await page.mouse.move(center.x+30,center.y+12,{steps:5});
+  await page.mouse.up();
+  const value = frame.locator("#path-reading");
+  await expect(value).not.toHaveText("48, 24");
+  await frame.getByRole("slider",{name:"X (%)"}).press("End");
+  await expect(value).toContainText("100, ");
+  const path = frame.locator('path[data-outline="0"]').first();
+  await expect(path).toHaveAttribute("d",/^M5 78 Q100 [\d.]+ 95 75$/);
+  await page.reload();
+  await expect(value).toContainText("100, ");
+  await expect(frame.getByText("1 · Bridge　2 · Confluence")).toBeVisible();
+});
+
+test("plays pitched shapes with pointer and keyboard and measures the sounding interval", async ({ page }) => {
+  const scene = compileSceneRecipe({
+    v: 1, lang: "en", kind: "illustration", title: "Hear adjacent notes", task: "Compare two neighboring pitches.",
+    layers: [0, 1, 2].map(i => ({ shape: "panel", box: [16 + 54 * i, 14, 42, 90 - i * 7], color: "#b2c4cd" })),
+    pitches: [62, 64, 65].map((midi, layer) => ({ layer, midi })),
+  });
+  await lesson(page, "Strike two notes.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  await frame.getByRole("button", { name: "Play D4" }).click();
+  await expect(frame.locator("#pitch-reading")).toHaveText("D4 · 293.66 Hz");
+  await frame.getByRole("button", { name: "Play E4" }).press("Enter");
+  await expect(frame.locator("#pitch-interval")).toHaveText("2 semitones up");
+  await frame.getByRole("button", { name: "Play F4" }).press("Space");
+  await expect(frame.locator("#pitch-reading")).toHaveText("F4 · 349.23 Hz");
+  await expect(frame.locator("#pitch-interval")).toHaveText("1 semitone up");
 });

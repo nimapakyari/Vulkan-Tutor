@@ -17,7 +17,7 @@ export const teachingStage = `
     display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .6rem; min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
-    border-radius:12px; min-block-size:44px; max-inline-size:100%; box-shadow:none;
+    border-radius:var(--radius-control); min-block-size:44px; max-inline-size:100%; box-shadow:none;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button])[aria-pressed="true"],
   [data-any-scene] > [data-any-controls] [data-any-primary] {
@@ -36,13 +36,13 @@ export const teachingStage = `
 export const embeddedTeachingStage = `
   html[data-any-embedded] .recipe:is([data-scene-kind=chart],[data-scene-kind=diagram]) {
     --lab-paper:var(--activity-surface); --lab-ink:var(--ink); --lab-muted:var(--muted);
-    --lab-active:#3668aa; --lab-compare:#a64e2c; --lab-quiet:#66558e; --lab-grid:var(--soft-line);
+    --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper); --lab-quiet:var(--canvas-violet); --lab-grid:var(--soft-line);
   }
   html[data-any-embedded] .recipe:is([data-scene-kind=word],[data-scene-kind=quiz],[data-scene-kind=compose],
     [data-scene-kind=chart],[data-scene-kind=diagram]) > [data-any-figure] {
     background:transparent; border:0; border-radius:0; color:var(--ink); padding:0;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=chart] > [data-any-figure] { --lab-active:#3668aa; --lab-compare:#a64e2c; }
+  html[data-any-embedded] .recipe[data-scene-kind=chart] > [data-any-figure] { --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper); }
   html[data-any-embedded] .recipe[data-scene-kind=quiz] { gap:.42rem; }
   html[data-any-embedded] .recipe[data-scene-kind=quiz] > [data-any-result] {
     min-block-size:0; background:transparent; border:0; border-radius:0; padding:.08rem 0;
@@ -52,11 +52,11 @@ export const embeddedTeachingStage = `
     background:transparent;
   }
   html[data-any-embedded] .recipe[data-scene-kind=word] .word-example mark { background:var(--success-fill); color:var(--success-ink); }
-  html[data-any-embedded] .recipe[data-scene-kind=word] .word-icon { --soft:#b4dcc8; }
+  html[data-any-embedded] .recipe[data-scene-kind=word] .word-icon { --soft:var(--brand-ice); }
   html[data-any-embedded] .recipe .compose-card { padding:0; }
   html[data-any-embedded] .recipe .compose-scene { padding:0; background:transparent; }
   html[data-any-embedded] .recipe .compose-icon {
-    --soft:#b1ded6; color:var(--success-ink); background:var(--success-fill); border-radius:50%; padding:.3rem;
+    --soft:var(--brand-ice); color:var(--success-ink); background:var(--success-fill); border-radius:50%; padding:.3rem;
   }
   html[data-any-embedded] .recipe .compose-incoming {
     background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); border-start-start-radius:3px;
@@ -70,13 +70,13 @@ export const embeddedTeachingStage = `
   html[data-any-embedded] .recipe .compose-draft .compose-placed span { color:inherit; }
   html[data-any-embedded] .recipe .compose-draft .compose-placed:focus-visible { outline-color:var(--focus); }
   html[data-any-embedded] .recipe .compose-draft .compose-placed[data-adjust] {
-    background:var(--notice-fill); color:var(--notice-ink); border-color:#bc9678;
+    background:var(--notice-fill); color:var(--notice-ink); border-color:var(--notice-line);
   }
   html[data-any-embedded] .recipe #compose-gap { background:var(--success-fill); color:var(--success-ink); border-color:var(--success-line); }
   html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state] {
     border-inline-start:1px solid var(--success-line); border-radius:0; background:transparent; padding-inline-start:.7rem;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { border-inline-start-color:#c18d78; }
+  html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { border-inline-start-color:var(--notice-line); }
   html[data-any-embedded] .recipe #compose-reply, html[data-any-embedded] .recipe #compose-example {
     background:var(--success-fill); color:var(--success-ink);
   }

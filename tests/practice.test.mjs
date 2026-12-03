@@ -195,8 +195,10 @@ it("tries one repair and does not commit an invalid activity as verified", async
   const stateDir = mkdtempSync(join(tmpdir(), "any-bad-practice-"));
   const models = [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }];
   let calls = 0;
-  const run = async () => {
+  let repairPrompt;
+  const run = async (prompt) => {
     calls++;
+    if (calls === 2) repairPrompt = prompt;
     return ':::activity {"title":"Incomplete","skill":"comparison"}\n<script>const missing = ;</script>\n:::end';
   };
   const store = createStore(join(stateDir, "any.sqlite"));
@@ -217,10 +219,65 @@ it("tries one repair and does not commit an invalid activity as verified", async
     expect(response.status).toBe(200);
     const { activities } = await response.json();
     expect(calls).toBe(2);
+    expect(repairPrompt).toContain("const missing = ;");
     expect(activities[0]).toMatchObject({ validation: { state: "fallback", keyCheck: "ungraded" } });
     expect(activities[0].html).not.toContain("const missing");
   } finally {
     await new Promise((done) => server.close(done));
+    await api.close();
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+it("continues inline and scene reviews in the lesson conversation with the submitted text intact", async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "vulkan-conversation-"));
+  const store = createStore(join(stateDir, "any.sqlite"));
+  const exercise = "Compare the two values.";
+  const task = { id: "one", courseId: "course", title: "Changes", question: "Compare changes",
+    body: ["## Compare", "```task-write", exercise, "```"].join("\n"),
+    activities: [{ id: "scene", skill: "comparisons", title: "Compare a chart", html: "<p>Chart</p>", recipe: { kind: "writing" } }] };
+  store.saveLesson(task);
+  store.saveLesson({ ...task, id: "two", title: "Forecasts", activities: [] });
+  store.builds.enqueue({ id: "build", courseId: "course", question: "Compare changes", provider: "fixture" }, store.course("course"));
+  store.builds.stop("build");
+  store.close();
+  const draft = "The figure rose by ten.";
+  const run = vi.fn(async () => "Give the chart unit as well.");
+  const api = createApi({ directory: process.cwd(), stateDir, providerAdapters: [{ id: "fixture", name: "Fixture",
+    available: true, local: true, defaultModel: "fixture", models: [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }], run }] });
+  const server = createServer((request, response) => api(request, response, () => response.end()));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const post = async (path, body) => {
+    const response = await fetch(origin + path, { method: "POST", headers: { origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ lessonId: "one", provider: "fixture", ...body }) });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  try {
+    const inline = await post("/api/lesson-question", { question: "Review my answer",
+      exercise: { intent: "review", prompt: exercise, draft } });
+    expect(inline.turn).toMatchObject({ question: draft, exercise, answer: "Give the chart unit as well." });
+    const answer = "Exports grow. " + "The comparison covers both years. ".repeat(100);
+    const feedback = { verdict: "unscored", feedback: "You compared both years.", hint: "Check the tense.",
+      edits: [{ original: "Exports grow", revision: "Exports grew", reason: "The reporting period ended." }] };
+    run.mockResolvedValueOnce(JSON.stringify(feedback));
+    const scene = await post("/api/coach", { activityIndex: 0, activityId: "scene", prompt: exercise,
+      rubric: "Compare both years.", answer, writing: { focus: "short", language: "en", draftLanguage: "en" } });
+    expect(run.mock.calls.at(-1)[0]).toContain(draft);
+    expect(scene.turn.question).toBe(answer.trim());
+    expect(scene.turn.answer).toContain(feedback.hint);
+    expect(scene.turn.answer).toContain("Exports grow → Exports grew");
+    expect(scene.turn.answer).toContain(feedback.edits[0].reason);
+    const followup = await post("/api/lesson-question", { question: "Why did you change my verb?" });
+    expect(run.mock.calls.at(-1)[0]).toContain("Exports grew");
+    expect(run.mock.calls.at(-1)[0]).toContain(answer.trim());
+    const read = async id => (await (await fetch(origin + "/api/course/course?lesson=" + id)).json()).lesson.questions;
+    expect((await read("one")).map(({ id }) => id)).toEqual([inline.turn.id, scene.turn.id, followup.turn.id]);
+    expect(await read("two")).toEqual([]);
+  } finally {
+    await new Promise(done => server.close(done));
     await api.close();
     rmSync(stateDir, { recursive: true, force: true });
   }

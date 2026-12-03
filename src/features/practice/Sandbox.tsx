@@ -44,16 +44,19 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const fallback = Boolean(learningGoal && activity.validation?.state !== "fallback" && (activeAssets?.error || error));
   const builtInScene = !fallback && activity.recipe?.version === 1;
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
-  const token = useMemo(() => crypto.randomUUID(), [activityId, fallback]);
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
-  const html = useMemo(() => {
+  const frameDocument = useMemo(() => {
     if (!fallback && (waitingForTools || activeAssets?.error)) return null;
     const source = fallback ? readingPractice({ title: activity.title, objective: learningGoal }).html : activity.html;
-    return practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
+    const token = crypto.randomUUID();
+    const html = practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
       palette, latinFont, embedded, writingFeedback, audioMuted: true,
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
-  }, [activity.html, activity.title, learningGoal, token, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
+    return { html, token };
+  }, [activity.html, activity.title, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
+  const html = frameDocument?.html ?? null;
+  const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
   useEffect(() => {
     if (!libraryKey) return;
@@ -153,7 +156,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         if (!coaching.success) return reply(id, { error: "Enter an answer before asking for feedback." });
         if (reviewRequest) return reply(id, { error: "Feedback is already in progress." });
         reviewRequest = new AbortController();
-        void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result }),
+        void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result: embedded ? { verdict: "unscored", feedback: "Feedback is in the lesson tutor.", hint: "", edits: [] } : result }),
           (error: Error) => reply(id, { error: error.message })).finally(() => { reviewRequest = undefined; });
       } else if (message.kind === "download" && Date.now() - lastDownload > 750) {
         const { filename, text } = message.data ?? {};
@@ -227,7 +230,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     <div className="activity-mount" aria-busy={!ready}>
       {!ready && <div className="activity-opening" role="status"><span className="skeleton" />
         {waitingForTools ? "Loading activity tools" : "Opening activity"}</div>}
-      {html && <iframe key={storageKey} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
+      {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
         aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
         title={fallback ? "Explain the idea" : activity.title} />}
     </div>

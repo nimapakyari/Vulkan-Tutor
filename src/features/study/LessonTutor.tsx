@@ -1,0 +1,66 @@
+import { useEffect, useRef } from "react";
+import { ArrowUp } from "lucide-react";
+import TextareaAutosize from "react-textarea-autosize";
+import { Dialog } from "../../ui/Dialog";
+import type { Lesson } from "../../types";
+import { LessonQuestions } from "./StudyFeedback";
+import type { useLessonConversation } from "./useLessonConversation";
+
+type Props = {
+  lesson: Lesson;
+  lessonNumber: number;
+  open: boolean;
+  loading: boolean;
+  conversation: ReturnType<typeof useLessonConversation>["conversation"];
+  onClose: () => void;
+  onChange: (draft: string) => void;
+  onSend: () => void;
+  onNext?: () => void;
+};
+
+export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onNext }: Props) {
+  const { draft, pending, preview, error } = conversation;
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const composerViewport = useRef<HTMLDivElement>(null);
+  const empty = !pending && !lesson.questions?.length;
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) anchor.current?.scrollIntoView({ block: "nearest" });
+  }, [open, pending, lesson.questions?.length]);
+  function startDraft(text: string) {
+    onChange(text);
+    composer.current?.focus({ preventScroll: true });
+  }
+  return <Dialog desktopPanel title={<span className="tutor-heading">
+    <span>Lesson tutor<small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · {lesson.title}</small></span>
+  </span>} className="tutor-panel" open={open} onClose={onClose} footer={<>
+    {error && <p className="composer-error" role="alert">{error}</p>}
+    <form className="composer tutor-composer" onSubmit={event => { event.preventDefault(); onSend(); }}>
+      <div className="tutor-composer-viewport" ref={composerViewport}>
+        <TextareaAutosize ref={composer} data-initial-focus minRows={1} maxRows={5} dir="auto"
+          aria-label="Ask about this lesson" placeholder="Ask about this lesson…" maxLength={3500} value={draft}
+          onHeightChange={height => composerViewport.current?.style.setProperty("--draft-height", height + "px")}
+          onChange={event => onChange(event.target.value)} onKeyDown={event => {
+            if (event.altKey && event.key === "ArrowRight" && onNext && !loading) {
+              event.preventDefault();
+              onNext();
+            } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              onSend();
+            }
+          }} />
+      </div>
+      <button className="send-button" data-control="primary" type="submit" aria-label="Send lesson question" disabled={loading || !!pending || !draft.trim()}>
+        <ArrowUp size={20} />
+      </button>
+    </form>
+  </>}>
+    {empty && !draft && <div className="tutor-start">
+      <div className="tutor-starters" role="group" aria-label="Suggested questions">
+        {["Can you show me another example?", "Where should I start?", "Can you give me a short practice question?"].map(question =>
+          <button type="button" key={question} onClick={() => startDraft(question)}>{question}</button>)}
+      </div>
+    </div>}
+    <LessonQuestions lesson={lesson} language="en" pending={pending} preview={preview} anchor={anchor} />
+  </Dialog>;
+}

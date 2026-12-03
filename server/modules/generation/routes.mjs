@@ -94,9 +94,8 @@ export async function generationRoutes({ request, response, url, store, registry
     const [, , , id, action] = pathname.split("/");
     const build = store.builds.get(id);
     if (!build) return sendJson(response, 404, { error: "This course build is unavailable." });
-    if (action === "leave") {
-      if (store.builds.leave(id)) courseWorker.abort(id);
-    } else {
+    // Older clients still send leave notifications. Requested work survives navigation.
+    if (action === "activity") {
       const { lessonId } = await readBody(request, 1024);
       const position = typeof lessonId === "string" ? store.lessonPosition(build.courseId, lessonId) : 0;
       if (lessonId != null && !position) return sendJson(response, 404, { error: "This lesson is unavailable." });
@@ -114,7 +113,7 @@ export async function generationRoutes({ request, response, url, store, registry
     if (input.courseId && !existing) return sendJson(response, 404, { error: "This course is unavailable. Open it again from Courses." });
     const parent = input.parentCourseId && store.course(input.parentCourseId);
     if (!repeated && input.parentCourseId && !parent) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
-    if (parent && (existing || !input.outline || parent.id === id)) return sendJson(response, 400, { error: "Preview a new continuation plan first." });
+    if (parent && (existing || parent.id === id)) return sendJson(response, 400, { error: "Choose a different parent for the new course." });
     if (input.outline && (existing || !matchesSize(input.outline, input.options))) {
       return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
     }
@@ -134,7 +133,7 @@ export async function generationRoutes({ request, response, url, store, registry
     const question = input.question;
     const { build, busy } = store.builds.enqueue({
       id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
-      provider: selection.provider, options: { ...selection, size, depth: input.options?.depth ?? prior?.options.depth,
+      provider: selection.provider, options: { ...selection, size, buildAll: input.options?.buildAll, depth: input.options?.depth ?? prior?.options.depth,
         language: input.options?.language ?? prior?.options.language, research: input.options?.research ?? prior?.options.research },
       previousId: typeof input.previousId === "string" ? input.previousId : null,
       previousActivity: Number.isInteger(input.previousActivity) ? input.previousActivity : null,

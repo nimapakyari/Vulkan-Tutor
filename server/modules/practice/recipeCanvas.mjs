@@ -464,22 +464,22 @@ const canvasStyle = `
   .recipe #canvas-polygon { fill:#80b8eba0; stroke:#3f75a8; stroke-width:2; }
   @keyframes canvas-route { from { stroke-dashoffset:calc(var(--route-length) + 7px) } to { stroke-dashoffset:0 } }
   .recipe .canvas-piece { position:absolute; translate:-50% -50%; inline-size:clamp(44px,14%,98px); }
-  .recipe button.canvas-node { --piece:#eaf2ff; --piece-line:#a4b9d8; --piece-ink:#283f6c;
+  .recipe button.canvas-node { --piece:var(--disabled-fill); --piece-line:var(--brand-mist); --piece-ink:var(--primary-pressed);
     display:grid; justify-items:center; align-content:center; gap:.22rem;
     inline-size:100%; min-block-size:46px; padding:.42rem .15rem; border:1px solid var(--piece-line);
-    border-radius:12px; background:linear-gradient(148deg,#ffffffa8,transparent 62%),var(--piece); color:var(--piece-ink); cursor:grab;
-    touch-action:none; user-select:none; text-align:center; box-shadow:0 5px 12px #33425a1f,inset 0 1px #fff8;
+    border-radius:var(--radius-control); background:linear-gradient(148deg,color-mix(in srgb, var(--surface-bright) 66%, transparent),transparent 62%),var(--piece); color:var(--piece-ink); cursor:grab;
+    touch-action:none; user-select:none; text-align:center; box-shadow:0 5px 12px color-mix(in srgb, var(--body-ink) 12%, transparent),inset 0 1px color-mix(in srgb, var(--surface-bright) 53%, transparent);
     transition:box-shadow .16s, border-color .16s; }
   .recipe .canvas-piece:is(:focus-within,:active,[data-destination]) { z-index:2; }
   .recipe button.canvas-node:active { cursor:grabbing; scale:1; }
   .recipe [data-linking] button.canvas-node { cursor:crosshair; }
   .recipe .canvas-piece[data-destination] .canvas-node { border-color:#5869dd; box-shadow:0 0 0 3px #506bdd25,0 6px 14px #33425a28; }
   .recipe button.canvas-port { position:absolute; top:50%; translate:0 -50%; width:21px; height:34px;
-    background:transparent; border:0; border-radius:8px; color:#5e6bc6; padding:0; box-shadow:none; cursor:crosshair; touch-action:none; }
+    background:transparent; border:0; border-radius:8px; color:var(--focus); padding:0; box-shadow:none; cursor:crosshair; touch-action:none; }
   .recipe .canvas-port[data-side="left"] { right:calc(100% - 1px); }
   .recipe .canvas-port[data-side="right"] { left:calc(100% - 1px); }
   .recipe button.canvas-port::before { content:""; position:absolute; top:50%; width:10px; height:10px; box-sizing:border-box;
-    pointer-events:none; border:1.6px solid currentColor; border-radius:50%; background:#fdfdff; box-shadow:0 0 0 2px #f8faff;
+    pointer-events:none; border:1.6px solid currentColor; border-radius:50%; background:var(--surface-bright); box-shadow:0 0 0 2px var(--cool-paper);
     transition:scale .14s,background .14s; }
   .recipe .canvas-port[data-side="left"]::before { left:calc(100% - 4px); translate:-50% -50%; }
   .recipe .canvas-port[data-side="right"]::before { left:4px; translate:-50% -50%; }
@@ -498,12 +498,12 @@ const canvasStyle = `
   .recipe .canvas-actions { margin-inline-start:auto; }
   .recipe .canvas-add svg,.recipe .canvas-icon-button svg { display:block; inline-size:17px; fill:none; stroke:currentColor; stroke-width:1.7;
     stroke-linejoin:round; stroke-linecap:round; }
-  .recipe .canvas-icon-button { display:grid; place-items:center; width:44px; border:1px solid var(--soft-line); background:#fafcff; color:#404e77; padding:0; }
-  .recipe .canvas-icon-button:hover:enabled { background:#eaf0ff; border-color:#a8b8ec; }
+  .recipe .canvas-icon-button { display:grid; place-items:center; width:44px; border:1px solid var(--soft-line); background:var(--paper); color:var(--primary-hover); padding:0; }
+  .recipe .canvas-icon-button:hover:enabled { background:var(--disabled-fill); border-color:var(--brand-mist); }
   .recipe #canvas-packets[aria-pressed="true"] .canvas-play,.recipe #canvas-packets[aria-pressed="false"] .canvas-pause { display:none; }
   .recipe #canvas-packets:disabled { display:none; }
   .recipe .canvas-add select { min-inline-size:0; padding-inline:.5rem; }
-  .recipe .canvas-add button { display:flex; align-items:center; gap:.28rem; border:1px solid #c7d2f0; background:#edf2ff; color:#3d4c8f;
+  .recipe .canvas-add button { display:flex; align-items:center; gap:.28rem; border:1px solid var(--activity-line); background:var(--disabled-fill); color:var(--primary);
     padding:.38rem .66rem; font-size:.8rem; font-weight:760; }
   html .recipe[data-scene-kind="canvas"] > output { min-block-size:2.25rem; background:transparent; border:0; padding:.35rem .15rem; }
   @media (max-width:500px) {

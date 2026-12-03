@@ -189,9 +189,9 @@ const composeStyle = `
   .compose-prompt { margin:0; padding-inline:.15rem; font-weight:740; line-height:1.45; font-size:clamp(.93rem,3.6vw,1.07rem); }
   .compose-draft {
     display:flex; align-items:center; flex-wrap:wrap; gap:.32rem; min-block-size:3.05rem;
-    padding:.18rem .35rem; border-radius:9px; border:1.5px dashed #8a9f9a; background:#fffdf6;
+    padding:.18rem .35rem; border-radius:9px; border:1.5px dashed var(--success-line); background:var(--paper);
   }
-  .compose-draft[data-count]:not([data-count="0"]) { border-style:solid; border-color:#bbd2c9; }
+  .compose-draft[data-count]:not([data-count="0"]) { border-style:solid; border-color:var(--activity-line); }
   #compose-placeholder { flex:1; text-align:center; color:#576c70; font-size:.86rem; }
   #compose-gap {
     display:grid; place-items:center; inline-size:2.2rem; min-block-size:2.2rem; color:#436f61;
@@ -200,22 +200,22 @@ const composeStyle = `
   .compose-placed #compose-end { font-weight:800; color:#245d51; margin-inline-start:-.34rem; }
   .compose-draft .compose-placed {
     display:inline-flex; align-items:center; gap:.34rem; min-block-size:44px;
-    border-radius:7px; border:1px solid #b4d6c9; background:#d6eee3; color:#254f46;
+    border-radius:7px; border:1px solid var(--brand-ice); background:var(--success-fill); color:var(--success-ink);
     padding:.22rem .43rem; max-inline-size:100%; text-align:start; box-shadow:none; font-size:.91rem; font-weight:675;
   }
   .compose-placed span { color:#435f55; font-weight:550; }
   .compose-placed:focus-visible { outline-color:#156957; }
-  .compose-draft .compose-placed[data-adjust] { background:#f6e0ce; color:#633c30; border-color:#d49c80; }
+  .compose-draft .compose-placed[data-adjust] { background:var(--notice-fill); color:var(--rose-ink); border-color:var(--notice-line); }
   .compose-draft .compose-placed[data-adjust] span { color:inherit; }
   .recipe[data-scene-kind=compose] > [data-any-controls] { display:grid; gap:.45rem; margin-block-start:.55rem; }
   .compose-bank,.compose-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-inline-size:0; }
   .compose-bank button { min-block-size:44px; padding:.23rem .6rem; font-size:.88rem; font-weight:650; }
-  .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:#6e8e85; background:#203a40; color:#c2d9d3; }
+  .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:var(--success-line); background:var(--ink); color:var(--activity-line); }
   .compose-actions button { min-block-size:44px; padding:.2rem .58rem; font-size:.87rem; }
-  .compose-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:#cadfdf; }
+  .compose-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:var(--workspace-line); }
   .recipe[data-scene-kind=compose] > [data-any-result] {
     display:grid; gap:.36rem; padding:.4rem .65rem; min-block-size:2.25rem; align-items:start;
-    background:#243a4e; color:#e7f4f0; font-size:.86rem;
+    background:var(--body-ink); color:var(--success-fill); font-size:.86rem;
   }
   .recipe[data-scene-kind=compose] > [data-any-result]:not([data-compose-state]) { min-block-size:0; padding:0; background:transparent; }
   .recipe[data-scene-kind=compose] > [data-compose-state] { margin-block-start:.55rem; }
@@ -230,5 +230,5 @@ const composeStyle = `
     .compose-card { padding:.88rem; }
     .compose-draft { padding:.25rem .43rem; }
   }
-  @media (hover:hover) { .compose-bank button:not([aria-pressed=true]):hover { border-color:#a9d6c7; } }
+  @media (hover:hover) { .compose-bank button:not([aria-pressed=true]):hover { border-color:var(--brand-ice); } }
 `;

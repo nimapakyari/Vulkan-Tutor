@@ -32,6 +32,7 @@ test("opens an existing canvas with new edge handles and the same activity ident
   expect(delivered.lesson.activities[0].id).toBe(previous.id);
   expect(delivered.lesson.activities[0].html).toContain('id="canvas-preview"');
   expect(view.lesson.activities[0]).toBe(previous);
+  expect(delivered.lesson.scenePlan).toEqual({ count: 1 });
 });
 
 test("preserves data and counts real comparisons and swaps", () => {
@@ -75,7 +76,8 @@ test("the model catalog describes every built-in kind and narrows specialist ope
   for (const subject of ["computing", "humanities", "arts", "music", "language", "physics"]) {
     expect(openingRecipeKinds(subject)).toEqual(expect.arrayContaining(["canvas", "chart", "step-motion"]));
   }
-  expect(openingRecipeKinds(undefined)).toBeUndefined();
+  expect(openingRecipeKinds(undefined)).toContain("illustration");
+  expect(openingRecipeKinds(undefined)).not.toContain("guitar-score");
   const frames = [
     { label: "Ready", note: "Start with a signal", positions: [{ at: [0, 50] }] },
     { label: "Done", note: "The signal arrives", positions: [{ at: [100, 50] }] },
@@ -103,4 +105,15 @@ test("accepts fenced or formatted provider output while retaining schema and dup
   expect(valid.body).not.toContain("algorithm-sort");
   expect(readCourseLessonBlocks(lessonBody + numbered + numbered + ":::end").get(1).scenes).toBeUndefined();
   expect(readCourseLessonBlocks(lessonBody + numbered.replace(":::scene 1", ":::scene") + ":::end").get(1).recipe).toEqual(recipe);
+});
+
+test("rejects a fixed landmark that also moves or a handle that points outside the curve", () => {
+  const base = {v:1,lang:"en",kind:"illustration",title:"Map",task:"Move one landmark.",
+    layers:[{shape:"panel",box:[10,10,140,80],color:"#39838c"}]};
+  const edit = {layer:0,segments:[{op:"M",points:[[5,78]]},{op:"Q",points:[[48,24],[95,75]]}],
+    handles:[{segment:1,point:0,label:"Bend"}]};
+  expect(sceneRecipeSchema.safeParse({...base,pathEdit:edit}).success).toBe(true);
+  for (const point of [0,2]) {
+    expect(sceneRecipeSchema.safeParse({...base,pathEdit:{...edit,landmarks:[{segment:1,point,label:"Fixed"}]}}).success).toBe(false);
+  }
 });

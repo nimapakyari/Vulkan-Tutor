@@ -8,13 +8,20 @@ import {
   buildCourseOpeningPrompt, buildCourseSectionPrompt, previewCourseSection, readCourseOutline, readCourseLessonBlocks,
 } from "./prompts.mjs";
 
+import { alignPractice } from "./practiceAlignment.mjs";
+
 const lease = 24_000;
 const validBlock = (planned, block) => block && (!planned.learning?.runnableExercise ||
   lessonTaskParts(block.body).some((piece) => piece.kind === planned.learning.runnableExercise && piece.starter && piece.cases?.length));
 
 function authoredLesson(job, planned, block, id) {
-  const { body, recipe, scenes } = block;
-  const plan = planned.scenePlan;
+  const { body, scenes } = block;
+  const recipe = block.recipe ?? (scenes?.size === 1 ? scenes.get(1) : undefined);
+  const plan = planned.scenePlan ?? (recipe ? {
+    kind: recipe.kind, form: recipe.mix || recipe.adjust || recipe.pathEdit || recipe.shapeEdit ? "adjust" : "inspect",
+    action: (recipe.task || recipe.title).slice(0, 160),
+    observation: planned.objective.slice(0, 190),
+  } : undefined);
   const language = "en";
   const matches = (candidate, index = 0) => {
     const expected = plan?.kinds?.[index] ?? plan?.kind;
@@ -26,7 +33,8 @@ function authoredLesson(job, planned, block, id) {
   const compatible = matches(recipe);
   const scenePlan = plan && (count > 1 ? { ...plan, language,
     recipes: Array.from({ length: count }, (_, index) => matches(scenes?.get(index + 1), index) ?? null),
-  } : { ...plan, language, kind: compatible?.kind ?? plan.kind, recipe: compatible });
+  } : { ...plan, language, kind: compatible?.kind ?? plan.kind, recipe: compatible,
+    ...(!compatible && block.recipeIssue && { repairHint: block.recipeIssue }) });
   return {
     ...planned, id, courseId: job.courseId, question: job.question, scenePlan,
     body: count > 1 ? numberedSceneAnchors(body, count) : scenePlan ? singleSceneAnchor(body) : body,
@@ -38,6 +46,12 @@ export function startCourseWorker(store, registry, preparePractice) {
   const owner = randomUUID();
   const active = new Map();
   let closed = false;
+
+  function reviewLesson(lesson, planned, selection, signal) {
+    if (selection.provider === "demo") return lesson;
+    return alignPractice(lesson, planned, prompt => registry.generate(selection, "review", prompt, () => {},
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), maxOutputTokens: 480 }), signal);
+  }
 
   async function runRevision(job, selection, signal) {
     const { outline } = job;
@@ -65,7 +79,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         if (validBlock(planned, candidate)) block = candidate;
       }
       if (!block) throw new Error("The revised lesson was incomplete.");
-      const lesson = authoredLesson(job, planned, block, id);
+      const lesson = await reviewLesson(authoredLesson(job, planned, block, id), planned, selection, signal);
       if (preparePractice && (lesson.scenePlan || lesson.practiceBrief)) {
         store.builds.progress(job, owner, `Checking activities for revision ${index + 1}`);
         lesson.activities = await preparePractice(lesson, { selection, signal, requireVerified: true, revisionId: job.id });
@@ -83,7 +97,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     const legacyFirstPractice = Boolean(!paced && preparePractice && job.id === job.courseId);
     const target = () => paced ? store.builds.get(job.id)?.targetReady ?? 0 : Infinity;
     try {
-      const selection = registry.selectionFor(job.options, job.provider);
+      const selected = registry.selectionFor(job.options, job.provider);
+      const selection = selected.provider ? selected : { ...selected, provider: job.provider };
       if (job.options.revision) {
         await runRevision(job, selection, abort.signal);
         return;
@@ -130,7 +145,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         if (!previousId) context.course = null;
         const prompt = outline ? buildCourseSectionPrompt(job, outline, ready + 1, through, previous && {
           title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
-        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(job.question, context, job.options, openingReferences);
+        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(job.question, context, job.options, openingReferences, predecessor);
         const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(130_000)]);
         let updateAt = 0;
         let callbackError;
@@ -138,7 +153,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         let latestText = "";
         let generationError;
         let savedLesson;
-        function consume(raw, force = false) {
+        async function consume(raw, force = false) {
           if (abort.signal.aborted || callbackError || (!force && Date.now() - updateAt < 220)) return;
           updateAt = Date.now();
           try {
@@ -149,9 +164,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
             }
             if (!outline) return;
             const blocks = readCourseLessonBlocks(raw);
-            while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
+            while ((force || selection.provider === "demo") && ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
               const planned = outline.lessons[ready];
-              const lesson = authoredLesson({ ...job, outline }, planned, blocks.get(ready + 1), ready ? randomUUID() : job.id);
+              let lesson = authoredLesson({ ...job, outline }, planned, blocks.get(ready + 1), ready ? randomUUID() : job.id);
+              if (selection.provider !== "demo") lesson = await reviewLesson(lesson, planned, selection, abort.signal);
+              abort.signal.throwIfAborted();
               const last = ready + 1 === outline.lessons.length;
               store.saveLesson(lesson, {
                 notes: ready === 0 ? outline.memory : [],
@@ -178,10 +195,10 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
               latestText = text;
               consume(text);
             }, { signal, maxOutputTokens: paced ? Math.max(7000, 1400 + 430 * (outline?.lessons[ready]?.scenePlan?.count ?? 1)) : 14_000 });
-          consume(raw, true);
+          await consume(raw, true);
         } catch (error) {
           generationError = error;
-          consume(latestText, true);
+          await consume(latestText, true);
         }
         if (callbackError) throw callbackError;
         if (abort.signal.aborted) return;
@@ -249,7 +266,6 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       clearInterval(heartbeat);
       const jobs = [...active.values()];
       for (const { job, abort } of jobs) {
-        if (job.paced) store.builds.leave(job.id);
         abort.abort();
         store.builds.release(job.id, owner);
       }

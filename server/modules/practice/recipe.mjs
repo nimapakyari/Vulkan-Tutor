@@ -1,7 +1,8 @@
+import { reviewLabel } from "../../../shared/practice/reviewControl.ts";
 import { sceneRecipeSchema } from "../../../shared/contracts/scene.ts";
 import { run } from "../../../shared/practice/code.ts";
 import { recipeStyle } from "./recipeStyle.mjs";
-import { chartGapPath, chartVisual, circularOrbitRadius, diagramLayers, html, svg, traceLight } from "./recipeVisuals.mjs";
+import { chartGapPath, chartVisual, circularOrbitRadius, diagramLayers, html, sceneSelect, svg, traceLight } from "./recipeVisuals.mjs";
 import { rc } from "./recipeRc.mjs";
 import { focus } from "./recipeFocus.mjs";
 import { tenseTimeline } from "./recipeTenseTimeline.mjs";
@@ -12,6 +13,7 @@ import { writing } from "./recipeWriting.mjs";
 import { fretboard } from "./recipeFretboard.mjs";
 import { guitarScore } from "./recipeGuitarScore.mjs";
 import { binarySearch, classifier } from "./recipeComputing.mjs";
+import { illustration } from "./recipeIllustration.mjs";
 import { studio } from "./recipeStudio.mjs";
 import { colorContext } from "./recipeColorContext.mjs";
 import { languageLab } from "./recipeLanguageLab.mjs";
@@ -92,23 +94,22 @@ function dialogue(recipe) {
   };
 }
 
-function mountChart({ xs, ys, labels, series, gaps, bars }, gapPath) {
+function mountChart({ xs, ys, labels, series, gaps, bars, short }, gapPath) {
   const get = (id) => document.getElementById(id);
   const plot = get("scene-visual");
   const input = get("scene-control");
-  const buttons = bars ? labels.map((_, i) => get("scene-choice-" + i)) : [];
+  const buttons = short ? labels.map((_, i) => get("scene-choice-" + i)) : [];
   const groups = bars ? [...plot.querySelectorAll("[data-chart-index]")] : [];
   let current = -1;
   function render(index) {
     if (index === current) return;
     current = index;
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    if (input) input.value = index;
     if (bars) {
-      buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
       groups.forEach((group, i) => group.toggleAttribute("data-chart-active", i === index));
       plot.dataset.chartSelected = String(index);
     } else {
-      input.value = index;
-      input.setAttribute("aria-valuetext", labels[index]);
       get("scene-cursor").setAttribute("d", "M" + xs[index] + " 28V192");
       if (gaps) get("chart-gap-marker").setAttribute("d", gapPath(xs[index] + 11, ys[0][index], ys[1][index]));
     }
@@ -123,7 +124,7 @@ function mountChart({ xs, ys, labels, series, gaps, bars }, gapPath) {
     });
     if (gaps) get("scene-gap").textContent = gaps[index];
   }
-  input?.addEventListener("input", () => render(Number(input.value)));
+  input?.addEventListener("change", () => render(Number(input.value)));
   buttons.forEach((button, index) => button.addEventListener("click", () => render(index)));
   function choosePoint(event) {
     const screen = plot.getScreenCTM();
@@ -142,15 +143,18 @@ function chart({ graph, control, lang }) {
   const { graphic, xs, ys } = chartVisual(graph, true);
   const { labels, series, unit } = graph;
   const bars = graph.type === "bar";
+  const short = labels.length <= 5;
   const gaps = series.length < 2 ? undefined : series[1].values.map((value, index) => {
     const delta = Number((value - series[0].values[index]).toPrecision(15));
     return delta > 0 ? "+" + delta : String(delta).replace(/^-/, "−");
   });
-  const step = (direction, index) => {
+  const step = (index) => {
     const verify = [target("scene-category", labels[index]), target("scene-value-0", String(series[0].values[index])),
       ...(gaps ? [target("scene-gap", gaps[index])] : [])];
-    return bars ? click("scene-choice-" + index, ...verify, target("scene-visual", String(index), "data-chart-selected")) :
-      key(direction, ...verify, target("scene-dot-0", String(xs[index]), "cx"));
+    verify.push(bars ? target("scene-visual", String(index), "data-chart-selected") :
+      target("scene-dot-0", String(xs[index]), "cx"));
+    return short ? click("scene-choice-" + index, ...verify) :
+      { action: "select", control: "scene-control", value: String(index), verify };
   };
   const result = `<div class="chart-reading">
     <strong id="scene-category">${html(labels[0])}</strong>
@@ -161,10 +165,10 @@ function chart({ graph, control, lang }) {
       <span class="chart-spoken">minus</span> <bdi>${html(series[0].name)}</bdi>
       <strong id="scene-gap" dir="ltr">${gaps[0]}</strong></span>` : ""}
   </div>`;
-  const controls = bars ? `<div class="chart-choices" role="group" aria-label="${html(control)}">${choices(labels, 0)}</div>` :
-    slider(control, labels.length - 1, 0, labels[0]);
-  return { figure: graphic, controls, result, steps: [step("End", labels.length - 1), step("Home", 0)], mount: mountChart,
-    data: { xs, ys, labels, series, gaps, bars }, helper: chartGapPath };
+  const controls = short ? `<div data-scene-step-picker class="chart-choices" role="group" aria-label="${html(control)}">${choices(labels, 0)}</div>` :
+    sceneSelect("scene-control", control, labels);
+  return { figure: graphic, controls, result, steps: [step(labels.length - 1), step(0)], mount: mountChart,
+    data: { xs, ys, labels, series, gaps, bars, short }, helper: chartGapPath };
 }
 
 function mountRefraction({ from, to, reflected }, trace) {
@@ -285,7 +289,7 @@ function mountOrbit({ play, pause, step }, solve) {
     stop();
     orbit = solve(Number(range.value));
     fraction = 0;
-    range.setAttribute("aria-valuetext", orbit.radius + " AU");
+    range.setAttribute("aria-valuetext", orbit.radius.toFixed(2) + " AU");
     path.setAttribute("r", orbit.pixels);
     get("scene-orbit-radius").textContent = orbit.radius.toFixed(2);
     get("scene-orbit-period").textContent = orbit.period.toFixed(2);
@@ -331,7 +335,7 @@ function orbit(recipe) {
         <span>${elapsed} <bdi><strong id="scene-orbit-elapsed" dir="ltr">0.00</strong> ${html(years)}</bdi></span>
         <span class="scene-orbit-reference">${reference} <bdi>1 AU</bdi></span>
       </figcaption>`,
-    controls: slider(radius, 6, 2, "1 AU") + button("scene-orbit-play", play),
+    controls: `<input data-scene-quantity id="scene-control" aria-label="${html(radius)}" type="range" min="0" max="6" step=".04" value="2" dir="ltr" aria-valuetext="1.00 AU">` + button("scene-orbit-play", play),
     result: `<bdi>${html(radius)} <strong dir="ltr"><span id="scene-orbit-radius">1.00</span> AU</strong></bdi> · <bdi>${html(period)} <strong id="scene-orbit-period" dir="ltr">1.00</strong> ${html(years)}</bdi>`,
     steps: [testStep("End", 6), testStep("Home", 0)], mount: mountOrbit, data: { play, pause, step }, helper: circularOrbitRadius,
   };
@@ -374,7 +378,7 @@ function code(recipe) {
       first.length > 110 || after.length > 110) {
     throw new Error("Use bounded JavaScript with valid, short, different console outputs for source and sample.");
   }
-  const labels = { review: "Review my code", pending: "Reviewing…", retry: "Feedback didn’t finish. Try again." };
+  const labels = { review: reviewLabel, pending: "Reviewing…", retry: "Feedback didn’t finish. Try again." };
   return {
     figure: `<div data-any-object class="scene-editor scene-code"><label for="scene-source">${html(recipe.prompt)}</label>
       <div class="scene-code-file"><span aria-hidden="true">&lt;/&gt;</span><bdi>JavaScript</bdi>
@@ -389,7 +393,7 @@ function code(recipe) {
     mount: mountCode, data: { errorLabel: recipe.error, prompt: recipe.prompt, labels }, libraries: ["code"],
     style: `.recipe .scene-code-file { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 .55rem; padding:.4rem .55rem 0;
         border:1px solid #cad6ea; border-radius:11px; color:#3a5077; background:#edf2fb; font:700 .78rem Any Latin,system-ui,sans-serif; }
-      .recipe .scene-code-file textarea { grid-column:1/-1; margin:.4rem 0 0; background:#fcfdff; border-color:#d9e4f6; border-radius:8px; }
+      .recipe .scene-code-file textarea { grid-column:1/-1; margin:.4rem 0 0; background:var(--surface-bright); border-color:var(--accent-hover); border-radius:8px; }
       .recipe .scene-code-feedback:not(:empty) { display:block; margin-block-start:.45rem; color:var(--on-accent); }`,
   };
 }
@@ -419,7 +423,7 @@ function quiz(recipe) {
   };
 }
 
-const renderers = { refraction, orbit, rc, diagram, chart, "color-context": colorContext, fretboard, "guitar-score": guitarScore,
+const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-context": colorContext, fretboard, "guitar-score": guitarScore,
   canvas: canvasScene, "register-shift": registerScene,
   "algorithm-sort": algorithmSort, "buffer-trace": bufferTrace, "focus-order": focusOrder, "palette-audit": paletteAudit,
   "search-strategy": searchStrategy, "source-compare": sourceCompare, "step-motion": stepMotion, "ux-scale": uxScale,

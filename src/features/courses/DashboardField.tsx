@@ -1,13 +1,5 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-
-const GemSmoke = lazy(() => import("@paper-design/shaders-react").then(({ GemSmoke }) => ({ default: GemSmoke })));
-const colors = ["#7690d7", "#a5b7ed", "#b7c2fa", "#b8e2e3", "#f8f7f3"];
-
-class FieldFallback extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? null : this.props.children; }
-}
+import { useEffect, useRef, useState } from "react";
+import { BrandGlass } from "../../ui/BrandGlass";
 
 export function DashboardField({ motion, working, engaged }: { motion: boolean; working: boolean; engaged: boolean }) {
   const field = useRef<HTMLDivElement>(null);
@@ -55,14 +47,9 @@ export function DashboardField({ motion, working, engaged }: { motion: boolean; 
     };
   }, [motion]);
 
-  const speed = animate ? working ? .56 : engaged ? .29 : .11 : 0;
+  const phase = !animate ? "still" : working ? "working" : engaged ? "engaged" : "idle";
   return <div className="dashboard-field" ref={field} data-animated={animate || undefined} data-working={working || undefined}
     data-engaged={engaged || undefined} aria-hidden="true">
-    {mounted && <FieldFallback><Suspense fallback={null}>
-      <GemSmoke className="dashboard-field-canvas" width="100%" height="100%" shape="metaballs" colors={colors}
-        colorBack="#00000000" colorInner="#f8f7f338" speed={speed} frame={64} size={.82} scale={.98}
-        innerGlow={.88} outerGlow={.84} innerDistortion={.96} outerDistortion={.88} angle={-29}
-        maxPixelCount={530_000} minPixelRatio={1} />
-    </Suspense></FieldFallback>}
+    {mounted && <BrandGlass phase={phase} />}
   </div>;
 }

@@ -143,7 +143,7 @@ const data = scene("mean-and-median", "distribution", "Move the last journey tim
 export const showcaseScenes = [music, painting, color, flow, data, triangle, orbit, refract, layout, register];
 export const showcaseActivity = ({ recipe, artifact }) => artifact ?? compileSceneRecipe(recipe);
 
-export const showcaseCourses = [
+const showcaseCourses = [
   { id: "showcase-systems", title: "System design through a booking app", goal: "Design an API, durable storage and a reliable receipt queue.", lessons: [
     { title: "Follow a booking request", scene: flow,
       body: "When someone reserves a seat, the API must confirm a durable booking before telling them it worked. Sending a receipt can happen later. Putting the receipt behind a **queue** lets the API finish even when the mail service is slow.\n\n**Follow the packet**, then move the queue and connect the worker to the service that should receive its completed job.\n\n<!-- any:practice -->\n\n## Change the design\n\n" +

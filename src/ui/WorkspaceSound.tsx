@@ -4,36 +4,53 @@ import { AmbientScore, type Soundscape } from "./ambientScore";
 
 export const OutputMuted = createContext(false);
 
+const soundPreference = "vulkan.workspace-audio";
+
 export function useWorkspaceSound(mode: Soundscape) {
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(() => {
+    try { return localStorage.getItem(soundPreference) !== "muted"; }
+    catch { return true; }
+  });
   const score = useRef<AmbientScore | null>(null);
-  useEffect(() => { score.current?.setMode(mode); }, [mode]);
   useEffect(() => {
-    const sync = () => score.current?.setAudible(enabled && !document.hidden);
+    score.current?.setMode(mode);
+    function sync(event?: Event) {
+      if (event?.target instanceof Element && event.target.closest(".workspace-sound")) return;
+      const audible = enabled && !document.hidden;
+      if (audible && !score.current) {
+        const AudioEngine = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioEngine) return;
+        let context: AudioContext | undefined;
+        try { context = new AudioEngine(); score.current = new AmbientScore(mode, context); }
+        catch { void context?.close().catch(() => {}); }
+      }
+      score.current?.setAudible(audible);
+    }
+    sync();
     document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
-  }, [enabled]);
+    document.addEventListener("pointerup", sync);
+    document.addEventListener("keydown", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("pointerup", sync);
+      document.removeEventListener("keydown", sync);
+    };
+  }, [enabled, mode]);
   useEffect(() => () => { score.current?.close(); score.current = null; }, []);
 
   function toggle() {
     const next = !enabled;
-    const AudioEngine = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (next && !score.current && AudioEngine) {
-      let context: AudioContext | undefined;
-      try { context = new AudioEngine(); score.current = new AmbientScore(mode, context); }
-      catch { void context?.close().catch(() => {}); }
-    }
-    score.current?.setAudible(next && !document.hidden);
     setEnabled(next);
+    try { localStorage.setItem(soundPreference, next ? "enabled" : "muted"); }
+    catch { /* The preference still applies for this session. */ }
   }
 
   return { enabled, toggle };
 }
 
-export function SoundButton({ enabled, onClick, dashboard = false }: { enabled: boolean; onClick: () => void; dashboard?: boolean }) {
-  const label = enabled ? "Mute sound" : "Enable sound";
-  return <button className={dashboard ? "icon-button dashboard-sound glass-surface" : "icon-button workspace-sound"}
-    data-glass={dashboard || undefined} data-sound-enabled={enabled || undefined} type="button" aria-label={label} title={label} onClick={onClick}>
-    {enabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+export function SoundButton({ enabled, onClick }: { enabled: boolean; onClick: () => void }) {
+  const label = enabled ? "Mute sound" : "Unmute sound";
+  return <button className="icon-button workspace-sound glass-surface" data-control="glass" data-glass data-sound-enabled={enabled || undefined} type="button" aria-label={label} title={label} onClick={onClick}>
+    {enabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
   </button>;
 }

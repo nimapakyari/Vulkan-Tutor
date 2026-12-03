@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { post, streamEvents } from "../../app/apiClient";
-import type { Lesson, Memory, QuestionEvent } from "../../types";
+import type { Lesson, LessonQuestion, Memory, QuestionEvent } from "../../types";
 
 const emptyConversation = { draft: "", pending: "", preview: "", error: "" };
 type Conversation = typeof emptyConversation;
 
-export function useLessonConversation(lessonId: string, updateLesson: (lesson: Lesson, update: (current: Lesson) => Lesson) => void, applyMemory: (courseId: string, memory: Memory) => void) {
+export function useLessonConversation(lessonId: string, addTurn: (lesson: Lesson, turn: LessonQuestion) => void, applyMemory: (courseId: string, memory: Memory) => void) {
   const [conversations, setConversations] = useState<Record<string, Conversation>>({});
   const answering = useRef(new Set<string>());
   function patchConversation(id: string, change: Partial<Conversation> | ((current: Conversation) => Partial<Conversation>)) {
@@ -13,6 +13,21 @@ export function useLessonConversation(lessonId: string, updateLesson: (lesson: L
       const current = previous[id] ?? emptyConversation;
       return { ...previous, [id]: { ...current, ...(typeof change === "function" ? change(current) : change) } };
     });
+  }
+
+  async function review<T>(id: string, submission: string, run: () => Promise<T>): Promise<T> {
+    if (answering.current.has(id)) throw new Error("Wait for the tutor’s current reply.");
+    answering.current.add(id);
+    patchConversation(id, { pending: submission, preview: "", error: "" });
+    try {
+      return await run();
+    } catch (reason) {
+      patchConversation(id, { error: (reason as Error).message });
+      throw reason;
+    } finally {
+      answering.current.delete(id);
+      patchConversation(id, { pending: "", preview: "" });
+    }
   }
 
   async function askAbout(lesson: Lesson, text: string) {
@@ -34,10 +49,7 @@ export function useLessonConversation(lessonId: string, updateLesson: (lesson: L
         else throw new Error(event.message);
       }
       if (!turn) throw new Error("The answer was interrupted. Try asking again.");
-      const answer = turn;
-      updateLesson(lesson, (current) => ({
-        ...current, questions: [...current.questions.filter((item) => item.id !== answer.id), answer],
-      }));
+      addTurn(lesson, turn);
       patchConversation(lesson.id, { pending: "", preview: "" });
     } catch (error) {
       patchConversation(lesson.id, (current) => ({
@@ -49,7 +61,7 @@ export function useLessonConversation(lessonId: string, updateLesson: (lesson: L
   }
 
   return {
-    askAbout, conversation: conversations[lessonId] ?? emptyConversation,
+    review, askAbout, conversation: conversations[lessonId] ?? emptyConversation,
     updateQuestion: (draft: string) => { if (lessonId) patchConversation(lessonId, { draft, error: "" }); },
   };
 }

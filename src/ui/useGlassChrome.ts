@@ -48,7 +48,9 @@ export function useGlassChrome(studying: boolean) {
     const overlay = dock.current;
     const root = shell.current;
     if (!studying || !root || !overlay) return;
-    const update = () => root.style.setProperty("--dock-height", `${overlay.offsetHeight}px`);
+    const update = () => {
+      root.style.setProperty("--dock-height", `${overlay.offsetHeight}px`);
+    };
     const observer = new ResizeObserver(update);
     update();
     observer.observe(overlay);
@@ -63,7 +65,7 @@ export function useGlassChrome(studying: boolean) {
     const viewport = window.visualViewport;
     if (!studying || !root || !viewport) return;
     const update = () => {
-      const typing = dock.current?.contains(document.activeElement);
+      const typing = document.activeElement?.matches('.tutor-panel textarea, .tutor-panel input');
       if (typing && viewport.scale === 1 && root.clientHeight - viewport.height > 75) {
         root.style.setProperty("--keyboard-viewport-height", `${Math.round(viewport.height)}px`);
       } else if (!typing || viewport.scale !== 1 || window.innerHeight - viewport.height < 75) {
@@ -71,8 +73,10 @@ export function useGlassChrome(studying: boolean) {
       }
     };
     viewport.addEventListener("resize", update);
+    root.addEventListener("focusin", update);
     return () => {
       viewport.removeEventListener("resize", update);
+      root.removeEventListener("focusin", update);
       root.style.removeProperty("--keyboard-viewport-height");
     };
   }, [studying]);

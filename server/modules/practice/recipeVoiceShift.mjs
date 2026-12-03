@@ -72,8 +72,8 @@ const style = `
   .recipe[data-scene-kind=voice-shift] > [data-any-figure] { background:transparent; padding:0; display:grid; gap:.7rem; }
   .recipe .voice-context,.recipe #voice-reason { margin:0; color:#c3d4dc; font-size:.89rem; }
   .recipe .voice-controls,.recipe .voice-tokens { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
-  .recipe .voice-controls button { min-block-size:44px; color:#e5edf2; background:#2a3441; border:1px solid #617683; border-radius:8px; padding:.36rem .68rem; }
-  .recipe .voice-controls button[aria-pressed=true] { background:#2d4742; border-color:#9edccd; color:#dbf8ef; }
+  .recipe .voice-controls button { min-block-size:44px; color:var(--rail); background:var(--ink); border:1px solid var(--disabled-ink); border-radius:8px; padding:.36rem .68rem; }
+  .recipe .voice-controls button[aria-pressed=true] { background:var(--body-ink); border-color:var(--brand-ice); color:var(--success-fill); }
   .recipe .voice-phrase { display:grid; flex:0 1 auto; min-inline-size:0; padding:.38rem .55rem; border:1px solid #67798a; border-radius:8px; background:#283744; }
   .recipe .voice-phrase small { color:#bdcdd6; font-size:.7rem; }
   .recipe .voice-phrase strong { font-size:.98rem; overflow-wrap:anywhere; }
@@ -84,7 +84,7 @@ const style = `
   .recipe .voice-editor { display:grid; gap:.41rem; border-block-start:1px solid #465765; padding-block-start:.66rem; }
   .recipe .voice-editor label { font-weight:710; font-size:.91rem; }
   .recipe #voice-cue { margin:0; color:#cfe2ef; padding-inline-start:.5rem; border-inline-start:2px solid #8eb1ca; font-size:.9rem; }
-  .recipe .voice-editor textarea { inline-size:100%; min-block-size:4rem; background:#26323e; color:#edf4f6; border:1px solid #788c97; padding:.46rem .62rem; border-radius:8px; font:inherit; }
+  .recipe .voice-editor textarea { inline-size:100%; min-block-size:4rem; background:var(--ink); color:var(--disabled-fill); border:1px solid var(--success-line); padding:.46rem .62rem; border-radius:8px; font:inherit; }
   .recipe[data-scene-kind=voice-shift] > [data-any-result] { background:transparent; padding:0; min-block-size:0; }
   .recipe #voice-model { border-inline-start:2px solid #91cabd; display:grid; gap:.3rem; padding:.35rem .62rem; }
   .recipe #voice-model small { color:#b9e7dc; }

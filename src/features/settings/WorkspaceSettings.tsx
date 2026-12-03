@@ -73,6 +73,13 @@ export function WorkspaceSettings({ settings, onChange }: { settings: Settings; 
         </SettingsSelect>
       </SettingsRow>}
     </section>
+    <section className="settings-group" aria-labelledby="generation-heading">
+      <h3 id="generation-heading">New courses</h3>
+      <SettingsRow icon={Layers3} label="Build all lessons" detail="Finish new courses in the background. Turn off to build as you study.">
+        <input className="settings-switch" type="checkbox" role="switch" aria-label="Build all lessons" checked={course.buildAll !== false}
+          onChange={(event) => updateEngine({ buildAll: event.target.checked })} />
+      </SettingsRow>
+    </section>
     <section className="settings-group" aria-labelledby="appearance-heading">
       <h3 id="appearance-heading">Appearance</h3>
       {displayOptions.map(({ key, label, detail, icon }) => <SettingsRow key={key} icon={icon} label={label} detail={detail}>

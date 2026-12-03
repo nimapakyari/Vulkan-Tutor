@@ -173,10 +173,10 @@ const style = `
   .recipe .lab-cue { margin:0; display:block; justify-self:stretch; padding:.58rem .7rem; font-size:.94rem; line-height:1.55;
     border-inline-start:2px solid #95afcc; background:#293644; border-radius:6px; overflow-wrap:anywhere; }
   .recipe .lab-editor { display:grid; min-width:0; gap:.28rem; }
-  .recipe .lab-editor label,.recipe .lab-timer span { font-size:.79rem; color:#d2dee5; }
+  .recipe .lab-editor label,.recipe .lab-timer span { font-size:.79rem; color:var(--workspace-line); }
   .recipe .lab-patterns { display:flex; flex-wrap:wrap; gap:.35rem; padding:0; margin:0; list-style:none; }
   .recipe .lab-patterns li { color:var(--on-accent); background:var(--accent); border-radius:7px; padding:.2rem .49rem; font-size:.82rem; }
-  .recipe .lab-editor textarea { min-block-size:4.1rem; font-size:1rem; background:#242d37; color:#e8eff3; border-color:#738390; text-align:start; }
+  .recipe .lab-editor textarea { min-block-size:4.1rem; font-size:1rem; background:var(--ink); color:var(--rail); border-color:var(--success-line); text-align:start; }
   .recipe .lab-tip { color:#f2d2a7; font-size:.82rem; margin:0; }
   .recipe .lab-timer { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; }
   .recipe .lab-timer:has(#lab-prep-button:not([hidden])) > span { flex-basis:100%; }

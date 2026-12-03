@@ -1,7 +1,7 @@
 import { markdownLines } from "./slots.ts";
 import { lessonSections } from "./lessonSections.ts";
 
-export type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code";
+type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code";
 export type LessonCodeCase = { name: string; check: string; expected: string };
 export type LessonTask = { kind: TaskKind; prompt: string; starter: string; language?: string; cases?: LessonCodeCase[] };
 

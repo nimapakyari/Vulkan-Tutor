@@ -1,5 +1,5 @@
-const priority = { question: 0, coach: 0, "course-plan": 0, practice: 1, repair: 1, quiz: 1, course: 2, "question-practice": 3 };
-const practiceTasks = new Set(["practice", "repair", "quiz", "question-practice"]);
+const priority = { question: 0, coach: 0, "course-plan": 0, practice: 1, repair: 1, quiz: 1, course: 2, review: 2, "question-practice": 3 };
+const practiceTasks = new Set(["practice", "repair", "quiz", "review", "question-practice"]);
 const limits = { question: 1, coach: 1, plan: 1, course: 2, practice: 2 };
 
 export function createScheduler() {

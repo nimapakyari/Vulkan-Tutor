@@ -105,7 +105,7 @@ const style = `
   .recipe .scope-rounds button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); }
   .recipe .scope-rounds button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
   .recipe .scope-feedback { display:grid; gap:.24rem; padding:.15rem .62rem; border-inline-start:2px solid var(--accent-line); font-size:.88rem; line-height:1.6; }
-  .recipe .scope-feedback[data-outcome=conflict], .recipe .scope-feedback[data-outcome=retry] { border-color:#b97b2f; }
+  .recipe .scope-feedback[data-outcome=conflict], .recipe .scope-feedback[data-outcome=retry] { border-color:var(--canvas-copper); }
   .recipe .scope-feedback[data-outcome=fit] { border-color:var(--success-ink); }
   .recipe #scope-suggestion:empty { display:none; }
   .recipe[data-scene-kind=clause-scope] [hidden] { display:none !important; }

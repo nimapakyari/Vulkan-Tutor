@@ -1,3 +1,4 @@
+import { reviewLabel } from "../../../shared/practice/reviewControl.ts";
 import { html } from "./recipeVisuals.mjs";
 
 function mountRegister({ intent, contexts, labels, language, exampleLang }) {
@@ -81,7 +82,7 @@ function mountRegister({ intent, contexts, labels, language, exampleLang }) {
 
 export function registerScene({ lang, exampleLang, situation, intent, contexts }) {
 
-  const labels = { audience: "Audience", draft: "Your response", show: "See a sample", hide: "Hide sample", coach: "Ask the tutor", pending: "Reviewing…",
+  const labels = { audience: "Audience", draft: "Your response", show: "See a sample", hide: "Hide sample", coach: reviewLabel, pending: "Reviewing…",
       retry: "Feedback is unavailable. Try again.", rubric: "Check this response for the intended audience. Point out one effective choice and suggest one short revision. Assess intent, register, and natural phrasing." };
   const answer = contexts[1].sample;
   return {
@@ -113,7 +114,7 @@ const style = `
   .recipe .register-tabs { display:flex; flex-wrap:wrap; gap:.38rem; }
   .recipe .register-tabs button { display:inline-flex; align-items:center; gap:.32rem; min-block-size:44px; padding:.32rem .65rem; font-size:.83rem; }
   .recipe .register-tabs button svg { width:1.1rem; height:1.1rem; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
-  .recipe .register-tabs button[aria-pressed="true"] { background:#e8edfd; border-color:#9daee9; color:#343e74; }
+  .recipe .register-tabs button[aria-pressed="true"] { background:var(--accent); border-color:var(--brand-mist); color:var(--on-accent); }
   .recipe .register-message { display:grid; gap:.18rem; background:#edf7ed; border-radius:13px; color:#27483a; padding:.62rem .75rem; }
   .recipe .register-message[data-context="1"] { background:#f0ebfa; color:#3c386b; }
   .recipe .register-message span { font-size:.73rem; font-weight:750; }
