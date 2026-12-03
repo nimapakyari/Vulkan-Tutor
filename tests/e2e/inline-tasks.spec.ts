@@ -38,7 +38,7 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   await writing.getByLabel("Your answer").fill("The last ticket has ID 4.");
   await writing.getByRole("button",{name:"Review my answer"}).click();
   const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
-  await expect(tutor.getByRole("status")).toContainText("The tutor is answering");
+  await expect(tutor.getByRole("status")).toContainText("Preparing a reply");
   await expect(tutor.locator(".ai-loader")).toHaveCount(0);
   await tutor.getByRole("button", { name: "Close dialog" }).click();
   const launcher = page.getByRole("button", { name: "Ask Vulcan" });
@@ -48,7 +48,7 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   await expect(tutor.getByRole("status")).toHaveCount(0);
   await expect(writing).not.toContainText("rightmost ticket");
   await expect(writing.getByRole("button")).toHaveCount(1);
-  await expect(tutor.locator(".tutor-heading small")).toHaveText("Lesson 1 · Search");
+  await expect(tutor.getByText("Lesson 1 · Search", { exact: true })).toBeVisible();
   await expect(tutor.locator(".learner-question")).toHaveText("The last ticket has ID 4.");
   await expect(tutor.getByLabel("Tutor answer")).toContainText("rightmost ticket");
   await tutor.getByRole("button", { name: "Close dialog" }).click();

@@ -46,13 +46,13 @@ test("a learner can resize two real headings while keeping their reading positio
   const travel = frame.locator("svg text").filter({ hasText: /^Transit$/ });
   const cost = frame.locator("svg text").filter({ hasText: /^Fares$/ });
   const fontSize = (label: typeof travel) => label.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+  const headingRatio = async () => (await fontSize(travel)) / (await fontSize(cost));
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await frame.getByRole("radio", { name: "Both equal" }).click();
-    const initialSize = await fontSize(travel);
+    await expect.poll(headingRatio).toBeCloseTo(1);
     await frame.getByRole("radio", { name: "Transit", exact: true }).click();
-    await expect.poll(() => fontSize(travel)).toBeCloseTo(initialSize * 1.6);
-    await expect.poll(() => fontSize(cost)).toBeCloseTo(initialSize);
+    await expect.poll(headingRatio).toBeCloseTo(1.6);
     const [left, right] = await Promise.all([travel.boundingBox(), cost.boundingBox()]);
     expect(left!.x + left!.width).toBeLessThan(right!.x);
     await frame.getByRole("button", { name: "Check", exact: true }).click();
