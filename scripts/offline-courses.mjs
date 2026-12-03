@@ -1,4 +1,6 @@
 import { flow, gravity, music, orbit, painting, sorting, writing, showcaseActivity } from "./showcase.mjs";
+import { compileSceneArtifact } from "../server/modules/practice/scene/artifact.mjs";
+import { atlasScene, calibrationScene, circuitScene, graphScene, hingeScene, linkedSolidScene, terrainScene } from "./scene-engine-fixtures.mjs";
 
 const scene = (kind, title, fields) => ({ recipe: { v: 1, lang: "en", kind, title, ...fields } });
 const note = (string, fret, duration) => ({ string, fret, duration });
@@ -176,7 +178,7 @@ const followUps = {
 };
 
 export function offlineCourses() {
-  return samples.map(({ id: slug, subject, title, ...first }, index) => {
+  const courses = samples.map(({ id: slug, subject, title, ...first }, index) => {
     const id = "showcase-" + slug;
     const lessons = [first, ...followUps[slug]].map(({ lesson: lessonTitle, activity, lead, takeaway }, slot) => {
       const lessonId = id + "-" + (slot + 1);
@@ -194,4 +196,21 @@ export function offlineCourses() {
     };
     return { course, lessons };
   });
+  const id = "showcase-scene-engine";
+  const lessons = [terrainScene, circuitScene, hingeScene, graphScene, atlasScene, calibrationScene, linkedSolidScene].map((spec, index) => {
+    const lessonId = id + "-" + (index + 1);
+    return {
+      id: lessonId, title: spec.title, courseId: id, question: spec.description, objective: spec.description,
+      body: "<!-- any:practice -->", questions: [], completed: false,
+      activities: [{ ...compileSceneArtifact(spec), id: lessonId + "-lab" }],
+    };
+  });
+  return [{
+    course: {
+      id, title: "Explore interactive models", subject: "engineering", goal: "Inspect, manipulate and compare interactive models.",
+      lessonCount: lessons.length, latestLessonId: lessons.at(-1).id, resumeLessonId: lessons[0].id,
+      resumeTitle: lessons[0].title, resumeLessonNumber: 1, nextStep: null, updated: courses.length + 1,
+    },
+    lessons,
+  }, ...courses];
 }

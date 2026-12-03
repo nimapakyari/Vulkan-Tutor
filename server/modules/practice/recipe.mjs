@@ -4,32 +4,21 @@ import { run } from "../../../shared/practice/code.ts";
 import { recipeStyle } from "./recipeStyle.mjs";
 import { chartGapPath, chartVisual, circularOrbitRadius, diagramLayers, html, playbackButton, sceneSelect, svg, traceLight } from "./recipeVisuals.mjs";
 import { rc } from "./recipeRc.mjs";
-import { focus } from "./recipeFocus.mjs";
-import { tenseTimeline } from "./recipeTenseTimeline.mjs";
-import { voiceShift } from "./recipeVoiceShift.mjs";
-import { word } from "./recipeWord.mjs";
-import { compose } from "./recipeCompose.mjs";
-import { writing } from "./recipeWriting.mjs";
-import { fretboard } from "./recipeFretboard.mjs";
-import { guitarScore } from "./recipeGuitarScore.mjs";
-import { binarySearch, classifier } from "./recipeComputing.mjs";
+import { flashcards } from "./recipeFlashcards.mjs";
 import { illustration } from "./recipeIllustration.mjs";
 import { studio } from "./recipeStudio.mjs";
 import { colorContext } from "./recipeColorContext.mjs";
-import { languageLab } from "./recipeLanguageLab.mjs";
-import { readingEvidence } from "./recipeReadingEvidence.mjs";
-import { readingHeadings } from "./recipeReadingHeadings.mjs";
-import { clauseScope } from "./recipeClauseScope.mjs";
 import { worked } from "./recipeWorked.mjs";
-import { codeTrace } from "./recipeCodeTrace.mjs";
 import { decisionLab, inspectLab, motionLab, parameterLab, plotLab, sequenceLab, timelineLab } from "./recipeWorkshop.mjs";
-import { eventLab, phaseLab } from "./recipeModels.mjs";
-import { gapLab, matchLab } from "./recipeDrills.mjs";
+import { phaseLab } from "./recipeModels.mjs";
 import { composedScene } from "./recipeComposed.mjs";
-import { algorithmSort, bufferTrace, distribution, focusOrder, paletteAudit, searchStrategy, sourceCompare, stepMotion, uxScale } from "./recipeLab.mjs";
+import { distribution, focusOrder, paletteAudit, searchStrategy, sourceCompare, stepMotion, uxScale } from "./recipeLab.mjs";
 import { sceneBookmarks } from "./sceneBookmarks.mjs";
 import { canvasScene } from "./recipeCanvas.mjs";
-import { registerScene } from "./recipeRegister.mjs";
+import { notation } from "./recipeNotation.mjs";
+import { computingRecipeRenderers } from "./interactions/computing/index.mjs";
+import { languageRecipeRenderers } from "./interactions/language/index.mjs";
+import { musicRecipeRenderers } from "./interactions/music/index.mjs";
 
 const rightToLeft = /^(?:ar|ckb|dv|he|ps|sd|ug|ur|yi)(?:-|$)/i;
 const serialized = (data) => JSON.stringify(data).replaceAll("<", "\\u003c");
@@ -42,32 +31,20 @@ const key = (name, ...verify) => ({ action: "key", control: "scene-control", key
 const choices = (options, selected) => options.map((label, index) =>
   button("scene-choice-" + index, label, `aria-pressed="${index === selected}"`)).join("");
 
-function mountChoices({ states, kind }) {
+function mountDiagramChoices({ states }) {
   const get = (id) => document.getElementById(id);
   let current = 0;
-  let replyAnimation;
   states.forEach((state, index) => get("scene-choice-" + index).addEventListener("click", () => {
     if (index === current) return;
     get("scene-choice-" + current).setAttribute("aria-pressed", "false");
     get("scene-choice-" + index).setAttribute("aria-pressed", "true");
-    if (kind === "diagram") {
-      const previous = get("diagram-frame-" + current);
-      const next = get("diagram-frame-" + index);
-      previous.setAttribute("hidden", "");
-      previous.classList.remove("scene-enter");
-      next.removeAttribute("hidden");
-      next.classList.add("scene-enter");
-      get("scene-visual").setAttribute("data-frame", String(index));
-    } else {
-      get("scene-line").textContent = state.line;
-      const reply = get("scene-reply");
-      reply.textContent = state.reply;
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        replyAnimation?.cancel();
-        replyAnimation = reply.animate([{ opacity: 0.55, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
-          { duration: 150, easing: "ease-out" });
-      }
-    }
+    const previous = get("diagram-frame-" + current);
+    const next = get("diagram-frame-" + index);
+    previous.setAttribute("hidden", "");
+    previous.classList.remove("scene-enter");
+    next.removeAttribute("hidden");
+    next.classList.add("scene-enter");
+    get("scene-visual").setAttribute("data-frame", String(index));
     get("scene-result").textContent = state.note;
     current = index;
   }));
@@ -80,21 +57,7 @@ function diagram(recipe) {
   return {
     figure: svg(description, '<path class="scene-grid" d="M38 72H442M38 116H442M38 160H442"/>' + diagramLayers(states)),
     controls: choices(states.map(({ name }) => name), 0), result: html(states[0].note),
-    steps: [step(1), step(0)], mount: mountChoices, data: { states, kind: recipe.kind },
-  };
-}
-
-function dialogue(recipe) {
-  const { setup, exampleLang, choices: states } = recipe;
-  const exampleLanguage = exampleLang ? ` lang="${exampleLang}"` : "";
-  const step = (index) => click("scene-choice-" + index, target("scene-line", states[index].line),
-    target("scene-reply", states[index].reply), target("scene-result", states[index].note));
-  return {
-    figure: `<div data-any-object class="scene-dialogue"><p class="scene-context">${html(setup)}</p>
-      <p class="scene-bubble" id="scene-line" dir="auto"${exampleLanguage}>${html(states[0].line)}</p>
-      <p class="scene-bubble scene-reply" id="scene-reply" dir="auto"${exampleLanguage}>${html(states[0].reply)}</p></div>`,
-    controls: choices(states.map(({ label }) => label), 0), result: html(states[0].note),
-    steps: [step(1), step(0)], mount: mountChoices, data: { states, kind: recipe.kind },
+    steps: [step(1), step(0)], mount: mountDiagramChoices, data: { states },
   };
 }
 
@@ -431,32 +394,34 @@ function quiz(recipe) {
   };
 }
 
-const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-context": colorContext, fretboard, "guitar-score": guitarScore,
+const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-context": colorContext,
   "plot-lab": plotLab, "timeline-lab": timelineLab, "inspect-lab": inspectLab, "parameter-lab": parameterLab,
   "motion-lab": motionLab, "sequence-lab": sequenceLab, "decision-lab": decisionLab,
-  "phase-lab": phaseLab, "event-lab": eventLab, "gap-lab": gapLab, "match-lab": matchLab,
+  "phase-lab": phaseLab,
   "composed-scene": composedScene,
-  canvas: canvasScene, "register-shift": registerScene,
-  "algorithm-sort": algorithmSort, "buffer-trace": bufferTrace, "focus-order": focusOrder, "palette-audit": paletteAudit,
+  canvas: canvasScene, "focus-order": focusOrder, "palette-audit": paletteAudit,
   "search-strategy": searchStrategy, "source-compare": sourceCompare, "step-motion": stepMotion, "ux-scale": uxScale,
-  distribution,
-  "binary-search": binarySearch, classifier, studio, dialogue, focus, word, compose,
-  "tense-timeline": tenseTimeline, "voice-shift": voiceShift, "language-lab": languageLab,
-  "reading-evidence": readingEvidence, "reading-headings": readingHeadings, "clause-scope": clauseScope, writing, worked, code, "code-trace": codeTrace, quiz };
+  distribution, studio, flashcards, worked, code, quiz, notation,
+  ...computingRecipeRenderers, ...languageRecipeRenderers, ...musicRecipeRenderers,
+};
 
 const figurePanelKinds = new Set(["composed-scene", "plot-lab", "inspect-lab", "parameter-lab", "motion-lab"]);
 export const hasFigurePanel = kind => figurePanelKinds.has(kind);
 export const figurePanelAttribute = 'data-figure-panel="integrated-v2"';
 
-export function compileSceneRecipe(input) {
+export function compileSceneRecipe(input, eventImages) {
   const recipe = sceneRecipeSchema.parse(input);
-  const stage = renderers[recipe.kind](recipe);
+  const stage = renderers[recipe.kind](recipe, recipe.kind === "timeline-lab" ? eventImages : undefined);
   const bookmarks = sceneBookmarks(recipe);
+  const task1 = recipe.kind === "writing" && recipe.format === "task1" && recipe.graph
+    ? { prompt: recipe.prompt, chart: recipe.graph, criteria: [recipe.tip, ...(recipe.checks ?? [])] }
+    : undefined;
   const script = `(${stage.mount.toString()})(${serialized(stage.data ?? null)}${stage.helper ? "," + stage.helper.toString() : ""});`;
   return {
     title: recipe.title, skill: recipe.title, recipe: {
       kind: recipe.kind, version: recipe.v, ...(recipe.kind === "word" ? { term: recipe.term } : {}),
       ...(bookmarks && { bookmarks }),
+      ...(task1 && { task1 }),
     },
     html: `<main class="recipe" data-any-scene data-scene-kind="${recipe.kind}"${hasFigurePanel(recipe.kind) ? " " + figurePanelAttribute : ""} lang="${recipe.lang}" dir="${rightToLeft.test(recipe.lang) ? "rtl" : "ltr"}">
     <style>${stage.sharedStyle === false ? "" : recipeStyle}${stage.style ?? ""}</style>

@@ -1,20 +1,18 @@
 import { beginStream, pollStream, readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { randomUUID } from "node:crypto";
-import { chapterBuildRequestSchema, courseBuildRequestSchema, coursePlanRequestSchema, courseSizes, outlineSchema } from "../../../shared/contracts/course.ts";
-import { courseChapters, withSingleChapter } from "../../../shared/practice/courseChapters.ts";
+import { chapterBuildRequestSchema, courseBuildRequestSchema, coursePlanRequestSchema, outlineSchema } from "../../../shared/contracts/course.ts";
+import { courseChapters } from "../../../shared/practice/courseChapters.ts";
+import { completeCourseChapters } from "../../../shared/course/chapters.ts";
+import { courseLengthIssue } from "../../../shared/course/length.ts";
 import { streamGenerationEvents } from "../../http/generationEvents.mjs";
-import { buildCoursePlanPrompt, readCourseOutline } from "./prompts.mjs";
+import { buildCoursePlanPrompt, courseOutlineAvailabilityIssue, readCourseOutline } from "./prompts.mjs";
 import { mergeCourseReferences, researchCourse } from "../sources/research.mjs";
 import { explicitDocumentURLs } from "../sources/publicDocument.mjs";
 import { predecessorContext } from "./context.mjs";
 import { reviseCourse } from "./revisions.mjs";
+import { coursePlanTimeout } from "./planBudget.mjs";
 
 const planBodyLimit = 192_000;
-
-function matchesSize(outline, options) {
-  const { min, max } = courseSizes[options?.size ?? "auto"];
-  return outline.lessons.length >= min && outline.lessons.length <= max;
-}
 
 async function generatePlan({ request, response, registry, store, shutdownSignal }) {
   const { question, options, outline, refinement, parentCourseId } = coursePlanRequestSchema.parse(await readBody(request, planBodyLimit));
@@ -26,12 +24,15 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
       lessonIndices?.some((index) => !outline?.lessons[index])) {
     return sendJson(response, 400, { error: "Choose lessons in the current plan." });
   }
+  if (outline && courseOutlineAvailabilityIssue(outline)) {
+    return sendJson(response, 400, { error: "The available tools changed. Preview a fresh plan for this course." });
+  }
   let selection;
   try {
     if (options?.provider && options.model) await registry.listModels();
     selection = registry.select(options);
   } catch (error) { return sendJson(response, 422, { error: error.message }); }
-  const signal = responseSignal(response, shutdownSignal, AbortSignal.timeout(100_000));
+  const signal = responseSignal(response, shutdownSignal, AbortSignal.timeout(coursePlanTimeout(options)));
   try {
     const research = {};
     const newSource = refinement && explicitDocumentURLs(refinement.instruction).length;
@@ -41,11 +42,13 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
     const references = mergeCourseReferences(incoming, outline?.references);
     signal.throwIfAborted();
     const prompt = buildCoursePlanPrompt(question, null, options, outline, refinement && { ...refinement, lessonIndices }, references, predecessor);
+    let planIssue;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const request = attempt ? prompt + "\nThe first reply did not contain a complete plan. Return one valid :::plan JSON object with the requested lesson count and valid scene kinds; omit Markdown prose." : prompt;
+      const request = attempt ? prompt + "\nThe first reply did not contain a complete plan. Return one compact :::plan JSON object with the requested lesson count and valid scene kinds. Omit commentary and all optional fields that add no new information." +
+        (planIssue ? `\n${planIssue}` : "") : prompt;
       const text = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 12_000 });
       signal.throwIfAborted();
-      let proposed = readCourseOutline(text, lessonIndices);
+      let proposed = readCourseOutline(text, issue => { planIssue = issue; }, { positions: lessonIndices, completeChapters: !lessonIndices });
       if (proposed && lessonIndices) {
         const replacements = proposed.lessons.length === outline.lessons.length
           ? lessonIndices.map((index) => proposed.lessons[index]) : proposed.lessons;
@@ -53,17 +56,24 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
         else {
           const lessons = [...outline.lessons];
           lessonIndices.forEach((index, position) => { lessons[index] = replacements[position]; });
-          proposed = { ...outline, lessons };
+          proposed = completeCourseChapters({ ...outline, lessons });
         }
       }
-      if (proposed && outlineSchema.safeParse(proposed).success && matchesSize(proposed, options)) {
-        return sendJson(response, 200, { outline: { ...proposed, references: references.length ? references : undefined,
-          research: "requests" in research ? research : outline?.research } });
+      if (proposed) {
+        const validated = outlineSchema.safeParse(proposed);
+        planIssue = courseLengthIssue(proposed.lessons.length, options) ?? validated.error?.issues[0]?.message;
+        if (validated.success && !planIssue) {
+          return sendJson(response, 200, { outline: { ...validated.data, references: references.length ? references : undefined,
+            research: "requests" in research ? research : outline?.research } });
+        }
       }
     }
     return sendJson(response, 502, { error: "The tutor returned an incomplete plan. Your request is still here." });
   } catch {
     if (response.destroyed) return true;
+    if (signal.aborted && signal.reason?.name === "TimeoutError") {
+      return sendJson(response, 504, { error: "Planning took longer than expected. Your request is still here." });
+    }
     return sendJson(response, 502, { error: "The plan couldn’t finish. Your request is still here." });
   }
 }
@@ -136,7 +146,7 @@ export async function generationRoutes({ request, response, url, store, registry
     const parent = input.parentCourseId && store.course(input.parentCourseId);
     if (!repeated && input.parentCourseId && !parent) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
     if (parent && (existing || parent.id === id)) return sendJson(response, 400, { error: "Choose a different parent for the new course." });
-    if (input.outline && (existing || !matchesSize(input.outline, input.options))) {
+    if (input.outline && (existing || courseLengthIssue(input.outline.lessons.length, input.options) || courseOutlineAvailabilityIssue(input.outline))) {
       return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
     }
     if (repeated && (repeated.courseId !== (existing?.id ?? id) || repeated.options.revision)) {
@@ -155,12 +165,14 @@ export async function generationRoutes({ request, response, url, store, registry
     const question = input.question;
     const { build, busy } = store.builds.enqueue({
       id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
-      provider: selection.provider, options: { ...selection, size, buildAll: input.options?.buildAll, depth: input.options?.depth ?? prior?.options.depth,
+      provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: input.options?.buildAll,
+        lessonCount: input.options?.lessonCount, lessonCountMode: input.options?.lessonCountMode,
+        difficulty: input.options?.difficulty ?? prior?.options.difficulty, depth: input.options?.depth ?? prior?.options.depth,
         language: input.options?.language ?? prior?.options.language, research: input.options?.research ?? prior?.options.research,
         chapterSteps: !existing && input.options?.buildAll === false },
       previousId: typeof input.previousId === "string" ? input.previousId : null,
       previousActivity: Number.isInteger(input.previousActivity) ? input.previousActivity : null,
-      outline: input.outline && !existing && input.options?.buildAll === false ? withSingleChapter(input.outline) : input.outline,
+      outline: input.outline && completeCourseChapters(input.outline),
     }, existing);
     if (busy) return sendJson(response, 409, { error: "This course already has lessons in progress." });
     const course = store.course(build.courseId);

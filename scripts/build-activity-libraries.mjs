@@ -21,7 +21,7 @@ await Promise.all(Object.entries(activityLibraries).map(([key, library]) => buil
   platform: "browser",
   format: "iife",
   target: ["es2022"],
-  loader: { ".jpg": "dataurl" },
+  loader: { ".jpg": "dataurl", ".glb": "dataurl" },
   legalComments: "inline",
   define: { "process.env.NODE_ENV": '"production"' },
 })));

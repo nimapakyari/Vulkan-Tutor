@@ -6,6 +6,7 @@ import { resolve, join } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as pause } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
+import { isScenePlot } from "../shared/contracts/sceneSpec.ts";
 
 const panel = {
   language: "Teach an English learner who writes simple sentences to combine a concession with a supported claim. Use a new workplace example and a short rewrite with feedback.",
@@ -21,6 +22,8 @@ const compositionPanel = {
   rings: "Teach why Saturn's rings can look almost edge-on. Let the student change the ring tilt against a fixed viewpoint and check a measurable prediction.",
   stitching: "Teach how a running stitch differs on the front and back of fabric. Let the learner draw a stitch path on a grid, flip the fabric and inspect what that same path looks like.",
   linkage: "Teach how a simple inspection-arm linkage moves. Let the learner see its articulated joints from different viewpoints and change the angle between two links while checking a numeric prediction.",
+  cutaway: "Teach why a double-wall insulated drink container has a gap. Use a readable 3D cutaway whose opening can change so the learner can compare the section with the assembled shape.",
+  linked: "Teach how far an ideal cable drum of radius 2 cm pays out line. Connect its 3D motion to a length-versus-angle graph and a numeric length readout while the learner varies the angle.",
   signal: "Teach a beginner how a sinusoidal signal differs after adding a phase delay. Let the student change the delay and compare the displacement against the unchanged wave on one diagram.",
 };
 const args = process.argv.slice(2);
@@ -96,7 +99,11 @@ try {
           if (lesson) lessonArtifacts.push({ title: lesson.title, body: lesson.body,
             draft: JSON.parse(scenePlan.get(id)?.scene_plan ?? "null"),
             activities: lesson.activities.map(activity => ({
-              kind: activity.recipe?.kind ?? "custom", title: activity.title, verified: activity.validation?.state === "verified",
+              kind: activity.recipe?.kind ?? (activity.scene ? "scene-engine" : "custom"), title: activity.title,
+              medium: activity.scene?.medium, experience: activity.scene?.experience, renderer: activity.validation?.renderer,
+              sceneNodes: activity.scene?.spec.nodes.length, verified: activity.validation?.state === "verified",
+              plots: activity.scene?.spec.nodes.filter(isScenePlot).map(node => ({ id: node.id, binding: node.binding, cursor: node.cursor })),
+              measurements: activity.scene?.spec.measurements?.map(({ id, unit }) => ({ id, unit })),
             })) });
         }
       } finally { database.close(); }

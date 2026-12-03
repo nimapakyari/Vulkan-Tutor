@@ -1,8 +1,9 @@
-import { canvasTools, focusColors, focusIcons, rcLimits, workedStepLimits, workedTransferLimits } from "../../../shared/contracts/scene.ts";
+import { canvasTools, flashcardLimits, focusColors, focusIcons, rcLimits, workedStepLimits, workedTransferLimits } from "../../../shared/contracts/scene.ts";
 import { lessonPracticeParts } from "../../../shared/practice/slots.ts";
 import { compositionControlLabelLimit, compositionCurveSampleLimit, compositionGoalLimits, compositionReadingLimits,
   compositionScaleTickLimit, compositionTextScale } from "../../../shared/contracts/composedScene.ts";
 import { compositionCueLimits } from "../../../shared/contracts/playbackLimits.ts";
+import { availableInteractionKinds, isInteractionAvailable } from "./interactionAvailability.mjs";
 
 const workedFields = Object.entries(workedStepLimits).map(([key, limit]) => `${key} (≤${limit})`).join(",");
 const transferFields = Object.entries(workedTransferLimits).map(([key, limit]) => `${key} (≤${limit})`).join(",");
@@ -40,11 +41,12 @@ const markCheckpoint = "checkpoint?:{index (zero-based correct item),reason ≤1
 const fields = {
   "composed-scene": compositionFields(),
   "plot-lab": `prompt ≤120, view scatter|rank|range|slope, axes [x label,y label] (≤32 each; before/after for slope, endpoint labels for range), marks [{label ≤36,x,y,detail ≤130}] (2–8, distinct labels, numeric values). Rank uses nonnegative y with at least one positive value. Range requires x≤y. State in the lesson whether data are measured or illustrative. ${markCheckpoint}. Ask for an inference from the data.`,
-  "timeline-lab": 'prompt ≤120, events [{when ≤20,label ≤48,evidence ≤215,consequence ≤190}] (3–8 events in teaching order), optional checkpoint:{event (0-based correct event), reason (≤165), retry (≤115)}. Ask learners to locate a turning point and justify it from evidence. Spacing shows order.',
+  "timeline-lab": 'prompt ≤120, events [{when ≤20,label ≤48,evidence ≤215,consequence ≤190, optional symbol:milestone|idea|document|place|change, optional imageSubject ≤140}] (3–8 events in teaching order), optional checkpoint:{event (0-based correct event), reason (≤165), retry (≤115)}. Use trustworthy dates and evidence. When an archival visual helps explain an event, add imageSubject with the exact photograph, object or document to look up, with a specific identifying name. Avoid URLs and keep the explanation understandable without the image. Ask learners to locate a turning point when that serves the objective. Equal spacing shows order, not elapsed time.',
   "phase-lab": 'prompt ≤140, optional start (0–359 degrees), optional target:new|first-quarter|full|third-quarter. The learner drags the Moon and compares the orbit to the lit portion visible from Earth. Match the diagram in prose: sunlight comes from the left, new Moon is at left (0°), first quarter at bottom (90°), full at right (180°), third quarter at top (270°). Ask for a prediction or a phase.',
   "event-lab": 'prompt ≤140, register (name of the resulting record list, ≤28), events [{key ≤15,label ≤34}] (2–4 distinct keys). Learners send and replay events with or without a duplicate-key guard. Ask them to produce a duplicate then stop it, or compare repeated and fresh keys.',
   "match-lab": 'prompt ≤140, pairs [{left ≤52,right ≤55,reason ≤150}] (3–6). Use one defensible answer per pair and a reason that teaches a collocation, explains a contrast or connects a cause and result. The app shuffles one side and draws connections.',
   "gap-lab": 'prompt ≤140, rounds (1–4) each {before?:≤100, after?:≤100, audio?:≤140, choices?:[2–5 options ≤30], accept:[1–4 alternatives ≤50], reason ≤165,hint ≤105}. Put the missing words between before and after, or give the audio sentence as a dictation cue. Include an accepted answer in a word bank when one is used. Change the context each round and use hints that keep the answer hidden.',
+  "listening-set": 'context (≤145; identify the situation without giving answers), audioLanguage (en-US|en-GB|en-AU|en-CA|en-NZ), script (120–1800 characters of natural spoken English), questions (3–10) [{prompt ≤145, optional choices (2–4 distinct strings ≤90), accept (1–4 strings ≤90; for choices exactly one string copied verbatim), evidence (10–165, exact excerpt from the script), reason ≤180}]. Use one recording and keep its transcript and answers out of the lesson setup. Order questions by when the evidence appears. Choose useful note completion, short answers or multiple choice based on the listening skill. Use plausible distractors such as a changed arrangement or a similar-sounding detail. Do not copy published exam items. Use a short practice excerpt and describe it as such.',
   "inspect-lab": `prompt ≤120, either image:"bedroom" for Van Gogh’s 1889 painting or diagram (diagram array), pins [{at:[x,y],label ≤38,observation ≤155,interpretation ≤155}] (2–6, coordinates 0–100 from top left). Point to distinct details and separate observation from interpretation. ${markCheckpoint} for a diagnosis grounded in a visible detail.`,
   "parameter-lab": 'prompt, visual bars|vessel|dimension, operation sum|difference|product|ratio|share|scale, result:[metric,unit], inputs [{label,min,max,initial,color?:blue|violet|teal|amber}] (2–3). Scale computes a×b/c; share computes 100×a/sum. Difference and ratio use two inputs. For dimension use sum, with finished width first and one or two nonnegative edge allowances. Keep denominators positive and ask for a predicted result.',
   "motion-lab": 'prompt, tracks [{name,tone:active|compare|quiet,head?:boolean}] (2–13), links [[trackIndex,trackIndex]] (0–18), frames [{label,cue,positions:[[x,y] per track]}] (2–6, coordinates 0–100), optional angle:[end,joint,end] track indices. Link joints in order and validate the technique against a provided source before giving specialized form cues. Motion is schematic; show the reference landmarks and meaningful phases.',
@@ -71,6 +73,7 @@ const fields = {
   "color-context": 'mode:lightness|hue, prompt (≤96). The engine presents two physically identical sRGB patches. Lightness uses darker and lighter gray surroundings. Hue uses warm and cool surroundings of similar relative luminance. The learner can vary the strength, swap surroundings, and equalize them. Prompt the learner to look or predict before the reveal. Explain the measured similarity after the marker, and ask one new art or design application. Keep the color values and the reveal out of the setup.',
   fretboard: 'prompt (≤96), firstFret (integer 1–8, default 1), optional reference {string:1–6,fret:0–12}. Standard guitar shows the open notes plus five frets starting at firstFret. String 1 is high E4 and string 6 is low E2. Give a reference only for a pitch with a second playable place in that window. With firstFret 1, open string 5 matches string 6 fret 5 (A2); open string 2 matches string 3 fret 4 (B3). Give one short listening or finding task. For discovery, teach with a different worked pair and leave the target fret for the learner to find. The app computes pitches and plays a local pluck.',
   "guitar-score": 'prompt (≤120), tempo (integer 45–160 BPM), beats (3 or 4 quarter-note beats, default 4), measures (1–3 arrays of 1–8 notes). A note is {string:1–6,fret:0–12,duration:eighth|quarter|half|whole}. Each bar must fill the meter (eighth=.5, quarter=1, half=2, whole=4). The app engraves the written guitar staff one octave above concert pitch and the corresponding six-line TAB. It plays the real sounding pitch and timed phrase. Teach a short playable pattern with fingering or counting cues in the prose. Use open strings and neighboring frets for beginners.',
+  notation: 'prompt (≤120), clef:treble|bass (default treble), beats:2|3|4 quarter-note beats per bar (default 4), measures (1–3 arrays of 1–8 notes), optional tempo (integer 45–160 BPM, adds playback). A note is {pitch:"C4" or "F#4" or "Bb4" (use null for a rest),duration:eighth|quarter|half|whole}. Use concert pitch within G3–C6 for treble or A1–E4 for bass. Each bar must fill the meter exactly (eighth=.5, quarter=1, half=2, whole=4). The learner can read the note or rest and its counted duration directly from the engraved staff.',
   "binary-search": 'prompt (≤120), values (5–12 strictly increasing distinct integers from −99 to 999), targets [present,absent] (integers in the same range). Learner steps a real binary search and sees compared indices, candidates, discarded positions and actual comparisons. Ask for a prediction before stepping and a boundary condition in a new input afterward.',
   classifier: 'prompt (≤120), positiveLabel (≤22), samples (5–12 {label≤36,score:0–100 integer,actual:boolean}). Include both ground-truth classes and scores both below and above 50. Make some high-scoring negatives and some lower-scoring positives. The scene calculates the confusion counts, precision and recall for score ≥ threshold. Ask for a particular real-world trade-off, and check the learner’s choice and reason in a task-solve.',
   dialogue: 'setup (≤80, a short location cue only; do not repeat the Markdown setup), optional exampleLang (e.g. en), choices [{label (≤20),line (≤130),reply (≤105),note (≤85)}] (2–4). Changing the expression changes the next speaker’s response. Write line and reply in the English language, and setup, labels and notes in lang.',
@@ -79,6 +82,7 @@ const fields = {
   "voice-shift": "situation (≤96 in lang), agent and receiver (distinct English noun phrases ≤34, no pronouns), activeVerb (≤28), be:is|are|was|were|will be, participle (≤23), optional time (≤26, e.g. yesterday), activeWhy and passiveWhy (≤110 each in lang), task (≤120 in lang), optional cue (≤110, English sentence to rewrite), sample (≤120 in English). Keep the source sentence in cue, separate from the localized task. Use a transitive event. Keep the tense and use be that agrees with the receiver. Include time if the text states it for this same event. The app moves the same roles and can omit the by-phrase. Ask for a new short passive message and keep its model out of the Markdown.",
   "clause-scope": "icon (person for people, book/bike/etc. for things), guided and transfer each {group (plural English phrase ≤45), clause (starts with who or which, ≤65), action (English verb phrase ≤65), task (≤145 in lang), property [has it, lacks it] (both ≤29 in lang), members [{name (≤24), matches:boolean}] (3–5 distinct names)}. Give English sentence parts without punctuation. Both versions must be grammatical. Guided has a mixed roster. Transfer has a fresh group and intent:limit with a mixed roster or intent:add with all members matching; make the intended message clear without naming the punctuation. The app builds the two notices, shows their scope, and reveals the transfer result after checking. Use a different worked example in prose.",
   word: `title and term (target word, term ≤28), exampleLang, examples [{cue (≤23),line (≤110),gloss (≤92),icon (${focusIcons.join("|")})}] exactly two. For numbered scenes, copy the Nth approved item as title and term of scene N. Each line uses the term in a distinct natural situation. Use exampleLang for lines and lang for cues/glosses. Model guessing with an unlisted word. Keep scene sentences and glosses inside the scene.`,
+  flashcards: `termLanguage (language tag), meaningLanguage (optional, defaults to en), cards (one deck of ${flashcardLimits.min}–${flashcardLimits.max} unique entries) [{term ≤56, meaning ≤125, example? ≤150, exampleMeaning? ≤150, usage? ≤30}]. Use the requested languages and exact deckSize when supplied. Copy approved deckTerms in order. Give a clear meaning for the intended sense and a short natural example where helpful. Use exampleMeaning only to translate its example. Put the deck in one scene and keep its terms and answers out of the lesson setup.`,
   compose: `exampleLang, icon (${focusIcons.join("|")}), incoming (≤94), prompt (≤100), hint (≤100), end ("."|"?"|"!"), tiles (3–8 unique chunks, each ≤32, ≤22 words total, no final .?!). answers (1–3) and optional repair share {order (2–5 distinct zero-based tile indices in spoken order),reply (≤100),note (≤128)}. Shuffle the bank so every answer order has a descending pair. Teach one clear intention and accept all natural orders the bank permits for it. order is what the learner says. reply is the other person's next line in their own voice (“Of course, I’ll leave it out”), never the learner's line. Use repair for one plausible misunderstanding with a natural reaction and an actionable cue. Put incoming, tiles and replies in exampleLang; prompt, hint and notes in lang. The card gives the task. Lead in with the earlier worked example and at most one short bridge. Keep the task, buttons and target reply out of the Markdown. Finish with a fresh unassisted use if helpful.`,
   writing: 'prompt (≤95), reveal (button, ≤26), tip (≤100), exampleLang (draft and model language), example, checks (1–3 different self-check questions, each ≤80), reason (≤150). For a writing workshop, include drills (2–3) [{pattern (≤52 in exampleLang),task (≤116 in lang),sample (≤165 in exampleLang),reason (≤122 in lang)}]. Give distinct attempts on the same evidence, e.g. overview, a numerical comparison, and an accurate change sentence. Use patterns the lesson teaches. The app keeps each attempt beside the main draft. Set format:"paragraph" for a 3–5-sentence composition (sample ≤650). For a complete IELTS Academic Task 1 exercise set format:"task1", supply one visual, request at least 150 words, and give a 155–180-word English model (≤1400 chars) with an overview and accurate selected details. For a single sentence omit format and keep the example ≤220. Use lang for checks and reason. Keep models inside the scene. Put a different unsolved case after the scene. ' + graphFields + ' Or use illustration:{description ≤120,objects (diagram array)}.',
   "language-lab": "exampleLang, situation (one short sentence, ≤95), turns (1–6). Each turn has target (≤48, preserve an approved group's labels in order when supplied, otherwise use a short stage label), mode:write|speak|rewrite|essay|retrieve, task (≤120), optional cue (≤155, needed for rewrite), hint (≤120), sample (≤260), note (≤130), optional reply (≤130, a natural next line), optional seconds (10–120 for speaking) and prepare (10–90). For retrieve use a bounded short prompt without the answer in the cue, patterns or heading, and give accept (1–4 natural equivalent strings ≤80). Save open responses for write, speak or rewrite. For writing turns add patterns (1–3 reusable forms in exampleLang, ≤48 each). For IELTS Speaking Part 2 use prepare:60 and seconds:120. Keep one shared situation, but give each turn a distinct need or decision. Write tasks and feedback in lang, the cue, sample and reply in exampleLang. Leave optional hints and replies out when there is nothing to show. For a spoken question, put what the other person says in cue so it can be heard. For grammar, change a concrete meaning, time, emphasis or level of politeness. For IELTS Speaking distinguish a personal answer, a Part 2 long turn, and a reasoned follow-up. For Task 2 use at least three short turns with different writing jobs (claim, develop support, qualify or respond), followed by a paragraph or independent essay at the requested scope. Give distinct useful patterns for each short turn. Use the app’s sample button after a draft. In essay mode label the sample as an excerpt through the note if shorter than a full answer. No scores for open responses.",
@@ -91,36 +95,71 @@ const fields = {
 };
 
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
-export const sceneRecipeSelection = `Choose by learner action across subject boundaries:
-• Make or inspect a physical object → illustration: mix measured parts, drag custom outline vertices or curve handles, edit one width of a silhouette with fixed landmarks, inspect parts for evidence, or edit and replay poses. Use a recognizable object from the lesson. With a jointed character keep features attached.
-• Combine a contour, solid, pose, selectable marks, formulas and live readings → composed-scene. Choose the simplest view that preserves the relationship. Add a checkable goal for a problem with a defined outcome.\n• Compare distributions, paired values or ranges → plot-lab. Change inputs and compute a result → parameter-lab. Find a turning point in dated evidence → timeline-lab. Inspect an image with actual details → inspect-lab. Examine a visible movement or footwork → motion-lab with labelled landmarks and positions. Replay events and inspect actual recorded effects → event-lab. Rebuild an order → sequence-lab. Take a decision and compare consequences → decision-lab.
-• Arrange pieces or edit a network → canvas with only relevant tools and a checkable spatial or graph goal. Investigate measurements → chart or distribution. Track changing states → step-motion, diagram or code-trace. Research → search-strategy or source-compare.
-• Use a dedicated simulation (refraction, orbit, phase-lab, rc, classifier, sorting, search or buffer) when its behavior matches the lesson. Design → ux-scale, palette-audit, color-context, focus-order or studio. For studio name its preset in slot order.
-• Play guitar → fretboard or guitar-score. For other pitched instruments or interval drills → illustration with pitches. For a different acoustic mechanism use custom. Change wording → focus, compose, register-shift, clause-scope, voice-shift or tense-timeline. Connect collocations or meanings → match-lab. Fill words in context or listen and transcribe → gap-lab. Find reading evidence → reading-evidence or reading-headings. Practise speaking, drafting and IELTS Task 2 → language-lab. For IELTS Task 1 choose writing with evidence and short drills.
-• Work a fresh case → worked. Check a decision → quiz. Implement/debug → editable task with tests. Use custom if the existing tools cannot express the model.
-Plan an action that tests a plausible mistake or a trade-off. The learner should predict, build, select from evidence or diagnose, see what their action changes, and get a criterion or specific feedback. Give exploration a contrast worth examining. Use tools across subjects when they fit the action. Keep text-only requests in their own medium.`;
+const actionMenu = [
+  [["illustration"], "Make or inspect a recognizable object. Mix measured parts, drag precise curve handles, adjust a silhouette, or edit and replay poses"],
+  [["composed-scene"], "Combine shapes, curves, a drawing pad, a rig, selectable points and calculated feedback. Add depth where it conveys the idea"],
+  [["plot-lab"], "Read scatter coordinates, rank values, compare intervals, or compare paired changes with slopes"],
+  [["chart"], "Inspect recorded values in a categorical bar chart or an evenly spaced time series"],
+  [["distribution"], "Compare positions and spread in a numerical distribution"],
+  [["parameter-lab"], "Change inputs and compute the result"],
+  [["timeline-lab"], "Locate a turning point in dated evidence"],
+  [["inspect-lab"], "Inspect an image with identifiable details"],
+  [["motion-lab"], "Examine a visible movement or footwork with linked landmarks"],
+  [["phase-lab", "refraction", "orbit", "rc"], "Explore a specialized physics model"],
+  [["sequence-lab", "decision-lab"], "Rebuild an order or compare the consequences of a decision"],
+  [["canvas"], "Arrange or wire parts"],
+  [["step-motion", "diagram"], "Follow changing states or inspect a structure"],
+  [["search-strategy", "source-compare"], "Compare evidence or research methods"],
+  [["ux-scale", "palette-audit", "color-context", "focus-order"], "Explore a design trade-off"],
+  [["studio"], "Practice a named preset. Record its ID in slot order"],
+  [["flashcards"], "Recall words, phrases or definitions in a single searchable deck"],
+  [["code"], "Implement or debug in an editable task with tests"],
+  [["notation"], "Read a staff phrase or compare note and rest durations"],
+  [["fretboard", "guitar-score"], "Explore guitar pitches or play staff and tablature together"],
+  [["focus", "compose", "register-shift", "clause-scope", "voice-shift", "tense-timeline", "dialogue"], "Change wording or compare meaning in context"],
+  [["match-lab", "gap-lab", "word"], "Connect collocations, fill words in context, or compare one term across situations"],
+  [["reading-evidence", "reading-headings"], "Find textual evidence or read for the main idea"],
+  [["language-lab", "writing"], "Practise language production or a chart-based IELTS Task 1 response with its evidence and feedback"],
+  [["listening-set"], "Follow one spoken passage and answer several questions"],
+  [["event-lab", "code-trace"], "Follow a code trace or replay effects of events"],
+  [["classifier", "algorithm-sort", "binary-search", "buffer-trace"], "Explore a computed algorithm or data structure"],
+];
 
-export function sceneRecipeDirections(kinds = Object.keys(fields), { standalone = false, focus } = {}) {
-  const descriptions = [...new Set(kinds)].flatMap((kind) => {
+export function sceneRecipeSelection(kinds) {
+  const allowed = kinds && new Set(kinds);
+  const menu = actionMenu.flatMap(([choices, description]) => {
+    const active = availableInteractionKinds(choices).filter(kind => !allowed || allowed.has(kind));
+    return active.length ? [`• ${description} → ${active.join(" or ")}.`] : [];
+  });
+  return `Choose by learner action across subject boundaries:\n${menu.join("\n")}
+Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. Give exploration a contrast worth examining. Use tools across subjects when they fit the action. Keep a text-only request or genuinely verbal goal in its own medium.`;
+}
+
+export function sceneRecipeDirections(kinds = Object.keys(fields), { standalone = false, repair = false, focus } = {}) {
+  const active = availableInteractionKinds([...new Set(kinds)]);
+  const descriptions = active.flatMap((kind) => {
     const detail = kind === "composed-scene" && focus ? compositionFields(focus) : fields[kind];
     return detail ? ["- " + kind + " — " + detail] : [];
   });
   if (!descriptions.length) return "";
-  const placement = standalone ? "For an exercise, return one :::scene JSON line without Markdown." :
-    "After the Markdown, write :::scene JSON for a single built-in or one :::scene N JSON line per numbered placement, N matching the inline anchor. Emit exactly the approved count. Put these lines before :::end.";
-  if (kinds.some(kind => ["decision-lab", "inspect-lab", "diagram", "writing"].includes(kind))) descriptions.push(diagramObjects);
-  return `${placement} Include v:1, kind (match the plan if specified), lang:"en" and title (≤72), plus the fields below. Match the scene to the prose. Use English for all example sentences and passages; set exampleLang and passageLang to "en" when present. Supply data only. Learning code belongs only in code.source and code.sample.
+  const placement = repair ? "" : standalone ? "For an exercise, return one :::scene JSON line without Markdown. " :
+    "After the Markdown, write :::scene JSON for a single built-in or one :::scene N JSON line per numbered placement, N matching the inline anchor. Emit exactly the approved count. Put these lines before :::end. ";
+  if (active.some(kind => ["decision-lab", "inspect-lab", "diagram", "writing"].includes(kind))) descriptions.push(diagramObjects);
+  const deckLanguage = active.includes("flashcards") ? " In flashcards use the requested termLanguage and meaningLanguage." : "";
+  return `${placement}Include v:1, kind (match the plan if specified), lang:"en" and title (≤72), plus the fields below. Match the scene to the prose. Use English for all example sentences and passages; set exampleLang and passageLang to "en" when present.${deckLanguage} Supply data only. Learning code belongs only in code.source and code.sample.
 ${descriptions.join("\n")}`;
 }
 
 export function openingRecipeKinds(subject, goal = "") {
-  const portable = ["worked", "illustration", "plot-lab", "sequence-lab", "decision-lab", "composed-scene", "canvas"];
+  const portable = ["illustration", "plot-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
   const intent = [
-    [/\b(?:ratios?|mix(?:tures?|ing)?|sew(?:ing)?|stitch(?:ing)?|seam|pattern)\b/i, ["parameter-lab", "inspect-lab"]],
-    [/\b(?:histor(?:y|ical)|archive|evidence|chronolog\w*)\b/i, ["timeline-lab", "inspect-lab", "source-compare"]],
-    [/\b(?:athletic|sport|footwork|animation|pos(?:e|es))\b/i, ["motion-lab", "step-motion"]],
-    [/\b(?:astronom\w*|orbit|eclipse)\b/i, ["phase-lab", "orbit", "motion-lab"]],
+    [/\b(?:flash\s?cards?|vocabulary|glossary|word list|memorize|memorise)\b/i, ["word"]],
+    [/\b(?:perfume|perfumery|accords?|ratio|mixtures?|sewing|tailor|seam|pocket|pattern)\b/i, ["parameter-lab", "inspect-lab"]],
+    [/\b(?:histor(?:y|ical)|archive|wright|evidence|chronolog\w*)\b/i, ["timeline-lab", "inspect-lab", "source-compare"]],
+    [/\b(?:basketball|lay.?up|athletic|sport|footwork|animation|pos(?:e|es))\b/i, ["motion-lab", "step-motion"]],
+    [/\b(?:moon|astronom\w*|orbit|eclipse)\b/i, ["phase-lab", "orbit", "motion-lab"]],
     [/\b(?:retries|retry|duplicate|idempot\w*|replay)\b/i, ["event-lab", "code-trace"]],
+    [/\b(?:staff notation|sheet music|musical notation|treble clef|bass clef|sight.?read\w*)\b|نت[‌ -]?خوانی|پارتیتور|خطوط حامل/iu, ["notation"]],
   ].flatMap(([matcher, kinds]) => matcher.test(goal) ? kinds : []);
   const bySubject = {
     computing: ["code-trace", "canvas", "algorithm-sort", "binary-search", "buffer-trace"],
@@ -131,29 +170,44 @@ export function openingRecipeKinds(subject, goal = "") {
     humanities: ["timeline-lab", "inspect-lab", "dialogue", "reading-evidence"],
     language: /\b(?:writing task 1|graph|overviews?)\b/i.test(goal) ? ["writing", "chart", "language-lab"] :
       /\b(?:reading|headings?|not given)\b/i.test(goal) ? ["reading-evidence", "reading-headings"] :
+      /\b(?:listening|dictation)\b/i.test(goal) ? ["listening-set", "gap-lab", "language-lab"] :
       /\b(?:task\s*2|essays?|speaking)\b/i.test(goal) ? ["language-lab", "compose", "gap-lab"] :
       /\b(?:relative clauses?|word placement|vocabulary|tenses?|register|grammar|collocations?|listening|dictation)\b/i.test(goal) ?
         ["gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
-        ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence"],
+        ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence", "listening-set"],
     mathematics: ["studio", "algorithm-sort"],
-    music: ["fretboard", "guitar-score"],
+    music: ["notation", "fretboard", "guitar-score"],
     physics: ["refraction", "orbit", "motion-lab", "parameter-lab", "studio"],
   };
-  const broad = ["inspect-lab", "parameter-lab", "motion-lab", "diagram"];
-  return [...new Set([...intent, ...(bySubject[subject] ?? (intent.length ? ["diagram"] : broad)), ...portable])];
+  const broad = ["inspect-lab", "parameter-lab", "timeline-lab", "motion-lab", "diagram"];
+  return availableInteractionKinds([...new Set([...intent, ...(bySubject[subject] ?? (intent.length ? ["diagram"] : broad)), ...portable])]);
 }
+
+const illustrationExamples = {
+  mix: '{"layers":[{"shape":"bottle","box":[72,8,56,100],"color":"#89a59c","finish":"glass"}],"mix":{"layer":0,"unit":"g","parts":[{"name":"A","color":"#e4bc69","max":10,"start":2},{"name":"B","color":"#798fb8","max":10,"start":3}]}}',
+  pathEdit: '{"layers":[{"shape":"panel","box":[30,16,140,88],"color":"#457976","finish":"ink"}],"pathEdit":{"layer":0,"segments":[{"op":"M","points":[[5,80]]},{"op":"Q","points":[[50,10],[95,80]]}],"handles":[{"segment":1,"point":0,"label":"Bend","axis":"both"}],"landmarks":[{"segment":0,"point":0,"label":"Start"},{"segment":1,"point":1,"label":"End"}]}}',
+  shapeEdit: '{"layers":[{"shape":"profile","profile":[[0,8],[22,92],[100,54]],"box":[64,8,72,100],"color":"#68958c","finish":"fabric"}],"shapeEdit":{"layer":0,"station":2,"label":"Opening width","fullWidth":40,"unit":"cm"}}',
+  pitches: '{"layers":[{"shape":"panel","box":[32,14,55,92],"color":"#b3c5cd"},{"shape":"panel","box":[102,17,55,86],"color":"#a2b9c3"}],"pitches":[{"layer":0,"midi":64},{"layer":1,"midi":65}]}',
+  spots: '{"layers":[{"shape":"icon:Cog","box":[30,22,66,66],"color":"#487b70"},{"shape":"icon:Link","box":[108,42,55,26],"color":"#996e47"}],"spots":[{"layer":0,"label":"A","finding":"Evidence at A"},{"layer":1,"label":"B","finding":"Evidence at B"}]}',
+  frames: '{"layers":[{"shape":"figure","box":[75,18,50,82],"color":"#728d9d"}],"frames":[{"name":"Prepare","note":"Inspect the initial silhouette.","poses":[]},{"name":"Extend","note":"Follow the change in height.","poses":[[0,0,-6,0,0.9,1.15]]}],"adjust":{"layer":0,"label":"Stretch","property":"height","range":[-25,25]}}',
+};
 
 const scenePatchDirections = 'For a local correction, keep the original layout and return {"patch":[{"op":"set","path":["controls",0,"label"],"value":"New label"}]} after the same marker. Use zero-based numeric array indices; set replaces a value or adds an object field, and remove deletes it. Apply at most 12 edits. Keep v, kind and lang. If a substantial redesign is needed, return a full recipe.';
 
 export function buildSceneRecipeRepair(lesson, reason, original) {
-  const { kind, behavior, action, observation, presets } = lesson.scenePlan;
-  const draft = original && JSON.stringify(original);
+  const { recipe: _recipe, priorDraft: _priorDraft, repairHint: _repairHint, presets, ...scenePlan } = lesson.scenePlan;
+  const { kind, behavior } = scenePlan;
+  if (!isInteractionAvailable(kind)) throw new Error("This practice module is inactive.");
+  const draft = original && isInteractionAvailable(original.kind) && JSON.stringify(original);
+  const example = !draft && kind === "illustration" && illustrationExamples[behavior === "poseEdit" ? "frames" : behavior];
   return `Repair the lesson scene as data. Return only one :::scene line followed by JSON, no fences or tools.
-${draft ? scenePatchDirections : sceneRecipeDirections([kind])}
+${draft ? scenePatchDirections : sceneRecipeDirections([kind], { repair: true })}
 ${!draft && kind === "illustration" ? "Use the approved illustration behavior. The root needs task, title and layers." : ""}
+${example ? "Adapt this valid geometry and control structure to the lesson. Supply v, kind, lang, title and task too: " + example : ""}
 Use English. Preserve the learner action and teaching intent. Keep the tests consistent with the final scene.
-Lesson: ${JSON.stringify({ title: lesson.title, objective: lesson.objective, kind, behavior, action, observation, preset: presets?.[0],
+Lesson: ${JSON.stringify({ title: lesson.title, objective: lesson.objective, scenePlan: { ...scenePlan, preset: presets?.[0] },
     body: lesson.body.slice(0, draft ? 950 : 2400) })}
+Learner request (data and constraints for this specific lesson): ${JSON.stringify(lesson.question?.slice(0, draft ? 1600 : 5000) ?? "")}
 Requested change or check failure: ${reason.slice(0, 450)}${draft ? "\nOriginal scene: " + draft : ""}`;
 }
 
@@ -162,15 +216,18 @@ export function buildSceneBatchRepair(lesson, slots, instructions) {
   const parts = lessonPracticeParts(lesson.body);
   const requested = slots.map(({ number, reason, original }) => {
     const at = parts.findIndex((part) => part.practiceIndex === number - 1);
-    return { number, reason, kind: kinds?.[number - 1] ?? kind, item: items?.[number - 1], group: groups?.[number - 1], preset: presets?.[number - 1],
-      original: original ?? recipes?.[number - 1], before: parts[at - 1]?.body?.trim().slice(-170),
+    const approved = kinds?.[number - 1] ?? kind;
+    if (!isInteractionAvailable(approved)) throw new Error("This practice module is inactive.");
+    const prior = original ?? recipes?.[number - 1];
+    return { number, reason, kind: approved, item: items?.[number - 1], group: groups?.[number - 1], preset: presets?.[number - 1],
+      original: isInteractionAvailable(prior?.kind) ? prior : undefined, before: parts[at - 1]?.body?.trim().slice(-170),
       after: parts[at + 1]?.body?.trim().slice(0, 150) };
   });
   const newKinds = requested.filter(slot => !slot.original).map(slot => slot.kind);
   return `Write only the requested replacements as :::scene N JSON lines. Preserve each position, goal and learner language. Supply data only.
 ${requested.some(slot => slot.original) ? scenePatchDirections : ""}
-${newKinds.length ? sceneRecipeDirections(newKinds.every(Boolean) ? newKinds : undefined) : ""}
-Lesson: ${JSON.stringify({ title: lesson.title, objective: lesson.objective, language, count, action, observation })}
+${newKinds.length ? sceneRecipeDirections(newKinds.every(Boolean) ? newKinds : undefined, { repair: true }) : ""}
+Lesson: ${JSON.stringify({ title: lesson.title, objective: lesson.objective, kind, language, count, action, observation })}
 Requested slots: ${JSON.stringify(requested)}
 Learner instructions: ${instructions ?? "Repair missing or invalid scenes."}`;
 }

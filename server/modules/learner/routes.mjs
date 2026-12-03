@@ -32,6 +32,9 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       return sendJson(response, 404, { error: "That saved item is unavailable. Remove it from the tutor to continue." });
     }
     const savedMaterial = item ? { heading: item.heading || item.lessonTitle, excerpt: item.excerpt, note: item.note } : undefined;
+    if (review && (task.choice || task.answer !== undefined)) {
+      return sendJson(response, 400, { error: "Use Check answer in the lesson for this exercise." });
+    }
     const lane = review ? "coach" : "question";
     const runKey = lane + ":" + lesson.id;
     if (conversations.has(runKey) || [...conversations.values()].filter((turn) => turn.lane === lane).length >= 2) {

@@ -8,6 +8,7 @@ import { checkPractice } from "../../../shared/practice/check.ts";
 import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
 import { hasFigurePanel } from "../../modules/practice/recipe.mjs";
 import { evaluateNumbers, verifyLearningScene } from "./verifyLearningScene.mjs";
+import { verifySceneArtifact } from "./verifySceneArtifact.mjs";
 
 const chromeOnMac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const chromeOnLinux = "/usr/bin/google-chrome";
@@ -161,7 +162,8 @@ export function createPracticeValidator(directory) {
     const scene = interaction?.steps ? interaction : null;
     const customScene = Boolean(scene && !activity.recipe?.kind);
     const figurePanel = Boolean(scene && hasFigurePanel(activity.recipe?.kind));
-    const keyCheck = interaction ? "interaction" : checkAnswerFixture(verification);
+    const sceneArtifact = mode === "practice" ? activity.scene : null;
+    const keyCheck = sceneArtifact ? "scene-engine" : interaction ? "interaction" : checkAnswerFixture(verification);
     const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
     const tools = (activity.libraries ?? []).filter(isActivityLibrary);
     const libraries = await Promise.all(tools.map((id) => {
@@ -169,7 +171,7 @@ export function createPracticeValidator(directory) {
       return tools.includes("composed") && id === "three" ? file.catch(() => "") : file;
     }));
     signal.throwIfAborted();
-    const context = await instance.newContext({ viewport: { width: figurePanel ? 900 : 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
+    const context = await instance.newContext({ viewport: { width: figurePanel ? 900 : sceneArtifact?.reviewLayout ? 752 : 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
       offline: true, serviceWorkers: "block", acceptDownloads: false });
     try {
       signal.throwIfAborted();
@@ -208,6 +210,15 @@ export function createPracticeValidator(directory) {
       };
       await mount();
       const frame = page.frameLocator("iframe");
+      if (sceneArtifact) {
+        const renderer = await verifySceneArtifact(frame, sceneArtifact, signal);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setViewportSize({ width: 360, height: 740 });
+        await mount();
+        await verifySceneArtifact(frame, sceneArtifact, signal);
+        if (errors.length) throw new Error("The scene raised a browser error: " + errors[0]);
+        return { state: "verified", keyCheck, renderer };
+      }
       if (scene) {
         const flexible = customScene || figurePanel || activity.recipe?.kind === "illustration";
         async function checkLayout() {

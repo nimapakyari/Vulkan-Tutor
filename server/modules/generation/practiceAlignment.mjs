@@ -5,6 +5,7 @@ import { sceneRecipeSelection } from "../practice/recipePrompt.mjs";
 import { checkTeachingScene } from "../practice/artifact.mjs";
 import { compileSceneRecipe } from "../practice/recipe.mjs";
 import { readSceneRecipeLine } from "./prompts.mjs";
+import { isScenePlanAvailable } from "../practice/interactionAvailability.mjs";
 
 // A course title alone says little about what a learner needs to do in a particular lesson.
 const manual = /\b(adjust|reshape|mix|blend|tune|rotate|drag|manipulate|construct|assemble|perform|play|diagnose|measure|draw|plot|trace|simulate|calibrate|sketch|position|locate)\b/i;
@@ -27,6 +28,8 @@ export async function alignPractice(lesson, planned, review, signal) {
   const objective = planned.objective;
   if (textOnly.test(lesson.question) || textOnly.test(objective)) return lesson;
   const plan = lesson.scenePlan;
+  if (!isScenePlanAvailable(plan)) return lesson;
+  if (plan?.chart || plan?.kind === "flashcards") return lesson;
   const tasks = lessonTaskParts(lesson.body);
   if (planned.learning?.runnableExercise && tasks.some(t => t.kind === planned.learning.runnableExercise && t.cases?.length)) return lesson;
   if (/^(?:write|draft|translate)\b/i.test(objective) && !plan && !tasks.some(t => t.kind === "write")) {
@@ -73,8 +76,8 @@ export async function alignPractice(lesson, planned, review, signal) {
 Keep a working exercise. Change it only for a misleading relationship, an action the controls cannot perform, or a defined result the learner cannot check.
 Return JSON {"decision":"keep"}.
 ${reviewDraft ? 'For a local correction, return {"decision":"patch","reason":"specific defect","patch":[{"op":"set","path":["field",0,"subfield"],"value":"corrected value"}]}. Numeric path segments are zero-based. Use set or remove. Keep behavior, plan and tests consistent with the exercise.' : ""}
-For a substantial change return {"decision":"repair","reason":"specific defect","plan":{...}} with kind, form:adjust|inspect|assemble|compare|run, action and observation. Include exact behavior for illustration.
-${composed ? "The model compiled. Judge its subject accuracy and keep the composed-scene kind." : recipe ? "" : sceneRecipeSelection}
+For a substantial change return {"decision":"repair","reason":"specific defect","plan":{...}} with form:adjust|inspect|assemble|compare|run, action and observation. Use an active recipe kind and include the exact behavior for illustration. For a general scene, give plan.scene with mode:2d|3d, experience:explore|demonstrate|manipulate|exercise, medium:photo|diagram|model|chart|simulation and subject. Describe a meaningful action and observable consequence.
+${composed ? "The model compiled. Judge its subject accuracy and keep the composed-scene kind." : recipe ? "" : sceneRecipeSelection()}
 ${JSON.stringify({course:lesson.courseTitle,goal:lesson.courseGoal,objective,transfer:planned.learning?.transfer,brief:lesson.practiceBrief,
   body:lesson.body.slice(0,1200),kinds,recipe:reviewDraft ?? composition ?? fullRecipe?.slice(0,1250),action:plan?.action,observation:plan?.observation})}`;
     try {
@@ -97,7 +100,8 @@ ${JSON.stringify({course:lesson.courseTitle,goal:lesson.courseGoal,objective,tra
         }
       } else if (decision.decision === "repair") {
         const candidate = scenePlanSchema.safeParse(decision.plan).data;
-        if (candidate?.kind && (candidate.count ?? 1) === 1 && (!composed || candidate.kind === "composed-scene")) {
+        if ((candidate?.kind || candidate?.scene) && isScenePlanAvailable(candidate) &&
+            (candidate.count ?? 1) === 1 && (!composed || candidate.kind === "composed-scene")) {
           replacement = candidate;
           repairHint = typeof decision.reason === "string" ? decision.reason.slice(0, 360) : undefined;
         }

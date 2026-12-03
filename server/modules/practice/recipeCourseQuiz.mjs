@@ -1,3 +1,4 @@
+import { courseQuizSetSchema } from "../../../shared/contracts/courseQuiz.ts";
 import { html } from "./recipeVisuals.mjs";
 import { resolveQuizCalculations } from "./quizCalculations.mjs";
 
@@ -356,7 +357,7 @@ export function compileCourseQuiz({ questions: authored, lang }) {
   const options = Array.from({ length: 5 }, (_, index) => `<button type="button" id="quiz-choice-${index}" aria-pressed="false"><span aria-hidden="true">${"ABCDE"[index]}</span><bdi></bdi></button>`).join("");
   const data = JSON.stringify({ questions, labels, lang, draftLimit }).replaceAll("<", "\\u003c");
   return { title: labels.title, skill: labels.title, recipe: { kind: "quiz", version: 1 }, interaction: { steps },
-    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" lang="${lang}" dir="ltr"><style>${style}</style>
+    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" data-vulkan-quiz="3" lang="${lang}" dir="ltr"><style>${style}</style>
 <form class="quiz-run" id="quiz-form"><p id="quiz-position" aria-live="polite"></p><div id="quiz-progress" aria-hidden="true"></div>
 <div id="quiz-stage"><p id="quiz-question" tabindex="-1" dir="auto">${html(first.prompt)}</p><p id="quiz-instruction"></p>
 <div class="quiz-choice-bank" id="quiz-choices" role="group" aria-label="${labels.choices}" hidden>${options}</div>
@@ -370,4 +371,15 @@ export function compileCourseQuiz({ questions: authored, lang }) {
 <div class="quiz-run-actions"><button type="submit" id="quiz-check" class="quiz-primary">${labels.check}</button><button type="button" id="quiz-next" class="quiz-primary" hidden>${labels.next}</button><button type="button" id="quiz-ask" hidden>Ask Vulcan for feedback</button></div>
 </form><script>(${mountQuiz.toString()})(${data});</script></main>`,
   };
+}
+
+export function refreshCourseQuiz(activity) {
+  const source = activity?.html;
+  if (typeof source !== "string" || !source.includes('data-scene-kind="course-quiz"') || source.includes('data-vulkan-quiz="3"')) return activity;
+  const payload = /\n\}\)\((\{[^\n]*\})\);<\/script>\s*<\/main>\s*$/.exec(source)?.[1];
+  if (!payload) return activity;
+  try {
+    const parsed = courseQuizSetSchema.safeParse(JSON.parse(payload));
+    return parsed.success ? { ...activity, ...compileCourseQuiz(parsed.data) } : activity;
+  } catch { return activity; }
 }

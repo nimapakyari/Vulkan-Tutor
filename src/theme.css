@@ -1,24 +1,25 @@
 :root {
   color-scheme: light;
-  --page: #eef1f5;
-  --paper: #fcfbf8;
-  --lesson-surface: #f8f7f3;
-  --rail: #e9edf3;
-  --stage: #eef1f5;
-  --ink: #202a3b;
-  --body-ink: #384459;
-  --muted: #54657e;
-  --line: #a1afc3;
-  --soft-line: #d9e1ed;
-  --divider: #e2e8f2;
-  --accent: #e5ebf7;
-  --on-accent: #294474;
-  --accent-hover: #dce6f5;
-  --accent-line: #8aa4e1;
-  --focus: #42629e;
-  --primary: #36578e;
-  --primary-hover: #2d497d;
-  --primary-pressed: #263e6c;
+  --page: #f7f1e7;
+  --paper: #fffaf2;
+  --lesson-surface: #fbf6ed;
+  --dashboard-surface: #f8f7f3;
+  --rail: #f1eee8;
+  --stage: #f0eee9;
+  --ink: #202b3c;
+  --body-ink: #37465b;
+  --muted: #526279;
+  --line: #798a9f;
+  --soft-line: #dce1e8;
+  --divider: #e5e8ed;
+  --accent: #e5f1fc;
+  --on-accent: #244774;
+  --accent-hover: #d8ebfb;
+  --accent-line: #6684a6;
+  --focus: #31628f;
+  --primary: #285889;
+  --primary-hover: #214c78;
+  --primary-pressed: #1a3e65;
   --on-primary: #fff;
   --disabled-fill: #edf1f6;
   --disabled-ink: #5c6981;
@@ -30,14 +31,14 @@
   --error-fill: #fbe8eb;
   --error-ink: #962c42;
   --error-line: #c77d8b;
-  --activity-surface: #f2f1ef;
-  --activity-control: #fbfaf8;
-  --activity-accent: #e8ebf3;
-  --activity-line: #cbd0dc;
+  --activity-surface: #f7f1e8;
+  --activity-control: #fffbf4;
+  --activity-accent: #e6eff9;
+  --activity-line: #b4c6db;
 
   --glass-blur-default: 16px;
   --navbar-glass-blur: 30px;
-  --glass-fill: rgb(255 255 255 / 78%);
+  --glass-fill: rgb(255 252 245 / 82%);
   --glass-rim: rgb(97 125 169 / 24%);
   --glass-glint: #fff;
   --glass-shadow: 0 1px 2px rgb(44 73 125 / 5%), 0 10px 30px rgb(66 91 146 / 10%);
@@ -52,7 +53,7 @@
   --surface-grain: url("/surface-grain.png");
 
   --workspace-line: #d9dfe9;
-  --workspace-panel: rgb(250 250 252 / .8);
+  --workspace-panel: rgb(255 250 242 / .84);
   --workspace-elevation: 0 12px 29px rgb(40 55 82 / .13), 0 2px 6px rgb(40 55 82 / .05);
 
   --study-action-size: var(--control-size);
@@ -61,17 +62,17 @@
   --study-ease: var(--press-duration) var(--ease-out);
 
 
-  --font-ui: "Manrope Variable", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", var(--font-ui);
-  --font-hero: "Rethink Sans Variable", var(--font-ui);
+  --font-script: system-ui, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+  --font-ui: "Manrope Variable", var(--font-script);
+  --font-heading: "Rethink Sans Variable", var(--font-script);
   --text-control: .875rem;
   --weight-control: 700;
   --text-caption: .75rem;
   --text-hero: clamp(2.4rem, 5.5vw, 5.25rem);
   --text-wordmark: clamp(1.05rem, 1.35vw, 1.25rem);
-  --brand-iris: #7690d7;
-  --brand-mist: #a5b7ed;
-  --brand-lilac: #b7c2fa;
+  --brand-iris: #769fc9;
+  --brand-mist: #a5c5e7;
+  --brand-lilac: #b7d2ef;
   --brand-ice: #b8e2e3;
   --brand-transparent: #00000000;
   --canvas-blue: #3668aa;
@@ -83,9 +84,9 @@
   --violet-ink: #60428c;
   --rose-fill: #f8e5ec;
   --rose-ink: #843745;
-  --cool-paper: #f5f7fc;
+  --cool-paper: #f2f7fc;
   --code-keyword: #304ea3;
-  --brand-inner-glow: #f8f7f338;
+  --brand-inner-glow: #fbf6ed38;
   --mask-ink: #000;
   --surface-bright: #fff;
   --space-half: 2px;
@@ -127,6 +128,11 @@
   --composer-button-inset: var(--space-2);
   --answer-measure: 42rem;
   --practice-figure-measure: 46rem;
+  --practice-stage-min: 10.5rem;
+  --practice-stage-max: 22rem;
+  --practice-plot-max: 30rem;
+  --practice-type: .9375rem;
+  --practice-label-type: .8125rem;
   --practice-square-measure: 31rem;
   --practice-control-radius: var(--radius-surface);
   --slider-track: var(--soft-line);

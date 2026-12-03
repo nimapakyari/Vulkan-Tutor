@@ -10,10 +10,21 @@ export const sceneAppearance = `
     inline-size:100%!important; max-inline-size:100%!important;
     min-inline-size:0; margin-inline:0!important; justify-self:start!important; text-align:start;
   }
+  html[data-any-embedded] [data-any-scene] > :is([data-any-figure],[data-any-controls],[data-any-result]) {
+    justify-self:stretch; min-inline-size:0; margin-inline:0;
+  }
+  html[data-any-embedded] [data-any-figure] :is(img,video) {
+    max-block-size:var(--practice-stage-max,22rem); object-fit:contain; object-position:left center;
+  }
+  html[data-any-embedded] [data-any-figure]:dir(rtl) :is(img,video) { object-position:right center; }
+  html[data-any-embedded] .recipe { font-size:var(--practice-type,.9375rem); }
   html[data-any-embedded] .recipe[data-scene-kind=diagram] > [data-any-figure] { background:transparent; border:0; padding:0; }
-  html[data-any-embedded] .recipe:is([data-scene-kind=canvas],[data-scene-kind=chart],[data-scene-kind=diagram],
+  html[data-any-embedded] .recipe:is([data-scene-kind=canvas],[data-scene-kind=chart],
     [data-scene-kind=orbit],[data-scene-kind=refraction],[data-scene-kind=illustration]) {
     max-inline-size:var(--practice-figure-measure)!important;
+  }
+  html[data-any-embedded] .recipe[data-scene-kind=diagram] {
+    max-inline-size:clamp(min(100%,22rem), var(--practice-diagram-width,46rem), var(--practice-figure-measure,46rem))!important;
   }
   html[data-any-embedded] .recipe[data-scene-kind=canvas]:has(#canvas-board[data-mode=triangle]) {
     max-inline-size:var(--practice-square-measure)!important;
@@ -35,7 +46,9 @@ export const sceneAppearance = `
     }
   }
   html .recipe[data-scene-kind=diagram] svg > .scene-grid { display:none; }
-  html .recipe[data-scene-kind=diagram] svg.scene-svg { display:block; block-size:auto; }
+  html .recipe[data-scene-kind=diagram] svg.scene-svg {
+    display:block; inline-size:100%; block-size:auto; max-block-size:var(--practice-stage-max,22rem); margin-inline:0;
+  }
   html[data-any-embedded] .recipe textarea { field-sizing:content; }
   html .recipe :is(.lab-editor,.writing-editor,.writing-drills,.tense-editor,.voice-editor,.worked-editor,.register-draft) textarea {
     inline-size:min(100%,var(--answer-measure)); color-scheme:light;
@@ -227,6 +240,7 @@ export const sceneAppearance = `
   html .quiz-run :is(#quiz-question,#quiz-summary) { color:var(--ink); }
   html .quiz-run #quiz-progress { background:var(--accent); }
   html .quiz-run #quiz-progress::before { background:var(--primary); }
+  html .quiz-run #quiz-progress-fill { background-image:linear-gradient(90deg,var(--primary),var(--accent-line)); }
   html .quiz-run .quiz-choice-bank { gap:var(--space-2) var(--space-3); }
   html .quiz-run :is(button,input) { border:1px solid var(--soft-line); border-radius:13px; color:var(--ink); background:var(--paper); box-shadow:none; }
   html .quiz-run .quiz-choice-bank button { min-block-size:var(--control-size); padding:var(--space-2) var(--space-3); }

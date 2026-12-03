@@ -8,7 +8,11 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4391 --strictPort",
-    "build": "tsc --noEmit && npm run build:activities && vite build",
+    "build": "npm run build:activities && npm run build:ui",
+    "build:ui": "tsc --noEmit && vite build",
+    "build:course-engine": "node scripts/build-engines.mjs course",
+    "build:interaction-engine": "node scripts/build-engines.mjs interaction",
+    "build:adapters": "node scripts/build-engines.mjs adapters",
     "start": "node server/start.mjs",
     "build:activities": "node scripts/build-activity-libraries.mjs",
     "predev": "npm run build:activities",
@@ -32,7 +36,6 @@
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource-variable/rethink-sans": "^5.3.0",
     "@paper-design/shaders-react": "0.0.84",
@@ -59,7 +62,9 @@
     "remark-math": "^6.0.0",
     "tailwind-merge": "^3.7.3",
     "three": "^0.187.0",
+    "topojson-client": "3.1.0",
     "vexflow": "^5.11.0",
+    "world-atlas": "2.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

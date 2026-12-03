@@ -147,10 +147,10 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
               {step.scenePlan ? <>
                 {activities > 1 && <p className="plan-activity-count" dir="ltr" lang="en">
                   {`${activities} activities in this lesson`}</p>}
-                <dl className="plan-scene" dir="ltr">
-                  <div><dt>Try</dt><dd dir="auto"><BidiText text={step.scenePlan.action} /></dd></div>
-                  <div><dt>Notice</dt><dd dir="auto"><BidiText text={step.scenePlan.observation} /></dd></div>
-                </dl>
+                {(step.scenePlan.sceneSlots ?? [step.scenePlan]).map(({ action, observation }) => <dl key={action} className="plan-scene" dir="ltr">
+                  <div><dt>Try</dt><dd dir="auto"><BidiText text={action} /></dd></div>
+                  <div><dt>Notice</dt><dd dir="auto"><BidiText text={observation} /></dd></div>
+                </dl>)}
                 {step.scenePlan.items && <ul className="plan-scene-items" aria-label="Activity topics">
                   {step.scenePlan.items.map((item, itemIndex) => <li key={itemIndex} dir="auto"><BidiText text={item} /></li>)}
                 </ul>}

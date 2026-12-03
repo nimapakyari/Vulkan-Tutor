@@ -28,6 +28,7 @@ function mountWorked({ steps, transfer, labels }) {
   const review = get("review");
   const feedback = get("feedback");
   const result = document.getElementById("scene-result");
+  result.tabIndex = -1;
   const progress = get("progress");
   const track = [...get("track").children];
   const cases = transfer ? [...steps, transfer] : steps;
@@ -83,10 +84,10 @@ function mountWorked({ steps, transfer, labels }) {
     draft.maxLength = independent ? 420 : 280;
     draft.rows = independent ? 3 : 2;
     draft.hidden = comparison;
-    hint.hidden = independent;
-    hint.disabled = revealed;
+    hint.hidden = independent || revealed || cue;
+    action.hidden = revealed && index === cases.length - 1;
     action.textContent = !revealed ? (independent ? labels.compare : labels.reveal) :
-      independent ? labels.revisit : index + 1 === steps.length ? (transfer ? labels.newCase : labels.repeat) : labels.next;
+      index + 1 === steps.length && transfer ? labels.newCase : labels.next;
     updateAction();
 
     get("status").hidden = !cue || revealed;
@@ -151,6 +152,7 @@ function mountWorked({ steps, transfer, labels }) {
       entry.revealed = true;
       window.any.markHelp("solution");
       render();
+      if (action.hidden) result.focus({ preventScroll: true });
       if (event.detail && !reduced.matches) {
         animation?.cancel();
         animation = result.animate([{ translate: "0 3px", opacity: .65 }, { translate: "0 0", opacity: 1 }],
@@ -210,9 +212,9 @@ const style = `
 
 export function worked({ steps, transfer, lang }) {
   const labels = {
-    hint: "Get a hint", reveal: "See the worked step", next: "Next step", repeat: "Try again",
+    hint: "Get a hint", reveal: "See the worked step", next: "Next step",
     guided: "Guided practice", independent: "On your own", progress: "Practice step", newCase: "Try a new problem",
-    compare: "Compare with a sample", attempt: "Your attempt", model: "Sample answer", revisit: "See previous steps",
+    compare: "Compare with a sample", attempt: "Your attempt", model: "Sample answer",
     review: reviewLabel, reviewing: "Reviewing…", retry: "Feedback didn’t finish. Try again.",
   };
   const cases = transfer ? [...steps, transfer] : steps;

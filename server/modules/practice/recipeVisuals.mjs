@@ -20,7 +20,11 @@ const actionPaths = {
   check: "m5 12 4 4L19 6",
   reset: "M4 11a8 8 0 1 1 2.4 6M4 5v6h6",
   next: "M4 12h15m-6-6 6 6-6 6",
+  previous: "M20 12H5m6-6-6 6 6 6",
+  bookmark: "M6 4h12v17l-6-4-6 4z",
   send: "m3 4 18 8-18 8 4-8-4-8Zm4 8h14",
+  play: "M8 5v14l11-7z",
+  info: "M12 10.5v5m0-8v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
   listen: "M3 9h4l5-4v14l-5-4H3zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12",
   transcript: "M6 4h12v16H6zM9 8h6m-6 4h6m-6 4h4",
 };

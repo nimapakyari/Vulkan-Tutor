@@ -1,5 +1,8 @@
 import manifest from "../../../package.json" with { type: "json" };
 import { createInterface } from "node:readline";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { start, errorOutput } from "./process.mjs";
 
 const args = ["--disable", "shell_tool", "--disable", "multi_agent", "--disable", "multi_agent_v2",
@@ -124,6 +127,7 @@ export async function runCodex(prompt, onUpdate, options) {
   let turnId;
   let turnStart;
   let turnFinished = false;
+  let mediaDirectory;
   try {
     await client.initialized;
     signal?.throwIfAborted();
@@ -139,6 +143,15 @@ export async function runCodex(prompt, onUpdate, options) {
     }, AbortSignal.timeout(9000));
     threadId = thread.thread.id;
     signal?.throwIfAborted();
+    const input = [{ type: "text", text: prompt, text_elements: [] }];
+    if (options.image) {
+      const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[options.image.mediaType];
+      if (!extension) throw new Error("This reference image format is unsupported.");
+      mediaDirectory = await mkdtemp(join(tmpdir(), "vulkan-media-"));
+      const path = join(mediaDirectory, "reference." + extension);
+      await writeFile(path, Buffer.from(options.image.bytes, "base64"), { signal });
+      input.push({ type: "localImage", path });
+    }
 
     return await new Promise((resolve, reject) => {
       let text = "";
@@ -176,11 +189,12 @@ export async function runCodex(prompt, onUpdate, options) {
       signal?.addEventListener("abort", cancelled, { once: true });
       turnStart = client.request("turn/start", {
         threadId, effort: options.effort, serviceTier,
-        input: [{ type: "text", text: prompt, text_elements: [] }],
+        input,
       }, AbortSignal.timeout(9000));
       void turnStart.catch(done);
     });
   } finally {
+    if (mediaDirectory) await rm(mediaDirectory, { recursive: true, force: true }).catch(() => {});
     if (!shared) await client.close();
     else if (threadId && !client.closed) {
       void (async () => {

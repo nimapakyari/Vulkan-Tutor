@@ -3,6 +3,7 @@ import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.ts";
 import { defaultQuizOptions, quizOptionsSchema } from "../../../shared/contracts/course.ts";
 import { buildCoachPrompt, readCoaching } from "./coach.mjs";
+import { refreshCourseQuiz } from "./recipeCourseQuiz.mjs";
 import { compactStudyContext } from "../generation/context.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
@@ -37,7 +38,8 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const { replace, startLesson, endLesson, lessonNumbers } = input;
     const requested = lessonNumbers == null ? quizRange(startLesson, endLesson, course.lessonCount) : quizSelection(lessonNumbers, course.lessonCount);
     if (requested === null) return sendJson(response, 400, { error: "Choose at least one ready lesson." });
-    const existing = store.quiz(course.id, requested);
+    const saved = store.quiz(course.id, requested);
+    const existing = saved && { ...saved, activity: refreshCourseQuiz(saved.activity) };
     if (method === "GET") return sendJson(response, 200, { quiz: existing });
     const options = quizOptionsSchema.parse(input);
     const specified = ["questionCount", "difficulty", "format", "instruction"].some((key) => input[key] !== undefined);
@@ -111,19 +113,24 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const timeout = setTimeout(() => controller.abort(), 90_000);
     const signal = responseSignal(response, shutdownSignal, controller.signal);
     try {
+      const task1 = writing && found.activity.recipe?.kind === "writing" ? found.activity.recipe.task1 : undefined;
+      const exercise = task1?.prompt ?? prompt;
       const latest = store.builds.latest(found.courseId);
-      const context = store.context(found.courseId, prompt, lessonId, activityIndex);
-      const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId), prompt);
+      const context = store.context(found.courseId, exercise, lessonId, activityIndex);
+      const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId), exercise);
       study.recentDiscussion = store.recentDiscussion(lessonId);
       const selection = registry.selectionFor(latest?.options, writing ? latest?.provider : provider ?? latest?.provider);
-      const raw = await registry.generate(selection, "coach", buildCoachPrompt(study, { prompt, answer, rubric, writing,
+      const assessment = task1
+        ? { prompt: exercise, answer, rubric: task1.criteria.join("\n"), writing: { ...writing, focus: "task1" }, chart: task1.chart }
+        : { prompt, answer, rubric, writing };
+      const raw = await registry.generate(selection, "coach", buildCoachPrompt(study, { ...assessment,
         scene: { title: found.activity.title, skill: found.activity.skill } }), () => {},
         { signal, maxOutputTokens: writing ? 1600 : undefined });
       signal.throwIfAborted();
       const result = readCoaching(raw, writing ? answer : undefined);
       const reply = [result.feedback, result.hint, ...(result.edits ?? []).map(({ original, revision, reason }) =>
         [original + " → " + revision, reason].join("\n"))].filter(Boolean).join("\n\n");
-      const turn = { id: randomUUID(), question: answer, exercise: prompt, answer: reply, created: Date.now() };
+      const turn = { id: randomUUID(), question: answer, exercise, answer: reply, created: Date.now() };
       const scored = result.verdict !== "unscored" && findActivity(lessonId, activityIndex, found.activity.id);
       store.saveQuestion(lessonId, turn, [], scored ? {
         skill: found.activity.skill, question: prompt.slice(0, 500), answer: answer.slice(0, 500),

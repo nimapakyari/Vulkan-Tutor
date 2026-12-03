@@ -265,9 +265,10 @@ export function createStore(path) {
       ? fallback : course.latestLessonId ? read(course.latestLessonId) : null;
     const lessons = selectLessons.all(course.id).map((item) => ({ ...item, completed: Boolean(item.completed),
       chapter: item.chapter ? JSON.parse(item.chapter) : undefined }));
-    const build = builds.latest(course.id);
+    const build = builds.latest(course.id) ?? null;
     const followUps = build?.options.revision ? builds.previousFollowUps(course.id) : build?.outline?.followUps;
-    return { course, build: build ?? null, followUps, lessons, memory: memory(course.id), references: builds.references(course.id),
+    const chapters = builds.chapterRanges(course.id, build?.id, lessons.length);
+    return { course, build, chapters, followUps, lessons, memory: memory(course.id), references: builds.references(course.id),
       lesson: lesson ? { ...lesson, questions: questions(lesson.id) } : null };
   }
 
@@ -347,11 +348,12 @@ export function createStore(path) {
         options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
         writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
     },
-    savePractice(lesson, activities, scenePlan) {
+    savePractice(lesson, activities, scenePlan, expectedActivities) {
       db.exec("BEGIN IMMEDIATE");
       try {
         const current = read(lesson.id);
         const written = current?.version === (lesson.version ?? lessonVersion(lesson)) &&
+          (!expectedActivities || JSON.stringify(current.activities) === JSON.stringify(expectedActivities)) &&
           writePractice.run(JSON.stringify(activities), lesson.id, lesson.courseId).changes > 0;
         if (written) {
           if (scenePlan) writePracticePlan.run(JSON.stringify(scenePlan), lesson.id, lesson.courseId);

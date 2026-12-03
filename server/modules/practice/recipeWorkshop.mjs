@@ -27,8 +27,11 @@ function mountSelection({ entries, kind, image, checkpoint, prompt }) {
       get("scene-result").removeAttribute("data-tone");
     }
     entries.forEach((_, i) => {
-      get("workshop-pick-" + i).setAttribute("aria-pressed", String(i === index));
+      const option = get("workshop-pick-" + i);
+      option.setAttribute("aria-pressed", String(i === index));
+      if (kind === "timeline") option.tabIndex = i === index ? 0 : -1;
       get("workshop-mark-" + i)?.toggleAttribute("data-active", i === index);
+      if (kind === "timeline") get("workshop-event-image-" + i)?.toggleAttribute("hidden", i !== index);
     });
     if (kind === "inspect") {
       const pin = get("workshop-mark-" + index);
@@ -40,8 +43,19 @@ function mountSelection({ entries, kind, image, checkpoint, prompt }) {
     }
   }
   entries.forEach((_, index) => {
-    get("workshop-pick-" + index).onclick = () => show(index);
-    if (kind !== "timeline") get("workshop-mark-" + index)?.addEventListener("click", () => show(index));
+    const option = get("workshop-pick-" + index);
+    option.onclick = () => show(index);
+    if (kind === "timeline") option.addEventListener("keydown", event => {
+      const last = entries.length - 1;
+      const delta = ({ ArrowLeft: -1, ArrowRight: 1 })[event.key];
+      const next = event.key === "Home" ? 0 : event.key === "End" ? last :
+        delta === undefined ? undefined : Math.max(0, Math.min(last, index + delta));
+      if (next === undefined) return;
+      event.preventDefault();
+      show(next);
+      get("workshop-pick-" + next).focus();
+    });
+    else get("workshop-mark-" + index)?.addEventListener("click", () => show(index));
   });
   if (checkpoint) get("workshop-checkpoint").onclick = () => {
     const correct = checkpoint.index === current;
@@ -118,12 +132,28 @@ export function plotLab({ prompt, view, axes, marks, checkpoint }) {
     figure(heading, horizontal + vertical + plotted, "0 0 480 259") + legend + "</div>" });
 }
 
-export function timelineLab({ prompt, events, checkpoint }) {
+const timelineSymbols = {
+  milestone: "M5 19V5m0 1h11l-2.5 3.5L16 13H5",
+  idea: "M9 19h6m-7-7a4 4 0 1 1 8 0c-.5 1.4-2 2-2 4h-4c0-2-1.5-2.6-2-4Z",
+  document: "M6 4h8l4 4v12H6zM14 4v5h4M9 13h6m-6 3h6",
+  place: "M12 20s5-5.8 5-10a5 5 0 1 0-10 0c0 4.2 5 10 5 10zm0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  change: "M5 9h12l-3-3m3 9H5l3 3m9-9-3 3M5 15l3-3",
+};
+
+export function timelineLab({ prompt, events, checkpoint }, images) {
+  const pictures = events.map(({ imageSubject }, index) => {
+    const image = images?.get(imageSubject);
+    if (!image) return "";
+    return `<div id="workshop-event-image-${index}" class="timeline-image"${index ? " hidden" : ""}>
+      <img src="data:${html(image.mediaType)};base64,${html(image.bytes)}" width="${image.width}" height="${image.height}" alt="${html(image.alt)}">
+      <p class="workshop-credit">${html(image.credit)}</p>
+    </div>`;
+  }).join("");
   const visual = '<ol class="workshop-timeline" data-any-object aria-label="Events in order" style="--timeline-count:' + events.length + '">' +
-    events.map(({ when, label }, index) => `<li id="workshop-mark-${index}">
+    events.map(({ when, label, symbol }, index) => `<li id="workshop-mark-${index}">
       <button type="button" id="workshop-pick-${index}" aria-pressed="${index === 0}">
-        <span>${html(when)}</span><i aria-hidden="true"></i><strong>${html(label)}</strong>
-      </button></li>`).join("") + `</ol><div class="timeline-evidence"><strong id="workshop-name"></strong>
+        <span>${html(when)}</span><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${timelineSymbols[symbol ?? "milestone"]}"/></svg></i><strong>${html(label)}</strong>
+      </button></li>`).join("") + `</ol><div class="timeline-evidence"><strong id="workshop-name"></strong>${pictures}
       <div><b>Evidence</b><p id="workshop-reading"></p></div>
       <div><b>What changed</b><p id="workshop-note"></p></div></div>`;
   return selection(events.map(({ when, label, evidence, consequence }) => ({
@@ -477,7 +507,7 @@ const workshopStyle = `
   .recipe .workshop-readout p,.recipe :is(.workshop-parameter,.workshop-branch) p,.recipe #workshop-note { margin:0; font-size:.875rem }
   .recipe .workshop-readout p:last-child { color:var(--muted) }
   .recipe .workshop-timeline { display:grid; grid-template-columns:repeat(var(--timeline-count),minmax(0,1fr)); gap:0; margin:.1rem 0 0; padding:0; list-style:none }
-  .recipe .workshop-timeline button { display:grid; grid-template-rows:minmax(2.2rem,auto) 1.15rem auto; align-items:center; gap:.12rem;
+  .recipe .workshop-timeline button { display:grid; grid-template-rows:minmax(1.6rem,auto) 1.8rem auto; align-items:center; gap:.22rem;
     inline-size:100%; min-block-size:5.5rem; block-size:100%; text-align:center; background:none; border-color:transparent; padding:.35rem 0; white-space:normal }
   .recipe .workshop-timeline button:hover { background:var(--stage); border-color:transparent }
   .recipe .workshop-timeline :is(span,strong) { padding-inline:.18rem; overflow-wrap:anywhere; font-size:.8rem }
@@ -486,14 +516,21 @@ const workshopStyle = `
   .recipe .workshop-timeline i::before { content:""; position:absolute; inset-inline:0; block-size:2px; background:var(--soft-line) }
   .recipe .workshop-timeline li:first-child i::before { inset-inline-start:50% }
   .recipe .workshop-timeline li:last-child i::before { inset-inline-end:50% }
-  .recipe .workshop-timeline i::after { content:""; z-index:1; width:.65rem; height:.65rem; border-radius:50%; background:var(--paper); border:2px solid var(--line) }
+  .recipe .workshop-timeline svg { z-index:1; width:1.75rem; height:1.75rem; padding:.17rem; border-radius:50%; color:var(--muted); background:var(--paper); border:1px solid var(--line) }
   .recipe .workshop-timeline [aria-pressed=true] { color:var(--on-accent) }
-  .recipe .workshop-timeline [aria-pressed=true] i::after { border-color:var(--primary); background:var(--primary); box-shadow:0 0 0 3px var(--accent) }
+  .recipe .workshop-timeline [aria-pressed=true] svg { border-color:var(--primary); color:var(--on-primary); background:var(--primary); box-shadow:0 0 0 3px var(--accent) }
+  @media (max-width:540px) {
+    .recipe .workshop-timeline { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(7rem,1fr); overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin; }
+    .recipe .workshop-timeline li { scroll-snap-align:start; }
+  }
   .recipe .timeline-evidence { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2) var(--space-3);
     padding:var(--space-3); background:var(--stage); border-radius:var(--radius-control) }
-  .recipe .timeline-evidence > :is(strong,p) { grid-column:1/-1 }
+  .recipe .timeline-evidence > :is(strong,.timeline-image) { grid-column:1/-1 }
+  .recipe .timeline-image[hidden] { display:none }
+  .recipe .timeline-image img { display:block; inline-size:auto; max-inline-size:100%; block-size:auto; max-block-size:16rem;
+    object-fit:contain; object-position:left; border-radius:var(--radius-control) }
   .recipe .timeline-evidence b { color:var(--muted); font-size:.78rem }
-  .recipe .timeline-evidence p { margin:.2rem 0 0; font-size:.85rem }
+  .recipe .timeline-evidence p:not(.workshop-credit) { margin:.2rem 0 0; font-size:.85rem }
   .recipe #workshop-checkpoint-result:empty { display:none }
   .recipe .workshop-pin-board { position:relative; container-type:inline-size; width:min(100%,30rem); border-radius:var(--radius-control); overflow:hidden; background:var(--stage) }
   .recipe .workshop-pin-board :is(img,svg) { display:block; inline-size:100%; block-size:auto; max-block-size:none; margin:0 }
@@ -540,17 +577,9 @@ const workshopStyle = `
     gap:var(--scene-control-gap); inline-size:100% }
   .recipe .workshop-branch-actions > :first-child { flex:1 1 13rem }
   @media(max-width:540px) {
-    .recipe .workshop-timeline { grid-template-columns:1fr }
-    .recipe .workshop-timeline button { grid-template-columns:4.65rem 1rem minmax(0,1fr); grid-template-rows:auto;
-      gap:.35rem; min-block-size:var(--control-size); text-align:start; padding:.15rem .25rem }
-    .recipe .workshop-timeline span { text-align:end; align-self:center }
-    .recipe .workshop-timeline i::before { inset-inline:unset!important; inline-size:2px; block-size:calc(100% + .4rem) }
-    .recipe .workshop-timeline li:first-child i::before,.recipe .workshop-timeline li:last-child i::before { block-size:calc(50% + .2rem) }
-    .recipe .workshop-timeline li:first-child i::before { inset-block-end:-.2rem }
-    .recipe .workshop-timeline li:last-child i::before { inset-block-start:-.2rem }
+    .recipe .timeline-evidence { grid-template-columns:minmax(0,1fr) }
   }
   @media(max-width:360px) {
     .recipe .workshop-svg text { font-size:21px }
-    .recipe .timeline-evidence { grid-template-columns:1fr }
   }
 `;

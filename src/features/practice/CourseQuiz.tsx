@@ -21,12 +21,13 @@ const labels = {
       order: "Put in order", match: "Match pairs", numeric: "Numeric answer", explain: "Explain your reasoning" },
   };
 
-export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onClose, record, coach, speak }: {
+export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onClose, record, coach, speak, motion }: {
   courseId: string; lessonCount: number; language: "en"; open: boolean; onClose: () => void;
   chapter?: { title: string; lessonNumbers: number[] };
   record: (lesson: EvidenceTarget, index: number, attempt: Attempt) => Promise<void>;
   coach: (lesson: EvidenceTarget, index: number, request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>;
   speak: (text: string) => void;
+  motion: boolean;
 }) {
   const client = useQueryClient();
   const [selection, setSelection] = useState<number[] | null>(null);
@@ -59,7 +60,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
   };
   const validCount = Number.isInteger(options.questionCount) && options.questionCount >= 1 && options.questionCount <= maxQuizQuestions;
   const quizLessons = quiz?.lessonNumbers ?? availableLessons;
-  const scopeLabel = quizLessons.length === 1 ? labels.one + " " + quizLessons[0] :
+  const scopeLabel = quizLessons.length === 1 ? labels.one + " " + quizLessons[0].toLocaleString(language) :
     quizLessons.length === lessonCount ? "All lessons" : quizLessons.length + " selected lessons";
   const evidence = quiz && { id: quiz.lessonId, courseId, activities: [quiz.activity] };
   const matching = quiz && (!optionsChoice || (quiz.questionCount === options.questionCount && quiz.difficulty === options.difficulty &&
@@ -109,14 +110,14 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
     </button>
   </div>;
 
-  return <Dialog title={chapter ? "Chapter practice" : labels.title} lang={language} className="quiz-dialog" open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
+  return <Dialog title={chapter ? "Chapter practice" : labels.title} lang={language} className={showingQuiz ? "quiz-dialog quiz-dialog--active" : "quiz-dialog"} open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
     {open && (showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
       <div className="quiz-session-toolbar">
         <span>{chapter?.title ?? scopeLabel}</span>
         <button type="button" className="subtle-button" onClick={() => { setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
       </div>
       <Suspense fallback={<PracticeLoading phase={labels.open} />}>
-        <Sandbox key={quiz.activity.id} activity={quiz.activity} activityId={courseId + "/quiz/" + quiz.activity.id}
+        <Sandbox key={quiz.activity.id} activity={quiz.activity} activityId={courseId + "/quiz/" + quiz.activity.id} motion={motion} fillViewport
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
           onSpeak={speak} onRepair={() => generate(true)} />
       </Suspense>

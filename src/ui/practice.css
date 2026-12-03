@@ -1,0 +1,79 @@
+.activity-mount { position: relative; }
+.activity-mount[aria-busy="true"] { min-height: 220px; }
+.activity-opening {
+  position: absolute; inset: 0; display: grid; justify-items: center; align-content: center; gap: var(--space-3);
+  text-align: center; color: var(--muted); font-size: 13px; font-weight: 800;
+}
+.activity-opening .skeleton { width: 31px; height: 4px; }
+.activity-frame { display: block; width: 100%; max-width: 100%; height: 300px; border: 0; background: transparent; }
+
+.lesson-inline-slot { display:grid; grid-template-columns:minmax(0,1fr); }
+.inline-practice {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; overflow: visible;
+  inline-size: 100%; min-inline-size: 0; max-inline-size: var(--practice-figure-measure); margin-block: 1.4rem 1.65rem;
+  margin-inline: 0; justify-self: start; padding-block: 0 .1rem; background: transparent;
+}
+.inline-practice.scene-unavailable { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
+.scene-unavailable p { margin: 0; }
+.inline-practice-heading { display: flex; align-items: center; gap: .55rem; margin-block-end: .48rem; }
+.inline-practice .inline-practice-heading h2 { flex: 1; margin: 0; color: var(--ink); font-size: 1rem; font-weight: 750; line-height: 1.45; }
+.inline-practice-actions { display: flex; justify-content: end; flex-shrink: 0; }
+.inline-practice-actions button { min-inline-size: 44px; min-block-size: 44px; border-radius: var(--practice-control-radius); background: transparent; }
+.inline-practice .activity-frame { border-radius: 0; }
+.inline-practice:is([data-activity-kind="worked"], [data-activity-kind="decision-lab"], [data-activity-kind="quiz"]) {
+  max-inline-size: var(--answer-measure);
+}
+.scene-accessible-heading {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.inline-practice .activity-mount[aria-busy="true"] { min-height: 112px; }
+.inline-practice[data-compact], .lesson-inline-slot[data-compact] > .inline-practice { margin-block: .8rem 1.05rem; padding-block: 0; }
+.inline-practice[data-compact] .inline-practice-heading, .lesson-inline-slot[data-compact] .inline-practice-heading { margin-block-end: .05rem; }
+.inline-practice[data-compact] .inline-practice-heading h2, .lesson-inline-slot[data-compact] .inline-practice-heading h2 { font-size: .94rem; }
+.lesson-exercise[data-multiple] {
+  margin-block: 1.3rem 1.85rem;
+}
+.lesson-exercise[data-multiple] > .lesson-inline-slot > .inline-practice { border-color: var(--soft-line); margin-block: .75rem 1rem; }
+.lesson-exercise[data-multiple] > .lesson-inline-slot:first-child > .inline-practice { border: 0; padding-block-start: 0; }
+.practice-placeholder {
+  min-block-size: 12rem; appearance: none; border: 1px dashed var(--line); border-radius: var(--practice-control-radius);
+  background: transparent; color: var(--muted); font: inherit; font-size: .86rem;
+}
+.inline-practice[data-compact] .practice-placeholder, .lesson-inline-slot[data-compact] .practice-placeholder { min-block-size: 7rem; }
+
+.inline-practice-actions .practice-bookmark {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: 44px;
+  padding-inline: 9px; border-color: transparent; color: var(--on-accent); background: transparent; font-size: .78rem;
+}
+.inline-practice-actions .practice-bookmark:hover { border-color: var(--soft-line); background: var(--stage); }
+.inline-practice-actions .practice-bookmark[aria-disabled="true"] { color: var(--success-ink); cursor: default; }
+
+.practice-fallback { color: var(--muted); font-size: .75rem; }
+
+.artifact-error {
+  display: flex; align-items: center; justify-content: space-between; gap: 7px; flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3); font-size: 13px;
+  border-block-start: 1px solid var(--error-line); color: var(--error-ink); background: var(--error-fill);
+}
+.inline-practice .artifact-error {
+  justify-content: flex-start; border: 0; border-inline-start: 2px solid var(--error-line);
+  padding-block: var(--space-1); padding-inline: var(--space-2) 0; background: transparent;
+}
+.inline-practice .artifact-error .secondary-button {
+  min-block-size: var(--control-size); background: transparent;
+}
+.artifact-error .secondary-button[aria-disabled="true"] { opacity: .7; cursor: progress; }
+
+/* Frame resizing preserves the reader's scroll position in Sandbox. */
+.lesson-pane:has(.activity-frame) { overflow-anchor:none; }
+
+@media (max-width: 450px) {
+  .inline-practice-actions .practice-bookmark { inline-size: 44px; padding: 0; }
+  .practice-bookmark span { display: none; }
+}

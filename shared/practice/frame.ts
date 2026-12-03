@@ -15,16 +15,20 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
   "object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
 
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
-  palette = "", latinFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, adaptStepChoices = false,
-}: { palette?: string; latinFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean; audioMuted?: boolean; adaptStepChoices?: boolean } = {}) {
+  palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, adaptStepChoices = false, motion = true,
+}: { palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
+  audioMuted?: boolean; adaptStepChoices?: boolean; motion?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   return [
-    '<!doctype html><html lang="en"' + (embedded ? ' data-any-embedded' : '') + '><head><meta charset="utf-8">',
+    '<!doctype html><html lang="en"' + (embedded ? ' data-any-embedded' : '') + (motion ? '' : ' data-practice-motion="reduced"') + '><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<meta http-equiv="Content-Security-Policy" content="' + policy + '">',
-    '<style id="any-theme">@font-face{font-family:Any Latin;src:url("' + latinFont + '") format("woff2");font-weight:200 800;font-display:swap}',
+    '<style id="any-theme">',
+    latinFont ? '@font-face{font-family:Any Latin;src:url("' + latinFont + '") format("woff2");font-weight:200 800;font-display:swap}' : '',
+    headingFont ? '@font-face{font-family:"Rethink Sans Variable";src:url("' + headingFont + '") format("woff2");font-weight:400 800;font-display:swap}' : '',
     palette,
-    ':root{--border:var(--line);--surface:transparent;--purple:var(--primary);color:var(--ink);font-family:Any Latin,system-ui,sans-serif;font-size:16px;line-height:1.55}',
+    ':root{--font-ui:Any Latin,var(--font-script,system-ui,sans-serif);--activity-heading-font:var(--font-heading,var(--font-ui));--border:var(--line);--surface:transparent;--purple:var(--primary);color:var(--ink);font-family:var(--font-ui);font-size:16px;line-height:1.55}',
+    ':where(h1,h2,h3,h4,h5,h6,[role=heading]){font-family:var(--activity-heading-font)}',
     '*,*::before,*::after{box-sizing:border-box} body{margin:0;overflow-wrap:anywhere}',
     '[hidden]{display:none!important}',
     'html:root,html body,[data-any-activity-root]{background:transparent!important}',
@@ -58,7 +62,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     writingFeedback ? '(' + installWritingFeedback.toString() + ')(coach,' + maxCoachingAnswer + ',' + JSON.stringify(reviewLabel) + ');' : "",
     '(' + installIconTooltips.toString() + ')();',
     '(' + installReviewControls.toString() + ')(' + JSON.stringify(reviewLabel) + ');',
-    'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
+    'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',

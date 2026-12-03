@@ -1,5 +1,7 @@
 import type { CourseOutline, CourseSubject } from "../shared/contracts/course";
+import type { CourseChapterRange } from "../shared/course/chapters";
 import type { SceneRecipe } from "../shared/contracts/scene";
+import type { SceneSpec } from "../shared/contracts/sceneSpec";
 import type { EvidenceRecord } from "../shared/contracts/study";
 import type { ActivityLibrary } from "../shared/practice/libraries";
 import type { LessonChapter } from "../shared/practice/courseChapters";
@@ -9,9 +11,16 @@ export type Activity = {
   title: string;
   skill: string;
   html: string;
-  recipe?: { kind: SceneRecipe["kind"]; version: SceneRecipe["v"]; term?: string; bookmarks?: ({ term: string; note: string } | null)[] };
+  recipe?: {
+    kind: SceneRecipe["kind"];
+    version: SceneRecipe["v"];
+    term?: string;
+    bookmarks?: ({ term: string; note: string } | null)[];
+    task1?: { prompt: string; chart: NonNullable<Extract<SceneRecipe, { kind: "writing" }>["graph"]>; criteria: string[] };
+  };
   libraries?: ActivityLibrary[];
-  validation?: { state: "verified" | "fallback"; keyCheck: string };
+  scene?: { spec: SceneSpec; experience: "explore" | "demonstrate" | "manipulate" | "exercise" };
+  validation?: { state: "verified" | "fallback"; keyCheck: string; renderer?: string };
 };
 
 export type Course = {
@@ -100,5 +109,5 @@ export type Memory = {
 };
 
 export type CourseView = { course: Course; lessons: LessonSummary[]; memory: Memory; lesson: Lesson | null; build: CourseBuild | null;
-  references?: CourseOutline["references"]; followUps?: CourseOutline["followUps"] };
+  chapters?: CourseChapterRange[]; references?: CourseOutline["references"]; followUps?: CourseOutline["followUps"] };
 export type Bootstrap = { courses: Course[]; view: CourseView | null; voice: boolean; openai: boolean };

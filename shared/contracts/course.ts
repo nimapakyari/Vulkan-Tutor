@@ -1,20 +1,12 @@
 import { z } from "zod";
 import { maxLessonScenes } from "../practice/slots.ts";
-import { sceneRecipeSchema, studioPresets } from "./scene.ts";
-
-export const maxCourseChapters = 20;
-export const maxChapterLessons = 20;
-export const maxCourseLessons = maxCourseChapters * maxChapterLessons;
+import { chartEvidenceSchema, flashcardLimits, flashcardTermKey, sceneRecipeSchema, studioPresets } from "./scene.ts";
+import { normalizeCourseChapters } from "../course/chapters.ts";
+import { courseSizeIds, courseSizes, lessonCountModes, maxChapterLessons, maxCourseChapters, maxCourseLessons } from "../course/length.ts";
+export { courseSizes, maxChapterLessons, maxCourseChapters, maxCourseLessons, type CourseSize } from "../course/length.ts";
 
 export const courseSubjects = ["computing", "ai", "language", "mathematics", "physics", "engineering", "astronomy", "music", "arts", "humanities"] as const;
 export type CourseSubject = typeof courseSubjects[number];
-
-export const courseSizes = {
-  auto: { label: "Auto", min: 1, max: maxCourseLessons },
-  short: { label: "Short", min: 1, max: 5 },
-  standard: { label: "Standard", min: 5, max: 15 },
-  deep: { label: "Complete", min: 1, max: maxCourseLessons },
-} as const;
 
 export const modelSelectionSchema = z.object({
   provider: z.string().trim().min(1).max(64),
@@ -24,8 +16,11 @@ export const modelSelectionSchema = z.object({
 });
 
 export const courseOptionsSchema = modelSelectionSchema.partial().extend({
-  size: z.enum(["auto", "short", "standard", "deep"]).default("auto"),
-  depth: z.enum(["auto", "foundation", "advanced"]).optional(),
+  size: z.enum(courseSizeIds).default("auto"),
+  lessonCount: z.number().int().min(1).max(maxCourseLessons).optional(),
+  lessonCountMode: z.enum(lessonCountModes).optional(),
+  difficulty: z.enum(["auto", "gentle", "standard", "challenge"]).optional(),
+  depth: z.enum(["auto", "foundation", "core", "advanced"]).optional(),
   language: z.literal("en").optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
@@ -35,6 +30,31 @@ const lessonDepthSchema = z.enum(["foundation", "core", "advanced"]);
 
 export const sceneKindSchema = z.enum(sceneRecipeSchema.options.map((recipe) => recipe.shape.kind.value));
 
+export const courseSceneIntentSchema = z.strictObject({
+  mode: z.enum(["2d", "3d"]),
+  experience: z.enum(["explore", "demonstrate", "manipulate", "exercise"]),
+  medium: z.enum(["photo", "diagram", "model", "chart", "simulation"]).optional(),
+  subject: z.string().trim().min(4).max(240).optional(),
+  affordances: z.object({
+    inputs: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,30}$/)).min(1).max(6)
+      .transform(items => [...new Set(items)]).optional().catch(undefined),
+    inspect: z.literal(true).optional(), drag: z.literal(true).optional(),
+    connect: z.literal(true).optional(), formula: z.literal(true).optional(),
+    companionPlot: z.literal(true).optional(), measurements: z.literal(true).optional(), ruler: z.literal(true).optional(),
+    chartRange: z.literal(true).optional(), calibration: z.literal(true).optional(), prediction: z.literal(true).optional(),
+    compare: z.literal(true).optional(), layers: z.literal(true).optional(), magnifier: z.literal(true).optional(),
+    crossSection: z.literal(true).optional(), unfold: z.literal(true).optional(),
+    trials: z.literal(true).optional(), moments: z.literal(true).optional(), allocation: z.literal(true).optional(), branches: z.literal(true).optional(),
+  }).optional().catch(undefined),
+  reuse: z.object({
+    lesson: z.number().int().min(1).max(maxCourseLessons - 1),
+    strategy: z.enum(["same", "adapt"]),
+  }).or(z.literal(false)).optional().catch(undefined),
+}).refine(({ mode, medium }) => medium !== "photo" || mode === "2d", "An annotated reference photo uses a 2D view.");
+
+const courseActivitySlotSchema = z.strictObject({ scene: courseSceneIntentSchema, action: z.string().trim().min(4).max(160),
+  observation: z.string().trim().min(4).max(190) });
+
 export const scenePlanSchema = z.object({
   behavior: z.enum(["mix", "frames", "poseEdit", "shapeEdit", "pathEdit", "pitches", "spots"]).optional().catch(undefined),
   form: z.enum(["adjust", "compare", "inspect", "assemble", "run"]),
@@ -42,16 +62,29 @@ export const scenePlanSchema = z.object({
   kinds: z.array(sceneKindSchema).min(2).max(maxLessonScenes).optional(),
   count: z.number().int().min(1).max(maxLessonScenes).optional(),
   items: z.array(z.string().trim().min(1).max(56)).min(2).max(maxLessonScenes).optional(),
+  deckSize: z.number().int().min(flashcardLimits.min).max(flashcardLimits.max).optional(),
+  deckTerms: z.array(z.string().trim().min(1).max(56)).min(flashcardLimits.min).max(flashcardLimits.max)
+    .refine(items => new Set(items.map(flashcardTermKey)).size === items.length).optional(),
+  chart: chartEvidenceSchema.optional(),
   groups: z.array(z.array(z.string().trim().min(1).max(48)).min(1).max(6)).min(1).max(maxLessonScenes).optional(),
   presets: z.array(z.enum(studioPresets).nullable()).min(1).max(maxLessonScenes).optional(),
+  scene: courseSceneIntentSchema.optional(),
+  sceneSlots: z.tuple([courseActivitySlotSchema, courseActivitySlotSchema]).optional(),
   action: z.string().trim().min(4).max(160),
   observation: z.string().trim().min(4).max(190),
-}).refine(({ kind, kinds, count, items, groups, presets }) => (!count || count === 1 || kind !== "custom") &&
+}).refine(({ kind, kinds, count, items, deckSize, deckTerms, chart, groups, presets, scene, sceneSlots }) => (!count || count === 1 || kind !== "custom") &&
+  (!scene || ((count ?? 1) === 1 && !kinds && !groups && !items && !presets)) &&
+  (!sceneSlots || (!scene && !kind && !kinds && !groups && !items && !presets && (count ?? 2) === 2 &&
+    sceneSlots[0].action.toLowerCase() !== sceneSlots[1].action.toLowerCase())) &&
+  (!(deckTerms || deckSize) || (kind === "flashcards" && (count ?? 1) === 1 && !scene && !items &&
+    (!deckTerms || !deckSize || deckTerms.length === deckSize))) &&
+  (!chart || ((kind === "writing" || kind === "chart") && (count ?? 1) === 1 && !scene)) &&
   (!kinds || (!kind && !groups && kinds.length === count && new Set(kinds).size > 1)) && (!items || items.length === count) &&
   (!groups || (kind === "language-lab" && groups.length === (count ?? 1))) &&
   (!presets || (presets.length === (count ?? 1) &&
     presets.every((preset, index) => (kinds?.[index] ?? kind) === "studio" ? preset !== null : preset === null))),
-  "Match slot kinds, labels, practice groups and studio presets to the activity count.");
+  "Match slot kinds, labels, practice groups and studio presets to the activity count. Give general scene slots distinct actions.")
+  .transform(plan => plan.sceneSlots ? { ...plan, count: plan.sceneSlots.length } : plan);
 
 const outlineLessonSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -71,7 +104,7 @@ const outlineLessonSchema = z.object({
       .refine((items) => new Set(items).size === items.length).optional(),
     transfer: z.string().trim().min(8).max(200),
     runnableExercise: z.enum(["python", "javascript"]).optional(),
-    recallFrom: z.number().int().min(1).max(courseSizes.auto.max - 1).optional(),
+    recallFrom: z.number().int().min(1).max(maxCourseLessons - 1).optional(),
     languageTargets: z.array(z.string().trim().min(1).max(60)).min(2).max(12)
       .refine((targets) => new Set(targets.map((target) => target.normalize("NFKC").toLowerCase())).size === targets.length).optional(),
   }).optional(),
@@ -139,7 +172,7 @@ export const outlineSchema = z.object({
   title: z.string().trim().min(1).max(95),
   goal: z.string().trim().min(1).max(600),
   subject: z.enum(courseSubjects).optional(),
-  chapters: courseChaptersSchema.optional(),
+  chapters: z.preprocess(normalizeCourseChapters, courseChaptersSchema).optional(),
   followUps: followUpsSchema,
   lessons: z.array(outlineLessonSchema).min(1).max(courseSizes.auto.max).refine((lessons) =>
     new Set(lessons.map(({ title }) => title.normalize("NFKC").toLowerCase())).size === lessons.length,
@@ -163,9 +196,9 @@ const courseBriefSchema = z.object({
 export const coursePlanRequestSchema = courseBriefSchema.extend({
   refinement: z.object({
     instruction: z.string().trim().min(1).max(1800),
-    lessonIndex: z.number().int().min(0).max(courseSizes.auto.max - 1).optional(),
-    lessonIndices: z.array(z.number().int().min(0).max(courseSizes.auto.max - 1)).min(1)
-      .max(courseSizes.auto.max).refine((indices) => new Set(indices).size === indices.length).optional(),
+    lessonIndex: z.number().int().min(0).max(maxCourseLessons - 1).optional(),
+    lessonIndices: z.array(z.number().int().min(0).max(maxCourseLessons - 1)).min(1)
+      .max(maxCourseLessons).refine((indices) => new Set(indices).size === indices.length).optional(),
   }).optional(),
 });
 
@@ -215,7 +248,6 @@ export const generationEventSchema = z.object({
 export type CourseOptions = z.input<typeof courseOptionsSchema>;
 export type CourseOutline = z.infer<typeof outlineSchema>;
 export type ModelSelection = z.infer<typeof modelSelectionSchema>;
-export type CourseSize = keyof typeof courseSizes;
 export type GenerationEvent = z.infer<typeof generationEventSchema>;
 export type ProviderModel = { id: string; name: string; efforts: Array<NonNullable<ModelSelection["effort"]>>; speeds: Array<NonNullable<ModelSelection["speed"]>> };
 export type ProviderConnection = {

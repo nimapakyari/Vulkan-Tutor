@@ -1,14 +1,14 @@
 import { offlinePreview } from "../../app/offlinePreview";
-import { useEffect, useRef, useState } from "react";
-import { Bookmark, BookmarkCheck } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bookmark, BookmarkCheck, RotateCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import type { useWorkspace } from "../../app/useWorkspace";
 import type { Lesson } from "../../types";
 import { BidiText } from "../study/BidiText";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 import { readSavedItems, savedItemsKey } from "../saved/SavedPanel";
-import { ActivityFrame } from "./ActivityPanels";
-import { PracticeMenu } from "./PracticeMenu";
+import { ActivityFrame } from "./ActivityFrame";
 import { getRelativityExample, RelativityScene, relativityTitle } from "./RelativityScene";
 
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
@@ -19,22 +19,39 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
 }) {
   const activity = lesson.activities[index];
   const container = useRef<HTMLElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const preserveOpenFocus = useRef(false);
   const deferred = lesson.activities.length >= 6;
   const [opened, setOpened] = useState(false);
   const [turnIndex, setTurnIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const mounted = !deferred || opened;
+  const openActivity = useCallback(() => {
+    const button = openButton.current;
+    preserveOpenFocus.current ||= Boolean(button && button.ownerDocument.activeElement === button);
+    setOpened(true);
+  }, []);
   useEffect(() => {
     const element = container.current;
     if (mounted || !element) return;
-    if (typeof IntersectionObserver === "undefined") { setOpened(true); return; }
+    if (typeof IntersectionObserver === "undefined") { openActivity(); return; }
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setOpened(true); observer.disconnect(); }
+      if (entry.isIntersecting) { openActivity(); observer.disconnect(); }
     }, { rootMargin: "240px 0px" });
     observer.observe(element);
     return () => observer.disconnect();
+  }, [mounted, openActivity]);
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!mounted || !element || !preserveOpenFocus.current) return;
+    preserveOpenFocus.current = false;
+    const { activeElement, body, documentElement } = element.ownerDocument;
+    if (!activeElement || activeElement === body || activeElement === documentElement) {
+      element.focus({ preventScroll: true });
+    }
   }, [mounted]);
   const word = activity?.recipe?.kind === "word";
+  const deck = activity?.recipe?.kind === "flashcards";
   const bookmarks = activity?.recipe?.bookmarks;
   const lab = activity?.recipe?.kind === "language-lab" && Boolean(bookmarks?.length);
   const current = bookmarks?.[word ? 0 : turnIndex];
@@ -49,46 +66,66 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   if (!activity) return null;
   const compact = word || activity.recipe?.kind === "quiz";
   const target = (lesson.scenePlan?.count ?? 1) > 1 ? index : undefined;
+  const repairStatus = actions.practice.inlineIndex === index
+    ? { pending: actions.practice.busy, error: actions.practice.error }
+    : undefined;
 
   const example = getRelativityExample(activity.html);
   const title = example ? relativityTitle[example] : activity.title;
   const savedHere = saved.data === true;
   const bookmarkLabel = savedHere ? "Saved" :
-    word ? "Save word" : "Save phrase";
+    word || deck ? "Save word" : "Save phrase";
   async function bookmark(value: string) {
     setSaving(true);
     try {
-      await onQuickSave?.({ kind: "quote", category: word ? "vocabulary" : "structure", lessonId: lesson.id,
+      await onQuickSave?.({ kind: "quote", category: word || deck ? "vocabulary" : "structure", lessonId: lesson.id,
         blockId, heading: value, excerpt: value, note: current?.note });
     } finally { setSaving(false); }
   }
   const headingId = `inline-practice-${lesson.id}-${index}`;
+  if (activity.validation?.keyCheck === "scene-build-incomplete") {
+    const retryLabel = "Rebuild this visual";
+    const showingJob = actions.practice.inlineIndex === index;
+    const preparing = showingJob && actions.practice.busy;
+    const error = showingJob && actions.practice.error;
+    return <aside className="inline-practice scene-unavailable">
+      <p role="status" aria-atomic="true">{preparing ? "Building this visual…" : error || "Interactive visual unavailable."}</p>
+      {!offlinePreview && <button className="icon-button" type="button" title={retryLabel} aria-label={retryLabel}
+        aria-disabled={actions.practice.busy} onClick={() => {
+          if (!actions.practice.busy) void actions.buildPractice(lesson,
+            "Rebuild the planned visual with its intended learner action and a clear, uncluttered composition.", target, { showInline: true, activityIndex: index });
+        }}>
+        {preparing ? <LoaderGrid /> : <RotateCw aria-hidden="true" size={18} />}
+      </button>}
+    </aside>;
+  }
   return <aside className="inline-practice" id={`${lesson.id}-activity-${index}`} tabIndex={-1}
     dir="ltr" aria-labelledby={headingId} ref={container}
-    data-activity-kind={activity.recipe?.kind} data-compact={compact || undefined} data-deferred={!mounted || undefined}>
-    <div className="inline-practice-heading">
-      <h2 id={headingId} dir="auto"><BidiText text={title} /></h2>
-      <div className="inline-practice-actions">
-        {onQuickSave && term && mounted && <button className="practice-bookmark subtle-button" type="button"
-          aria-label={bookmarkLabel} title={term} aria-disabled={savedHere || saving}
-          onClick={() => { if (!savedHere && !saving) void bookmark(term); }}>
-          {savedHere ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
-          <span>{bookmarkLabel}</span>
-        </button>}
-        {!offlinePreview && <PracticeMenu busy={actions.practice.busy}
-          onRegenerate={(request) => void actions.buildPractice(lesson, request, target)} />}
-      </div>
-    </div>
-    {!mounted ? <button type="button" className="practice-placeholder" onClick={() => setOpened(true)}>
+    data-activity-kind={activity.scene ? "scene-engine" : activity.recipe?.kind} data-compact={compact || undefined} data-deferred={!mounted || undefined}>
+    {word ? <div className="inline-practice-heading"><h2 id={headingId} dir="auto"><BidiText text={title} /></h2></div> :
+      <h2 id={headingId} className="scene-accessible-heading" dir="auto"><BidiText text={title} /></h2>}
+    {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
       {"Open activity"}</button> : example ? <RelativityScene example={example} /> :
       <ActivityFrame lesson={lesson} index={index}
-      onState={lab ? (state) => {
+      onState={lab || deck ? (state) => {
         const next = state && typeof state === "object" && "index" in state ? state.index : 0;
         setTurnIndex(typeof next === "number" && Number.isInteger(next) && next >= 0 && next < (bookmarks?.length ?? 0) ? next : 0);
       } : undefined}
       onAttempt={(attempt, activityIndex) => void actions.record(lesson, activityIndex, attempt)}
       onCoach={(request, activityIndex, signal) => onCoach(lesson, activityIndex, request, signal)} onSpeak={onSpeak}
-      onRepair={offlinePreview ? undefined : (error) => void actions.buildPractice(lesson, "Rebuild the practice and address this error: " + error, target)} />}
+      repairStatus={repairStatus}
+      onRepair={offlinePreview ? undefined : (error) => {
+        if (!actions.practice.busy) void actions.buildPractice(lesson,
+          "Rebuild the practice and address this error: " + error, target, { showInline: true, activityIndex: index });
+      }} />}
+    {onQuickSave && term && mounted && <div className="inline-practice-actions">
+      <button className="practice-bookmark subtle-button" type="button"
+        aria-label={bookmarkLabel} title={term} aria-disabled={savedHere || saving}
+        onClick={() => { if (!savedHere && !saving) void bookmark(term); }}>
+        {savedHere ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
+        <span>{bookmarkLabel}</span>
+      </button>
+    </div>}
     {activity.validation?.state === "fallback" && <p className="practice-fallback">Reading practice</p>}
   </aside>;
 }

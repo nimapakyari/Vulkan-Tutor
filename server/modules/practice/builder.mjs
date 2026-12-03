@@ -1,12 +1,64 @@
 import { randomUUID } from "node:crypto";
-import { buildCourseQuizPrompt, buildPracticePrompt, readCourseQuizSet, readNumberedSceneRecipes, readSceneRecipeLine } from "../generation/prompts.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { buildCourseQuizPrompt, readCourseQuizSet, readNumberedSceneRecipes, readSceneRecipeLine } from "../generation/prompts.mjs";
 import { checkTeachingScene, readPractice } from "./artifact.mjs";
+import { demoPracticeFixture } from "../../adapters/ai/demo.mjs";
 import { compileSceneRecipe } from "./recipe.mjs";
 import { compileCourseQuiz } from "./recipeCourseQuiz.mjs";
 import { buildSceneBatchRepair, buildSceneRecipeRepair } from "./recipePrompt.mjs";
+import { interactionModuleEnabled, isInteractionAvailable, isScenePlanAvailable } from "./interactionAvailability.mjs";
 import { sceneKindSchema } from "../../../shared/contracts/course.ts";
+import { flashcardTermKey } from "../../../shared/contracts/scene.ts";
 import { readingPractice } from "../../../shared/practice/fallback.ts";
-import { alignWordScenes, lessonPracticeParts } from "../../../shared/practice/slots.ts";
+import { alignWordScenes, lessonPracticeParts, maxLessonScenes } from "../../../shared/practice/slots.ts";
+import { defaultSceneIntent, missingAffordances, preferredSceneIntent, sceneEngineEnabled } from "./scene/rollout.mjs";
+import { generateSceneActivity } from "./scene/generate.mjs";
+import { compileSceneArtifact } from "./scene/artifact.mjs";
+import { algorithmExhibitFor } from "./scene/algorithmExhibits.mjs";
+import { scenePhoto } from "../sources/research.mjs";
+
+function lessonForScene(lesson, index, count, parts) {
+  if (count === 1 && lesson.scenePlan) return lesson;
+  const plan = lesson.scenePlan;
+  const slot = plan?.sceneSlots?.[index];
+  const position = parts.findIndex(part => part.practiceIndex === index);
+  const before = (parts[position - 1]?.body ?? "").trim();
+  const after = (parts[position + 1]?.body ?? "").trim();
+  const title = plan?.items?.[index] ?? lesson.title;
+  const nearby = (plan?.items?.[index] || before.split("\n").at(-1) || "").trim();
+  const action = slot?.action || (count > 1 && nearby.length >= 4 ? nearby : undefined) ||
+    plan?.action || lesson.practiceBrief || lesson.objective || "Inspect " + title;
+  return { ...lesson, title, body: count > 1 ? [before.slice(-1800), after.slice(0, 1000)].filter(Boolean).join("\n\n") || lesson.body : lesson.body,
+    scenePlan: { form: plan?.form ?? "inspect", action: action.slice(0, 160),
+      observation: (slot?.observation || plan?.observation || lesson.objective || "Observe the parts of " + title).slice(0, 190),
+      ...(slot && { scene: slot.scene, teaching: plan.teaching }) } };
+}
+
+function incompleteScene(lesson) {
+  const fallback = readingPractice(lesson);
+  return { ...fallback, id: randomUUID(), validation: { ...fallback.validation, keyCheck: "scene-build-incomplete" } };
+}
+
+function reusableScene(store, lesson, intent) {
+  if (!intent.reuse) return;
+  const path = store.courseOutline(lesson.courseId)?.lessons ?? [];
+  const sourceIndex = intent.reuse.lesson - 1;
+  const position = path.findIndex(entry => entry.id === lesson.id);
+  if (sourceIndex < 0 || sourceIndex >= position || !path[sourceIndex]?.id) return;
+  const source = store.read(path[sourceIndex].id);
+  if (source?.courseId !== lesson.courseId) return;
+  const activity = source.activities.find((candidate, index) => {
+    const sourceIntent = source.scenePlan?.sceneSlots?.[index]?.scene ?? source.scenePlan?.scene;
+    return candidate.scene && candidate.validation?.state === "verified" && candidate.scene.spec.presentation.mode === intent.mode &&
+      (!intent.medium || candidate.scene.medium === intent.medium) && (!intent.subject || sourceIntent?.subject === intent.subject);
+  });
+  if (!activity || (intent.reuse.strategy === "same" && !intent.subject)) return;
+  const hasContract = Object.values(intent.affordances ?? {}).some(Boolean);
+  const unchanged = intent.reuse.strategy === "same" && intent.experience !== "exercise" &&
+    activity.scene.experience === intent.experience && (intent.experience !== "manipulate" || hasContract) &&
+    !missingAffordances(activity.scene.spec, intent.affordances).length;
+  return { activity, unchanged, title: source.title };
+}
 
 export function createPracticeBuilder({ store, registry, validator, practices }) {
   return async function prepare(lesson, { instructions, provider, selection, signal, requireVerified = false, quiz, sceneIndex, revisionId } = {}) {
@@ -18,11 +70,31 @@ export function createPracticeBuilder({ store, registry, validator, practices })
     const task = practices.get(key);
     const current = revisionId ? lesson : store.read(lesson.id);
     if (!current) throw new Error("This lesson is unavailable.");
+    const activeProvider = selection?.provider ?? provider ?? store.builds.latest(current.courseId)?.provider;
+    const parts = quiz ? [] : lessonPracticeParts(current.body ?? "");
+    const count = current.scenePlan ? current.scenePlan.count ?? 1 : parts.reduce((total, part) =>
+      Number.isInteger(part.practiceIndex) ? Math.max(total, part.practiceIndex + 1) : total, 1);
+    if (count > maxLessonScenes) throw new Error("This lesson requests too many practice scenes.");
+    const builtIn = !quiz && sceneKindSchema.safeParse(current.scenePlan?.kind).success;
+    const recipeBatch = count > 1 && (builtIn || current.scenePlan?.kinds?.length || current.scenePlan?.recipes?.some(Boolean));
+    const demoFixture = !quiz && process.env.ANY_DEMO === "1" && activeProvider === "demo";
+    const useVisuals = !quiz && sceneEngineEnabled() && activeProvider !== "demo";
+    const explicitIntent = !quiz && !demoFixture && count === 1 && current.scenePlan?.scene;
+    const exhibit = count === 1 && useVisuals && interactionModuleEnabled("computing") && !instructions && !explicitIntent && algorithmExhibitFor(current);
+    const previousScene = !quiz && count === 1 && current.activities[0]?.scene;
+    const genericBatch = !quiz && !demoFixture && count > 1 && !recipeBatch;
+    const sceneIntent = !quiz && count === 1 && (exhibit?.intent || explicitIntent || (previousScene && !demoFixture ? {
+      mode: previousScene.spec.presentation.mode, experience: previousScene.experience, medium: previousScene.medium,
+    } : useVisuals && preferredSceneIntent(current)) || (!builtIn && !demoFixture && defaultSceneIntent(current)));
+    const sameRequest = task?.instructions === instructions && task?.lessonVersion === current.version;
     const requested = sceneIndex === undefined ? current.activities : [current.activities[sceneIndex]].filter(Boolean);
     if (!quiz && !instructions && requested.some((activity) =>
-      requireVerified ? activity.validation?.state === "verified" : activity.validation?.state !== "fallback")) return current.activities;
+      (!exhibit || activity.scene) &&
+      (requireVerified ? activity.validation?.state === "verified" : activity.validation?.state !== "fallback"))) {
+      return current.activities;
+    }
     if (task) {
-      if (!task.signal.aborted && (sceneIndex === undefined || sceneIndex === task.sceneIndex)) return task.promise;
+      if (!task.signal.aborted && (!(sceneIntent || genericBatch) || sameRequest) && (sceneIndex === undefined || sceneIndex === task.sceneIndex)) return task.promise;
       await task.promise.catch(() => {});
       return prepare(revisionId ? lesson : store.read(lesson.id), { instructions, provider, selection, signal, requireVerified, quiz, sceneIndex, revisionId });
     }
@@ -31,15 +103,11 @@ export function createPracticeBuilder({ store, registry, validator, practices })
     const runSignal = AbortSignal.any([cancellation, AbortSignal.timeout(210_000)]);
     const promise = (async () => {
       const teaching = !quiz && Boolean(lesson.scenePlan);
-      const batch = teaching && (lesson.scenePlan.count ?? 1) > 1;
-      const builtIn = teaching && sceneKindSchema.safeParse(lesson.scenePlan.kind).success;
       let savedPlan;
-      const numberedScenes = quiz ? 0 : teaching ? 1 : lessonPracticeParts(lesson.body ?? "").reduce((count, part) =>
-        "practiceIndex" in part && part.practiceIndex !== null ? Math.max(count, part.practiceIndex + 1) : count, 0);
-      const generateWithModel = (task, prompt, maxOutputTokens) => {
+      const generateWithModel = (task, prompt, maxOutputTokens, image) => {
         const latest = store.builds.latest(lesson.courseId);
         const model = selection ?? registry.selectionFor(latest?.options, provider ?? latest?.provider);
-        return registry.generate(model, task, prompt, () => {}, { signal: runSignal, maxOutputTokens });
+        return registry.generate(model, task, prompt, () => {}, { signal: runSignal, maxOutputTokens, image });
       };
       const verify = async (activity) => {
         if (!quiz && !activity.interaction?.steps) throw new Error('Include "interaction":{"steps":[...]} with checks for the learning scene.');
@@ -47,14 +115,37 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         const validation = await validator.validate(activity, runSignal);
         return { ...activity, id: randomUUID(), validation };
       };
+      const eventImages = async (draft) => {
+        const subjects = [...new Set(draft.events.map(event => event.imageSubject).filter(Boolean))].slice(0, 3);
+        if (!subjects.length) return;
+        const references = store.builds.references(lesson.courseId);
+        const research = store.builds.latest(lesson.courseId)?.options?.research !== false;
+        const images = await Promise.all(subjects.map(subject => scenePhoto(subject, references,
+          { signal: runSignal, research, exact: true }).catch(() => undefined)));
+        runSignal.throwIfAborted();
+        return new Map(subjects.flatMap((subject, index) => images[index] ? [[subject, images[index]]] : []));
+      };
       const render = async (draft, kind, language, { group, preset } = {}) => {
         if (!draft || (kind && draft.kind !== kind)) throw new Error(kind ? "Use the approved kind: " + kind : "A scene is missing.");
+        if (!isInteractionAvailable(draft.kind)) throw new Error("This practice module is inactive.");
         const behavior = lesson.scenePlan?.behavior;
         if (kind === "illustration" && behavior && !(behavior === "poseEdit" ? draft.frames && draft.adjust : draft[behavior])) {
           throw new Error("The learner must be able to perform the planned illustration action: " + behavior);
         }
         if (preset && draft.preset !== preset) throw new Error("Use the approved studio preset: " + preset + ".");
         if (language && draft.lang.split("-")[0] !== language) throw new Error("Use the approved teaching language: " + language + ".");
+        const chart = lesson.scenePlan?.chart;
+        if (chart && !isDeepStrictEqual(draft.graph, chart)) {
+          throw new Error("Copy the approved chart exactly, including labels, units and each series' values.");
+        }
+        if (draft.kind === "flashcards") {
+          const { deckSize, deckTerms } = lesson.scenePlan ?? {};
+          const expected = deckSize ?? deckTerms?.length;
+          if (expected !== undefined && draft.cards?.length !== expected) throw new Error(`Include all ${expected} approved flashcards in one deck.`);
+          if (deckTerms?.some((term, index) => flashcardTermKey(term) !== flashcardTermKey(draft.cards[index].term))) {
+            throw new Error("Keep the approved flashcard terms in order: " + deckTerms.join(", "));
+          }
+        }
         if (group) {
           const targets = draft.turns?.map(({ target }) => target.normalize("NFKC").toLowerCase());
           if (targets?.length !== group.length ||
@@ -62,7 +153,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
             throw new Error("Keep the approved targets in order: " + group.join(", "));
           }
         }
-        return verify(compileSceneRecipe(draft));
+        return verify(compileSceneRecipe(draft, draft.kind === "timeline-lab" ? await eventImages(draft) : undefined));
       };
       const compose = async () => {
         const { kind, recipe, language, presets, priorDraft } = lesson.scenePlan;
@@ -77,7 +168,8 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         }
         const original = recipe ?? priorDraft;
         const repaired = await generateWithModel("repair", buildSceneRecipeRepair(lesson, reason, original),
-          ["language-lab", "reading-evidence", "reading-headings", "composed-scene"].includes(kind) ? 3200 : 2400);
+          kind === "flashcards" ? 1000 + (lesson.scenePlan.deckSize ?? 24) * 195 :
+            ["language-lab", "reading-evidence", "reading-headings", "listening-set", "composed-scene"].includes(kind) ? 3200 : 2400);
         const replacement = readSceneRecipeLine(repaired, original);
         const activity = await render(replacement, kind, language, slot);
         savedPlan = { ...lesson.scenePlan, recipe: replacement };
@@ -130,7 +222,9 @@ export function createPracticeBuilder({ store, registry, validator, practices })
             if (instructions || requireVerified) throw error;
           }
         }
-        if (!result.some((activity) => activity?.validation?.state === "verified")) throw new Error("No scene in the lesson passed verification.");
+        if ((instructions || requireVerified) && !result.some((activity) => activity?.validation?.state === "verified")) {
+          throw new Error("No scene in the lesson passed verification.");
+        }
         savedPlan = { ...lesson.scenePlan, recipes: revised };
         delete savedPlan.repairHints;
         const remainingDrafts = Object.fromEntries(Object.entries(repairDrafts ?? {}).filter(([number]) => !revised[Number(number) - 1]));
@@ -143,7 +237,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
           const context = parts[at - 1]?.body?.trim().split("\n").at(-1)?.slice(0, 160);
           const item = items?.[index];
           const objective = item ? `${item} · ${lesson.objective || lesson.title}` : context || lesson.objective;
-          return { ...readingPractice({ title: lesson.title, objective }), id: randomUUID() };
+          return incompleteScene({ title: lesson.title, objective });
         });
       };
       const generateQuiz = async (reason) => {
@@ -156,52 +250,86 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
         return [activity];
       };
-      let previousDraft;
-      const generate = async (repair, reason) => {
-        const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id);
-        const prompt = buildPracticePrompt(lesson, context, reason || instructions, repair, previousDraft);
-        const task = repair ? "repair" : "practice";
-        previousDraft = await generateWithModel(task, prompt, 10_000);
-        const { activities, failed } = readPractice(previousDraft);
-        if (numberedScenes && (activities.length !== numberedScenes || failed)) {
-          throw new Error(`Return exactly ${numberedScenes} complete activity blocks in lesson order.`);
+      const generateTyped = (item, intent, prior, sharedFrom) => generateSceneActivity({ lesson: item, intent,
+        generate: generateWithModel, validate: (artifact, signal) => validator.validate(artifact, signal), signal: runSignal,
+        references: store.builds.references?.(lesson.courseId), research: store.builds.latest(lesson.courseId)?.options?.research !== false,
+        imageInput: registry.supportsImageInput?.(activeProvider) ?? false,
+        instructions, prior, sharedFrom });
+      const buildTyped = async (item, intent, prior) => {
+        const reused = !instructions && !revisionId ? reusableScene(store, item, intent) : undefined;
+        if (reused?.unchanged) {
+          if (!intent.affordances) return reused.activity;
+          const checked = { ...reused.activity, scene: { ...reused.activity.scene, affordances: intent.affordances } };
+          try {
+            const validation = await validator.validate(checked, runSignal);
+            if (validation?.state === "verified") return { ...checked, validation };
+          } catch { runSignal.throwIfAborted(); }
         }
-        if (!activities.length || activities.length > 5) {
-          throw new Error("The activity response was incomplete.");
+        return generateTyped(item, intent, prior ?? reused?.activity.scene.spec, reused?.title);
+      };
+      const composeTypedBatch = async () => {
+        const indices = sceneIndex === undefined ? Array.from({ length: count }, (_, index) => index) : [sceneIndex];
+        const activities = Array.from({ length: count }, (_, index) => current.activities[index]);
+        for (const index of indices) {
+          const item = lessonForScene(current, index, count, parts);
+          const previous = activities[index]?.scene;
+          const intent = item.scenePlan.scene ?? (previous ? { mode: previous.spec.presentation.mode,
+            experience: previous.experience, medium: previous.medium } : defaultSceneIntent(item));
+          try {
+            const activity = await buildTyped(item, intent, previous?.spec);
+            activities[index] = { ...activity, id: randomUUID() };
+          } catch (error) {
+            runSignal.throwIfAborted();
+            if (instructions || requireVerified) throw error;
+            activities[index] ??= incompleteScene(item);
+          }
         }
-        const checks = await Promise.allSettled(activities.map(verify));
-        runSignal.throwIfAborted();
-        const verified = checks.flatMap((check) => check.status === "fulfilled" ? [check.value] : []);
-        if (!verified.length || (numberedScenes && verified.length !== numberedScenes)) {
-          throw checks.find((check) => check.status === "rejected").reason;
-        }
-        return verified;
+        savedPlan = { ...lessonForScene(current, 0, count, parts).scenePlan, ...current.scenePlan, count };
+        return activities;
       };
       let activities;
       try {
+        if (!quiz && !sceneIntent && !isScenePlanAvailable(current.scenePlan)) {
+          throw new Error("This practice module is inactive.");
+        }
         if (quiz) {
           try { activities = await generateQuiz(); }
           catch (error) {
             runSignal.throwIfAborted();
             activities = await generateQuiz(error instanceof Error ? error.message.slice(0, 500) : "Return a valid quiz.");
           }
-        } else if (batch) activities = await composeBatch();
-        else if (builtIn) activities = await compose();
-        else {
-          try { activities = await generate(false); }
-          catch (error) {
+        } else if (exhibit) {
+          const activity = compileSceneArtifact(exhibit.spec, sceneIntent);
+          activities = [{ ...activity, id: randomUUID(), validation: await validator.validate(activity, runSignal) }];
+          savedPlan = { scene: sceneIntent, form: sceneIntent.experience === "demonstrate" ? "inspect" : "adjust",
+            action: exhibit.spec.title, observation: exhibit.spec.description.slice(0, 190) };
+        } else if (sceneIntent) {
+          try {
+            const activity = await buildTyped(lessonForScene(current, 0, count, parts), sceneIntent, current.activities[0]?.scene?.spec);
+            activities = [{ ...activity, id: randomUUID() }];
+          } catch (error) {
             runSignal.throwIfAborted();
-            const reason = error instanceof Error ? error.message : String(error);
-            activities = await generate(true, [instructions, reason.slice(0, 220)].filter(Boolean).join("\n"));
+            if (!builtIn || explicitIntent || instructions || sceneIntent.mode === "3d") throw error;
+            activities = await compose();
           }
-        }
+        } else if (recipeBatch) activities = await composeBatch();
+        else if (genericBatch) activities = await composeTypedBatch();
+        else if (builtIn) activities = await compose();
+        else if (demoFixture) {
+          const fixture = readPractice(demoPracticeFixture(current)).activities[0];
+          if (!fixture || count > 1) throw new Error("This demo does not include that practice.");
+          activities = [await verify(fixture)];
+        } else throw new Error("This lesson has no supported practice plan.");
         runSignal.throwIfAborted();
       } catch (error) {
-        if (cancellation.aborted || requireVerified || quiz) throw error;
+        if (sceneIntent && !cancellation.aborted) {
+          console.warn("[Vulkan] Scene build:", String(error?.message ?? error).slice(0, 360));
+        }
+        if (cancellation.aborted || requireVerified || quiz || ((sceneIntent || genericBatch) && instructions)) throw error;
         if (current.activities.some((activity) => activity.validation?.state !== "fallback")) {
           throw new Error("The existing activity is still available.");
         }
-        activities = [{ ...readingPractice(lesson), id: randomUUID() }];
+        activities = teaching || sceneIntent ? [incompleteScene(lesson)] : [{ ...readingPractice(lesson), id: randomUUID() }];
       }
       if (revisionId) {
         if (!activities.length || activities.some((activity) => activity.validation?.state !== "verified")) {
@@ -211,14 +339,15 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         return activities;
       }
       if (cancellation.aborted || !activities.length ||
-          !(quiz ? store.saveQuiz(lesson, activities[0], quiz.lessonNumbers, quiz.options) : store.savePractice(lesson, activities, savedPlan))) {
+          !(quiz ? store.saveQuiz(lesson, activities[0], quiz.lessonNumbers, quiz.options) : store.savePractice(lesson, activities, savedPlan,
+            sceneIntent || genericBatch ? current.activities : undefined))) {
         throw new Error("Practice did not finish or the lesson was removed.");
       }
       return activities;
     })().finally(() => {
       practices.delete(key);
     });
-    practices.set(key, { courseId: lesson.courseId, abort, signal: runSignal, promise, sceneIndex });
+    practices.set(key, { courseId: lesson.courseId, abort, signal: runSignal, promise, sceneIndex, instructions, lessonVersion: current.version });
     return promise;
   };
 }

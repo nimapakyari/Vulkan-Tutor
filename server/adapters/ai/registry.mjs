@@ -123,7 +123,9 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
     return options?.provider && options?.model ? modelSelectionSchema.parse(options) : select(options, legacyProvider);
   }
 
-  async function generate(selection, task, prompt, onUpdate, { signal, maxOutputTokens }) {
+  const supportsImageInput = (provider) => ["codex", "openai", "anthropic"].includes(provider) || connections.get(provider)?.imageInput === true;
+
+  async function generate(selection, task, prompt, onUpdate, { signal, maxOutputTokens, image }) {
     const connection = connections.get(selection.provider);
     if (!connection?.available) throw new Error("Reconnect this course’s model provider.");
     return schedule(connection, task, signal, async () => {
@@ -143,7 +145,7 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
           onUpdate(text);
         };
         signal?.throwIfAborted();
-        const options = { ...selection, signal, maxOutputTokens, cwd, command: connection.command,
+        const options = { ...selection, signal, maxOutputTokens, image, cwd, command: connection.command,
           onUsage: (value) => { report = value; } };
         const result = connection.run ? await connection.run(prompt, update, options) : await runSdk(connection, prompt, update, options);
         checkSize(result);
@@ -156,5 +158,6 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
     });
   }
 
-  return { close: () => closeCodex(cwd), listModels, getCapabilities: (id) => connections.has(id) ? publicEntry(connections.get(id)) : null, select, selectionFor, generate };
+  return { close: () => closeCodex(cwd), listModels, supportsImageInput,
+    getCapabilities: (id) => connections.has(id) ? publicEntry(connections.get(id)) : null, select, selectionFor, generate };
 }

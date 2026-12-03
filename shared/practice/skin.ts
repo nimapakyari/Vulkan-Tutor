@@ -32,7 +32,7 @@ export const practiceSkin = `
     border-radius: var(--practice-control-radius);
     background: var(--stage);
     color: var(--ink);
-    font: 720 .875rem/1.35 Any Latin, system-ui, sans-serif;
+    font: 720 .875rem/1.35 var(--font-ui);
     text-wrap: balance;
   }
   :where(button[aria-pressed="true"], button[aria-selected="true"], [role="button"][aria-pressed="true"]) {

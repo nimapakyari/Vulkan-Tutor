@@ -72,12 +72,13 @@ function planFor(prompt) {
   const topic = topicFor(question);
   const recipe = demoRecipe(topic, question, language);
   const sceneLesson = recipe && demoRecipeLesson(recipe);
-  const range = /exactly (\d+)[–-](\d+) lessons/.exec(prompt);
-  const exact = /Plan exactly (\d+) lessons/.exec(prompt);
+  const range = /(?:Choose|Plan) between (\d+) and (\d+) lessons/.exec(prompt);
+  const exact = /Plan exactly (\d+) lessons?\b/.exec(prompt);
+  const target = /Target (\d+) lessons?\b/.exec(prompt)?.[1];
   const requestedCount = /(?:exactly|in|to)\s+(\d+)\s+lessons?\b/i.exec(question)?.[1];
-  const count = exact ? Number(exact[1]) : /only one lesson/i.test(prompt) ? 1 : range ?
-    Math.max(Number(range[1]), Math.min(Number(range[2]), Number(requestedCount) || (topic === "grammar" ? 20 : ["vocabulary", "word-list", "language-pack"].includes(topic) || recipe ? 1 : 2))) :
-    requestedCount ? Math.min(24, Math.max(1, Number(requestedCount))) : ["vocabulary", "word-list", "language-pack"].includes(topic) || recipe ? 1 : topic === "grammar" ? 20 : 3;
+  const defaultCount = ["vocabulary", "word-list", "language-pack"].includes(topic) || recipe ? 1 : topic === "grammar" ? 20 : range ? 2 : 3;
+  const preferred = Number(target ?? requestedCount) || defaultCount;
+  const count = exact ? Number(exact[1]) : range ? Math.max(Number(range[1]), Math.min(Number(range[2]), preferred)) : preferred;
   const current = prompt.match(/^Current plan: (.+)$/m)?.[1];
   const refinement = prompt.match(/^Refinement: ([\s\S]+)$/m)?.[1]?.trim();
   if (current && refinement) {
@@ -91,7 +92,11 @@ function planFor(prompt) {
     if (selected) for (const index of selected) plan.lessons[index] = revise(plan.lessons[index]);
     else {
       const limit = /(?:in|to|exactly|only)\s+(\d+)\s+lessons\b/i.exec(refinement)?.[1];
-      if (limit) plan.lessons = plan.lessons.slice(0, Math.max(1, Number(limit)));
+      if (limit) {
+        const lessons = plan.lessons.slice(0, Math.max(1, Number(limit)));
+        if (lessons.length !== plan.lessons.length) delete plan.chapters;
+        plan.lessons = lessons;
+      }
       else plan.lessons[0] = revise(plan.lessons[0]);
     }
     return plan;
@@ -293,6 +298,12 @@ function demoQuizSet(prompt) {
   return ":::quiz " + JSON.stringify({ lang, questions });
 }
 
+export function demoPracticeFixture(lesson) {
+  if (lesson.scenePlan) return demoTeachingGrowth;
+  if (topicFor(lesson.title ?? "") === "art") return demoArtScene;
+  return exercise(/\bVec\b|Rust/i.test([lesson.title, lesson.question, lesson.body].filter(Boolean).join(" ")));
+}
+
 export async function runDemo(prompt, onUpdate, { cwd, signal }) {
   signal?.throwIfAborted();
   let result;
@@ -330,8 +341,7 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
     result = demoQuizSet(prompt);
   } else if (prompt.includes("Create original interactive practice")) {
     const lesson = JSON.parse(prompt.match(/^Lesson: (\{.+\})$/m)?.[1] ?? "{}");
-    result = lesson.scenePlan ? demoTeachingGrowth :
-      topicFor(lesson.title ?? "") === "art" ? demoArtScene : exercise(/\bVec\b|Rust/i.test(prompt));
+    result = demoPracticeFixture({ ...lesson, question: prompt });
   } else if (prompt.includes("unscored")) {
     result = '{"verdict":"met","feedback":"The reasoning matches the rule.","hint":"Try the same rule on a new example."}';
   } else {

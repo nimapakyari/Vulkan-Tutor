@@ -1,9 +1,19 @@
 import { markdownLines } from "./slots.ts";
 import { lessonSections } from "./lessonSections.ts";
 
-type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code";
+type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code" | "choice";
 export type LessonCodeCase = { name: string; check: string; expected: string };
-export type LessonTask = { kind: TaskKind; prompt: string; starter: string; language?: string; cases?: LessonCodeCase[] };
+export type LessonChoice = { options: string[]; answer: number; reason: string };
+export type LessonTask = { kind: TaskKind; prompt: string; starter: string; language?: string; cases?: LessonCodeCase[];
+  answer?: number; choice?: LessonChoice };
+
+export function lessonAnswerNumber(raw: string): number | undefined {
+  const value = raw.trim().normalize("NFKC").replace(/−/g, "-")
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => String(digit.charCodeAt(0) & 15)).replace("٫", ".");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
 
 function readCases(raw: string | undefined): LessonCodeCase[] | undefined {
   if (!raw || raw.length > 4000) return;
@@ -15,6 +25,23 @@ function readCases(raw: string | undefined): LessonCodeCase[] | undefined {
       !/[\r\n]/.test(item.expected))) return;
     if (new Set(data.map(({ name }) => name.trim())).size !== data.length) return;
     return data.map(({ name, check, expected }) => ({ name: name.trim(), check: check.trim(), expected: expected.trim() }));
+  } catch { return; }
+}
+
+function readChoice(raw: string | undefined): LessonChoice | undefined {
+  if (!raw || raw.length > 8000) return;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!data || typeof data !== "object" || !("options" in data) || !("answer" in data) || !("reason" in data)) return;
+    const { options, answer, reason } = data;
+    if (!Array.isArray(options) || options.length < 2 || options.length > 4 ||
+        typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer >= options.length ||
+        typeof reason !== "string" || !reason.trim() || reason.trim().length > 320 ||
+        !options.every(option => typeof option === "string" && option.trim().length > 0 && option.trim().length <= 160)) return;
+    const labels = options.map(option => option.trim());
+    const normalized = labels.map(label => label.normalize("NFKC").toLowerCase().replace(/\s+/g, " "));
+    if (new Set(normalized).size !== labels.length) return;
+    return { options: labels, answer, reason: reason.trim() };
   } catch { return; }
 }
 
@@ -38,23 +65,38 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
   const parts: ({ body: string } | LessonTask)[] = [];
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
-    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|code)\s*$/.exec(lines[i].text);
+    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|code|choice)\s*$/.exec(lines[i].text);
     if (!match || !lines[i].opensFence) continue;
     const endPattern = new RegExp("^ {0,3}" + match[1][0] + "{" + match[1].length + ",}\\s*$");
     let end = i + 1;
     while (end < lines.length && !endPattern.test(lines[end].text)) end++;
     if (end === lines.length) continue;
+    const kind = match[2] as TaskKind;
     const content = lines.slice(i+1, end).map(line => line.text).join("\n");
-    const [instructions, ...starter] = content.split(/^--- starter ---\s*$/m);
+    if (kind === "choice") {
+      const [question, raw] = content.split(/^--- choices ---[^\S\r\n]*$/m, 2);
+      const prompt = question.trim();
+      const choice = readChoice(raw);
+      if (i > start) parts.push({ body: lines.slice(start, i).map(line => line.text).join("\n") });
+      if (prompt && choice) parts.push({ kind, prompt, starter: "", choice });
+      else if (prompt) parts.push({ body: prompt });
+      i = end;
+      start = end + 1;
+      continue;
+    }
+    const [taskBody, rawAnswer] = ["solve", "write", "read", "speak"].includes(kind)
+      ? content.split(/^--- answer ---[^\S\r\n]*$/m, 2) : [content];
+    const answer = kind === "solve" && rawAnswer !== undefined ? lessonAnswerNumber(rawAnswer) : undefined;
+    const [instructions, ...starter] = taskBody.split(/^--- starter ---\s*$/m);
     const languageLine = match[2] === "code" ? /^language:\s*([\w#+.-]{1,24})[^\S\n]*\n/i.exec(instructions) : null;
     const prompt = languageLine ? instructions.slice(languageLine[0].length) : instructions;
     if (!prompt.trim()) continue;
     if (i > start) parts.push({ body: lines.slice(start, i).map(line => line.text).join("\n") });
-    const kind = match[2] as TaskKind;
     const code = starter.join("--- starter ---");
     const [source, rawCases] = kind === "python" || kind === "javascript" ? code.split(/^--- cases ---[^\S\r\n]*$/m, 2) : [code];
     const cases = readCases(rawCases);
     parts.push({ kind, prompt: prompt.trim(), starter: source.trim(), ...(cases ? { cases } : {}),
+      ...(answer !== undefined ? { answer } : {}),
       ...(languageLine ? { language: languageLine[1] } : {}) });
     i = end;
     start = end + 1;

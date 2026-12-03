@@ -5,6 +5,7 @@ import { checkTeachingScene } from "./artifact.mjs";
 import { compileSceneRecipe } from "./recipe.mjs";
 import { sceneKindSchema } from "../../../shared/contracts/course.ts";
 import { sceneRecipeDirections } from "./recipePrompt.mjs";
+import { availableInteractionKinds } from "./interactionAvailability.mjs";
 
 const practiceKey = "question-practice:";
 function practiceKinds(lesson, turn) {
@@ -27,8 +28,8 @@ function practiceKinds(lesson, turn) {
   if (/\b(?:palette|contrast)\b/iu.test(text)) specialized.push("palette-audit");
   if (/\b(?:search query|web search|evaluate sources?|lateral reading)\b/iu.test(text)) specialized.push("search-strategy", "source-compare");
   const planned = lesson.scenePlan?.kinds ?? [lesson.scenePlan?.kind];
-  const initial = planned.filter((kind) => sceneKindSchema.safeParse(kind).success).slice(0, 3);
-  return [...new Set([...specialized, ...initial, "worked", "diagram", "chart", "quiz"])];
+  const initial = availableInteractionKinds(planned.filter(kind => sceneKindSchema.safeParse(kind).success)).slice(0, 3);
+  return availableInteractionKinds([...new Set([...specialized, ...initial, "worked", "diagram", "chart", "quiz"])]);
 }
 
 function buildPrompt(lesson, question, language, kinds) {

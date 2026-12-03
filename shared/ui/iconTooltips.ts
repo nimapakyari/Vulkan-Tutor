@@ -4,6 +4,7 @@ export function installIconTooltips() {
   hint.setAttribute("popover", "manual");
   hint.setAttribute("role", "tooltip");
   let active: HTMLElement | null = null;
+  let inlineHint: HTMLElement | null = null;
   let nativeTitle: string | null = null;
   let addedLabel = false;
 
@@ -13,6 +14,11 @@ export function installIconTooltips() {
     addedLabel = false;
     active = null;
     nativeTitle = null;
+    if (inlineHint) {
+      inlineHint.textContent = "";
+      delete inlineHint.dataset.control;
+      inlineHint = null;
+    }
     if (hint.isConnected) { hint.hidePopover(); hint.remove(); }
   }
 
@@ -23,12 +29,20 @@ export function installIconTooltips() {
     close();
     if (!control || (!control.dataset.tooltip && control.textContent?.trim())) return;
     const label = control.dataset.tooltip || control.title || control.getAttribute("aria-label");
-    if (!label || typeof hint.showPopover !== "function") return;
+    if (!label) return;
+    const slot = control.closest("[data-inline-icon-hints]")?.querySelector<HTMLElement>("[data-icon-hint]");
+    if (!slot && typeof hint.showPopover !== "function") return;
     nativeTitle = control.getAttribute("title");
     addedLabel = !control.hasAttribute("aria-label");
     if (addedLabel) control.setAttribute("aria-label", label);
     control.removeAttribute("title");
     active = control;
+    if (slot) {
+      inlineHint = slot;
+      slot.dataset.control = control.id;
+      slot.textContent = control.dataset.shortHint ?? label;
+      return;
+    }
     hint.textContent = label;
     document.body.append(hint);
     hint.showPopover();

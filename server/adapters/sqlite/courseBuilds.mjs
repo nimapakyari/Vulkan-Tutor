@@ -1,3 +1,5 @@
+import { courseChapterRanges } from "../../../shared/course/chapters.ts";
+
 export function initializeCourseBuilds(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS course_builds (
@@ -33,6 +35,8 @@ export function createCourseBuildStore(db) {
   const latest = db.prepare("SELECT " + fields + " FROM course_builds WHERE course_id=? ORDER BY rowid DESC LIMIT 1");
   const completedFollowUps = db.prepare("SELECT json_extract(outline,'$.followUps') AS topics FROM course_builds " +
     "WHERE course_id=? AND state='complete' AND outline<>'' AND json_type(options,'$.revision') IS NULL ORDER BY rowid DESC LIMIT 1");
+  const coursePlans = db.prepare("SELECT id,ready,outline FROM course_builds WHERE course_id=? AND outline<>'' " +
+    "AND json_extract(options, '$.revision') IS NULL ORDER BY rowid");
   const references = db.prepare("SELECT DISTINCT value FROM course_builds, json_each(CASE WHEN json_valid(outline) THEN outline ELSE '{}' END, '$.references') " +
     "WHERE course_id=? AND outline<>'' ORDER BY course_builds.rowid DESC LIMIT 24");
   const active = db.prepare("SELECT id FROM course_builds WHERE course_id=? AND state IN ('queued','building')");
@@ -97,6 +101,21 @@ export function createCourseBuildStore(db) {
     previousFollowUps: (id) => {
       const topics = completedFollowUps.get(id)?.topics;
       return topics ? JSON.parse(topics) : undefined;
+    },
+    chapterRanges(id, latestId, savedCount) {
+      const plans = coursePlans.all(id);
+      let offset = Math.max(0, savedCount - plans.reduce((sum, { ready }) => sum + ready, 0));
+      const ranges = offset ? [{ start: 0, through: offset }] : [];
+      for (const { id: planId, ready, outline } of plans) {
+        const { chapters, lessons } = JSON.parse(outline);
+        const count = planId === latestId ? lessons.length : ready;
+        for (const range of courseChapterRanges(chapters, count)) {
+          if (range.start >= count) break;
+          ranges.push({ ...range, start: range.start + offset, through: Math.min(count, range.through) + offset });
+        }
+        offset += count;
+      }
+      return ranges;
     },
     references: (id) => references.all(id).map(({ value }) => JSON.parse(value)),
     enqueue({ id, courseId, question, provider, previousId = null, previousActivity = null, parentCourseId = null, options = {}, outline }, existing) {

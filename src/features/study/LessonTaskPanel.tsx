@@ -1,14 +1,15 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Check, CircleAlert } from "lucide-react";
 import { reviewLabel } from "../../../shared/practice/reviewControl";
-import type { LessonCodeCase, LessonTask } from "../../../shared/practice/lessonTasks";
+import { lessonAnswerNumber, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
 import { OutputMuted } from "../../ui/WorkspaceSound";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-type Work = { draft: string; turns?: unknown[] };
+type Work = { draft: string; turns?: unknown[]; checked?: boolean };
 type CaseResult = Pick<LessonCodeCase, "name" | "expected"> & { actual: string; passed: boolean };
 function readWork(key: string, starter: string, previousKey?: string): Work {
   try {
@@ -59,8 +60,48 @@ function VoiceAttempt() {
     {error && <span role="alert">{error}</span>}</div>;
 }
 
+function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onCheck }: {
+  choice: LessonChoice; promptId: string; feedbackId: string; work: Work;
+  onSelect: (option: string) => void; onCheck: () => void;
+}) {
+  const verdict = useRef<HTMLDivElement>(null);
+  const focusVerdict = useRef(false);
+  const selected = choice.options.includes(work.draft) ? work.draft : "";
+  const checked = Boolean(selected && work.checked);
+  const isAnswer = selected === choice.options[choice.answer];
+  const correct = checked && isAnswer;
+  useLayoutEffect(() => {
+    if (correct && focusVerdict.current) {
+      focusVerdict.current = false;
+      verdict.current?.focus({ preventScroll: true });
+    }
+  }, [correct]);
+  return <form className="lesson-choice-task" onSubmit={event => {
+    event.preventDefault();
+    if (!selected || correct) return;
+    focusVerdict.current = isAnswer && event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
+    onCheck();
+  }}>
+    <fieldset className="lesson-choice-options" aria-labelledby={promptId} aria-describedby={feedbackId} disabled={correct}>
+      {choice.options.map(option => <label key={option} data-selected={option === selected || undefined}>
+        <input type="radio" name={promptId} checked={option === selected} onChange={() => onSelect(option)} />
+        <span dir="auto">{option}</span>
+      </label>)}
+    </fieldset>
+    {!correct && <button type="submit" className="task-primary" disabled={!selected}>Check answer</button>}
+    <div ref={verdict} id={feedbackId} className="task-verdict" data-correct={correct} role="status" tabIndex={-1}>
+      {checked && (correct ? <><Check size={17} aria-hidden="true" /><div>
+        <strong>Correct</strong><span className="lesson-choice-reason" dir="auto">{choice.reason}</span>
+      </div></> : <><CircleAlert size={16} aria-hidden="true" /> Try another answer.</>)}
+    </div>
+  </form>;
+}
+
 export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }: { onReview?: (prompt: string, draft: string, output: string) => Promise<void>; task: LessonTask; lessonId: string; slot: string; previousSlot?: string }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
+  const promptId = useId();
+  const feedbackId = useId();
+  const numberInput = useRef<HTMLInputElement>(null);
   const [work, setWork] = useState(() => readWork(key, task.starter, previousSlot && "lesson-work/" + lessonId + "/" + previousSlot));
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState<"code" | "cases" | null>(null);
@@ -77,6 +118,11 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
   const code = runnable || task.kind === "code";
   const codeLanguage = task.kind === "code" ? task.language ?? "" : task.kind;
   const speaking = task.kind === "speak";
+  const numeric = task.answer !== undefined;
+  const enteredNumber = lessonAnswerNumber(work.draft);
+  const correct = numeric && work.checked === true && enteredNumber === task.answer;
+  const showReview = Boolean(onReview && !numeric && !task.choice && !task.cases);
+  const passed = caseResults.length > 0 && caseResults.every(result => result.passed);
   async function review() {
     if (!onReview || busy) return;
     setBusy(true);
@@ -113,27 +159,49 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
   const label = code ? ("Your code") : speaking ? ("Your transcript for feedback") :
     ("Your answer");
   function changeDraft(draft: string) {
-    setWork((previous) => ({ ...previous, draft }));
+    setWork((previous) => ({ ...previous, draft, checked: false }));
     execution.current?.abort();
     execution.current = null;
     setRunning(null);
     setOutput("");
     setCaseResults([]);
+    setError("");
   }
-  const textarea = <label>{label}<textarea dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
+  const textarea = <label><span className="scene-accessible-heading">{label}</span><textarea dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
     spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
   return <div className="lesson-task" dir="ltr" data-task-kind={task.kind}>
-    <LessonMarkdown body={task.prompt} direction="ltr" />
+    <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction="ltr" /></div>
     {speaking && <VoiceAttempt />}
-    {code ? <Suspense fallback={textarea}><CodeEditor label={label} language={codeLanguage} value={work.draft} onChange={changeDraft} /></Suspense> : textarea}
-    <div className="lesson-task-actions">
-      {runnable && <button type="button" className={task.cases ? undefined : "task-primary"} disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
+    {task.choice ? <LessonChoiceForm choice={task.choice} promptId={promptId} feedbackId={feedbackId}
+      work={work} onSelect={changeDraft} onCheck={() => setWork(previous => ({ ...previous, checked: true }))} />
+    : numeric ? <form className="lesson-number-task" onSubmit={event => {
+      event.preventDefault();
+      if (!work.draft.trim() || correct) return;
+      const { currentTarget } = event;
+      if (enteredNumber === task.answer && currentTarget.contains(currentTarget.ownerDocument.activeElement)) {
+        numberInput.current?.focus({ preventScroll: true });
+      }
+      setWork(previous => ({ ...previous, checked: true }));
+    }}>
+      <div className="lesson-number-entry">
+        <input ref={numberInput} aria-label="Your answer" aria-describedby={`${promptId} ${feedbackId}`} aria-invalid={Boolean(work.checked && !correct)}
+          inputMode="decimal" autoComplete="off" dir="ltr" value={work.draft} readOnly={correct} maxLength={40}
+          onChange={event => changeDraft(event.target.value)} />
+        {!correct && <button type="submit" className="task-primary" disabled={!work.draft.trim()}>Check answer</button>}
+      </div>
+      <div id={feedbackId} className="task-verdict" data-correct={correct} role="status">
+        {work.checked && (correct ? <><Check size={17} aria-hidden="true" /> Correct</> :
+          <><CircleAlert size={16} aria-hidden="true" /> {enteredNumber === undefined ? "Enter a number." : "Check your calculation and try again."}</>)}
+      </div>
+    </form> : code ? <Suspense fallback={textarea}><CodeEditor label={label} language={codeLanguage} value={work.draft} onChange={changeDraft} /></Suspense> : textarea}
+    {(runnable && !passed || showReview) && <div className="lesson-task-actions">
+      {runnable && !task.cases && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
         {running === "code" ? ("Running…") : ("Run code")}</button>}
-      {task.cases && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
+      {task.cases && !passed && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
         {running === "cases" ? ("Testing…") : ("Run test cases")}</button>}
-      <button type="button" data-ai-review disabled={!onReview || !work.draft.trim() || busy}
-        onClick={() => void review()}>{busy ? "Reviewing…" : reviewLabel}</button>
-    </div>
+      {showReview && <button type="button" data-ai-review disabled={!work.draft.trim() || busy}
+        onClick={() => void review()}>{busy ? "Reviewing…" : reviewLabel}</button>}
+    </div>}
     {output && <div className="task-output" role="status"><span>Output</span><pre dir="auto">{output}</pre></div>}
     {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
       {`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`}</strong>

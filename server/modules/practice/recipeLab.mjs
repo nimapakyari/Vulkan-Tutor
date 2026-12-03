@@ -114,81 +114,6 @@ const stage = (label, contents, className = "") =>
 const play = (figure, controls, rows, steps) => ({ figure, controls, result: meter(rows[0].note), steps,
   data: { rows }, mount: mountLab, style: labStyle });
 
-export function sortFrames(algorithm, input) {
-  const values = [...input];
-  const frames = [{ values: [...values], active: [], fixed: 0, comparisons: 0, moves: 0, event: "start" }];
-  let comparisons = 0;
-  let moves = 0;
-  const frame = (event, active, fixed) => frames.push({ values: [...values], active, fixed, comparisons, moves, event });
-  for (let index = 0; index < values.length - 1; index++) {
-    if (algorithm === "selection") {
-      let best = index;
-      for (let right = index + 1; right < values.length; right++) {
-        comparisons++;
-        frame("compare", [best, right], index);
-        if (values[right] < values[best]) best = right;
-      }
-      if (best !== index) {
-        [values[best], values[index]] = [values[index], values[best]];
-        moves++;
-        frame("swap", [index, best], index);
-      }
-    } else {
-      let right = index + 1;
-      while (right > 0) {
-        comparisons++;
-        frame("compare", [right - 1, right], 0);
-        if (values[right - 1] <= values[right]) break;
-        [values[right - 1], values[right]] = [values[right], values[right - 1]];
-        moves++;
-        frame("swap", [right - 1, right], 0);
-        right--;
-      }
-    }
-    const complete = index + 1 === values.length - 1;
-    frame(complete ? "done" : "prefix", [], complete ? values.length : index + (algorithm === "insertion" ? 2 : 1));
-  }
-  return frames;
-}
-
-export function algorithmSort({ lang, algorithm, values }) {
-
-  const events = ["Start", "Compare", "Swap", "Sorted prefix", "Finished"];
-  const eventNames = Object.fromEntries(["start", "compare", "swap", "prefix", "done"].map((name, index) => [name, events[index]]));
-  const rows = sortFrames(algorithm, values).map(({ values, active, fixed, comparisons, moves, event }) => ({
-    label: eventNames[event],
-    cells: values.map((value, index) => ({ value, active: active.includes(index), fixed: index < fixed })),
-    note: ("Sorted prefix " + fixed + " · Comparisons " + comparisons + " · Swaps " + moves),
-  }));
-  const cells = '<div class="applied-cells" dir="ltr" role="list">' + values.map((value, index) =>
-    '<span data-cell role="listitem" id="lab-cell-' + index + '">' + value + "</span>").join("") + "</div>";
-  const steps = [check("lab-next", "lab-heading", events[1]),
-    lastStep(rows, "lab-meter", rows.at(-1).note)];
-  return play(stage(rows[0].label, cells), stepControl(rows), rows, steps);
-}
-
-export function bufferTrace({ lang, mode, operations }) {
-
-  const values = [];
-  const rows = [{ label: "Start", cells: [], note: "The buffer is empty" }];
-  for (const operation of operations) {
-    const adding = operation.op === "add";
-    const moved = adding ? operation.value : mode === "stack" ? values.pop() : values.shift();
-    if (adding) values.push(moved);
-    const label = adding ? ("Add") : ("Remove");
-    rows.push({ label, cells: values.map((value, position) => ({ value, active: position === (mode === "stack" ? values.length - 1 : 0) })),
-      note: moved === undefined ? ("Nothing to remove") : label + " " + moved });
-  }
-  const capacity = Math.max(...rows.map(({ cells }) => cells.length));
-  for (const row of rows) while (row.cells.length < capacity) row.cells.push({ value: "–" });
-  const cells = '<div class="applied-cells" dir="ltr" role="list">' + rows[0].cells.map(() =>
-    '<span data-cell role="listitem">–</span>').join("") + "</div>";
-  return play(stage(rows[0].label, cells), stepControl(rows), rows, [
-    check("lab-next", "lab-meter", rows[1].note),
-    lastStep(rows, "lab-stage", String(rows.length), "data-step"),
-  ]);
-}
-
 export function focusOrder({ lang, elements, orders }) {
 
   const figure = stage("Interface layout",
@@ -385,3 +310,6 @@ const labStyle = `
   .recipe #display-mean { color:#17665b; }
   .recipe #display-median { color:#934521; }
 `;
+
+export { check, lastStep, play, stage, stepControl };
+export { sortFrames } from "./interactions/computing/sortFrames.mjs";

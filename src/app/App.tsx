@@ -321,11 +321,21 @@ export function App() {
   }
 
   const page = work.studying ? "study" : "library";
+  const numberedActivities = (readyLesson?.scenePlan?.count ?? 1) > 1;
+  const practiceExamples = !offlinePreview && readyLesson ?
+    (numberedActivities ? readyLesson.activities : readyLesson.activities.slice(0, 1)).map((activity, index) => ({
+      title: activity.title,
+      run: () => void work.buildPractice(readyLesson,
+        "Create a harder transfer activity using a fresh situation. Use my recent attempts to focus on repeated mistakes.",
+        numberedActivities ? index : undefined),
+    })) : [];
   const lessonActions = {
     disabled: isLoading || !lessons.length,
     canAdd: Boolean(readyLesson) && !work.queuedExtension,
     onAdd: offlinePreview ? undefined : () => setAddOpen(true),
     onQuiz: offlinePreview ? undefined : () => { setQuizChapter(undefined); setQuizOpen(true); },
+    practiceExamples,
+    practiceBusy: work.practice.busy,
   };
   return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page} data-tutor-open={chatOpen || undefined}>
     <style>{reviewActionStyle}</style>
@@ -416,8 +426,8 @@ export function App() {
                       }}
                       onQuickSave={offlinePreview ? undefined : quickSave} onSpeak={voice.speak} />) : undefined} />}
                 {readyLesson && <footer className="lesson-finish">
-                  {work.practice.busy && <span className="inline-status" role="status"><LoaderGrid />Preparing activity</span>}
-                  {work.practice.error && <span className="inline-status" role="alert">{work.practice.error}</span>}
+                  {work.practice.inlineIndex === undefined && work.practice.busy && <span className="inline-status" role="status"><LoaderGrid />Preparing activity</span>}
+                  {work.practice.inlineIndex === undefined && work.practice.error && <span className="inline-status" role="alert">{work.practice.error}</span>}
                   <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)}
                     buildingNext={!nextLesson && !revision && (work.queuedExtension || (Boolean(building) && (!slot.build?.outline || upcoming.length > 0)))}
                     onChange={completed => work.setLessonCompleted(readyLesson, completed)}
@@ -490,7 +500,7 @@ export function App() {
       <CourseRevisionDialog key={"revision-" + target.id} course={target} open={revisionId === target.id && page === "library"}
         onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} />)}
     {course && <CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
-      language="en" open={work.studying && quizOpen}
+      language="en" open={work.studying && quizOpen} motion={preferences.motion}
       onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
     <Dialog title="Saved" lang={lessonLanguage}
       className="saved-dialog" open={Boolean(course && savedOpen)} onClose={() => setSavedOpen(false)}

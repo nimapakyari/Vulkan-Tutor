@@ -19,7 +19,18 @@ const common = {
   title: text(72),
 };
 
-const graph = z.object({
+export const notationBeats = { eighth: .5, quarter: 1, half: 2, whole: 4 } as const;
+const naturalNotes = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as const;
+export function notationMidi(pitch: string) {
+  const match = /^([A-G])([#b]?)([1-6])$/.exec(pitch);
+  if (!match) return NaN;
+  const [, letter, accidental, octave] = match;
+  return (Number(octave) + 1) * 12 + naturalNotes[letter as keyof typeof naturalNotes] + (accidental === "#" ? 1 : accidental === "b" ? -1 : 0);
+}
+const scoreNote = z.strictObject({ pitch: z.string().regex(/^[A-G][#b]?[1-6]$/).nullable(),
+  duration: z.enum(["eighth", "quarter", "half", "whole"]) });
+
+export const chartEvidenceSchema = z.object({
   type: z.enum(["bar", "line"]).optional(),
   labels: z.array(text(16)).min(2).max(8),
   unit: text(28),
@@ -52,6 +63,15 @@ const focusPlacement = z.object({ at: z.number().int().min(0).max(5),
 const words = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c]+/gu, " ").trim();
 const containsTerm = (text: string, term: string) => (" " + words(text) + " ").includes(" " + words(term) + " ");
 const wordExample = z.object({ cue: text(23), line: text(110), gloss: text(92), icon: z.enum(focusIcons) });
+export const flashcardLimits = { min: 2, max: 24 } as const;
+export const flashcardTermKey = (term: string) => term.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+const deckLocale = text(35).refine(value => {
+  try { return Intl.getCanonicalLocales(value).length === 1; }
+  catch { return false; }
+}, "Use a valid language tag such as en or es-MX.");
+const flashcard = z.strictObject({ term: text(56), meaning: text(125), example: text(150).optional(),
+  exampleMeaning: text(150).optional(), usage: text(30).optional() }).refine(card => !card.exampleMeaning || Boolean(card.example),
+  "Give the example sentence when translating it.");
 const replyOrder = z.array(z.number().int().min(0).max(7)).min(2).max(5);
 const replyBranch = z.object({ order: replyOrder, reply: text(100), note: text(128) });
 const optionalTurnText = (max: number) => z.string().trim().max(max).nullish().transform((value) => value || undefined);
@@ -181,7 +201,9 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
       view !== "range" || marks.every(mark => mark.x <= mark.y)), "Give each mark a distinct name and use valid range endpoints."),
   z.object({ ...common, kind: z.literal("timeline-lab"), prompt: text(120),
     events: z.array(z.object({ when: z.union([text(20), z.number().int().min(-100_000).max(100_000).transform(String)]),
-      label: text(48), evidence: text(215), consequence: text(190) })).min(3).max(8),
+      label: text(48), evidence: text(215), consequence: text(190),
+      symbol: z.enum(["milestone", "idea", "document", "place", "change"]).optional(),
+      imageSubject: text(140).optional().catch(undefined) })).min(3).max(8),
     checkpoint: z.object({ event: z.number().int().min(0).max(7), reason: text(165), retry: text(115) }).optional(),
   }).refine(({ events, checkpoint }) => new Set(events.map(event => words(event.label))).size === events.length &&
     (!checkpoint || checkpoint.event < events.length), "Give each event a distinct label and point the checkpoint to an existing event."),
@@ -204,6 +226,23 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
       (!choices || (new Set(choices.map(words)).size === choices.length && accept.some(value => choices.some(choice => words(choice) === words(value))))),
     "Include a sentence or audio cue, and keep an accepted answer in a distinct word bank.")).min(1).max(4),
   }),
+  z.strictObject({ ...common, kind: z.literal("listening-set"), context: text(145), audioLanguage: z.enum(["en-US", "en-GB", "en-AU", "en-CA", "en-NZ"]).default("en-US"),
+    script: z.string().trim().min(120).max(1800), questions: z.array(z.object({
+      prompt: text(145), choices: z.array(text(90)).min(2).max(4).optional(),
+      accept: z.array(text(90)).min(1).max(4), evidence: z.string().trim().min(10).max(165), reason: text(180),
+    }).refine(({ choices, accept }) => !choices || (new Set(choices.map(words)).size === choices.length &&
+      accept.length === 1 && choices.includes(accept[0])),
+    "Choose one accepted answer from distinct options.")).min(3).max(10),
+  }).refine(({ script, questions }) => {
+    const transcript = words(script);
+    let offset = 0;
+    for (const { evidence } of questions) {
+      const start = transcript.indexOf(words(evidence), offset);
+      if (start < 0) return false;
+      offset = start;
+    }
+    return new Set(questions.map(({ prompt }) => words(prompt))).size === questions.length;
+  }, "Use distinct questions and exact evidence excerpts in the order they occur in the recording."),
   z.object({ ...common, kind: z.literal("inspect-lab"), prompt: text(120),
     image: z.literal("bedroom").optional(), diagram: objects.optional(), checkpoint: markCheckpoint.optional(),
     pins: z.array(z.object({ at: point, label: text(38), observation: text(155), interpretation: text(155) })).min(2).max(6),
@@ -362,7 +401,25 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   }).refine(({ states }) => new Set(states.map(({ name }) => name)).size === states.length &&
     new Set(states.map(({ objects }) => JSON.stringify(objects))).size === states.length,
   "Each state needs a different name and a visible change in the diagram."),
-  z.object({ ...common, kind: z.literal("chart"), control: text(31), graph }),
+  z.object({ ...common, kind: z.literal("chart"), control: text(31), graph: chartEvidenceSchema }),
+  z.strictObject({
+    ...common, kind: z.literal("notation"), prompt: text(120), clef: z.enum(["treble", "bass"]).default("treble"),
+    beats: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(4), tempo: z.number().int().min(45).max(160).optional(),
+    measures: z.array(z.array(scoreNote).min(1).max(8)).min(1).max(3),
+  }).superRefine(({ measures, clef, beats }, ctx) => {
+    const [min, max] = clef === "treble" ? [55, 84] : [33, 64];
+    measures.forEach((notes, bar) => {
+      if (notes.reduce((sum, { duration }) => sum + notationBeats[duration], 0) !== beats) {
+        ctx.addIssue({ code: "custom", path: ["measures", bar], message: "Fill the stated meter with notes and rests." });
+      }
+      notes.forEach(({ pitch }, index) => {
+        if (pitch === null) return;
+        const midi = notationMidi(pitch);
+        if (midi < min || midi > max) ctx.addIssue({ code: "custom", path: ["measures", bar, index, "pitch"],
+          message: clef === "treble" ? "Use an introductory treble pitch from G3 to C6." : "Use an introductory bass pitch from A1 to E4." });
+      });
+    });
+  }),
   z.object({
     ...common, kind: z.literal("color-context"), mode: z.enum(["lightness", "hue"]), prompt: text(96),
   }),
@@ -414,6 +471,10 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   }).refine(({ term, examples: [first, second] }) => Boolean(words(term)) && words(first.line) !== words(second.line) &&
     words(first.cue) !== words(second.cue) && [first, second].every(({ line }) => containsTerm(line, term)),
   "Use the same target term in two distinct situations."),
+  z.strictObject({ ...common, kind: z.literal("flashcards"), termLanguage: deckLocale, meaningLanguage: deckLocale.optional(),
+    cards: z.array(flashcard).min(flashcardLimits.min).max(flashcardLimits.max),
+  }).refine(({ cards }) => new Set(cards.map(({ term }) => flashcardTermKey(term))).size === cards.length,
+    "Use one distinct term per card."),
   z.object({
     ...common, kind: z.literal("compose"), exampleLang: language, icon: z.enum(focusIcons),
     incoming: text(94), prompt: text(100), hint: text(100), end: z.enum([".", "?", "!"]),
@@ -436,7 +497,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     prompt: text(95), reveal: text(26), example: text(1400), tip: text(110),
     exampleLang: language.optional(), checks: z.array(text(80)).min(1).max(3).optional(), reason: text(150).optional(),
     drills: z.array(z.object({ pattern: text(52), task: text(116), sample: text(165), reason: text(122) })).min(2).max(3).optional(),
-    graph: graph.optional(), illustration: z.object({ description: text(120), objects }).optional(),
+    graph: chartEvidenceSchema.optional(), illustration: z.object({ description: text(120), objects }).optional(),
   }).refine(({ graph, illustration }) => !graph || !illustration, "Give the writing exercise a single visual reference.")
     .refine(({ format, example, graph, illustration }) => format === "task1" ?
       Boolean(graph || illustration) && words(example).split(" ").length >= 150 : example.length <= (format === "paragraph" ? 650 : 220),
@@ -541,4 +602,5 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
 
 export const maxSceneRecipeLength = 5_000;
 export const maxComposedSceneRecipeLength = 9_000;
+export const maxFlashcardRecipeLength = 13_000;
 export type SceneRecipe = z.infer<typeof sceneRecipeSchema>;

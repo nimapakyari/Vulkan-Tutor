@@ -1,25 +1,40 @@
-import { courseSizes, outlineSchema } from "../../../shared/contracts/course.ts";
-import { courseChapters, lessonChapter, withSingleChapter } from "../../../shared/practice/courseChapters.ts";
+import { outlineSchema } from "../../../shared/contracts/course.ts";
+import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
+import { courseLength, courseLengthIssue } from "../../../shared/course/length.ts";
 import { numberedSceneAnchors, singleSceneAnchor } from "../../../shared/practice/slots.ts";
 import { lessonTaskParts } from "../../../shared/practice/lessonTasks.ts";
+import { hasAuthoredScene } from "../../../shared/practice/plannedScene.mjs";
 import { randomUUID } from "node:crypto";
 import { researchCourse } from "../sources/research.mjs";
+import { coursePlanTimeout } from "./planBudget.mjs";
 import { predecessorContext } from "./context.mjs";
 import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
-  buildCourseSectionPrompt, chapterDirections, previewCourseSection, readChapterRefinement, readCourseOutline, readCourseLessonBlocks,
+  buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
+  readChapterRefinement, readCourseOutline, readCourseLessonBlocks,
 } from "./prompts.mjs";
 
 import { alignPractice } from "./practiceAlignment.mjs";
+import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
+import { sceneEngineEnabled } from "../practice/scene/rollout.mjs";
+import { algorithmExhibitFor } from "../practice/scene/algorithmExhibits.mjs";
 
 const lease = 24_000;
+const storageRetryDelay = 8_000;
+const storageFull = error => error?.code === "ENOSPC" ||
+  (error?.code === "ERR_SQLITE_ERROR" && (error.errcode & 255) === 13);
 const validBlock = (planned, block) => block && !planned.deferred && (!planned.learning?.runnableExercise ||
   lessonTaskParts(block.body).some((piece) => piece.kind === planned.learning.runnableExercise && piece.starter && piece.cases?.length));
 
 function authoredLesson(job, planned, block, id) {
   const { body, scenes } = block;
   const recipe = block.recipe ?? (scenes?.size === 1 ? scenes.get(1) : undefined);
-  const plan = planned.scenePlan ?? (recipe ? {
+  const exhibit = !hasAuthoredScene(planned.scenePlan) && sceneEngineEnabled() && job.provider !== "demo" &&
+    interactionModuleEnabled("computing") && algorithmExhibitFor({ ...planned, body });
+  const plan = exhibit ? {
+    scene: exhibit.intent, form: exhibit.intent.experience === "demonstrate" ? "inspect" : "adjust",
+    action: exhibit.spec.title, observation: exhibit.spec.description.slice(0, 190),
+  } : planned.scenePlan ?? (recipe ? {
     kind: recipe.kind, form: recipe.mix || recipe.adjust || recipe.pathEdit || recipe.shapeEdit ? "adjust" : "inspect",
     action: (recipe.task || recipe.title).slice(0, 160),
     observation: planned.objective.slice(0, 190),
@@ -32,16 +47,26 @@ function authoredLesson(job, planned, block, id) {
       candidate.lang === language ? candidate : undefined;
   };
   const count = plan?.count ?? 1;
-  const compatible = matches(recipe);
-  const sceneDraft = matches(block.sceneDraft ?? block.sceneDrafts?.get(1));
+  const hasScene = hasAuthoredScene(plan);
+  const compatible = hasScene ? undefined : matches(recipe);
+  const sceneDraft = hasScene ? undefined : matches(block.sceneDraft ?? block.sceneDrafts?.get(1));
   const repairHint = block.recipeIssue ?? block.sceneIssues?.get(1);
+  const teaching = hasScene && {
+    courseDepth: job.options?.depth === "auto" ? undefined : job.options?.depth,
+    courseDifficulty: job.options?.difficulty === "auto" ? undefined : job.options?.difficulty,
+    phase: planned.learning?.phase,
+    depth: planned.learning?.depth,
+    prerequisites: planned.learning?.prerequisites?.map(number => job.outline.lessons[number - 1]?.title).filter(Boolean),
+  };
   const scenePlan = plan && (count > 1 ? { ...plan, language,
-    recipes: Array.from({ length: count }, (_, index) => matches(scenes?.get(index + 1), index) ?? null),
-    ...(block.sceneIssues?.size && { repairHints: Object.fromEntries(block.sceneIssues) }),
-    ...(block.sceneDrafts?.size && { repairDrafts: Object.fromEntries([...block.sceneDrafts].filter(([number, draft]) => matches(draft, number - 1))) }),
+    ...(teaching && { teaching }),
+    ...(!hasScene && { recipes: Array.from({ length: count }, (_, index) => matches(scenes?.get(index + 1), index) ?? null),
+      ...(block.sceneIssues?.size && { repairHints: Object.fromEntries(block.sceneIssues) }),
+      ...(block.sceneDrafts?.size && { repairDrafts: Object.fromEntries([...block.sceneDrafts].filter(([number, draft]) => matches(draft, number - 1))) }) }),
   } : { ...plan, language, kind: compatible?.kind ?? plan.kind ?? sceneDraft?.kind, recipe: compatible,
-    ...(!compatible && repairHint && { repairHint }),
-    ...(!compatible && sceneDraft && { priorDraft: sceneDraft }) });
+    ...(teaching && { teaching }),
+    ...(!hasScene && !compatible && repairHint && { repairHint }),
+    ...(!hasScene && !compatible && sceneDraft && { priorDraft: sceneDraft }) });
   return {
     ...planned, id, courseId: job.courseId, question: job.question, scenePlan,
     body: count > 1 ? numberedSceneAnchors(body, count) : scenePlan ? singleSceneAnchor(body) : body,
@@ -53,9 +78,24 @@ export function startCourseWorker(store, registry, preparePractice) {
   const owner = randomUUID();
   const active = new Map();
   let closed = false;
+  let storageRetryAt = 0;
+
+  function deferStorage() {
+    const now = Date.now();
+    if (now >= storageRetryAt) console.warn("[Vulkan] Course storage is full. Builds will retry from their saved checkpoints.");
+    storageRetryAt = now + storageRetryDelay;
+  }
+
+  function writeBuild(operation) {
+    try { return operation(); }
+    catch (error) {
+      if (!storageFull(error)) throw error;
+      deferStorage();
+    }
+  }
 
   function reviewLesson(lesson, planned, selection, signal) {
-    if (selection.provider === "demo") return lesson;
+    if (selection.provider === "demo" || hasAuthoredScene(lesson.scenePlan)) return lesson;
     return alignPractice(lesson, planned, prompt => registry.generate(selection, "review", prompt, () => {},
       { signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), maxOutputTokens: 480 }), signal);
   }
@@ -170,6 +210,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
   async function run(job, abort) {
     let { outline, ready } = job;
     let missed = 0;
+    let planIssue;
     let firstPractice;
     const paced = Boolean(job.paced);
     const legacyFirstPractice = Boolean(!paced && preparePractice && job.id === job.courseId);
@@ -178,6 +219,10 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const selection = selected.provider ? selected : { ...selected, provider: job.provider };
       if (job.options.revision) {
         await runRevision(job, selection, abort.signal);
+        return;
+      }
+      if (outline && courseOutlineAvailabilityIssue(outline)) {
+        store.builds.fail(job.id, owner, "The available tools changed. Start a fresh plan for this course.");
         return;
       }
       const predecessor = predecessorContext(store, store.course(job.courseId)?.parentCourseId);
@@ -208,21 +253,20 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const lastId = store.course(job.courseId)?.latestLessonId;
         await settleLesson(lastId && store.read(lastId));
       }
-      const size = courseSizes[job.options?.size] ?? courseSizes.auto;
-      const min = job.options?.lessonCount ?? size.min;
-      const max = job.options?.lessonCount ?? size.max;
+      const { min, max } = courseLength(job.options);
       if (!outline && job.options.chapterSteps) {
         const context = store.context(job.courseId, job.question);
         const prompt = buildCoursePlanPrompt(job.question, { ...context, course: null }, job.options,
           undefined, undefined, openingReferences, predecessor);
         for (let attempt = 0; attempt < 2 && !outline; attempt++) {
-          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(100_000)]);
-          const raw = await registry.generate(selection, "course-plan", prompt, () => {}, { signal, maxOutputTokens: 8500 });
+          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(coursePlanTimeout(job.options))]);
+          const request = attempt && planIssue ? prompt + "\nCorrect the plan: " + planIssue : prompt;
+          const raw = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 8500 });
           signal.throwIfAborted();
-          const parsed = readCourseOutline(raw);
-          if (!parsed || parsed.lessons.length < min || parsed.lessons.length > max) continue;
-          const plan = withSingleChapter(parsed);
-          if (!plan.chapters) continue;
+          const plan = readCourseOutline(raw, issue => { planIssue = issue; }, { completeChapters: true });
+          if (!plan) continue;
+          planIssue = courseLengthIssue(plan.lessons.length, job.options);
+          if (planIssue || !plan.chapters) continue;
           const candidate = { ...plan, references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           if (store.builds.plan(job, owner, candidate)) outline = candidate;
@@ -252,18 +296,20 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const prompt = outline ? buildCourseSectionPrompt(job, outline, ready + 1, through, previous && {
           title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
         }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(job.question, context, job.options, openingReferences, predecessor);
-        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(130_000)]);
+        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(outline ? 130_000 : coursePlanTimeout(job.options) + 30_000)]);
         let updateAt = 0;
         let callbackError;
         let lastPreview = "";
         let latestText = "";
         let generationError;
-        function readOutline(raw) {
+        function readOutline(raw, final = false) {
           if (outline) return;
-          const parsed = readCourseOutline(raw);
+          const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true });
           const plan = parsed && { ...parsed, references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
-          if (plan && plan.lessons.length >= min && plan.lessons.length <= max && store.builds.plan(job, owner, plan)) outline = plan;
+          const issue = plan && courseLengthIssue(plan.lessons.length, job.options);
+          if (plan && !issue && store.builds.plan(job, owner, plan)) outline = plan;
+          else if (final && issue) planIssue = issue;
         }
         function preview(text) {
           latestText = text;
@@ -284,8 +330,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const maxOutputTokens = paced && outline && through === ready + 1 ?
           Math.max(7000, 1400 + 430 * (outline.lessons[ready]?.scenePlan?.count ?? 1)) : 14_000;
         try {
-          raw = await registry.generate(selection, "course", prompt + (missed ?
-            "\nThe previous output missed a complete lesson or its required editable code exercise with valid cases. Return the full block and follow the requested formats." : ""),
+          const correction = missed ? planIssue ??
+            "The previous output missed a complete lesson or its required editable code exercise with valid cases. Return the full block and follow the requested formats." : "";
+          raw = await registry.generate(selection, "course", prompt + (correction ? `\n${correction}` : ""),
             preview, { signal, maxOutputTokens });
         } catch (error) {
           generationError = error;
@@ -293,7 +340,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         }
         if (callbackError) throw callbackError;
         if (abort.signal.aborted) return;
-        readOutline(raw);
+        readOutline(raw, true);
         if (outline) {
           const blocks = readCourseLessonBlocks(raw);
           while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
@@ -316,6 +363,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         }
         if (ready > before || (!beforeOutline && outline)) {
           missed = 0;
+          planIssue = undefined;
         } else if (missed++ >= 1) {
           throw generationError ?? new Error("The next planned block was missing or incomplete.");
         }
@@ -331,27 +379,32 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       }
     } catch (error) {
       if (abort.signal.aborted) return;
+      if (storageFull(error)) {
+        deferStorage();
+        abort.abort();
+        return;
+      }
       const message = job.options.revision ? "The revision couldn’t finish. Your lessons are unchanged." :
         job.options.chapterRequest ? "The chapter instructions couldn’t be applied. Your plan and lessons are unchanged." :
         outline && ready === outline.lessons.length ? "The first practice couldn’t finish. Your lessons are saved." :
         outline ? `Lesson ${ready + 1} couldn’t finish. Ready lessons are saved.` :
         "The course plan couldn’t finish. Your request is saved.";
-      if (!closed && store.builds.fail(job.id, owner, message).changes) console.error("[Vulkan] course:", error.name);
+      if (!closed && writeBuild(() => store.builds.fail(job.id, owner, message))?.changes) console.error("[Vulkan] course:", error.name);
     } finally {
-      if (abort.signal.aborted) store.builds.release(job.id, owner);
+      if (abort.signal.aborted) writeBuild(() => store.builds.release(job.id, owner));
       active.delete(job.id);
       wake();
     }
   }
 
   function wake() {
-    if (closed) return;
+    if (closed || Date.now() < storageRetryAt) return;
     while (active.size < 2) {
       const now = Date.now();
-      const job = store.builds.take(owner, now, now + lease);
+      const job = writeBuild(() => store.builds.take(owner, now, now + lease));
       if (!job) break;
       if (active.has(job.id)) {
-        store.builds.release(job.id, owner);
+        writeBuild(() => store.builds.release(job.id, owner));
         break;
       }
       const abort = new AbortController();
@@ -364,7 +417,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
   const heartbeat = setInterval(() => {
     const until = Date.now() + lease;
     for (const { job, abort } of active.values()) {
-      if (!store.builds.renew(job.id, owner, until)) abort.abort();
+      if (!writeBuild(() => store.builds.renew(job.id, owner, until))) abort.abort();
     }
     wake();
   }, 4_000);
@@ -379,7 +432,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const jobs = [...active.values()];
       for (const { job, abort } of jobs) {
         abort.abort();
-        store.builds.release(job.id, owner);
+        writeBuild(() => store.builds.release(job.id, owner));
       }
       await Promise.allSettled(jobs.map((entry) => entry.done));
     },

@@ -11,6 +11,7 @@ export const reviewActionStyle = `
     clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%); }
   html body button[data-ai-review]:disabled {opacity:.55}
   html body button[data-ai-review]:enabled:hover {border-color:var(--focus)}
+  #scene-worked-action[data-completed] { display:none !important }
   .lab-extra-tools:has(button:not([hidden])) {display:block}
   .lab-extra-tools {display:none;color:var(--muted);font-size:.84rem}
   .lab-extra-tools summary {cursor:pointer;min-height:44px;align-content:center}
@@ -28,6 +29,19 @@ export function installReviewControls(label: string) {
       };
       normalize();
       new MutationObserver(normalize).observe(button, { childList: true });
+    }
+    const workedDraft = document.querySelector<HTMLTextAreaElement>("#scene-worked-draft");
+    const workedReview = document.querySelector<HTMLButtonElement>("#scene-worked-review");
+    const workedAction = document.getElementById("scene-worked-action");
+    if (workedDraft && workedReview && workedAction) {
+      const update = () => {
+        const answer = workedDraft.value.trim().normalize("NFKC");
+        workedReview.hidden = !answer || /^[+−-]?(?:[\p{Nd}]+(?:[.٫][\p{Nd}]*)?|[.٫][\p{Nd}]+)$/u.test(answer);
+        workedAction.toggleAttribute("data-completed", /^(try again|see previous steps)$/i.test(workedAction.textContent?.trim() ?? ""));
+      };
+      update();
+      workedDraft.addEventListener("input", update);
+      new MutationObserver(update).observe(workedAction, { childList: true });
     }
     const hint = document.getElementById("lab-hint");
     const listen = document.getElementById("lab-listen");

@@ -1,6 +1,7 @@
 import { courseRevisionApplySchema, courseRevisionPreviewSchema, outlineSchema, scenePlanSchema } from "../../../shared/contracts/course.ts";
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
-import { buildCourseRevisionPrompt, readCourseOutline } from "./prompts.mjs";
+import { buildCourseRevisionPrompt, courseOutlineAvailabilityIssue, readCourseOutline } from "./prompts.mjs";
+import { isScenePlanAvailable } from "../practice/interactionAvailability.mjs";
 
 function sameCourse(store, id) {
   const course = store.course(id);
@@ -25,6 +26,9 @@ export async function reviseCourse({ id, action, request, response, registry, st
       ? sendJson(response, 202, { course, build: duplicate })
       : sendJson(response, 409, { error: "This revision request is already in use." });
     if (unavailable(view)) return sendJson(response, 409, { error: "Finish building the course before revising it." });
+    if (courseOutlineAvailabilityIssue(input.plan)) {
+      return sendJson(response, 400, { error: "The available tools changed. Preview the changes again." });
+    }
     const ids = new Set(input.targets.map(({ id }) => id));
     const inOrder = lessons.filter(({ id }) => ids.has(id));
     if (inOrder.length !== ids.size || !input.targets.every((target, index) =>
@@ -39,7 +43,8 @@ export async function reviseCourse({ id, action, request, response, registry, st
       subject: undefined, references: undefined, memory: undefined,
     };
     const { build, busy } = store.builds.enqueue({ id: input.requestId, courseId: course.id, question: input.instruction,
-      provider: selection.provider, options: { ...selection, depth: view.build?.options.depth, language: view.build?.options.language,
+      provider: selection.provider, options: { ...selection, depth: view.build?.options.depth, difficulty: view.build?.options.difficulty,
+        language: view.build?.options.language,
         research: view.build?.options.research, revision: input.targets }, outline }, course);
     if (busy || build.courseId !== course.id || !Array.isArray(build.options.revision)) {
       return sendJson(response, 409, { error: "This course already has changes in progress." });
@@ -60,7 +65,7 @@ export async function reviseCourse({ id, action, request, response, registry, st
     lessons: selected.map((lesson) => {
       const scenePlan = scenePlanSchema.safeParse(lesson.scenePlan);
       return { title: lesson.title, objective: lesson.objective || lesson.title, practiceBrief: lesson.practiceBrief,
-        scenePlan: scenePlan.success ? scenePlan.data : undefined, nextStep: lesson.nextStep || undefined };
+        scenePlan: scenePlan.success && isScenePlanAvailable(scenePlan.data) ? scenePlan.data : undefined, nextStep: lesson.nextStep || undefined };
     }),
   };
   const signal = responseSignal(response, shutdownSignal, AbortSignal.timeout(100_000));

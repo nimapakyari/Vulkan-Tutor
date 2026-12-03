@@ -69,7 +69,7 @@ Use **Saved** to open your course notebook. Notes and excerpts are grouped by ch
 
 Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
-Explore 18 interactive lessons across six sample courses in the same dashboard and lesson reader as the full app. The preview runs in the browser without an AI account, API key, or database. Course creation, quizzes, and saved items are disabled. Ask Vulcan gives a demo reply with a link to the source. Progress and tutor messages reset when you refresh.
+Explore the sample courses in the same dashboard and lesson reader as the full app. **Explore interactive models** includes a 3D comparison, a circuit, a hinge model, an editable graph, and an annotated artwork. The preview runs in the browser without an AI account, API key, or database. Course creation, quizzes, and saved items are disabled. Ask Vulcan gives a demo reply with a link to the source. Progress and tutor messages reset when you refresh.
 
 To run the preview locally, install the project dependencies with `npm ci`, then run:
 
@@ -83,6 +83,8 @@ Open the local address printed in the terminal. To host the preview on Vercel, i
 ## Develop
 
 Run `npm run dev` for the development server. To reproduce CI from a fresh checkout, follow the commands in the contributing guide.
+
+[Scene engine development and connected preview](docs/scene-engine.md)
 
 Maintained by Nima.
 

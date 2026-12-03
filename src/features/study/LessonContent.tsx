@@ -132,7 +132,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   }
 
   return <LessonReferences value={references?.map(({ url }) => url) ?? []}><article className="lesson-copy" dir={direction} ref={article}>
-    <LessonTarget key={lessonId} target={target} />
+    <LessonTarget key={`target:${lessonId}`} target={target} />
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
       {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">
         <BidiText text={section.title} />
@@ -152,6 +152,6 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       {!anchors.length && sectionIndex === 0 && renderPractice(null)}
     </section>)}
     {renderPractice(null, true)}
-    {onSave && <SelectionBookmark key={lessonId} article={article} lessonId={lessonId} onSave={onSave} onQuickSave={onQuickSave} />}
+    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave} onQuickSave={onQuickSave} />}
   </article></LessonReferences>;
 }

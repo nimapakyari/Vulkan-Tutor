@@ -1,6 +1,7 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
+import headingFont from "@fontsource-variable/rethink-sans/files/rethink-sans-latin-wght-normal.woff2?inline";
 import { installActivityContrast } from "./activityContrast";
 import { adaptActivityTheme } from "./activityTheme";
 import { answerMessageSchema, coachMessageSchema } from "../../../shared/contracts/study";
@@ -20,11 +21,16 @@ function parseState(key: string) {
   } catch { return null; }
 }
 
-export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, embedded = false }: {
+export type ActivityRepairStatus = { pending: boolean; error?: string };
+
+export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, repairStatus, embedded = false, motion = true, fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onRepair?: (error: string) => void;
+  repairStatus?: ActivityRepairStatus;
   onState?: (state: unknown) => void;
+  motion?: boolean;
+  fillViewport?: boolean;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const muted = useContext(OutputMuted);
@@ -43,7 +49,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const activeAssets = libraryKey ? (assets?.key === libraryKey ? assets : null) : null;
   const waitingForTools = Boolean(libraryKey && !activeAssets);
   const fallback = Boolean(learningGoal && activity.validation?.state !== "fallback" && (activeAssets?.error || error));
-  const builtInScene = !fallback && activity.recipe?.version === 1;
+  const builtInScene = !fallback && (activity.recipe?.version === 1 || Boolean(activity.scene));
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
   const frameDocument = useMemo(() => {
@@ -51,12 +57,12 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const source = fallback ? readingPractice({ title: activity.title, objective: learningGoal }).html : activity.html;
     const token = crypto.randomUUID();
     const html = practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
-      palette, latinFont, embedded, writingFeedback, audioMuted: true,
+      palette, latinFont, headingFont, embedded, writingFeedback, audioMuted: true, motion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
     return { html, token };
-  }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback]);
+  }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback, motion]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
@@ -83,6 +89,21 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     let measured = false;
     let port: MessagePort | undefined;
     let releaseHeightHold: (() => void) | undefined;
+    const mountedFrame = activityFrame;
+    const boundary = fillViewport ? mountedFrame.closest<HTMLElement>(".dialog-body") : undefined;
+    const narrow = boundary && matchMedia("(max-width: 640px)");
+    let minimum: number | undefined;
+    function updateMinimum() {
+      if (!port || !boundary) return;
+      const top = mountedFrame.getBoundingClientRect().top - boundary.getBoundingClientRect().top + boundary.scrollTop;
+      const next = narrow?.matches ? Math.max(0, Math.floor(boundary.clientHeight - top - parseFloat(getComputedStyle(boundary).paddingBottom))) : 0;
+      if (next === minimum) return;
+      minimum = next;
+      port.postMessage({ kind: "minimum-height", pixels: next });
+    }
+    const sizeObserver = boundary && new ResizeObserver(updateMinimum);
+    if (boundary) sizeObserver?.observe(boundary);
+    narrow?.addEventListener("change", updateMinimum);
     function reply(id: number, data: { result?: CoachingResult; error?: string }) {
       port?.postMessage({ id, ...data });
     }
@@ -191,6 +212,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       port.onmessage = receive;
       soundPort.current = port;
       port.postMessage({ kind: "audio", muted: mutedRef.current });
+      updateMinimum();
       requestHeight();
     }
     function requestHeight() {
@@ -203,18 +225,27 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     return () => {
       window.removeEventListener("message", connect);
       activityFrame.removeEventListener("load", requestHeight);
+      sizeObserver?.disconnect();
+      narrow?.removeEventListener("change", updateMinimum);
       releaseHeightHold?.();
       reviewRequest?.abort();
       port?.close();
       if (soundPort.current === port) soundPort.current = null;
       port = undefined;
     };
-  }, [embedded, html, storageKey, token]);
+  }, [embedded, fillViewport, html, storageKey, token]);
 
   function retryTools() {
     setAssets(null);
     setMeasuredHtml(null);
     setRetry((value) => value + 1);
+  }
+
+  const repairMessage = repairStatus?.pending ? "Rebuilding this activity…" : repairStatus?.error;
+  function repairButton(reason: string) {
+    if (!onRepair) return null;
+    return <button className="secondary-button" type="button" aria-disabled={repairStatus?.pending}
+      onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}>Rebuild activity</button>;
   }
 
   if (activeAssets?.error && !fallback) return <div className="artifact-error" role="alert">
@@ -224,10 +255,10 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
 
   return <>
     {fallback && <div className="artifact-error" role="status">
-      <span>Use this reading practice to keep going.</span>
+      <span>{repairMessage || "Use this reading practice to keep going."}</span>
       {activeAssets?.error
         ? <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
-        : onRepair && <button className="secondary-button" type="button" onClick={() => onRepair(error)}>Rebuild activity</button>}
+        : repairButton(error)}
     </div>}
     <div className="activity-mount" aria-busy={!ready}>
       {!ready && <div className="activity-opening" role="status"><span className="skeleton" />
@@ -237,9 +268,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         title={fallback ? "Explain the idea" : activity.title} />}
     </div>
     {!fallback && (error || checkNotice) && <div className="artifact-error" role="status">
-      <span>{error ? "Part of this activity couldn’t run." : checkNotice}</span>
-      {onRepair && (error || checkNotice.startsWith("No feedback")) && <button className="secondary-button" type="button"
-        onClick={() => onRepair(error || checkNotice)}>Rebuild activity</button>}
+      <span>{repairMessage || (error ? "Part of this activity couldn’t run." : checkNotice)}</span>
+      {(error || checkNotice.startsWith("No feedback")) && repairButton(error || checkNotice)}
     </div>}
   </>;
 }

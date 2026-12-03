@@ -1,4 +1,5 @@
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
+import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
 
 const profiles = {
   computing: {
@@ -12,8 +13,8 @@ const profiles = {
     review: "Check data leakage, baseline, metric denominator and the user's interpretation of errors wherever relevant. Ask for a targeted evaluation that would test a claim.",
   },
   language: {
-    plan: "Start from a communicative outcome and the target register, level and variety. Teach useful chunks in context, retrieve a few without a word bank, then produce or reformulate for a new audience. For substantive writing plan 6–10 useful forms, with at least three sentence patterns serving different jobs. For IELTS identify the skill and task explicitly. Use short Task 1 drills for evidence selection, overview and numerical comparison before a full report where in scope.",
-    write: "Show what changing a word, grammar choice or register does to the listener. Give a natural model and a plausible near miss. Use language-lab retrieve for bounded phrases with natural variants, write/rewrite/speak for open production, and bring one earlier phrase back with a different cue. For IELTS Task 1 teach key-feature selection as well as comparisons; align axes, units and figures with every claim. For Task 2 connect a position, reason and concrete support, including concessions only when useful. Distinguish a short personal answer, a sustained Part 2 response and a reasoned Part 3 response if teaching Speaking. Contrast a common wording error with a precise revision. Keep the examples in the target language.",
+    plan: "Start from a communicative outcome and the target register, level and variety. Teach useful chunks in context. Group words and collocations by everyday situation. Space retrieval across lessons with a new cue or context, then have the learner use the form in their own sentence or response. For substantive writing plan 6–10 useful forms, with at least three sentence patterns serving different jobs. For a broad IELTS course identify the Academic or General Training variant and plan Listening, Reading, Writing and Speaking, with guided and independent work in each. For a focused request stay on the selected skill. In Listening separate gist, a changed detail, and note completion; in Reading use decisions with evidence. Practise parts independently before combining them. Use short Task 1 drills for evidence selection, overview and numerical comparison before a full report where in scope.",
+    write: "Teach a useful pattern in two or more natural contexts before asking the learner to use it. Show what changing a word, grammar choice or register does to the listener. Include plausible near misses and independent retries with different contexts. Use language-lab retrieve for bounded phrases with natural variants, write/rewrite/speak for open production, and bring one earlier phrase back with a fresh cue. Use listening-set for several decisions from one recording, with a precise spoken clue for each answer. For IELTS Task 1 teach key-feature selection as well as comparisons; align axes, units and figures with every claim. For Task 2 connect a position, reason and concrete support, including concessions only when useful. Distinguish a short personal answer, a sustained Part 2 response and a reasoned Part 3 response if teaching Speaking. Contrast a common wording error with a precise revision. Keep the examples in the target language.",
     review: "Respond in the teaching language. Quote the learner's wording, preserve their meaning, and distinguish grammar, natural usage, register and task achievement. In a chart response verify the claim against the visible figures before polishing it. For open language consider valid alternatives.",
   },
   mathematics: {
@@ -60,6 +61,9 @@ const general = {
 };
 
 export function pedagogy(stage, title, goal, subject) {
-  const profile = profiles[inferCourseSubject(title, goal, subject)] ?? general;
+  const inferred = inferCourseSubject(title, goal, subject);
+  const specialist = inferred === "ai" ? "computing" : inferred;
+  if (["language", "music", "computing"].includes(specialist) && !interactionModuleEnabled(specialist)) return general[stage];
+  const profile = profiles[inferred] ?? general;
   return profile[stage];
 }

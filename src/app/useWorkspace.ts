@@ -80,6 +80,7 @@ export function useWorkspace() {
 
   function navigate(key: string | null, replace = false) {
     const url = new URL(window.location.href);
+    if (url.searchParams.get("course") !== key) url.searchParams.delete("lesson");
     if (key) url.searchParams.set("course", key);
     else url.searchParams.delete("course");
     if (url.href !== window.location.href) {
@@ -93,7 +94,7 @@ export function useWorkspace() {
   useEffect(() => {
     let mounted = true;
     const preferred = courseFromUrl();
-    const savedLesson = preferred ? workspaceStorage.getItem("any-lesson/" + preferred) : null;
+    const savedLesson = preferred ? new URLSearchParams(location.search).get("lesson") ?? workspaceStorage.getItem("any-lesson/" + preferred) : null;
     const pendingCreation = pendingBuildRequests().some((request) => !request.courseId && requestCourseId(request) === preferred);
     const revision = feedRevision.current;
     const params = new URLSearchParams();
@@ -135,7 +136,7 @@ export function useWorkspace() {
     }
     page.current = Boolean(key);
     setStudying(page.current);
-    if (key) void openCourse(key, undefined, true);
+    if (key) void openCourse(key, new URLSearchParams(location.search).get("lesson") ?? undefined, true);
   });
 
   useEffect(() => {
@@ -195,6 +196,11 @@ export function useWorkspace() {
         rememberLesson(id, view.lesson?.id);
         if (view.lesson && lessonId && interactive) {
           const resume = view.lesson;
+          const url = new URL(location.href);
+          if (url.searchParams.has("lesson") && url.searchParams.get("lesson") !== resume.id) {
+            url.searchParams.set("lesson", resume.id);
+            window.history.replaceState(null, "", url);
+          }
           setCourses((previous) => previous.map((item) => item.id === id ? {
             ...item, resumeLessonId: resume.id, resumeTitle: resume.title,
             resumeLessonNumber: view.lessons.length - view.lessons.findIndex((item) => item.id === resume.id),

@@ -1,4 +1,5 @@
 import { parse } from "parse5";
+import { readFile } from "node:fs/promises";
 import { courseReferenceSchema } from "../../../shared/contracts/course.ts";
 import { explicitDocumentURLs, fetchPublicDocument } from "./publicDocument.mjs";
 
@@ -14,6 +15,14 @@ const guides = [
     "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"],
   [/\b(?:web search|evaluate sources?|source evaluation|fact.checking|lateral reading)\b/iu,
     "https://cor.inquirygroup.org/curriculum/lessons/intro-to-lateral-reading/"],
+  [/\b(?:historical archives?|primary sources?|archive materials?)\b/iu,
+    "https://www.archives.gov/education/lessons/worksheets"],
+  [/\b(?:histograms?|descriptive statistics|summary statistics)\b/iu,
+    "https://www.itl.nist.gov/div898/handbook/eda/section3/histogra.htm"],
+  [/\b(?:linear regression|least squares|regression diagnostics)\b/iu,
+    "https://ocw.mit.edu/courses/18-650-statistics-for-applications-fall-2016/pages/syllabus/"],
+  [/\b(?:directional lights?|cast shadows?|shadow direction|shadow length)\b/iu,
+    "https://docs.blender.org/manual/en/latest/render/lights/light_object.html"],
   [/\b(?:projectiles?|ballistic motion|launch angles?)\b/iu,
     "https://openstax.org/books/university-physics-volume-1/pages/4-3-projectile-motion"],
   [/\b(?:Kepler|eccentricity|elliptical orbits?)\b/iu, "https://science.nasa.gov/solar-system/orbits-and-keplers-laws/"],
@@ -240,7 +249,8 @@ async function searchSyllabus(topic, signal, fetcher) {
 const boilerplate = /\b(?:teach me|teach|i want to|create me|i need to|help me|learn how to|a course on|from scratch|explain|build|create|comprehensive|beginner-to-project|beginner|advanced|introduction to|course|learn)\b/giu;
 const focusedTopics = [
   /\bbinary search\b/iu, /\bIELTS(?: Academic| General Training)? (?:Writing|Reading|Speaking|Listening)\b/iu,
-  /\bsupervised learning\b|\blogistic regression\b|\btransformer(?:s)?\b|\bneural networks?\b/iu,
+  /\bsupervised learning\b|\b(?:logistic|linear) regression\b|\btransformer(?:s)?\b|\bneural networks?\b/iu,
+  /\bhistograms?\b|\bsummary statistics\b|\bcast shadows?\b|\bprimary sources?\b|\bhistorical archives?\b/iu,
 ];
 const cache = new Map();
 const subjectImages = [
@@ -295,8 +305,8 @@ async function searchImage(title, relevant, signal, fetcher, { exact = false, su
   }
 }
 
-function photoTopic(query, request) {
-  const known = subjectImages.find(([matcher]) => matcher.test(query));
+function photoTopic(query, request, exact = false) {
+  const known = !exact && subjectImages.find(([matcher]) => matcher.test(query));
   if (known) return { title: known[1], relevant: (file) => known[2].test(file) };
   if (!/\b(?:photos?|photographs?|images?|museum objects?|paintings?|sculptures?|historical maps?)\b/i.test(request)) return;
   const generic = new Set(["about", "lesson", "lessons", "show", "complete", "photo", "photos", "photograph", "photographs",
@@ -305,8 +315,42 @@ function photoTopic(query, request) {
   if (!subject.length) return;
   return { title: subject.join(" "), relevant: (file) => {
     const name = tokens(file.replaceAll("_", " "));
-    return subject.filter(term => name.has(term)).length >= Math.min(2, subject.length);
+    return subject.filter(term => name.has(term)).length >= (exact ? subject.length : Math.min(2, subject.length));
   } };
+}
+
+export async function scenePhoto(subject, references = [], { signal, research = true, fetcher = fetch, exact = false } = {}) {
+  const topic = photoTopic(subject, "image", exact);
+  if (!topic) return;
+  const approved = references.map(value => courseReferenceSchema.safeParse(value)).flatMap(result =>
+    result.success && result.data.image && topic.relevant(result.data.title) ? [result.data.image] : []);
+  const withinTime = AbortSignal.any([signal, AbortSignal.timeout(6000)].filter(Boolean));
+  const source = approved[0] ?? (research ? (await searchImage(topic.title, topic.relevant, withinTime, fetcher))?.image : undefined);
+  if (!source) return;
+  if (source.source === "bedroom") {
+    const bytes = await readFile(new URL("../../../shared/practice/assets/the-bedroom.jpg", import.meta.url));
+    return { id: "bedroom", ...source, mediaType: "image/jpeg", bytes: bytes.toString("base64") };
+  }
+  const url = new URL(source.source);
+  if (url.origin !== "https://upload.wikimedia.org" || url.username || url.password) return;
+  const response = await fetcher(url, { signal: withinTime, redirect: "error", headers: { ...headers, Accept: "image/jpeg,image/png,image/webp" } });
+  const limit = 750_000;
+  const mediaType = response.headers.get("content-type")?.split(";")[0].toLowerCase();
+  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > limit ||
+      !["image/jpeg", "image/png", "image/webp"].includes(mediaType)) return;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > limit) return;
+      chunks.push(value);
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  if (length) return { id: "lesson-reference", ...source, mediaType, bytes: Buffer.concat(chunks).toString("base64") };
 }
 
 export async function researchCourse(question, { signal, fetcher = fetch, metrics, discover = true, suppliedBy = [] } = {}) {

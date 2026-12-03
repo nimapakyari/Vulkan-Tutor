@@ -43,7 +43,7 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitl
         navigating.current = false;
       }}>
         <div className="lesson-picker-menu glass-surface" aria-label="Course lessons">
-          <Dropdown.Label className="lesson-picker-progress">{lessons.filter(({ completed }) => completed).length} of {total} completed</Dropdown.Label>
+          {total > 0 && <Dropdown.Label className="lesson-picker-progress">{lessons.filter(({ completed }) => completed).length} of {total} completed</Dropdown.Label>}
           <Dropdown.Item className="lesson-build-action lesson-picker-courses" onSelect={() => {
             navigating.current = true;
             onCourses();
@@ -54,21 +54,28 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitl
               setPendingAction(true);
               void run().finally(() => setPendingAction(false));
             }}>{label}</Dropdown.Item>)}
-          {groups.map(({ chapter, rows: steps }) => <Dropdown.Group key={chapter?.id ?? steps[0].number}
-            className={groups.length > 1 ? "lesson-picker-chapter" : undefined}>
-            {groups.length > 1 && <Dropdown.Label className="lesson-picker-chapter-label" dir="auto">
-              <BidiText text={chapter?.title ?? "Other lessons"} />
-            </Dropdown.Label>}
-            {steps.map(({ id, title, completed, number }) => <Dropdown.Item key={id ?? number}
-              disabled={!id} aria-current={id && id === lessonId ? "step" : undefined} className="lesson-picker-row" onSelect={() => {
-                if (id && id !== lessonId) { navigating.current = true; onOpen(id); }
-              }}>
-              <span className="lesson-step-dot" data-complete={completed || undefined} aria-hidden="true">{completed && <Check size={11} strokeWidth={2.7} />}</span>
-              <span className="lesson-step-number">{String(number).padStart(2, "0")}</span>
-              <span dir="auto"><BidiText text={title} /></span>
-              {(!id || completed) && <span className="screen-reader-only">{id ? "Completed" : "Not built yet"}</span>}
-            </Dropdown.Item>)}
-          </Dropdown.Group>)}
+          {groups.map(({ chapter, rows: steps }) => {
+            const completed = steps.filter(step => step.completed).length;
+            const labelId = `${descriptionId}-chapter-${steps[0].number}`;
+            return <Dropdown.Group key={chapter?.id ?? steps[0].number} aria-labelledby={groups.length > 1 ? labelId : undefined}
+              className={groups.length > 1 ? "lesson-picker-chapter" : undefined}>
+              {groups.length > 1 && <Dropdown.Label id={labelId} className="lesson-picker-chapter-label" dir="auto">
+                <BidiText text={chapter?.title ?? "Other lessons"} />
+                {chapter && <span className="lesson-chapter-progress" aria-label={`${completed} of ${chapter.count} completed`}>
+                  {completed}/{chapter.count}
+                </span>}
+              </Dropdown.Label>}
+              {steps.map(({ id, title, completed, number }) => <Dropdown.Item key={id ?? number}
+                disabled={!id} aria-current={id && id === lessonId ? "step" : undefined} className="lesson-picker-row" onSelect={() => {
+                  if (id && id !== lessonId) { navigating.current = true; onOpen(id); }
+                }}>
+                <span className="lesson-step-dot" data-complete={completed || undefined} aria-hidden="true">{completed && <Check size={11} strokeWidth={2.7} />}</span>
+                <span className="lesson-step-number">{String(number).padStart(2, "0")}</span>
+                <span dir="auto"><BidiText text={title} /></span>
+                {(!id || completed) && <span className="screen-reader-only">{id ? "Completed" : "Not built yet"}</span>}
+              </Dropdown.Item>)}
+            </Dropdown.Group>;
+          })}
           {building && <Dropdown.Item disabled className="lesson-picker-row lesson-building-row">
             <span className="lesson-step-dot" aria-hidden="true" />
             <span className="lesson-building-copy"><span dir="auto"><BidiText text={building.title} /></span>

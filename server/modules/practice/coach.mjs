@@ -4,7 +4,7 @@ export function buildCoachPrompt(courseContext, assessment) {
   if (assessment.writing) {
     const { focus, draftLanguage } = assessment.writing;
     const criteria = {
-      task1: "Check the overview and key comparisons against the supplied data. Identify any misreported figure or unit. Then consider organization, vocabulary and grammar. Use 150 words as the official minimum for a full Academic Task 1 report.",
+      task1: "Check the overview and key comparisons against the supplied data. When an exercise.chart is present, it is the exercise's primary evidence. Read each series' values in the order of its labels, using chart.unit. Identify any misreported figure or unit. Then consider organization, vocabulary and grammar. Use 150 words as the official minimum for a full Academic Task 1 report.",
       task2: "Check the position, whether it answers every part of the prompt, the development of reasons and examples, organization, vocabulary and grammar. Use 250 words as the official minimum for a full Task 2 essay.",
       grammar: "Check whether the chosen form expresses the intended meaning. Correct one or two actual form or meaning errors. Accept valid alternatives.",
       short: "Check whether the message accomplishes the requested task, then consider natural phrasing, grammar and register. Accept valid alternatives.",

@@ -81,7 +81,12 @@
 :is(.lesson-picker-menu, .lesson-create-menu)[data-state=closed] { animation: workspace-away var(--press-duration) var(--ease-out) both; }
 .lesson-picker-progress { padding: 7px var(--space-3) var(--space-2); color: var(--muted); font-size: .75rem; font-weight: 760; }
 .lesson-picker-chapter { margin-block-start: var(--space-3); }
-.lesson-picker-chapter-label { padding: var(--space-1) var(--space-3); color: var(--muted); font-size: .77rem; font-weight: 740; overflow-wrap: anywhere; }
+.lesson-picker-chapter-label {
+  display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline;
+  padding: var(--space-1) var(--space-3); color: var(--muted); font-size: .77rem; font-weight: 740; overflow-wrap: anywhere;
+}
+.lesson-picker-chapter-label > :first-child { min-inline-size: 0; }
+.lesson-chapter-progress { color: var(--muted); flex: none; font-size: .72rem; font-variant-numeric: tabular-nums; }
 .chapter-opening {
   position: relative; isolation: isolate; display: grid; align-items: center;
   min-block-size: min(27rem, 55dvh); padding: clamp(var(--space-4), 5vw, 3.75rem);
@@ -176,7 +181,6 @@
 }
 @keyframes workspace-away { to { opacity: 0; transform: translateY(calc(-1 * var(--motion-lift))) scale(var(--motion-enter-scale)); } }
 
-.app-shell[data-page="library"] { background: var(--lesson-surface); }
 .course-library { inline-size: min(100%, 85rem); min-block-size: 100svh; padding: 0 var(--dashboard-gutter) 110px; }
 .library-hero {
   position: relative; isolation: isolate; min-block-size: clamp(24rem, 55svh, 35rem);
@@ -185,11 +189,11 @@
 .library-hero-content { display: grid; justify-items: start; gap: var(--space-5); position: relative; }
 .library-hero-title { display: grid; gap: var(--space-3); }
 .library-wordmark {
-  color: var(--muted); font-family: var(--font-display);
+  color: var(--muted); font-family: var(--font-heading);
   font-size: var(--text-wordmark); font-weight: 730; letter-spacing: .045em;
 }
 .library-hero h1 {
-  max-inline-size: 14ch; color: var(--ink); font-family: var(--font-hero);
+  max-inline-size: 14ch; color: var(--ink);
   font-size: var(--text-hero); font-weight: 560;
   line-height: 1.03; letter-spacing: -.032em; text-wrap: balance;
 }
@@ -281,6 +285,7 @@
 }
 .library-shelf .library-course:focus-visible { outline-offset: 2px; }
 .library-course strong {
+  font-family:var(--font-heading);
   color:var(--ink); font-size:inherit; line-height:1.24; font-weight:800; letter-spacing:-.042em; overflow-wrap:anywhere;
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-inline-size:0;
 }
@@ -536,7 +541,7 @@ html[data-workspace-motion=reduced] *, html[data-workspace-motion=reduced] *::be
   flex:none; align-self:start; background:var(--activity-control); color:var(--on-accent); border-color:var(--tutor-control-line);
 }
 .tutor-heading { display:grid; gap:var(--space-1); font-size:1.08rem; line-height:1.3; letter-spacing:-.025em; }
-.tutor-heading small { display:block; color:var(--muted); font-weight:580; font-size:.75rem; line-height:1.45; letter-spacing:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tutor-heading small { display:block; color:var(--muted); font-family:var(--font-ui); font-weight:580; font-size:.75rem; line-height:1.45; letter-spacing:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tutor-heading .tutor-course { color:var(--on-accent); margin-block-start:var(--space-half); }
 .tutor-context-number { color:var(--focus); font-variant-numeric:tabular-nums; }
 .tutor-panel .learner-question { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -692,6 +697,13 @@ html[data-workspace-motion=reduced] :is(.lesson-pane,.picker-next-slot,.picker-n
 
 
 .lesson-create-menu { min-inline-size: 11rem; z-index: 20; }
+.lesson-example-menu {
+  max-inline-size:min(19rem, calc(100vw - 1rem));
+  max-block-size:min(23rem, var(--radix-dropdown-menu-content-available-height));
+  overflow:auto; overscroll-behavior:contain;
+}
+.lesson-create-menu svg { flex:none; }
+.lesson-example-menu bdi { overflow-wrap:anywhere; }
 .lesson-action-divider { block-size: 1px; margin: var(--space-1) var(--space-2); background: var(--soft-line); }
 .lesson-create-menu [role=menuitem] {
   display:flex; align-items:center; gap:var(--space-3); border-radius:var(--radius-control);
