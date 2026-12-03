@@ -23,7 +23,7 @@ On supported Linux distributions that need Chromium system libraries, replace th
 
 1. Sign in to the Codex CLI, or configure another provider below.
 2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
-3. Enter what you want to learn. Choose **Build course** to start immediately, or **Preview plan** to edit the outline first. By default the local server finishes every lesson, even with the browser closed. Turn off **Settings → New courses → Build all lessons** to prepare lessons as you study.
+3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
 
 | Provider | Setup |
 | --- | --- |
@@ -59,7 +59,11 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
 
 Select the animated orb to open Ask Vulcan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
 
-Use **+** in the lesson toolbar to create a quiz or add lessons. On a phone, these controls are under **More lesson actions**. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination of lessons. At the end of a lesson, **Complete and continue** opens the next ready lesson. If it is still building, you can mark the current lesson complete and continue when it is ready.
+On your first visit, a single-chapter course opens directly to lesson one. In a multi-chapter course, the chapter overview previews what you will learn. With **Build all lessons** off, use **Build chapter** when you are ready. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
+
+Use **+** in the lesson toolbar to create a quiz or add lessons. On a phone, these controls are under **More lesson actions**. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. After completing the course, you can return to the dashboard or plan a follow-up.
+
+Use **Saved** to open your course notebook. Notes and excerpts are grouped by chapter and lesson. Use **Ask Vulcan** on an entry to discuss it in the original lesson.
 
 ## Offline web preview
 

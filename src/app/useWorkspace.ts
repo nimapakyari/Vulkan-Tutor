@@ -56,7 +56,7 @@ export function useWorkspace() {
   const slot = { ...savedSlot, build, lesson: savedSlot.lesson ?? preview, busy, waiting,
     status: currentCourse?.buildMessage ?? "" };
   const lessonId = savedSlot.lesson?.id ?? "";
-  const activeStudyBuild = studying && (busy || waiting) && currentCourse?.buildSettled != null &&
+  const activeStudyBuild = studying && (busy || waiting) && currentCourse?.buildSettled != null && !currentCourse.buildChapterMode &&
     !currentCourse.buildFinishing ? currentCourse.buildId : null;
   useBuildActivity(activeStudyBuild, lessonId);
 
@@ -328,6 +328,14 @@ export function useWorkspace() {
     }
   }
 
+  async function startChapter(id: string, job: string, start: number, instruction: string) {
+    const result = await json<{ courses: Course[]; build: CourseBuild }>("/api/course-builds/" + encodeURIComponent(job) + "/chapter",
+      post({ start, instruction }));
+    feedRevision.current++;
+    setCourses(result.courses.filter((course) => !deletedCourses.current.has(course.id)));
+    patch(id, { build: result.build, error: "", retry: "" });
+  }
+
   function updateLesson(lesson: Pick<Lesson, "id" | "courseId">, update: (current: Lesson) => Lesson, activity?: number) {
     patch(lesson.courseId, (value) => {
       if (value.lesson?.id !== lesson.id) return {};
@@ -368,6 +376,7 @@ export function useWorkspace() {
         } : null,
       };
     });
+    return result.completedLessonCount;
   }
 
   function applyMemory(courseId: string, memory: Memory) {
@@ -435,6 +444,7 @@ export function useWorkspace() {
     memory: slot.data?.memory ?? emptyMemory,
     retryBuild: (id?: string) => buildAction("retry", id),
     finishBuild: () => buildAction("finish"),
+    startChapter,
     updateDraft: (draft: string) => patch(selectedKey, { draft }),
     clearError: () => patch(selectedKey, { error: "", retry: "" }),
     stop: (id?: string) => buildAction("stop", id),

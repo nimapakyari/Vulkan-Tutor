@@ -8,6 +8,10 @@
 - Lesson activities use shared controls, focus styling, and feedback. Motion sequences pause in place, resume, replay, and step through poses with reduced motion enabled.
 - With research enabled, examples can cite official teaching references and show a verified visual when it supports an observation. Lessons can continue when a source or image is unavailable.
 - Plans identify prerequisite connections and a useful depth for each lesson. Lesson prompts focus on consequential worked examples and independent application.
+- Work through longer courses one chapter at a time. Add a single instruction before building a chapter to refine its exercises or change the remaining path. Single-chapter courses open directly to the first lesson.
+- Create optional chapter quizzes with a chosen question count, difficulty and format. The lesson reader includes a course completion page with follow-up topics.
+- Browse saved excerpts, formulas and tables in a course notebook. Reopen the original lesson or ask the tutor about the saved entry.
+- Background builds write the first lesson independently and can draft later lessons in pairs within a chapter. The worker verifies and publishes each lesson separately.
 
 ## 0.4.0
 

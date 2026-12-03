@@ -1,5 +1,6 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { lazy, Suspense } from "react";
+import { Bookmark } from "lucide-react";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
@@ -38,6 +39,7 @@ export function LessonQuestions({ lesson, language, pending, preview, anchor }: 
       const direction = readingDirection(answer);
       return <div className="lesson-exchange" key={id}>
         {turn.exercise && <details className="tutor-exercise"><summary>Exercise</summary><p dir="auto">{turn.exercise}</p></details>}
+        {turn.savedHeading && <p className="tutor-saved-turn" dir="auto"><Bookmark size={14} aria-hidden="true" />Saved · {turn.savedHeading}</p>}
         <p className="learner-question" dir={readingDirection(question)}><BidiText text={question} /></p>
         <Suspense fallback={null}>
           <div className="lesson-copy tutor-answer" aria-label="Tutor answer" dir={direction}>

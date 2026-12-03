@@ -57,8 +57,8 @@
 }
 .resume-steps { appearance: none; display: block; inline-size: 100%; block-size: 5px; border: 0; overflow: hidden; border-radius: var(--radius-small); background: var(--accent); }
 .resume-steps::-webkit-progress-bar { background: var(--accent); }
-.resume-steps::-webkit-progress-value { background: var(--primary); border-radius: var(--radius-small); }
-.resume-steps::-moz-progress-bar { background: var(--primary); border-radius: var(--radius-small); }
+.resume-steps::-webkit-progress-value { background: var(--progress-fill, var(--primary)); border-radius: var(--radius-small); }
+.resume-steps::-moz-progress-bar { background: var(--progress-fill, var(--primary)); border-radius: var(--radius-small); }
 .library-shelf-title { font-size: 20px; letter-spacing: -.03em; margin-block-end: var(--space-3); }
 .library-search { display: flex; align-items: center; gap: var(--space-2); min-block-size: 44px; max-inline-size: 100%; inline-size: 15rem; padding-inline: var(--space-3) var(--space-1); border: 1px solid var(--soft-line); border-radius:var(--radius-control); background: var(--paper); color: var(--muted); }
 .library-search:focus-within { border-color: var(--focus); }

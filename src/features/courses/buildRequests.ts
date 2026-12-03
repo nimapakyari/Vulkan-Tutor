@@ -17,7 +17,10 @@ export type BuildRequest = {
 const prefix = "any-course-request/";
 export const activeBuild = (state: BuildState | null | undefined) => state === "queued" || state === "building";
 export const pausedBuild = (state: BuildState | null | undefined) => state === "failed" || state === "stopped";
-export const courseLocked = (course?: Course | null) => Boolean(course && (
+export const courseReadyToFinish = (course?: Course | null) => Boolean(course?.lessonCount &&
+  (!course.buildState || course.buildState === "complete") &&
+  (course.buildKind === "revision" || !course.buildTotal || course.lessonCount >= course.buildTotal));
+export const courseLocked = (course?: Course | null) => Boolean(course && !course.buildChapterMode && (
   (!course.lessonCount && (activeBuild(course.buildState) || pausedBuild(course.buildState) || course.buildState === "waiting")) ||
   ((activeBuild(course.buildState) || course.buildState === "waiting") && course.buildSettled === 0)
 ));

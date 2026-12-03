@@ -67,6 +67,20 @@ test("the review sees composed curves and cannot downgrade them to an unrelated 
   }, new AbortController().signal);
   expect(reviewed).toContain('"curve":{"parameter":"t"');
   expect(checked).toBe(lesson);
+  const corrected = await alignPractice(lesson, { objective }, async () => JSON.stringify({
+    decision: "patch", reason: "Name the quantity being read",
+    patch: [{ op: "set", path: ["readings", 0, "label"], value: "Line height at x = 2" }],
+  }), signal);
+  expect(corrected.scenePlan.recipe.readings[0].label).toBe("Line height at x = 2");
+  expect(corrected.scenePlan.recipe.marks).toMatchObject(recipe.marks);
+  expect(corrected.scenePlan.repairHint).toBeUndefined();
+  const rejected = await alignPractice(lesson, { objective }, async () => JSON.stringify({
+    decision: "patch", reason: "Verify the updated output",
+    patch: [{ op: "set", path: ["tests", 0, "expect"], value: 42 }],
+  }), signal);
+  expect(rejected.scenePlan.recipe).toBeUndefined();
+  expect(rejected.scenePlan.repairHint).toContain("formula computes");
+  expect(rejected.scenePlan.priorDraft).toBe(recipe);
   const missing = { ...lesson, scenePlan: { ...scenePlan, recipe: undefined } };
   expect(await alignPractice(missing, { objective }, () => { throw new Error("The composer should repair the missing recipe."); },
     new AbortController().signal)).toBe(missing);

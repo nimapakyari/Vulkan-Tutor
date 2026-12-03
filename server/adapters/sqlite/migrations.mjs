@@ -185,6 +185,17 @@ const migrations = [
     }
     db.exec("DROP TABLE course_quiz_ranges");
   }],
+  [17, "Lesson chapters", (db) => {
+    addColumn(db, "lessons", "chapter", "TEXT");
+  }],
+  [18, "Start a single chapter directly", (db) => {
+    db.exec(`UPDATE course_builds SET target_ready=1
+      WHERE paced=1 AND finish_in_background=0 AND ready=0 AND target_ready=0 AND state<>'complete'
+        AND json_extract(options,'$.chapterSteps')=1 AND json_array_length(nullif(outline,''),'$.chapters')=1`);
+  }],
+  [19, "Saved context in lesson conversations", (db) => {
+    addColumn(db, "lesson_questions", "saved_heading", "TEXT");
+  }],
 ];
 
 export function migrateStudyFeatures(db) {

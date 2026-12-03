@@ -2,7 +2,7 @@ import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
 
 const profiles = {
   computing: {
-    plan: "Sequence one runnable example, a trace or small repair, boundary cases, and an independent build. For a bounded implement-or-debug lesson in Python or JavaScript, set learning.runnableExercise to python or javascript. Put the editor and tests in a task block. Use canvas for a data path the learner can change; use algorithm-sort, binary-search or code-trace for changing state or cost. State runtime and prerequisites; include an invariant and a difficult input.",
+    plan: "Sequence one runnable example, a trace or small repair, boundary cases, and an independent build. For a bounded implement-or-debug lesson in Python or JavaScript, set learning.runnableExercise to python or javascript. Put the editor and tests in a task block. Use canvas for a data path the learner can change; use algorithm-sort, binary-search or code-trace for changing state or cost. Give an early runnable investigation using deterministic inputs or local stubs when behavior can be reproduced. State the runtime and include a boundary case.",
     write: "Trace actual values on a named input, explain the decision that moves the state, then let the learner edit or debug a different case. Put the main editable Python/JavaScript exercise and its tests in a task block even if an older plan also specifies a scene. Give normal, boundary and counterexample cases where meaningful. Explain complexity and runtime assumptions when they affect the lesson’s decision or are a learning goal.",
     review: "Test one concrete input mentally against the submitted code, identify the first wrong state or missing guarantee, and suggest a small edit or test. Distinguish observed output from inferred behavior.",
   },
@@ -17,7 +17,7 @@ const profiles = {
     review: "Respond in the teaching language. Quote the learner's wording, preserve their meaning, and distinguish grammar, natural usage, register and task achievement. In a chart response verify the claim against the visible figures before polishing it. For open language consider valid alternatives.",
   },
   mathematics: {
-    plan: "Order representation, worked example, invariant or proof, then unseen transfer. For free geometry exploration, use canvas in triangle mode and predict what stays fixed. Include the prerequisite that enables each formal step and one case where an assumption matters.",
+    plan: "Order representation, worked example, invariant or proof, then unseen transfer. Choose a diagram, movable construction or spatial model based on the invariant the learner needs to test. Include the prerequisite that enables each formal step and one case where an assumption matters.",
     write: "Start with a numerical, visual or geometric example, then translate it to symbols. Explain why each pivotal step follows. Give a boundary or counterexample and a fresh problem. State domains and equality conditions explicitly.",
     review: "Find the first unjustified step, check the domain and whether the answer satisfies the original conditions. Give a cue the learner can use to finish.",
   },
@@ -37,7 +37,7 @@ const profiles = {
     review: "Check the frame, scale and observables. Distinguish geometric reasoning from dynamical claims and name a measurement that would discriminate.",
   },
   music: {
-    plan: "Connect listening to notation and a reachable performance. Move through a short phrase, one technique and an independent variation the learner can play at an appropriate tempo.",
+    plan: "Connect listening to notation and a reachable performance. Plan a usable first action on the instrument, then a short pattern, one technique and an independent variation. Match the visual to the actual playing surface or gesture and use clear reference tones, notation or timing.",
     write: "Pair one thing to listen for with one thing to play. Give an audible or notated model, explicit counting/fingering where relevant, then invite a comparison or fresh phrase. Identify staff, TAB strings, tuning and sounding pitch when applicable.",
     review: "Use the notes, notation or stated performance evidence available. Give one concrete adjustment to timing, fingering, pitch or phrasing without claiming to have heard a recording.",
   },

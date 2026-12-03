@@ -1,5 +1,6 @@
 import { parse } from "parse5";
 import { courseReferenceSchema } from "../../../shared/contracts/course.ts";
+import { explicitDocumentURLs, fetchPublicDocument } from "./publicDocument.mjs";
 
 const guides = [
   [/\b(?:keyboard focus|focus order|tab order)\b/iu,
@@ -59,14 +60,112 @@ const boundedText = async (response, max = 450_000) => {
   }
 };
 
-const plain = (node) => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(plain).join(" ");
+const hiddenContent = new Set(["script", "style", "nav", "header", "footer", "aside", "template", "svg", "noscript"]);
+const hiddenNode = (node) => hiddenContent.has(node.nodeName) || node.attrs?.some(attr => attr.name === "hidden" ||
+  attr.name === "aria-hidden" && attr.value === "true");
+const plain = (node) => hiddenNode(node) ? "" : node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(plain).join(" ");
+const documentText = (node) => hiddenNode(node) ? "" : node.nodeName === "#text" ? node.value :
+  node.nodeName === "br" ? "\n" : (node.childNodes ?? []).map(documentText).join("");
 const normalize = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
 const tokens = (text) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
 const searchNoise = new Set("about application beginner complete exactly first from guided include lesson lessons model practice simple than that their them then this three using want what when where which while will with worked".split(" "));
-const topicTokens = (text) => [...tokens(text)].filter(word => !searchNoise.has(word));
+const topicTokens = (text) => [...new Set([...tokens(text)].filter(word => !searchNoise.has(word)).map(word => {
+  if (word.length <= 4) return word;
+  if (word.endsWith("ies")) return word.slice(0, -3) + "y";
+  return /[^s]s$/.test(word) ? word.slice(0, -1) : word;
+}))];
 const pickReference = (title, url, excerpt) => courseReferenceSchema.safeParse({
   title: normalize(title).slice(0, 180), url, excerpt: normalize(excerpt).slice(0, 780),
 }).data;
+
+function findNode(node, matches) {
+  if (matches(node)) return node;
+  for (const child of node.childNodes ?? []) {
+    const match = findNode(child, matches);
+    if (match) return match;
+  }
+}
+const named = (document, name) => findNode(document, node => node.nodeName === name);
+const headingsSelector = /^h[1-4]$/;
+
+function anchoredContent(document, url) {
+  const fragment = new URL(url).hash.slice(1);
+  if (!fragment) return;
+  let id;
+  try { id = decodeURIComponent(fragment); } catch { return; }
+  const node = findNode(document, item => item.attrs?.some(attr => (attr.name === "id" || attr.name === "name") && attr.value === id));
+  if (!node) return;
+  if (["dt", "summary"].includes(node.nodeName)) {
+    const siblings = node.parentNode.childNodes;
+    const related = siblings.slice(siblings.indexOf(node) + 1).filter(item => item.nodeName !== "#text");
+    const description = related[0]?.nodeName === "dd" ? related[0] : undefined;
+    return { roots: description ? [description] : [node.parentNode], heading: normalize(documentText(node)).replace(/¶$/u, "").trim() };
+  }
+  if (headingsSelector.test(node.nodeName)) {
+    const siblings = node.parentNode.childNodes;
+    const rest = siblings.slice(siblings.indexOf(node));
+    const boundary = rest.findIndex((item, index) => index > 0 && headingsSelector.test(item.nodeName) && item.nodeName <= node.nodeName);
+    return { roots: boundary < 0 ? rest : rest.slice(0, boundary), heading: "" };
+  }
+  return { roots: [node.childNodes?.length ? node : node.parentNode], heading: "" };
+}
+
+async function readExplicitDocument(url, query, signal, fetcher) {
+  const response = await fetcher(url, { signal, headers, redirect: "error" });
+  const type = response.headers.get("content-type") ?? "";
+  if (!/^(?:text\/(?:html|plain|markdown)|application\/xhtml\+xml)\b/i.test(type)) {
+    await response.body?.cancel().catch(() => {});
+    return;
+  }
+  const body = await boundedText(response);
+  if (!body.trim()) return;
+  const parsed = /html/i.test(type) ? parse(body) : undefined;
+  const landing = parsed && anchoredContent(parsed, url);
+  const sections = [];
+  const passages = [];
+  let heading = landing?.heading?.slice(0, 120) ?? "";
+  function addHeading(value) {
+    heading = normalize(value).replace(/[¶#]+$/u, "").trim().slice(0, 120);
+    if (heading && sections.length < 18 && !sections.includes(heading)) sections.push(heading);
+  }
+  function addPassage(value, keepLines = false) {
+    const text = (keepLines ? value.trim() : normalize(value)).slice(0, 440);
+    if (text.length >= 24 && passages.length < 210 && !passages.some(item => item.text === text)) passages.push({ heading, text });
+  }
+  function visit(node) {
+    if (hiddenNode(node)) return;
+    if (headingsSelector.test(node.nodeName) || node.nodeName === "dt") { addHeading(documentText(node)); return; }
+    if (node.nodeName === "tr") {
+      addPassage((node.childNodes ?? []).filter(child => child.nodeName === "td" || child.nodeName === "th").map(plain).join(" | "));
+      return;
+    }
+    if (["p", "pre", "li", "blockquote"].includes(node.nodeName)) {
+      addPassage(documentText(node), node.nodeName === "pre");
+      return;
+    }
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  if (heading) addHeading(heading);
+  if (parsed) for (const root of landing?.roots ?? [named(parsed, "main") ?? named(parsed, "article") ?? parsed]) visit(root);
+  else for (const block of body.split(/\r?\n\s*\r?\n/)) {
+    const first = /^#{1,4}\s+([^\r\n]+)(?:\r?\n|$)/.exec(block);
+    if (first) addHeading(first[1]);
+    addPassage(first ? block.slice(first[0].length) : block);
+  }
+  if (!passages.length && !sections.length) return;
+  const terms = new Set(topicTokens(query));
+  const ranked = passages.map((item, index) => ({ ...item, index,
+    score: topicTokens(item.heading + " " + item.text).filter(word => terms.has(word)).length }));
+  const samples = [...ranked.slice(0, 2), ...ranked.toSorted((a, b) => b.score - a.score)]
+    .filter(({ index }, position, all) => all.findIndex(item => item.index === index) === position).slice(0, 8)
+    .sort((a, b) => a.index - b.index).map(({ heading, text }) => ({ heading, text }));
+  const title = normalize(parsed ? plain(named(parsed, "title") ?? {}) : sections[0]) || new URL(url).hostname;
+  return courseReferenceSchema.safeParse({
+    title: title.slice(0, 180), url, supplied: true,
+    excerpt: (samples.slice(0, 2).map(item => item.text).join(" ") || sections.join(" · ")).slice(0, 780),
+    sections: sections.slice(0, 18), passages: samples,
+  }).data;
+}
 
 async function readGuide(url, query, signal, fetcher) {
   const response = await fetcher(url, { signal, headers, redirect: "error" });
@@ -75,14 +174,7 @@ async function readGuide(url, query, signal, fetcher) {
   const syllabusTopics = [];
   const headings = [];
   const document = parse(await boundedText(response));
-  function find(node, name) {
-    if (node.nodeName === name) return node;
-    for (const child of node.childNodes ?? []) {
-      const match = find(child, name);
-      if (match) return match;
-    }
-  }
-  const title = plain(find(document, "title") ?? {});
+  const title = plain(named(document, "title") ?? {});
   let topicList = false;
   const visit = (node) => {
     if (["script", "style", "nav", "header", "footer"].includes(node.nodeName)) return;
@@ -99,27 +191,36 @@ async function readGuide(url, query, signal, fetcher) {
     }
     for (const child of node.childNodes ?? []) visit(child);
   };
-  visit(find(document, "main") ?? find(document, "article") ?? document);
+  visit(named(document, "main") ?? named(document, "article") ?? document);
   const terms = tokens(query);
   const rank = (paragraph) => [...tokens(paragraph)].filter((word) => terms.has(word)).length;
   return pickReference(title, url, [...syllabusTopics.slice(0, 7), ...headings.slice(0, 6), ...pages.toSorted((a, b) => rank(b) - rank(a)).slice(0, 2)].join(" · "));
 }
 
-async function searchWiki(query, signal, fetcher, host = "en.wikipedia.org") {
+async function searchWiki(query, signal, fetcher, host = "en.wikipedia.org", useImage = false) {
   const url = new URL("https://" + host + "/w/api.php");
-  url.search = new URLSearchParams({ action: "query", generator: "search", gsrsearch: query,
-    gsrlimit: "3", prop: "extracts|info", ...(host === "en.wikipedia.org" ? { exintro: "1" } : {}), explaintext: "1", exchars: "780", inprop: "url", format: "json", formatversion: "2" });
+  url.search = new URLSearchParams({ action: "query", generator: "search", gsrsearch: query, gsrlimit: "3",
+    prop: useImage ? "extracts|info|pageimages" : "extracts|info",
+    ...(useImage ? { piprop: "name", pilicense: "free" } : {}),
+    ...(host === "en.wikipedia.org" ? { exintro: "1" } : {}), explaintext: "1", exchars: "780", inprop: "url", format: "json", formatversion: "2" });
   const response = await fetcher(url, { signal, headers, redirect: "error" });
   const pages = JSON.parse(await boundedText(response, 32_000)).query?.pages ?? [];
   const terms = new Set(topicTokens(query));
-  return pages.toSorted((a, b) => a.index - b.index).flatMap((page) => {
-    if (!URL.canParse(page.fullurl) || new URL(page.fullurl).hostname !== host) return [];
-    if (!terms.size || !topicTokens(page.title).some(word => terms.has(word))) return [];
+  for (const page of pages.toSorted((a, b) => a.index - b.index)) {
+    if (!URL.canParse(page.fullurl) || new URL(page.fullurl).hostname !== host) continue;
+    const titleMatches = topicTokens(page.title).filter(word => terms.has(word)).length;
+    if (!titleMatches) continue;
     const matches = topicTokens(page.title + " " + (page.extract ?? "")).filter(word => terms.has(word));
-    if (matches.length < Math.min(2, terms.size)) return [];
+    if (matches.length < Math.min(2, terms.size)) continue;
     const item = pickReference(page.title, page.fullurl, page.extract);
-    return item ? [item] : [];
-  }).slice(0, 1);
+    if (!item) continue;
+    const filename = typeof page.pageimage === "string" && page.pageimage.length <= 240 &&
+      /\.(?:jpe?g|png|webp)$/iu.test(page.pageimage) ? page.pageimage : "";
+    const visual = useImage && filename && titleMatches >= Math.min(2, terms.size)
+      ? await searchImage(filename, () => true, signal, fetcher, { exact: true, subject: item.title }).catch(() => undefined) : undefined;
+    return visual ? [visual, item] : [item];
+  }
+  return [];
 }
 
 async function searchSyllabus(topic, signal, fetcher) {
@@ -159,9 +260,10 @@ function bedroomReference(query) {
   };
 }
 
-async function searchImage(title, relevant, signal, fetcher) {
+async function searchImage(title, relevant, signal, fetcher, { exact = false, subject } = {}) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
-  url.search = new URLSearchParams({ action: "query", generator: "search", gsrsearch: title, gsrnamespace: "6", gsrlimit: "3",
+  const lookup = exact ? { titles: "File:" + title } : { generator: "search", gsrsearch: title, gsrnamespace: "6", gsrlimit: "3" };
+  url.search = new URLSearchParams({ action: "query", ...lookup,
     prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiextmetadatafilter: "Artist|LicenseShortName",
     iiurlwidth: "640", format: "json", formatversion: "2" });
   const response = await fetcher(url, { signal, headers, redirect: "error" });
@@ -175,10 +277,18 @@ async function searchImage(title, relevant, signal, fetcher) {
     const artist = normalize(plain(parse(image.extmetadata?.Artist?.value ?? ""))).slice(0, 130);
     if (!artist && /^cc by/i.test(license)) continue;
     if (!URL.canParse(image.descriptionurl) || !image.descriptionurl.startsWith("https://commons.wikimedia.org/wiki/File:")) continue;
+    if (!URL.canParse(image.thumburl)) continue;
+    const source = new URL(image.thumburl);
+    if (!["thumb.wikimedia.org", "upload.wikimedia.org"].includes(source.hostname) ||
+        source.protocol !== "https:" || source.port || source.username || source.password || !source.pathname.startsWith("/wikipedia/commons/")) continue;
+    source.hostname = "upload.wikimedia.org";
+    source.search = "";
+    source.hash = "";
     const label = normalize(file.title.replace(/^File:/i, "").replace(/\.[^.]+$/, "").replaceAll("_", " ")).slice(0, 150);
+    const title = subject ? (subject + " · visual reference").slice(0, 170) : label;
     const result = courseReferenceSchema.safeParse({
-      title: label, url: image.descriptionurl, excerpt: "Licensed visual reference. Use the file page to verify the subject, attribution and context.",
-      image: { source: image.thumburl, alt: label, credit: [artist, license, "Wikimedia Commons"].filter(Boolean).join(" · "),
+      title, url: image.descriptionurl, excerpt: "Licensed visual reference. Use the file page to verify the subject, attribution and context.",
+      image: { source: source.href, alt: title, credit: [artist, license, "Wikimedia Commons"].filter(Boolean).join(" · "),
         width: image.thumbwidth, height: image.thumbheight },
     });
     if (result.success && result.data.image) return result.data;
@@ -199,43 +309,62 @@ function photoTopic(query, request) {
   } };
 }
 
-export async function researchCourse(question, { signal, fetcher = fetch, metrics } = {}) {
+export async function researchCourse(question, { signal, fetcher = fetch, metrics, discover = true, suppliedBy = [] } = {}) {
+  const explicitURLs = explicitDocumentURLs([question, ...suppliedBy].join("\n"));
   const topicText = question.replace(/(?:https?:\/\/|www\.)\S+|[\w.%+-]+@[\w.-]+\.\w+|\b\d{7,}\b/gu, " ");
   const query = (topicText.split(/[\n.!?]/u).map(part => normalize(part.replace(boilerplate, " ")
     .replace(/\b(?:for me|with my|using my|at my)\b.*$/iu, " ")))
     .find(part => part.length >= 3 && !/^(?:plan\s+)?(?:exactly\s+)?(?:one|two|three|four|\d+|a|an)\s+(?:complete\s+)?lessons?\b/i.test(part)) ?? "").slice(0, 140);
-  if (query.length < 3) return [];
-  const key = query.toLowerCase();
+  const lookup = discover && query.length >= 3;
+  if (!lookup && !explicitURLs.length) return [];
+  const key = JSON.stringify([lookup, query.toLowerCase(), explicitURLs]);
   const prior = cache.get(key);
   if (metrics) Object.assign(metrics, { cached: false, requests: 0, bytes: 0 });
   if (fetcher === fetch && prior && Date.now() - prior.at < 20 * 60_000) {
     if (metrics) metrics.cached = true;
     return prior.references;
   }
-  const fetchReference = async (...args) => {
+  const observed = (transport) => async (...args) => {
     if (metrics) metrics.requests++;
-    const response = await fetcher(...args);
+    const response = await transport(...args);
     if (metrics) measurements.set(response, metrics);
     return response;
   };
+  const fetchReference = observed(fetcher);
+  const explicitFetch = observed(fetcher === fetch ? fetchPublicDocument : fetcher);
   const withinTime = AbortSignal.any([signal, AbortSignal.timeout(4300)].filter(Boolean));
+  const explicitResults = Promise.allSettled(explicitURLs.map(url => readExplicitDocument(url, query, withinTime, explicitFetch)));
   const known = guides.filter(([matcher]) => matcher.test(query)).slice(0, 2);
   const photo = photoTopic(query, topicText);
   const localPhoto = bedroomReference(query);
   const topic = focusedTopics.flatMap((phrase) => query.match(phrase)?.[0] ?? [])[0] ?? photo?.title ?? query;
-  const sources = known.length || photo || localPhoto ? [] : [searchSyllabus(topic, withinTime, fetchReference), searchWiki(topic, withinTime, fetchReference, "en.wikibooks.org")];
+  const sources = !lookup || known.length || photo || localPhoto ? [] : [searchSyllabus(topic, withinTime, fetchReference), searchWiki(topic, withinTime, fetchReference, "en.wikibooks.org")];
   const results = await Promise.allSettled([
-    ...known.map(([, url]) => readGuide(url, query, withinTime, fetchReference)), ...sources,
-    searchWiki(topic, withinTime, fetchReference),
-    localPhoto ?? (photo && searchImage(photo.title, photo.relevant, withinTime, fetchReference)),
+    ...(lookup ? [...known.filter(([, url]) => !explicitURLs.includes(url)).map(([, url]) => readGuide(url, query, withinTime, fetchReference)),
+      ...sources, searchWiki(topic, withinTime, fetchReference, "en.wikipedia.org", !photo && !localPhoto),
+      localPhoto ?? (photo && searchImage(photo.title, photo.relevant, withinTime, fetchReference))] : []),
   ]);
+  const supplied = await explicitResults;
+  const suppliedReferences = supplied.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+  const unavailable = explicitURLs.flatMap((url, index) => {
+    if (supplied[index].status === "fulfilled" && supplied[index].value) return [];
+    const { hostname, pathname } = new URL(url);
+    return [(hostname + (pathname === "/" ? "" : pathname)).slice(0, 240)];
+  });
+  if (metrics && unavailable.length) metrics.unavailable = [...new Set(unavailable)];
   const visual = results.pop();
-  const references = [...(visual?.status === "fulfilled" && visual.value ? [visual.value] : []),
-    ...results.flatMap((result) => result.status === "fulfilled" && result.value ? result.value : [])]
-    .filter(({ url }, index, list) => list.findIndex((item) => item.url === url) === index).slice(0, 4);
-  if (fetcher === fetch && references.length) {
+  const background = [...(visual?.status === "fulfilled" && visual.value ? [visual.value] : []),
+    ...results.flatMap(result => result.status === "fulfilled" && result.value ? result.value : [])]
+    .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)));
+  const references = mergeCourseReferences(suppliedReferences, background);
+  if (fetcher === fetch && references.length && !unavailable.length) {
     if (cache.size >= 64) cache.delete(cache.keys().next().value);
     cache.set(key, { at: Date.now(), references });
   }
   return references;
+}
+
+export function mergeCourseReferences(incoming = [], previous = []) {
+  return [...incoming, ...previous].sort((a, b) => Number(Boolean(b.supplied)) - Number(Boolean(a.supplied)))
+    .filter(({ url }, index, list) => list.findIndex((item) => item.url === url) === index).slice(0, 4);
 }

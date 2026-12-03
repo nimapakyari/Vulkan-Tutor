@@ -194,6 +194,8 @@ html .recipe[data-scene-kind=illustration] {width:min(100%,46rem);margin-inline:
 .recipe .pose-adjust {display:grid;grid-template-columns:1fr auto;width:100%;font-weight:650}
 .recipe .pose-adjust input {grid-column:1/-1;width:100%;margin:0}
 .recipe .part-hit {fill:transparent;stroke:#718387;stroke-width:.7;stroke-dasharray:2 2;cursor:pointer}
+.recipe .pitch-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.recipe #pitch-attempt:not(:empty) { display:block; margin-block-start:var(--space-1); }
 .recipe .part-hit:is(:hover,.chosen) {fill:#c5ddd633;stroke:#216b60;stroke-width:1.5;stroke-dasharray:none}
 .recipe .path-key {display:block;width:100%;color:var(--muted);font-weight:650}
 .recipe [data-handle][data-selected=true] circle:last-child {fill:#d7eee9;stroke-width:1.5}
@@ -258,7 +260,7 @@ function mountInspection({ spots }) {
   if (Number.isInteger(prior) && spots[prior]) inspect(prior);
 }
 
-export function illustration({ task, layers, mix, frames, adjust, spots, pitches, shapeEdit, pathEdit }) {
+export function illustration({ task, layers, mix, frames, adjust, spots, pitches, phrase, shapeEdit, pathEdit }) {
   if (pathEdit) layers = layers.map((layer, i) => i === pathEdit.layer ? { ...layer, shape: pathMarkup(pathEdit.segments), finish: pathEdit.segments.at(-1)?.op === "Z" ? layer.finish : "ink" } : layer);
   const defs = layers.map((layer, i) => layerArtwork(layer, i, i === mix?.layer)).join("");
   const poses = (frames ?? [{ poses: [] }]).map((frame, i) => `<g id="pose-${i}">` +
@@ -268,7 +270,7 @@ export function illustration({ task, layers, mix, frames, adjust, spots, pitches
     return `<rect class="part-hit" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"><title>${html(label)}</title></rect>`;
   }).join("");
   const editable = pathEdit && editablePath(pathEdit, layers[pathEdit.layer].box);
-  const playable = pitches && pitchedSurfaces(pitches, layers);
+  const playable = pitches && pitchedSurfaces(pitches, layers, phrase, task);
   const guide = editable ? editable.handles : shapeEdit ? '<g id="contour-guide"><line id="contour-edge" stroke="#236a61" stroke-width="1" stroke-dasharray="2 1"/><circle id="contour-handle" r="3" fill="white" stroke="#236a61"/></g>' : "";
   const figure = `<p class="illustrated-task">${html(task)}</p>
     <svg id="illustration-stage" class="illustrated-stage" role="${pitches ? "group" : "img"}" aria-label="${html(task)}" viewBox="0 0 200 120">

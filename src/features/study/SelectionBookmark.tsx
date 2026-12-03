@@ -3,7 +3,45 @@ import { createPortal } from "react-dom";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { SaveItemInput, SavedCategory } from "../../../shared/contracts/study";
 
-type BookmarkPosition = { blockId: string; text: string; left: number; top: number; category: SavedCategory };
+type BookmarkPosition = { blockId: string; text: string; left: number; top: number; category: SavedCategory;
+  structured?: { label: string; markdown: string }; };
+
+function formula(node: Element) {
+  const latex = node.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+  return latex ? "\\(" + latex + "\\)" : "";
+}
+
+function markdownTable(table: HTMLTableElement) {
+  const header = table.tHead?.rows[0];
+  if (!header?.cells.length) return "";
+  const line = (row: HTMLTableRowElement) => "| " + Array.from(row.cells, cell => {
+    const copy = cell.cloneNode(true) as HTMLTableCellElement;
+    for (const element of copy.querySelectorAll("button, .katex")) element.replaceWith(formula(element));
+    return (copy.textContent ?? "").trim().replace(/\s+/g, " ").replace(/\|/g, "\\|");
+  }).join(" | ") + " |";
+  return [line(header), "| " + Array.from(header.cells, () => "---").join(" | ") + " |",
+    ...Array.from(table.tBodies).flatMap(body => Array.from(body.rows, line))].join("\n");
+}
+
+function selectedMarkdown(range: Range, article: HTMLElement) {
+  const selection = range.cloneRange();
+  for (const boundary of ["start", "end"] as const) {
+    const node = boundary === "start" ? range.startContainer : range.endContainer;
+    const element = node instanceof Element ? node : node.parentElement;
+    const math = element?.closest(".katex");
+    if (math && article.contains(math)) {
+      if (boundary === "start") selection.setStartBefore(math);
+      else selection.setEndAfter(math);
+    }
+  }
+  const copy = selection.cloneContents();
+  for (const math of copy.querySelectorAll(".katex")) {
+    const tex = formula(math);
+    math.replaceWith(tex || math.textContent || "");
+  }
+  for (const block of copy.querySelectorAll("p,li,pre,h2,h3,tr")) block.after("\n\n");
+  return (copy.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+}
 
 function readSelection(article: HTMLElement): BookmarkPosition | null {
   const selection = window.getSelection();
@@ -11,8 +49,9 @@ function readSelection(article: HTMLElement): BookmarkPosition | null {
   const range = selection.getRangeAt(0);
   if (!article.contains(range.startContainer) || !article.contains(range.endContainer)) return null;
   const origin = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  const endpoint = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
   const section = origin?.closest<HTMLElement>("[data-lesson-section]");
-  const text = selection.toString().trim().slice(0, 8000);
+  const text = selectedMarkdown(range, article).slice(0, 8000);
   const bounds = range.getBoundingClientRect();
   if (!section?.dataset.lessonSection || !text || !bounds.width || !bounds.height) return null;
 
@@ -27,7 +66,13 @@ function readSelection(article: HTMLElement): BookmarkPosition | null {
   const example = origin?.closest("mark,code");
   const category = example && text.length < 110 && /\p{L}{2}/u.test(text)
     ? /^\p{L}+(?:['’\-]\p{L}+)*$/u.test(text) ? "vocabulary" : "structure" : "note";
-  return { blockId: section.dataset.lessonSection, text, left, top, category };
+  const table = origin?.closest("table");
+  const math = origin?.closest(".katex") ?? endpoint?.closest(".katex");
+  const selectedFormula = math && range.intersectsNode(math) && formula(math);
+  const structured = table && table.contains(endpoint ?? null) ? { label: "Save table", markdown: markdownTable(table) } :
+    selectedFormula ? { label: "Save formula", markdown: selectedFormula } : undefined;
+  return { blockId: section.dataset.lessonSection, text, left, top, category,
+    structured: structured?.markdown && structured.markdown.length <= 8000 ? structured : undefined };
 }
 
 export function SelectionBookmark({ article, lessonId, onSave, onQuickSave }: {
@@ -79,10 +124,13 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave }: {
   if (!position) return null;
 
   return createPortal(<div className="selection-bookmark glass-surface" role="group" aria-label="Save selected text"
-    lang="en" dir="ltr" style={{ left: position.left, top: position.top }}
+    lang="en" dir="ltr" style={{ left: position.structured ? Math.min(innerWidth - 123, Math.max(123, position.left)) : position.left, top: position.top }}
     onPointerDown={(event) => event.preventDefault()}>
     {onQuickSave && <button type="button" className="subtle-button" aria-label="Quick save selection"
       onClick={() => saveSelection(position, true)}><Bookmark size={16} />Save</button>}
+    {position.structured && <button type="button" className="subtle-button" onClick={() => {
+      if (position.structured) saveSelection({ ...position, text: position.structured.markdown, category: "note" }, Boolean(onQuickSave));
+    }}>{position.structured.label}</button>}
     <button className="icon-button" type="button" aria-label="Save selection"
       aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+S" title="Save with options"
       onClick={() => saveSelection(position)}><Ellipsis size={19} /></button>

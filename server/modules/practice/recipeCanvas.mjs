@@ -19,7 +19,70 @@ const shapes = {
   bolt: '<path d="M13 2 4 14h7l-1 8 10-12h-7z"/>', point: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
 };
 
-function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) {
+function canvasGoalReady(rules, nodes, links, quantity) {
+  function candidates(ref) {
+    return nodes.flatMap((node, index) => (typeof ref === "number" ? node[5] === ref : node[1] === ref) ? [index] : []);
+  }
+  return rules.every(rule => {
+    if (rule.op === "quantity") return quantity >= rule.min && quantity <= rule.max;
+    if (rule.op === "count") return candidates(rule.shape).length === rule.count;
+    if (rule.op === "place") return candidates(rule.piece).some(i =>
+      Math.hypot(nodes[i][2] - rule.at[0], nodes[i][3] - rule.at[1]) <= rule.tolerance);
+    if (rule.op === "align") {
+      const axis = rule.axis === "x" ? 2 : 3;
+      return candidates(rule.a).some(a => candidates(rule.b).some(b =>
+        a !== b && Math.abs(nodes[a][axis] - nodes[b][axis]) <= rule.tolerance));
+    }
+    const from = candidates(rule.from), to = candidates(rule.to);
+    return links.some(([a, b]) => from.includes(a) && to.includes(b)) === rule.present;
+  });
+}
+
+
+function validateCanvasGoal(mode, goal, nodes, links, capabilities) {
+  const [[, , ax, ay], [, , bx, by], [, , cx, cy] = []] = nodes;
+  const quantity = mode === "triangle" ? Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 200 :
+    mode === "field" ? Math.hypot(ax - bx, ay - by) / 10 : undefined;
+  const initial = nodes.map((node, i) => [...node.slice(0, 4), node[4], i]);
+  const check = rule => canvasGoalReady([rule], initial, links, quantity);
+  if (goal.rules.every(check)) throw new Error("Start the canvas with a meaningful task the learner has not already solved.");
+
+  const palette = capabilities.add ?? [];
+  const count = shape => nodes.filter(([, type]) => type === shape).length;
+  const counts = new Map();
+  for (const rule of goal.rules) {
+    if (rule.op === "count") {
+      const current = count(rule.shape);
+      if ((counts.has(rule.shape) && counts.get(rule.shape) !== rule.count) ||
+          (rule.count > current && (!palette.includes(rule.shape) || (!capabilities.remove && nodes.length + rule.count - current > 10))) ||
+          (rule.count < current && !capabilities.remove)) throw new Error("Make the requested piece count reachable with the enabled tools.");
+      counts.set(rule.shape, rule.count);
+    }
+    if (rule.op === "quantity") {
+      const maximum = mode === "field" ? Math.hypot(68, 74) / 10 : 68 * 74 / 200;
+      if (rule.min > maximum) throw new Error("The measurement goal is larger than the board allows.");
+    }
+    if (check(rule)) continue;
+    const positions = rule.op === "place" ? [rule.piece] : rule.op === "align" ? [rule.a, rule.b] : [];
+    if (positions.length && !capabilities.move && !positions.some(piece => palette.includes(piece))) {
+      throw new Error("Enable movement for a position or alignment goal.");
+    }
+    if (rule.op === "link" && !(capabilities.connect || (!rule.present && capabilities.remove))) {
+      throw new Error("Enable the tools needed to change the required links.");
+    }
+    const a = rule.op === "align" ? rule.a : rule.op === "link" ? rule.from : undefined;
+    const b = rule.op === "align" ? rule.b : rule.op === "link" ? rule.to : undefined;
+    if ((rule.op === "align" || (rule.op === "link" && rule.present)) && a === b &&
+        typeof a === "string" && count(a) < 2 && !palette.includes(a)) {
+      throw new Error("The goal needs two distinct pieces of the specified shape.");
+    }
+  }
+  const minimum = [...counts.values()].reduce((sum, value) => sum + value, 0) +
+    (capabilities.remove ? 0 : nodes.filter(([, type]) => !counts.has(type)).length);
+  if (minimum > 10) throw new Error("The requested pieces exceed the board capacity.");
+}
+
+function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, edit, goal, task }, checkGoal) {
   const get = (id) => document.getElementById(id);
   const board = get("canvas-board");
   const numbers = new Intl.NumberFormat(board.closest("[lang]").lang.split("-")[0], { maximumFractionDigits: mode === "field" ? 4 : 2 });
@@ -32,26 +95,50 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
   const play = get("canvas-packets");
   const add = get("canvas-add");
   const tool = get("canvas-tool");
-  const editable = palette.length > 0;
+  const editLabel = get("canvas-label");
+  const rename = get("canvas-rename");
+  const remove = get("canvas-remove");
+  const feedback = get("canvas-feedback");
+  const routesVisible = Boolean(routes);
+  const canSelect = Boolean(remove || rename);
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   const tones = ["sky", "iris", "mint", "peach", "stone"];
   const storage = window.any.initialState;
   const limit = (n, min, max) => Math.max(min, Math.min(max, Math.round(n)));
   const maxNodes = 10;
   const maxLinks = 12;
-  let current = nodes.map((node) => [...node]);
-  let connections = links.map((link) => [...link]);
-  if (Array.isArray(storage?.nodes) && storage.nodes.length >= nodes.length && storage.nodes.length <= maxNodes &&
-      storage.nodes.every((node, index) => Array.isArray(node) && Number.isFinite(node[2]) && Number.isFinite(node[3]) &&
-        (index < nodes.length || (editable && palette.includes(node[1]))))) {
-    current = storage.nodes.map(([, type, x, y], index) => {
-      const base = nodes[index] ?? [names[type] + " " + (index - nodes.length + 1), type];
-      return [base[0], base[1], limit(x, 16, 84), limit(y, 13, 87), base[4]];
+  const initial = () => nodes.map(([label, shape, x, y, tone], i) => [label, shape, x, y, tone, i]);
+  let current = initial();
+  let connections = links.map(link => [...link]);
+  let nextId = nodes.length;
+  const stored = storage?.nodes;
+  if (Array.isArray(stored) && stored.length >= (edit.remove ? 1 : nodes.length) && stored.length <= maxNodes &&
+      stored.every((item, index) => {
+        if (!Array.isArray(item)) return false;
+        const [label, shape, x, y, , identity = index] = item;
+        return typeof label === "string" && Number.isFinite(x) && Number.isFinite(y) &&
+          Number.isSafeInteger(identity) && identity >= 0 && identity < 100_000 &&
+          (nodes[identity]?.[1] === shape || (identity >= nodes.length && palette.includes(shape))) &&
+          (edit.remove || index >= nodes.length || identity === index);
+      }) && new Set(stored.map((node, index) => node[5] ?? index)).size === stored.length) {
+    current = stored.map(([label, shape, x, y, , identity], index) => {
+      const id = identity ?? index;
+      const base = nodes[id];
+      const originalLabel = base?.[0] ?? (names[shape] + " " + (id - nodes.length + 1));
+      return [edit.label && label.trim() ? label.trim().slice(0, 22) : originalLabel, shape,
+        limit(x, 16, 84), limit(y, 13, 87), base?.[4], id];
     });
-    if (editable && Array.isArray(storage.links) && storage.links.length <= maxLinks && storage.links.every((edge) =>
-      Array.isArray(edge) && edge[0] !== edge[1] && edge.slice(0, 2).length === 2 && edge.slice(0, 2).every((i) =>
-        Number.isInteger(i) && i >= 0 && i < current.length) && (edge[2] === "flow" || edge[2] === "line") &&
-      edge.slice(3).every((side) => side === "left" || side === "right") && edge.length <= 5)) connections = storage.links;
+    nextId = Math.max(nodes.length, ...current.map(node => node[5] + 1));
+    if ((edit.connect || edit.remove) && Array.isArray(storage.links) && storage.links.length <= maxLinks &&
+        storage.links.every(edge => Array.isArray(edge) && edge.length >= 3 && edge.length <= 5 && edge[0] !== edge[1] &&
+          edge.slice(0, 2).every(i => Number.isInteger(i) && i >= 0 && i < current.length) &&
+          (edge[2] === "flow" || edge[2] === "line") && edge.slice(3).every(side => side === "left" || side === "right")) &&
+        new Set(storage.links.map(([from, to]) => from + ":" + to)).size === storage.links.length) connections = storage.links;
+    else if (edit.remove) {
+      const positions = new Map(current.map((node, index) => [node[5], index]));
+      connections = links.flatMap(([from, to, kind]) => positions.has(from) && positions.has(to)
+        ? [[positions.get(from), positions.get(to), kind]] : []);
+    }
   }
   let source;
   let destination;
@@ -60,9 +147,31 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
   let recentPointer = -Infinity;
   let movedIndex = 1;
   let dragging;
+  let selected = -1;
+  let quantity;
   let playing = true;
   let paths = [];
   const save = () => window.any.saveState({ nodes: current, links: connections });
+
+  function select(index, focus = false) {
+    selected = index;
+    [...layer.children].forEach((piece, i) => {
+      piece.toggleAttribute("data-selected", i === selected);
+      if (canSelect) piece.firstElementChild.setAttribute("aria-pressed", String(i === selected));
+    });
+    if (remove) remove.disabled = selected < 0 || current.length <= 1;
+    if (rename) rename.disabled = selected < 0;
+    if (editLabel) editLabel.value = current[selected]?.[0] ?? "";
+    board.dataset.selection = selected < 0 ? "" : String(selected);
+    if (focus && selected >= 0) layer.children[selected].firstElementChild.focus();
+  }
+
+  function clearFeedback() {
+    if (!feedback) return;
+    feedback.textContent = "";
+    feedback.hidden = true;
+    feedback.closest("output").removeAttribute("data-tone");
+  }
 
   const createPath = (name) => {
     const element = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -70,7 +179,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
     return element;
   };
   function rebuildEdges() {
-    if (!editable) return;
+    if (!routesVisible) return;
     const pathsAndPackets = connections.map(([, , kind]) => {
       const edge = createPath("canvas-wire");
       const tip = createPath("canvas-tip");
@@ -100,7 +209,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
   }
 
   function drawRoutes(previewOnly = false) {
-    if (!editable) return;
+    if (!routesVisible) return;
     const stage = layer.getBoundingClientRect();
     if (!stage.width || !stage.height) return;
     const boxes = new Map();
@@ -145,6 +254,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
     const dy = sy - py;
     const distance = Math.hypot(dx, dy);
     const units = distance / 10;
+    quantity = units;
     get("canvas-grid").setAttribute("d", `M${px} ${py}L${sx} ${sy}`);
     get("canvas-field-rings").setAttribute("transform", `translate(${sx} ${sy})`);
     let vector = "";
@@ -196,16 +306,19 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
       const fy = ay + projection * dy;
       const extension = projection < 0 ? `L${ax} ${ay}` : projection > 1 ? `L${bx} ${by}` : "";
       get("canvas-grid").setAttribute("d", base ? `M${cx} ${cy}L${fx} ${fy}${extension}` : "");
-      result.dataset.area = String(cross / 200);
+      quantity = cross / 200;
+      result.dataset.area = String(quantity);
       result.textContent = `${labels.area} ${numbers.format(cross / 200)} u² · ${labels.base} ${numbers.format(base / 10)} · ${labels.height} ${base ? numbers.format(cross / base / 10) : "—"}`;
     } else if (mode === "field") {
       renderField();
     } else if (mode === "layout") {
       const [, , x, y] = current[0];
-      const [, , secondX, secondY] = current[movedIndex];
+      const [, , secondX, secondY] = current[movedIndex] ?? current[1] ?? current[0];
       get("canvas-grid").setAttribute("d", `M${x} 0V100M0 ${y}H100M${secondX} ${secondY}H${x}V${y}`);
       result.textContent = `${labels.offset} \u2066${secondX - x}, ${y - secondY}\u2069`;
-    } else result.textContent = `${connections.length} ${connections.length === 1 ? labels.link : labels.links}`;
+    } else if (mode === "flow" || routesVisible) {
+      result.textContent = `${connections.length} ${connections.length === 1 ? labels.link : labels.links}`;
+    } else result.textContent = "";
     if (add) add.disabled = current.length >= maxNodes;
   }
 
@@ -213,6 +326,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
     current[i][2] = limit(x, 16, 84);
     current[i][3] = limit(y, 13, 87);
     if (i !== 0) movedIndex = i;
+    clearFeedback();
     render();
   }
 
@@ -247,6 +361,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
       connections.splice(index < 0 ? connections.length : index, index < 0 ? 0 : 1, [source.i, target.i, kind, source.side, side]);
     }
     rebuildEdges();
+    clearFeedback();
     clearLink(`${fromLabel} → ${toLabel} · ${remove ? labels.removed : labels.added}`);
     render();
     save();
@@ -273,6 +388,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
     button.type = "button";
     button.className = "canvas-port";
     button.dataset.side = side;
+    button.id = "canvas-port-" + i + "-" + side;
     button.setAttribute("aria-label", `${labels.connect} ${label} · ${labels[side]}`);
     button.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-describedby", "canvas-hint");
@@ -320,10 +436,18 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
       node.id = "canvas-node-" + i;
       node.dataset.tone = tone ?? tones[i % tones.length];
       node.lastElementChild.textContent = label;
-      if (editable) {
+      if (edit.connect) {
         addPort(piece, i, "left", label);
         addPort(piece, i, "right", label);
-        node.addEventListener("click", () => { if (source) finishLink({ i }, true); });
+      }
+      node.addEventListener("click", () => {
+        if (source) finishLink({ i }, true);
+        else if (canSelect) select(i);
+      });
+      if (!edit.move) {
+        node.removeAttribute("aria-keyshortcuts");
+        if (!canSelect && !edit.connect) node.tabIndex = -1;
+        return piece;
       }
       node.addEventListener("keydown", (event) => {
         const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -368,8 +492,8 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
   }
   play?.addEventListener("click", () => setPlaying(!playing));
   media.addEventListener("change", () => setPlaying(playing));
-  if (editable) {
-    new ResizeObserver(() => drawRoutes()).observe(layer);
+  if (routesVisible) new ResizeObserver(() => drawRoutes()).observe(layer);
+  if (edit.connect) {
     document.addEventListener("keydown", (event) => { if (event.key === "Escape" && source) clearLink(); });
     board.addEventListener("click", (event) => { if (source && event.target === layer) clearLink(); });
     board.addEventListener("pointermove", (event) => {
@@ -384,26 +508,77 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot }) 
     const positions = [[50, 49], [28, 28], [72, 72], [28, 72], [72, 28], [50, 23], [50, 77], [16, 49], [84, 49]];
     const clearance = ([x, y]) => Math.min(...current.map(([, , nx, ny]) => Math.hypot(x - nx, y - ny)));
     positions.sort((a, b) => clearance(b) - clearance(a));
-    current.push([names[tool.value] + " " + (current.length - nodes.length + 1), tool.value, ...positions[0]]);
+    current.push([names[tool.value] + " " + (nextId - nodes.length + 1), tool.value, ...positions[0], undefined, nextId++]);
     renderNodes();
-    clearLink();
+    if (edit.connect) clearLink();
+    clearFeedback();
     render();
-    layer.lastElementChild.firstElementChild.focus();
+    if (canSelect) select(current.length - 1, true);
+    else layer.lastElementChild.firstElementChild.focus();
     save();
   });
-  get("canvas-reset").addEventListener("click", () => {
-    current = nodes.map((node) => [...node]);
-    connections = links.map((edge) => [...edge]);
+  rename?.addEventListener("click", () => {
+    editLabel.hidden = !editLabel.hidden;
+    rename.setAttribute("aria-expanded", String(!editLabel.hidden));
+    if (!editLabel.hidden) editLabel.focus();
+  });
+  editLabel?.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    rename.focus();
+  });
+  editLabel?.addEventListener("change", () => {
+    if (selected < 0) return;
+    const label = editLabel.value.trim();
+    if (!label) { editLabel.value = current[selected][0]; return; }
+    current[selected][0] = label;
+    renderNodes();
+    select(selected);
+    render();
+    save();
+  });
+  remove?.addEventListener("click", () => {
+    if (selected < 0 || current.length <= 1) return;
+    const index = selected;
+    if (edit.connect) clearLink();
+    current.splice(index, 1);
+    connections = connections.filter(([a, b]) => a !== index && b !== index).map(([a, b, ...rest]) =>
+      [a > index ? a - 1 : a, b > index ? b - 1 : b, ...rest]);
     movedIndex = 1;
     rebuildEdges();
     renderNodes();
-    if (editable) clearLink();
+    select(Math.min(index, current.length - 1), true);
+    clearFeedback();
+    render();
+    save();
+  });
+  get("canvas-check")?.addEventListener("click", () => {
+    const success = checkGoal(goal.rules, current, connections, quantity);
+    feedback.textContent = success ? goal.success : goal.hint;
+    feedback.hidden = false;
+    feedback.closest("output").dataset.tone = success ? "success" : "hint";
+    const pieces = current.map(([label, , x, y]) => label + " (" + x + ", " + y + ")").join(" · ");
+    const paths = connections.map(([a, b]) => current[a][0] + " → " + current[b][0]).join(" · ");
+    window.any.answer({ question: task, answer: [result.textContent, pieces, paths].filter(Boolean).join(" · ").slice(0, 500),
+      expected: goal.success, correct: success });
+  });
+  get("canvas-reset").addEventListener("click", () => {
+    current = initial();
+    connections = links.map(edge => [...edge]);
+    movedIndex = 1;
+    nextId = nodes.length;
+    rebuildEdges();
+    renderNodes();
+    select(-1);
+    if (edit.connect) clearLink();
+    clearFeedback();
     render();
     save();
   });
   setPlaying(playing);
   rebuildEdges();
   renderNodes();
+  select(-1);
   render();
 }
 
@@ -427,60 +602,86 @@ function gravityChart({ left, top, width, height, near, far }) {
     <small>Distance from the star</small></div>`;
 }
 
-export function canvasScene({ mode, task, nodes, links = [], tools, lang }) {
-
-  const names = Object.fromEntries(canvasTools.map((key, i) => [key, (key[0].toUpperCase() + key.slice(1))]));
+export function canvasScene({ mode, task, nodes, links = [], tools, edit, goal }) {
+  const capabilities = edit ?? { move: true, connect: Boolean(tools?.length), add: tools };
+  const names = Object.fromEntries(canvasTools.map(key => [key, key[0].toUpperCase() + key.slice(1)]));
   const labels = { connect: "Connect", left: "left edge", right: "right edge",
-    ports: "Drag from an edge dot, or select two dots in order.", destination: "Choose a destination edge or block",
+    ports: "Drag between two edge dots or select them in order.", destination: "Choose a destination edge or block",
     added: "Connected", removed: "Connection removed", limit: "Remove a path to make a new connection.",
     pause: "Pause flow", play: "Play flow", add: "Add", tool: "Piece type", reset: "Reset", area: "Area", base: "Base", height: "Height",
     offset: "Offset from reference", link: "link", links: "links", distance: "Distance", strength: "Relative strength",
-    keys: "Drag a piece or move it with the arrow keys." };
-  const palette = ["triangle", "field"].includes(mode) ? [] : tools ?? (mode === "layout" ? ["text", "image", "button", "box", "circle", "triangle"] :
-    ["client", "server", "database", "cloud", "queue", "box", "circle", "triangle"]);
-  const icons = [...new Set([...palette, ...nodes.map(([, type]) => type)])].map((type) =>
+    keys: "Drag a piece or move it with the arrow keys.", rename: "Edit label", remove: "Remove selected piece" };
+  const palette = capabilities.add ?? [];
+  const hasRoutes = capabilities.connect || links.length > 0;
+  const hasFlow = links.some(([, , kind]) => kind === "flow" || (!kind && mode === "flow")) || (mode === "flow" && capabilities.connect);
+  const icons = [...new Set([...palette, ...nodes.map(([, type]) => type)])].map(type =>
     `<template id="canvas-tool-${type}"><button type="button" class="canvas-node" data-shape="${type}" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight">
-      <svg aria-hidden="true" viewBox="0 0 24 24">${shapes[type]}</svg><bdi dir="auto"></bdi></button></template>`).join("");
-  const svgIcon = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
-  const iconButton = (id, label, icon, pressed = false) => `<button id="canvas-${id}" class="canvas-icon-button" type="button" aria-label="${html(label)}" title="${html(label)}"${pressed ? ' aria-pressed="false"' : ''}>${icon}</button>`;
+      ${type === "text" ? "" : `<svg aria-hidden="true" viewBox="0 0 24 24">${shapes[type]}</svg>`}<bdi dir="auto"></bdi></button></template>`).join("");
+  const svgIcon = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  const iconButton = (id, label, icon, attributes = "") => `<button id="canvas-${id}" class="canvas-icon-button" type="button" aria-label="${html(label)}" title="${html(label)}" ${attributes}>${icon}</button>`;
   const [x, y] = nodes[0].slice(2, 4);
   const arrow = x > 82 ? "ArrowLeft" : "ArrowRight";
   const position = `${x + (arrow === "ArrowLeft" ? -2 : 2)},${y}`;
   const fieldPlot = mode === "field" ? { left: 32, top: 21, width: 231, height: 101, near: 1, far: 12 } : undefined;
+  const hint = capabilities.connect ? labels.ports : capabilities.move ? labels.keys : "";
+  let testSteps;
+  if (capabilities.move) {
+    testSteps = [{ action: "key", control: "canvas-node-0", key: arrow,
+      verify: [{ target: "canvas-board", attribute: "data-first-position", expected: position }] }];
+  } else if (palette.length) {
+    testSteps = [{ action: "click", control: "canvas-add",
+      verify: [{ target: "canvas-reading", attribute: "data-nodes", expected: String(nodes.length + 1) }] }];
+  } else if (capabilities.connect) {
+    const connected = links.some(([from, to]) => from === 0 && to === 1);
+    testSteps = [
+      { action: "click", control: "canvas-port-0-right", verify: [{ target: "canvas-port-0-right", attribute: "aria-pressed", expected: "true" }] },
+      { action: "click", control: "canvas-port-1-left", verify: [{ target: "canvas-reading", attribute: "data-links", expected: String(links.length + (connected ? -1 : 1)) }] },
+    ];
+  } else if (capabilities.remove || capabilities.label) {
+    testSteps = [{ action: "click", control: "canvas-node-0",
+      verify: [{ target: "canvas-board", attribute: "data-selection", expected: "0" }] }];
+  } else throw new Error("Enable an operation that lets the learner change the board.");
+  if (goal) {
+    validateCanvasGoal(mode, goal, nodes, links, capabilities);
+    testSteps.unshift({ action: "click", control: "canvas-check", verify: [{ target: "canvas-feedback", expected: goal.hint }] });
+  }
   return {
     figure: `<figcaption id="canvas-task">${html(task)}${fieldPlot ? "" :
-      `<span id="canvas-hint" aria-live="polite">${html(palette.length ? labels.ports : labels.keys)}</span>`}</figcaption>
+      `<span id="canvas-hint" aria-live="polite">${html(hint)}</span>`}</figcaption>
       ${fieldPlot ? '<div class="gravity-model">' : ""}
-      <div id="canvas-board" data-mode="${mode}" data-canvas-layout="aligned" data-any-object role="group" aria-labelledby="canvas-task" dir="ltr">
+      <div id="canvas-board" data-mode="${mode}" data-canvas-layout="capabilities" data-movable="${capabilities.move}" data-any-object role="group" aria-labelledby="canvas-task" dir="ltr">
         <svg class="canvas-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           ${mode === "field" ? '<defs><radialGradient id="gravity-halo"><stop stop-color="#f8ad61" stop-opacity=".38"/><stop offset="1" stop-color="#fdab77" stop-opacity="0"/></radialGradient></defs><g id="canvas-field-rings"><circle class="gravity-halo" r="52" fill="url(#gravity-halo)"/><circle r="10"/><circle r="20"/><circle r="40"/><circle r="60"/></g><path id="canvas-vector"/>' : ""}
           <path id="canvas-polygon"/><path id="canvas-grid"/></svg>
-        ${palette.length ? '<svg id="canvas-routes" class="canvas-lines" aria-hidden="true"><g id="canvas-edges"/><path id="canvas-preview"/></svg>' : ""}
+        ${hasRoutes ? '<svg id="canvas-routes" class="canvas-lines" aria-hidden="true"><g id="canvas-edges"/><path id="canvas-preview"/></svg>' : ""}
         <div id="canvas-nodes"></div></div>${fieldPlot ? gravityChart(fieldPlot) + "</div>" : ""}${icons}`,
     controls:
-      (palette.length ? `<div class="canvas-add"><select id="canvas-tool" aria-label="${html(labels.tool)}">${palette.map((type) =>
+      (palette.length ? `<div class="canvas-add"><select id="canvas-tool" aria-label="${html(labels.tool)}">${palette.map(type =>
         `<option value="${type}">${html(names[type])}</option>`).join("")}</select><button id="canvas-add" type="button">${svgIcon('<path d="M12 5v14M5 12h14"/>')}${html(labels.add)}</button></div>` : "") +
-      `<div class="canvas-actions">${mode === "flow" ? iconButton("packets", labels.pause, svgIcon('<path class="canvas-play" d="m9 5 10 7-10 7z"/><path class="canvas-pause" d="M9 6v12m6-12v12"/>'), true) : ""}` +
-      iconButton("reset", labels.reset, svgIcon('<path d="M3 11a9 9 0 1 1 3 7m-3-7V5m0 6h6"/>')) + `</div>`,
-    result: '<strong id="canvas-reading"></strong>',
-    steps: [
-      { action: "key", control: "canvas-node-0", key: arrow, verify: [{ target: "canvas-board", attribute: "data-first-position", expected: position }] },
-      { action: "click", control: "canvas-reset", verify: [{ target: "canvas-board", attribute: "data-first-position", expected: `${x},${y}` }] },
-    ],
-    mount: mountCanvas, data: { mode, nodes, links: links.map(([from, to, kind]) => [from, to, kind ?? (mode === "flow" ? "flow" : "line")]), palette, labels, names, fieldPlot },
+      (capabilities.label ? `<input id="canvas-label" type="text" maxlength="22" aria-label="Piece label" autocomplete="off" hidden>` : "") +
+      `<div class="canvas-actions">
+      ${capabilities.label ? iconButton("rename", labels.rename, svgIcon('<path d="m4 20 4-.8L20 7l-4-4L4 15zM13 6l4 4"/>'), 'aria-expanded="false" aria-controls="canvas-label" disabled') : ""}
+      ${capabilities.remove ? iconButton("remove", labels.remove, svgIcon('<path d="M3 6h18m-15 0 1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/>'), "disabled") : ""}
+      ${hasFlow ? iconButton("packets", labels.pause, svgIcon('<path class="canvas-play" d="m9 5 10 7-10 7z"/><path class="canvas-pause" d="M9 6v12m6-12v12"/>'), 'aria-pressed="false"') : ""}
+      ${iconButton("reset", labels.reset, svgIcon('<path d="M3 11a9 9 0 1 1 3 7m-3-7V5m0 6h6"/>'))}
+      ${goal ? '<button id="canvas-check" class="scene-action" type="button" data-any-primary>Check</button>' : ""}</div>`,
+    result: '<strong id="canvas-reading"></strong>' + (goal ? '<p id="canvas-feedback" hidden></p>' : ""),
+    steps: [...testSteps, { action: "click", control: "canvas-reset",
+      verify: [{ target: "canvas-board", attribute: "data-first-position", expected: `${x},${y}` }] }].slice(0, 4),
+    mount: mountCanvas, helper: canvasGoalReady, data: { mode, nodes, links: links.map(([from, to, kind]) =>
+      [from, to, kind ?? (mode === "flow" ? "flow" : "line")]), palette, labels, names, fieldPlot, edit: capabilities, goal, task },
     style: canvasStyle,
   };
 }
 
 const canvasStyle = `
-  html .recipe[data-scene-kind="canvas"] { inline-size:min(100%,42.5rem); margin-inline:auto; justify-self:center; }
-  html .recipe[data-scene-kind="canvas"]:has(#canvas-board[data-mode="triangle"]) { inline-size:min(100%,24rem); }
-  html .recipe[data-scene-kind="canvas"] > [data-any-figure] { padding:0; background:transparent; display:grid; gap:.55rem; }
+  html .recipe[data-scene-kind="canvas"] { inline-size:100%; min-inline-size:0; justify-self:start; }
+  html .recipe[data-scene-kind="canvas"]:has(#canvas-board[data-mode="triangle"]) #canvas-board { max-inline-size:25rem; }
+  html .recipe[data-scene-kind="canvas"] > [data-any-figure] { padding:0; background:transparent; display:grid; gap:var(--space-2); }
   .recipe #canvas-task { display:grid; gap:.08rem; color:var(--ink); font-size:.97rem; font-weight:750; }
-  .recipe #canvas-task span { color:var(--muted); font-size:.77rem; font-weight:580; min-block-size:2.05em; align-content:center; }
-  .recipe #canvas-board { position:relative; inline-size:100%; aspect-ratio:16/9; isolation:isolate; overflow:clip; border-radius:16px;
-    border:1px solid #cdd9e8; background:radial-gradient(circle,#8399b877 .65px,transparent .95px) 6px 6px / 16px 16px,
-      linear-gradient(130deg,#f8fbffba,#f2f9f845 68%,#f5f0fa80); }
+  .recipe #canvas-task span { color:var(--muted); font-size:.77rem; font-weight:580; margin-block-start:var(--space-1); }
+  .recipe #canvas-board { position:relative; inline-size:100%; aspect-ratio:16/9; isolation:isolate; overflow:clip; border-radius:var(--radius-control);
+    border:1px solid var(--soft-line); background:radial-gradient(circle,var(--line) .6px,transparent .9px) 6px 6px / 16px 16px,var(--stage); }
   .recipe #canvas-board:is([data-mode="triangle"],[data-mode="field"]) { aspect-ratio:1; background-size:10% 10%; }
   .recipe :is(.canvas-lines,#canvas-nodes) { position:absolute; inset:0; width:100%; height:100%; }
   .recipe .canvas-lines { pointer-events:none; }
@@ -500,10 +701,13 @@ const canvasStyle = `
   .recipe button.canvas-node { --piece:var(--disabled-fill); --piece-line:var(--brand-mist); --piece-ink:var(--primary-pressed);
     display:grid; justify-items:center; align-content:center; gap:.22rem;
     inline-size:100%; min-block-size:46px; padding:.42rem .15rem; border:1px solid var(--piece-line);
-    border-radius:var(--radius-control); background:linear-gradient(148deg,color-mix(in srgb, var(--surface-bright) 66%, transparent),transparent 62%),var(--piece); color:var(--piece-ink); cursor:grab;
-    touch-action:none; user-select:none; text-align:center; box-shadow:0 5px 12px color-mix(in srgb, var(--body-ink) 12%, transparent),inset 0 1px color-mix(in srgb, var(--surface-bright) 53%, transparent);
+    border-radius:var(--radius-control); background:var(--piece); color:var(--piece-ink); cursor:grab;
+    touch-action:none; user-select:none; text-align:center; box-shadow:0 2px 6px color-mix(in srgb, var(--body-ink) 10%, transparent);
     transition:box-shadow .16s, border-color .16s; }
-  .recipe .canvas-piece:is(:focus-within,:active,[data-destination]) { z-index:2; }
+  .recipe .canvas-piece:is(:focus-within,:active,[data-destination],[data-selected]) { z-index:2; }
+  .recipe .canvas-piece[data-selected] .canvas-node { outline:2px solid var(--focus); outline-offset:2px; }
+  .recipe [data-movable="false"] .canvas-node { touch-action:auto; cursor:pointer; }
+  .recipe .canvas-node[data-shape="text"] { --piece:var(--surface-bright); }
   .recipe button.canvas-node:active { cursor:grabbing; scale:1; }
   .recipe [data-linking] button.canvas-node { cursor:crosshair; }
   .recipe .canvas-piece[data-destination] .canvas-node { border-color:#5869dd; box-shadow:0 0 0 3px #506bdd25,0 6px 14px #33425a28; }
@@ -569,7 +773,10 @@ const canvasStyle = `
   .recipe .canvas-piece:has([data-shape="point"]) { inline-size:44px; }
   .recipe button.canvas-node[data-shape="point"] { min-block-size:44px; padding:0; }
   .recipe button.canvas-node[data-shape="point"] svg { inline-size:12px; }
-  .recipe .canvas-actions,.recipe .canvas-add { display:flex; flex-wrap:nowrap; align-items:center; gap:.36rem; }
+  .recipe .canvas-actions,.recipe .canvas-add { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+  .recipe #canvas-label { inline-size:min(12rem,100%); min-inline-size:0; }
+  .recipe #canvas-feedback { margin:var(--space-1) 0 0; font-size:.85rem; }
+  .recipe #canvas-hint:empty,.recipe #canvas-reading:empty { display:none; }
   .recipe .canvas-actions { margin-inline-start:auto; }
   .recipe .canvas-add svg,.recipe .canvas-icon-button svg { display:block; inline-size:17px; fill:none; stroke:currentColor; stroke-width:1.7;
     stroke-linejoin:round; stroke-linecap:round; }
@@ -581,9 +788,10 @@ const canvasStyle = `
   .recipe .canvas-add button { display:flex; align-items:center; gap:.28rem; border:1px solid var(--activity-line); background:var(--disabled-fill); color:var(--primary);
     padding:.38rem .66rem; font-size:.8rem; font-weight:760; }
   html .recipe[data-scene-kind="canvas"] > output { min-block-size:2.25rem; background:transparent; border:0; padding:.35rem .15rem; }
+  html .recipe[data-scene-kind="canvas"] > output:not(:has(#canvas-reading:not(:empty),#canvas-feedback:not([hidden]))) { display:none; }
   @media (max-width:500px) {
     .recipe #canvas-board:is([data-mode="flow"],[data-mode="layout"]) { aspect-ratio:4/3; }
-    .recipe #canvas-task span { min-block-size:2.8em; }
+    .recipe #canvas-board[data-mode="arrange"] { aspect-ratio:4/3; }
   }
   @media (pointer:coarse) { .recipe button.canvas-port { width:26px; height:42px; } }
   @media (prefers-reduced-motion:reduce) { .recipe .canvas-packet { display:none; } }

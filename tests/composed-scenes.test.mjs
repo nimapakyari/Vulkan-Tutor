@@ -1,9 +1,15 @@
 import { expect, test } from "vitest";
+import { learningSceneSchema } from "../shared/contracts/study.ts";
 import { readCourseLessonBlocks } from "../server/modules/generation/prompts.mjs";
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
+import { compileComposition } from "../server/modules/practice/recipeComposed.mjs";
 import { compileExpression } from "../server/modules/practice/sceneExpressions.mjs";
-import { evaluateExpression, initialState, movePad } from "../shared/practice/composedMath.mjs";
+import { evaluateExpression, initialState, jointFrame, movePad, rotateByQuaternion } from "../shared/practice/composedMath.mjs";
+import { resolveSceneGeometry } from "../shared/practice/composedGeometry.mjs";
+import { composedSceneSchema } from "../shared/contracts/composedScene.ts";
+
+import { polygonPlane } from "../shared/practice/composedSurfaces.mjs";
 
 const model = {
   v: 1, kind: "composed-scene", lang: "en", title: "Inspect a moving hinge",
@@ -21,6 +27,108 @@ const model = {
   tests: [{ control: "pose", action: "max", reading: 0, expect: 180 }],
 };
 
+const measurementScene = {
+  v: 1, kind: "composed-scene", lang: "en", title: "Measure a transformed outline", prompt: "Extend its horizontal side.",
+  controls: [{ type: "range", id: "reach", label: "Reach", min: 1, max: 2, start: 1 }],
+  marks: [
+    { id: "assembly", shape: "group", at: [4, 1, 1], size: [2, 3, 1], rotate: [0, 0, 90] },
+    { id: "edge", parent: "assembly", shape: "path", points: [[0, 0, 0], ["reach", 0, 0], ["reach", 1, 0]] },
+    { id: "panel", parent: "assembly", shape: "polygon", points: [[0, 0, 0], ["reach", 0, 0], ["reach", 1, 0], [0, 1, 0]] },
+  ],
+  measures: [
+    { id: "span", kind: "distance", anchors: [["edge", 0], ["edge", 1]], guide: true },
+    { id: "rise", kind: "delta", axis: "y", anchors: ["assembly", ["edge", 2]] },
+    { id: "corner", kind: "angle", anchors: [["edge", 0], ["edge", 1], ["edge", 2]] },
+    { id: "pathLength", kind: "length", mark: "edge" }, { id: "area", kind: "area", mark: "panel" },
+  ],
+  readings: [{ label: "Span", value: "span", precision: 0 }],
+  goal: { when: "abs(span - 4) < 0.001", success: "The span is 4.", hint: "Extend the outline." },
+  tests: [{ control: "reach", action: "max", reading: 0, expect: 4, passes: true }],
+};
+
+test("keeps descriptive measurement controls and a bounded compound goal in the authored scene", () => {
+  const scene = {
+    ...measurementScene,
+    controls: [
+      { ...measurementScene.controls[0], label: "Extend the working edge along the horizontal" },
+      { type: "choice", id: "reference", label: "Select the edge used as the reference",
+        options: [{ label: "Outer edge", value: 0 }, { label: "Inner edge", value: 1 }] },
+      { type: "choice", id: "alignment", label: "Set the alignment of the reference panel",
+        options: [{ label: "Align to the corner", value: 0 }, { label: "Align to the center", value: 1 }] },
+    ],
+    readings: [
+      { label: "Working edge span after the adjustment", value: "span", precision: 0 },
+      { label: "Difference from the requested geometry", value: "area - 12", precision: 0 },
+    ],
+    goal: {
+      when: "reference === 0 && alignment === 0 && abs(span - 4) <= 0.001 && abs(area - 12) <= 0.001 && abs(pathLength - 7) <= 0.001 && abs(corner - 90) <= 0.001",
+      success: measurementScene.goal.success,
+      hint: "Align the reference panel to the corner, then extend the working edge. Compare the span and area against their targets before you check the outline again.",
+    },
+  };
+  const source = [":::lesson 1", "Compare the measurements before checking the outline.", ":::scene 1 " + JSON.stringify(scene), ":::end"].join("\n");
+  const draft = readCourseLessonBlocks(source).get(1).scenes.get(1);
+  const activity = compileSceneRecipe(draft);
+  expect(() => checkTeachingScene(activity)).not.toThrow();
+  expect(activity.interaction.steps.filter(step => step.control === "composition-check").map(step => step.verify[0].expected))
+    .toEqual([scene.goal.success, scene.goal.hint]);
+  expect(() => checkTeachingScene({ ...activity, recipe: undefined })).toThrow(/36 words/);
+});
+
+test("the compiler and runtime measure transformed anchors and contours from identical shape data", () => {
+  const compiled = compileComposition(composedSceneSchema.parse(measurementScene));
+  const { values } = initialState(compiled.controls, compiled.localState);
+  values.reach = 2;
+  const { guides } = resolveSceneGeometry(compiled, values);
+  for (const [key, expected] of Object.entries({ span: 4, rise: 4, corner: 90, pathLength: 7, area: 12 })) {
+    expect(values[key]).toBeCloseTo(expected);
+  }
+  expect(guides[0].points[0]).toEqual([4, 1, 1]);
+  expect(guides[0].points[1][1]).toBeCloseTo(5);
+  expect(compiled.steps[0].verify[0].expected).toBe("4");
+  expect(compiled.steps[1].verify[0].expected).toBe("The span is 4.");
+  const directed = structuredClone(measurementScene);
+  directed.measures[2].axis = "z";
+  directed.measures[2].guide = true;
+  const withArc = resolveSceneGeometry(compileComposition(composedSceneSchema.parse(directed)), values);
+  expect(values.corner).toBeCloseTo(270);
+  const { arc } = withArc.guides.find(guide => guide.id === "corner");
+  expect(arc[0][1]).toBeLessThan(5);
+  expect(arc.at(-1)[0]).toBeLessThan(4);
+  expect(arc.at(-1)[1]).toBeCloseTo(5);
+});
+
+test("rejects unavailable measurement points and crossed outlines before publishing an activity", () => {
+  const missing = structuredClone(measurementScene);
+  missing.measures[0].anchors[0][1] = 4;
+  expect(() => compileSceneRecipe(missing)).toThrow(/existing mark or vertex/);
+  const crossing = structuredClone(measurementScene);
+  crossing.marks[2].points = [[0, 0, 0], [2, 1, 0], [0, 1, 0], [2, 0, 0]];
+  expect(() => compileSceneRecipe(crossing)).toThrow(/Measurement area is undefined/);
+  const circular = structuredClone(measurementScene);
+  circular.marks[1].points[1][0] = "span";
+  expect(() => compileSceneRecipe(circular)).toThrow(/Unknown scene value: span/);
+});
+
+test("measures the last sample of a dense curve without resampling the authored geometry", () => {
+  const compiled = compileComposition(composedSceneSchema.parse({
+    v: 1, kind: "composed-scene", lang: "en", title: "Measure a sampled curve", prompt: "Change the gradient.",
+    controls: [{ type: "range", id: "slope", label: "Gradient from the origin to the endpoint", start: 0, min: 0, max: 3 }],
+    marks: [{ id: "line", shape: "path", curve: { parameter: "t", from: 0, to: 1, samples: 96, at: ["t", "t * slope", 0] } }],
+    measures: [
+      { id: "span", kind: "distance", anchors: [["line", 0], ["line", 95]] },
+      { id: "length", kind: "length", mark: "line" },
+    ],
+    readings: [{ label: "Length", value: "length" }],
+    tests: [{ control: "slope", action: "max", reading: 0, expect: 3.2 }],
+  }));
+  const { values } = initialState(compiled.controls, compiled.localState);
+  values.slope = 3;
+  resolveSceneGeometry(compiled, values);
+  expect(values.span).toBeCloseTo(Math.sqrt(10));
+  expect(values.length).toBeCloseTo(values.span);
+});
+
 test("a composable recipe is accepted from a numbered lesson and measures a real rig angle", () => {
   const block = ":::lesson 1\nMove the hinge and compare the angle.\n:::scene 1 " + JSON.stringify(model) + "\n:::end";
   const recipe = readCourseLessonBlocks(block).get(1).scenes.get(1);
@@ -36,10 +144,38 @@ test("a composable recipe is accepted from a numbered lesson and measures a real
   expect(() => compileSceneRecipe(mistaken)).toThrow(/formula computes 180/);
 });
 
+test("generates transformed scale anchors and omits the repeated tick on a circular dial", () => {
+  const recipe = composedSceneSchema.parse({
+    v: 1, kind: "composed-scene", lang: "en", title: "Calibrate two scales", prompt: "Move the calibrated row.",
+    controls: [{ type: "range", id: "shift", label: "Shift", start: 0, min: 0, max: 2 }],
+    marks: [
+      { id: "origin", shape: "group", at: [3, 0, 0], rotate: [0, 0, 90] },
+      { id: "row", shape: "scale", parent: "origin", at: ["shift", 0, 0],
+        scale: { kind: "linear", from: 0, to: 10, step: 1, start: [0, 0, 0], end: [10, 0, 0] } },
+      { id: "dial", shape: "scale", scale: { kind: "radial", from: 0, to: 360, step: 5, radius: 2 } },
+    ],
+    measures: [{ id: "position", kind: "delta", axis: "y", anchors: ["origin", ["row", 7]] }],
+    readings: [{ label: "Position", value: "position", precision: 0 }],
+    tests: [{ control: "shift", action: "max", reading: 0, expect: 9 }],
+  });
+  const compiled = compileComposition(recipe);
+  const { values } = initialState(compiled.controls, compiled.localState);
+  values.shift = 2;
+  const { figures } = resolveSceneGeometry(compiled, values);
+  expect(values.position).toBeCloseTo(9);
+  expect(figures[1].scale.ticks[5]).toMatchObject({ label: "5", prominent: true });
+  expect(figures[2].scale.ticks).toHaveLength(72);
+  expect(figures[2].scale.ticks[0].point[1]).toBeCloseTo(2);
+  expect(() => compileComposition({ ...recipe, measures: [{
+    id: "position", kind: "distance", anchors: [["dial", 72], "origin"],
+  }] })).toThrow(/existing mark or vertex/);
+});
+
 test("interprets math and limits it to declared data", () => {
   const state = Object.assign(Object.create(null), { load: 5, time: 4 });
   const names = new Set(Object.keys(state));
   expect(evaluateExpression(compileExpression("load > 1 ? hypot(3, 4) + time : 0", names), state)).toBe(9);
+  expect(evaluateExpression(compileExpression("load == 5 && time != 5", names), state)).toBe(1);
   for (const expression of ["unknown + load", "load = 0", "Math.abs(load)", "time; load", "({x:load})",
     "sqrt(...[load])", "(() => load)()", "while (true) {}", "load.constructor", "load ** 2 ** 2 ** 2 ** 2 ** 2 ** 2 ** 2 ** 2 ** 2 ** 2 ** 2"]) {
     expect(() => compileExpression(expression, names)).toThrow();
@@ -104,5 +240,74 @@ test("authored scene identifiers accept underscores and visual node ids accept h
     readings: [{ label: "At x = 2", value: "2 * line_slope", precision: 0 }],
     tests: [{ control: "line_slope", action: "max", reading: 0, expect: 4 }],
   };
-  expect(compileSceneRecipe(shape).interaction.steps[0].control).toBe("composition-line_slope");
+  expect(compileSceneRecipe(shape).interaction.steps[0]).toMatchObject({ action: "click", control: "composition-line_slope-option-2" });
+  expect(compileSceneRecipe({ ...shape, playback: { control: "line_slope" } }).interaction.steps[0])
+    .toMatchObject({ action: "key", control: "composition-line_slope", key: "End" });
+});
+
+test("checks an interior range setting and triangulates a forward-facing plane in its own coordinates", () => {
+  const planar = [[-1, 3, -1], [1, 3, -1], [1, 3, 1], [-1, 3, 1]];
+  expect(polygonPlane(planar)).toEqual({ planar: true, coordinates: [[0, 0], [2, 0], [2, 2], [0, 2]] });
+  expect(polygonPlane([...planar.slice(0, 3), [-1, 3.2, 1]]).planar).toBe(false);
+  const scene = compileSceneRecipe({
+    v: 1, kind: "composed-scene", lang: "en", title: "Position a plane", view: "3d", extent: 5,
+    prompt: "Set the plane at height 3, then compare the neighboring height.",
+    controls: [{ type: "range", id: "h", label: "Height", min: 0, max: 5, start: 2 }],
+    marks: [{ id: "section", shape: "polygon", points: planar.map(([x, , z]) => [x, "h", z]) }],
+    readings: [{ label: "Height", value: "h", precision: 0 }],
+    goal: { when: "h == 3", success: "The plane reaches the target height.", hint: "Move the plane to the target." },
+    tests: [
+      { control: "h", action: "right", reading: 0, expect: 3, passes: true },
+      { control: "h", action: "value", value: 1, reading: 0, expect: 1, passes: false },
+    ],
+  });
+  expect(scene.interaction.steps).toMatchObject([
+    { key: "ArrowRight" }, { control: "composition-check" }, { key: "ArrowLeft", count: 2 }, { control: "composition-check" },
+  ]);
+});
+
+test("a rig anchor rotates its local axis along independently authored joints", () => {
+  const frame = jointFrame([0, 0, 0], [2, 0, 0]);
+  expect(frame.offset).toEqual([1, 0, 0]);
+  const along = rotateByQuaternion([0, 1, 0], frame.quaternion);
+  expect(along[0]).toBeCloseTo(1);
+  expect(along[1]).toBeCloseTo(0);
+  expect(jointFrame([0, 0, 0], [0, 0, 0])).toBeUndefined();
+});
+
+test("verifies the goal at more than two points without asking the model to rewrite a valid exercise", () => {
+  const draft = structuredClone(model);
+  draft.goal = { when: "angle >= 175", success: "The links line up.", hint: "Extend the moving link." };
+  draft.tests = [
+    { control: "pose", action: "max", reading: 0, expect: 180, passes: true },
+    { control: "pose", action: "min", reading: 0, expect: 90, passes: false },
+    { control: "pose", action: "value", value: .5, reading: 0, expect: 135, passes: false },
+  ];
+  const activity = compileSceneRecipe(draft);
+  expect(activity.interaction.steps).toHaveLength(6);
+  expect(learningSceneSchema.safeParse(activity.interaction).success).toBe(true);
+  expect(activity.interaction.steps.filter(step => step.control === "composition-check")).toHaveLength(3);
+  checkTeachingScene(activity);
+});
+
+test("uses a small physical scale and covers both sides of a goal through browser checks", () => {
+  const draft = {
+    v: 1, kind: "composed-scene", lang: "en", title: "Check a small gap", view: "3d", extent: .25,
+    prompt: "Set the spacer so the measured gap is 20 mm.",
+    controls: [{ type: "choice", id: "gap", label: "Spacing", options: [{ label: "15 mm", value: 15 }, { label: "20 mm", value: 20 }] }],
+    marks: [{ id: "spacer", shape: "box", size: [.1, "gap / 1000", .1] }],
+    readings: [{ label: "Gap", value: "gap", unit: "mm", precision: 0 }],
+    goal: { when: "gap == 20", success: "The gap is 20 mm.", hint: "Change the spacing." },
+    tests: [{ control: "gap", action: "option", option: 1, reading: 0, expect: 20 }],
+  };
+  const scene = compileSceneRecipe(draft);
+  expect(scene.interaction.steps.map(step => step.control)).toEqual([
+    "composition-gap-option-1", "composition-check", "composition-reset", "composition-check",
+  ]);
+  expect(scene.interaction.steps[0].action).toBe("click");
+  expect(scene.interaction.steps[1].verify[0].expected).toBe(draft.goal.success);
+  expect(scene.interaction.steps[3].verify[0].expected).toBe(draft.goal.hint);
+  for (const when of ["gap > 0", "gap < 0"]) {
+    expect(() => compileSceneRecipe({ ...draft, goal: { ...draft.goal, when } })).toThrow(/pass and fail/);
+  }
 });

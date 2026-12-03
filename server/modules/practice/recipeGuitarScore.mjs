@@ -1,5 +1,5 @@
 import { midiPitch, standardTuning } from "../../../shared/practice/fretboard.ts";
-import { createPluckPlayer } from "./fretboardAudio.mjs";
+import { createPluckPlayer } from "../../../shared/practice/pluckPlayer.mjs";
 import { html, playbackButton } from "./recipeVisuals.mjs";
 
 const writtenNames = ["c", "c#", "d", "eb", "e", "f", "f#", "g", "g#", "a", "bb", "b"];

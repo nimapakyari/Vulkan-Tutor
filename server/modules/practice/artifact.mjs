@@ -102,9 +102,12 @@ export function checkTeachingScene(activity) {
   const measuredIds = new Set();
   const normalize = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
   const sceneTitle = normalize(activity.title ?? "");
+  const typedControls = activity.recipe?.kind === "composed-scene";
   const visibleText = (node) => node.nodeName === "#text" ? node.value :
     (node.childNodes ?? []).map(visibleText).join("");
   function inspect(node, insideFigure = false, insideResult = false) {
+    // The recipe bounds each label and the renderer groups them into responsive controls.
+    if (typedControls && node === controls[0]) return "";
     const figure = insideFigure || node === figures[0];
     const result = insideResult || node === results[0];
     if (figure && (["svg", "canvas", "img", "video"].includes(node.tagName) ||

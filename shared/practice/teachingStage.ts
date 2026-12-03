@@ -1,8 +1,9 @@
 /* Shared by the lesson frame and the offline verifier. */
 export const teachingStage = `
+  :root { --scene-control-gap:var(--space-3); --scene-control-row-gap:var(--space-2); }
   [data-any-scene] {
     --scene-active:var(--primary); --scene-compare:var(--notice-ink); --scene-quiet:var(--muted);
-    --scene-gap:var(--space-3); --scene-control-gap:var(--space-2);
+    --scene-gap:var(--space-3);
     display:grid; gap:var(--scene-gap); min-inline-size:0; max-inline-size:100%; color:var(--ink); line-height:1.4;
   }
   [data-any-scene] > p { margin:0; color:var(--body-ink); font-size:.875rem; }
@@ -15,7 +16,7 @@ export const teachingStage = `
   }
   [data-any-scene] > [data-any-figure] figcaption { color:var(--muted); font-size:.8rem; margin-block-start:.4rem; }
   [data-any-scene] > [data-any-controls] {
-    display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-gap); min-inline-size:0;
+    display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
     border-radius:var(--practice-control-radius); min-block-size:var(--control-size); max-inline-size:100%; box-shadow:none;

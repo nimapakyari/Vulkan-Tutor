@@ -1,23 +1,23 @@
 import { parse } from "acorn";
 
-const binary = new Set(["+", "-", "*", "/", "%", "**", "<", "<=", ">", ">=", "===", "!==", "&&", "||"]);
+const binary = new Set(["+", "-", "*", "/", "%", "**", "<", "<=", ">", ">=", "===", "!==", "==", "!=", "&&", "||"]);
 const arity = new Map([
   ["abs", 1], ["round", 1], ["floor", 1], ["ceil", 1], ["sqrt", 1], ["sin", 1], ["cos", 1],
   ["min", 2], ["max", 2], ["hypot", 2], ["atan2", 2], ["clamp", 3], ["mix", 3],
 ]);
 
 // Compile just one expression to data. Nothing from this AST is executed as JavaScript.
-export function compileExpression(source, names) {
+export function compileExpression(source, names, { maxNodes = 36, maxDepth = 10 } = {}) {
   if (typeof source === "number") return source;
   const program = parse(source, { ecmaVersion: 2022 });
   if (program.body.length !== 1 || program.body[0].type !== "ExpressionStatement") {
     throw new Error("Write one expression such as speed * time.");
   }
-  let remaining = 36;
+  let remaining = maxNodes;
   return compile(program.body[0].expression, 0);
 
   function compile(node, depth) {
-    if (--remaining < 0 || depth > 10) throw new Error("Split the expression into shorter derived readings.");
+    if (--remaining < 0 || depth > maxDepth) throw new Error("Use a shorter arithmetic expression.");
     const child = expression => compile(expression, depth + 1);
     switch (node.type) {
       case "Literal":
@@ -34,7 +34,11 @@ export function compileExpression(source, names) {
         break;
       case "BinaryExpression":
       case "LogicalExpression":
-        if (binary.has(node.operator)) return [node.operator, child(node.left), child(node.right)];
+        if (binary.has(node.operator)) {
+          // Scene operands are numeric. Both spellings use the same strict comparison.
+          const op = node.operator === "==" ? "===" : node.operator === "!=" ? "!==" : node.operator;
+          return [op, child(node.left), child(node.right)];
+        }
         break;
       case "ConditionalExpression":
         return ["if", child(node.test), child(node.consequent), child(node.alternate)];

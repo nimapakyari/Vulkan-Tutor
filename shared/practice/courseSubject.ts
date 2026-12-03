@@ -8,7 +8,7 @@ const topics: [CourseSubject, RegExp][] = [
   ["astronomy", /\b(?:astronom\w*|cosmolog\w*|solar system|exoplanet\w*|galax\w*|black holes?|planet\w*|orbit(?:al)?|kepler)\b/iu],
   ["arts", /\b(?:ui|ux|hci|interaction design|graphic design|human.computer interaction|usability|typography|colou?r systems?|colou?r contrast|contrast\b.{0,30}\bcolou?r)\b/iu],
   ["engineering", /\b(?:engineer\w*|electronic\w*|circuits?|arduino|robotics|microcontroller\w*|signal processing|transistor\w*)\b/iu],
-  ["computing", /\b(?:comput\w*|coding|programming|code|algorithms?|python|javascript|typescript|html|css|sql|rust|system design|data structures?|binary search|operating systems?|web development)\b/iu],
+  ["computing", /\b(?:comput\w*|coding|program(?:s|ming|matic)?|debug(?:s|ged|ging|ger)?|apis?|code|algorithms?|python|javascript|typescript|html|css|sql|rust|system design|data structures?|binary search|operating systems?|web development)\b/iu],
   ["mathematics", /\b(?:math\w*|calcul\w*|algebra|geometry|statistics|probability|trigonometry|linear equations?|integration|logarithms?)\b/iu],
   ["physics", /\b(?:physic\w*|quantum|optics|mechanics|thermodynamics|relativity|gravity|refraction|magnet\w*|waves)\b/iu],
   ["arts", /\b(?:art|arts|paint\w*|drawing|illustrat\w*|design|colou?r theory|photograph\w*|sculpt\w*|typography|animation)\b/iu],

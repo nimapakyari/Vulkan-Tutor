@@ -88,6 +88,18 @@ const canvasNode = z.tuple([text(22), z.enum(canvasTools), z.number().int().min(
   z.enum(["mint", "iris", "peach", "sky", "stone"]).optional()]);
 const canvasLink = z.tuple([z.number().int().min(0).max(7), z.number().int().min(0).max(7),
   z.enum(["flow", "line"]).optional()]);
+const markCheckpoint = z.object({
+  index: z.number().int().min(0).max(7), reason: text(165), retry: text(115),
+});
+const canvasPiece = z.union([z.number().int().min(0).max(7), z.enum(canvasTools)]);
+const canvasGoalRule = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("link"), from: canvasPiece, to: canvasPiece, present: z.boolean().default(true) }),
+  z.object({ op: z.literal("align"), a: canvasPiece, b: canvasPiece, axis: z.enum(["x", "y"]), tolerance: z.number().int().min(1).max(20).default(3) }),
+  z.object({ op: z.literal("place"), piece: canvasPiece, at: z.tuple([z.number().int().min(16).max(84), z.number().int().min(13).max(87)]),
+    tolerance: z.number().int().min(1).max(20).default(5) }),
+  z.object({ op: z.literal("count"), shape: z.enum(canvasTools), count: z.number().int().min(0).max(10) }),
+  z.object({ op: z.literal("quantity"), min: z.number().min(0).max(500), max: z.number().min(0).max(500) }).refine(({ min, max }) => min < max),
+]);
 const registerContext = z.object({ person: text(28), relationship: text(36), cue: text(76), sample: text(190), why: text(125) });
 
 // A layer has a 100 × 100 local drawing space inside the 200 × 120 stage.
@@ -120,15 +132,19 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
   adjust: z.object({ layer: layerIndex, label: text(26), property: z.enum(["angle", "dx", "dy", "width", "height"]),
     range: z.tuple([offset, offset]).refine(([lo, hi]) => lo <= 0 && hi >= 0 && hi > lo && Number.isInteger(lo) && Number.isInteger(hi)),
   }).optional(),
-  pitches: z.array(z.object({ layer: layerIndex, midi: z.number().int().min(0).max(127) })).min(2).max(12).optional(),
+  pitches: z.array(z.object({ layer: layerIndex, midi: z.number().int().min(0).max(127), label: text(24).optional() })).min(2).max(12).optional(),
+  phrase: z.object({ notes: z.array(z.number().int().min(0).max(11)).min(3).max(8), beatMs: z.number().int().min(220).max(1000).default(550),
+    reason: text(125), retry: text(115) }).optional(),
   spots: z.array(z.object({ layer: layerIndex, label: text(36), finding: text(220) })).min(2).max(6).optional(),
   mix: z.object({ layer: layerIndex, unit: text(8), target: z.array(z.number().int().nonnegative().max(500)).min(2).max(4).optional(), parts: z.array(z.object({
     name: text(22), color: hex, max: z.number().int().positive().max(500), start: z.number().int().nonnegative(),
   }).refine((p) => p.start <= p.max)).min(2).max(4) }).optional(),
   frames: z.array(z.object({ name: text(36), note: text(220), poses: z.array(pose).max(12) })).min(2).max(8).optional(),
-}).refine(({ layers, mix, frames, adjust, spots, pitches, shapeEdit, pathEdit }) => {
+}).refine(({ layers, mix, frames, adjust, spots, pitches, phrase, shapeEdit, pathEdit }) => {
   if (pitches) return !shapeEdit && !pathEdit && !spots && !mix && !frames && !adjust &&
-    pitches.every(({ layer }) => layer < layers.length) && new Set(pitches.map(p => p.layer)).size === pitches.length;
+    pitches.every(({ layer }) => layer < layers.length) && new Set(pitches.map(p => p.layer)).size === pitches.length &&
+    (!phrase || (new Set(phrase.notes).size > 1 && phrase.notes.every(index => index < pitches.length)));
+  if (phrase) return false;
   if (pathEdit) {
     const { segments, handles, layer, landmarks = [] } = pathEdit;
     return !shapeEdit && !adjust && !spots && !mix && !frames && layers[layer]?.shape === "panel" &&
@@ -157,9 +173,10 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   composedSceneSchema,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
-    axes: z.tuple([text(32), text(32)]),
+    axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),
     marks: z.array(z.object({ label: text(36), x: number, y: number, detail: text(130) })).min(2).max(8),
-  }).refine(({ marks, view }) => new Set(marks.map(mark => words(mark.label))).size === marks.length &&
+  }).refine(({ marks, view, checkpoint }) => new Set(marks.map(mark => words(mark.label))).size === marks.length &&
+    (!checkpoint || checkpoint.index < marks.length) &&
     (view === "rank" ? marks.every(mark => mark.y >= 0) && marks.some(mark => mark.y > 0) :
       view !== "range" || marks.every(mark => mark.x <= mark.y)), "Give each mark a distinct name and use valid range endpoints."),
   z.object({ ...common, kind: z.literal("timeline-lab"), prompt: text(120),
@@ -188,9 +205,10 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     "Include a sentence or audio cue, and keep an accepted answer in a distinct word bank.")).min(1).max(4),
   }),
   z.object({ ...common, kind: z.literal("inspect-lab"), prompt: text(120),
-    image: z.literal("bedroom").optional(), diagram: objects.optional(),
+    image: z.literal("bedroom").optional(), diagram: objects.optional(), checkpoint: markCheckpoint.optional(),
     pins: z.array(z.object({ at: point, label: text(38), observation: text(155), interpretation: text(155) })).min(2).max(6),
-  }).refine(({ image, diagram, pins }) => Boolean(image) !== Boolean(diagram) &&
+  }).refine(({ image, diagram, pins, checkpoint }) => Boolean(image) !== Boolean(diagram) &&
+    (!checkpoint || checkpoint.index < pins.length) &&
     new Set(pins.map(pin => words(pin.label))).size === pins.length &&
     new Set(pins.map(pin => pin.at.join())).size === pins.length, "Choose one image or diagram and use distinct locations and labels."),
   z.object({ ...common, kind: z.literal("parameter-lab"), prompt: text(120),
@@ -224,26 +242,46 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   }).refine(({ pieces, order }) => new Set(pieces.map(words)).size === pieces.length && new Set(order).size === order.length &&
     order.every(index => index < pieces.length), "Use distinct pieces and valid indices for the correct order."),
   z.object({ ...common, kind: z.literal("decision-lab"), prompt: text(170),
-    nodes: z.array(z.object({ title: text(48), evidence: text(380), outcomes: z.array(z.object({ label: text(48),
+    nodes: z.array(z.object({ title: text(48), evidence: text(380), visual: objects.optional(), success: z.boolean().optional(), outcomes: z.array(z.object({ label: text(48),
       next: z.number().int().min(1).max(6), why: text(150) })).min(2).max(4).optional() })).min(3).max(7),
   }).refine(({ nodes }) => {
     const reached = new Set([0]);
-    return Boolean(nodes[0].outcomes) && nodes.every(({ outcomes }, index) => reached.has(index) && (!outcomes ||
+    const scored = nodes.some(node => node.success !== undefined);
+    return Boolean(nodes[0].outcomes) &&
+      (!scored || (nodes.some(node => node.success === true) && nodes.some(node => node.success === false))) &&
+      nodes.every(({ outcomes, success }, index) => reached.has(index) && (outcomes ? success === undefined : !scored || success !== undefined) && (!outcomes ||
       new Set(outcomes.map(choice => words(choice.label))).size === outcomes.length &&
       new Set(outcomes.map(choice => choice.next)).size === outcomes.length && outcomes.every(({ next }) => {
         reached.add(next);
         return next > index && next < nodes.length;
       })));
   }, "Make each decision lead forward to a different reachable node."),
-  z.object({ ...common, kind: z.literal("canvas"), mode: z.enum(["flow", "layout", "triangle", "field"]),
+  z.object({ ...common, kind: z.literal("canvas"), mode: z.enum(["arrange", "flow", "layout", "triangle", "field"]),
     task: text(115), nodes: z.array(canvasNode).min(2).max(8), links: z.array(canvasLink).max(12).optional(),
     tools: z.array(z.enum(canvasTools)).min(1).max(8).optional(),
-  }).refine(({ mode, nodes, links = [], tools = [] }) => new Set(nodes.map(([label]) => label.toLocaleLowerCase())).size === nodes.length &&
-    new Set(links.map(([from, to]) => `${from}:${to}`)).size === links.length && new Set(tools).size === tools.length &&
-    links.every(([from, to]) => from !== to && from < nodes.length && to < nodes.length) &&
-    (mode !== "triangle" || (nodes.length === 3 && nodes.every(([, tool]) => tool === "point") && !links.length && !tools.length)) &&
-    (mode !== "field" || (nodes.length === 2 && !links.length && !tools.length && nodes[0].slice(2, 4).join() !== nodes[1].slice(2, 4).join())),
-  "Use distinct labels and tools, and unique directed links between existing nodes. Triangle requires three points; field requires two separate bodies. Both omit links and tools."),
+    edit: z.object({ move: z.boolean().default(true), connect: z.boolean().default(false), remove: z.boolean().default(false),
+      label: z.boolean().default(false), add: z.array(z.enum(canvasTools)).min(1).max(8).optional() }).optional(),
+    goal: z.object({ rules: z.array(canvasGoalRule).min(1).max(5), success: text(155), hint: text(150) }).optional(),
+  }).refine(({ mode, nodes, links = [], tools = [], edit, goal }) => {
+    const geometric = mode === "triangle" || mode === "field";
+    const palette = edit?.add ?? tools;
+    const validPiece = (piece: number | string) => typeof piece === "number" ? piece < nodes.length
+      : nodes.some(([, shape]) => shape === piece) || palette.includes(piece as typeof canvasTools[number]);
+    return new Set(nodes.map(([label]) => label.toLocaleLowerCase())).size === nodes.length &&
+      new Set(links.map(([from, to]) => `${from}:${to}`)).size === links.length && new Set(palette).size === palette.length &&
+      !(edit && tools.length) && links.every(([from, to]) => from !== to && from < nodes.length && to < nodes.length) &&
+      (mode !== "triangle" || (nodes.length === 3 && nodes.every(([, tool]) => tool === "point"))) &&
+      (mode !== "field" || (nodes.length === 2 && nodes[0].slice(2, 4).join() !== nodes[1].slice(2, 4).join())) &&
+      (!geometric || (!links.length && !palette.length && !edit?.connect && !edit?.remove && edit?.move !== false)) &&
+      (!goal || (edit?.move !== false || edit.connect || edit.remove || palette.length) && goal.rules.every(rule => {
+        if (rule.op === "quantity") return geometric;
+        if (rule.op === "count") return true;
+        if (rule.op === "place") return validPiece(rule.piece);
+        if (rule.op === "link") return validPiece(rule.from) && validPiece(rule.to) &&
+          (rule.from !== rule.to || typeof rule.from === "string");
+        return validPiece(rule.a) && validPiece(rule.b) && (rule.a !== rule.b || typeof rule.a === "string");
+      }));
+  }, "Use distinct labels, valid references and a unique palette. Geometry requires movable points and fixed topology. Put the available edit operations in edit."),
   z.object({ ...common, kind: z.literal("register-shift"), situation: text(85), intent: text(100), exampleLang: language,
     contexts: z.tuple([registerContext, registerContext]),
   }).refine(({ contexts: [a, b] }) => words(a.person) !== words(b.person) && words(a.sample) !== words(b.sample),

@@ -32,7 +32,8 @@ export function CourseOptionsPanel({ options, onChange, disabled = false }: {
     </div>
     <label className="course-research-option">
       <Globe2 size={19} aria-hidden="true" /><span>Search the web</span>
-      <input className="settings-switch" type="checkbox" role="switch" checked={options.research !== false} disabled={disabled}
+      <input className="settings-switch" type="checkbox" role="switch" aria-description="Find extra references. Public links in your request are read separately."
+        checked={options.research !== false} disabled={disabled}
         onChange={(event) => onChange({ ...options, research: event.target.checked })} />
     </label>
   </div>;

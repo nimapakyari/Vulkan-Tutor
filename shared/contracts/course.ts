@@ -2,16 +2,18 @@ import { z } from "zod";
 import { maxLessonScenes } from "../practice/slots.ts";
 import { sceneRecipeSchema, studioPresets } from "./scene.ts";
 
-export const maxCourseLessons = 40;
+export const maxCourseChapters = 20;
+export const maxChapterLessons = 20;
+export const maxCourseLessons = maxCourseChapters * maxChapterLessons;
 
 export const courseSubjects = ["computing", "ai", "language", "mathematics", "physics", "engineering", "astronomy", "music", "arts", "humanities"] as const;
 export type CourseSubject = typeof courseSubjects[number];
 
 export const courseSizes = {
   auto: { label: "Auto", min: 1, max: maxCourseLessons },
-  short: { label: "Short", min: 1, max: 3 },
-  standard: { label: "Standard", min: 5, max: 8 },
-  deep: { label: "In depth", min: 9, max: maxCourseLessons },
+  short: { label: "Short", min: 1, max: 5 },
+  standard: { label: "Standard", min: 5, max: 15 },
+  deep: { label: "Complete", min: 1, max: maxCourseLessons },
 } as const;
 
 export const modelSelectionSchema = z.object({
@@ -54,6 +56,8 @@ export const scenePlanSchema = z.object({
 const outlineLessonSchema = z.object({
   title: z.string().trim().min(1).max(200),
   objective: z.string().trim().min(1).max(400),
+  deferred: z.literal(true).optional(),
+  deferredTitle: z.literal(true).optional(),
   practiceBrief: z.string().trim().max(1200).default(""),
   scenePlan: scenePlanSchema.optional(),
   nextStep: z.string().trim().min(1).max(400).optional(),
@@ -80,6 +84,12 @@ export const courseReferenceSchema = z.object({
   title: z.string().trim().min(1).max(180),
   url: z.url({ protocol: /^https$/ }).max(700),
   excerpt: z.string().trim().min(1).max(780),
+  supplied: z.literal(true).optional(),
+  sections: z.array(z.string().trim().min(1).max(120)).max(18).optional(),
+  passages: z.array(z.object({
+    heading: z.string().trim().max(120),
+    text: z.string().trim().min(1).max(440),
+  })).max(8).optional(),
   image: z.object({
     source: z.union([z.literal("bedroom"), z.url({ protocol: /^https$/ }).max(900).refine(
       (value) => new URL(value).hostname === "upload.wikimedia.org" && /\.(jpe?g|png|webp)$/i.test(new URL(value).pathname))]),
@@ -93,19 +103,55 @@ export const courseResearchSchema = z.object({
   requests: z.number().int().nonnegative(),
   bytes: z.number().int().nonnegative(),
   cached: z.boolean(),
+  unavailable: z.array(z.string().max(253)).max(3).optional(),
 });
+const chapterSchema = z.object({
+  title: z.string().trim().min(1).max(95),
+  objective: z.string().trim().min(1).max(320),
+  lessonCount: z.number().int().min(1).max(maxChapterLessons),
+});
+export const courseChaptersSchema = z.array(chapterSchema).min(1).max(maxCourseChapters);
+const followUpsSchema = z.array(z.object({
+  title: z.string().trim().min(1).max(64),
+  goal: z.string().trim().min(1).max(155),
+})).min(1).max(2).refine(items =>
+  new Set(items.map(({ title }) => title.normalize("NFKC").toLowerCase())).size === items.length &&
+  new Set(items.map(({ goal }) => goal.normalize("NFKC").toLowerCase())).size === items.length,
+"Offer distinct follow-up courses.").optional().catch(undefined);
+export const chapterBuildRequestSchema = z.object({
+  start: z.number().int().min(0).max(maxCourseLessons - 1),
+  instruction: z.string().trim().max(1800).default(""),
+});
+export const chapterRefinementSchema = z.object({
+  followUps: followUpsSchema,
+  directions: z.array(z.object({
+    scope: z.enum(["chapter", "remaining", "later"]),
+    text: z.string().trim().min(1).max(1800),
+  })).max(8),
+  path: z.discriminatedUnion("scope", [
+    z.object({ scope: z.literal("chapter"), chapters: z.tuple([chapterSchema]) }),
+    z.object({ scope: z.literal("remaining"), chapters: courseChaptersSchema }),
+    z.object({ scope: z.literal("later"), chapters: z.array(chapterSchema).max(maxCourseChapters - 1) }),
+  ]).optional(),
+}).refine(({ directions, path }) => directions.length > 0 || path, "Provide at least one teaching instruction or a new chapter path.");
 
 export const outlineSchema = z.object({
   title: z.string().trim().min(1).max(95),
   goal: z.string().trim().min(1).max(600),
   subject: z.enum(courseSubjects).optional(),
+  chapters: courseChaptersSchema.optional(),
+  followUps: followUpsSchema,
   lessons: z.array(outlineLessonSchema).min(1).max(courseSizes.auto.max).refine((lessons) =>
     new Set(lessons.map(({ title }) => title.normalize("NFKC").toLowerCase())).size === lessons.length,
   "Lesson titles must be distinct."),
   memory: z.array(z.unknown()).max(3).optional().catch([]),
   references: z.array(courseReferenceSchema).max(4).optional(),
   research: courseResearchSchema.optional(),
-});
+}).refine(({ chapters, lessons }) => {
+  if (lessons.some(lesson => lesson.deferredTitle && !lesson.deferred)) return false;
+  if (!chapters) return lessons.every(lesson => !lesson.deferred);
+  return chapters.reduce((total, chapter) => total + chapter.lessonCount, 0) === lessons.length;
+}, { path: ["chapters"], message: "Chapter lengths must cover the lessons in order." });
 
 const courseBriefSchema = z.object({
   question: z.string().trim().min(1).max(3500),
@@ -123,7 +169,8 @@ export const coursePlanRequestSchema = courseBriefSchema.extend({
   }).optional(),
 });
 
-const revisionLessonIds = z.array(z.string().min(1).max(200)).min(1).max(maxCourseLessons);
+export const maxRevisionLessons = 40;
+const revisionLessonIds = z.array(z.string().min(1).max(200)).min(1).max(maxRevisionLessons);
 const revisionInstruction = z.string().trim().min(1).max(1800);
 export const courseRevisionPreviewSchema = z.object({
   instruction: revisionInstruction,
@@ -134,12 +181,12 @@ export const courseRevisionApplySchema = z.object({
   instruction: revisionInstruction,
   plan: outlineSchema,
   targets: z.array(z.object({ id: z.string().min(1).max(200), version: z.string().regex(/^[a-f0-9]{20}$/) }))
-    .min(1).max(maxCourseLessons).refine((items) => new Set(items.map(({ id }) => id)).size === items.length),
+    .min(1).max(maxRevisionLessons).refine((items) => new Set(items.map(({ id }) => id)).size === items.length),
 }).refine(({ plan, targets }) => plan.lessons.length === targets.length);
 export type CourseRevisionProposal = { plan: CourseOutline; targets: z.infer<typeof courseRevisionApplySchema>["targets"] };
 
 export const quizDifficulties = ["review", "standard", "challenge", "progressive"] as const;
-export const quizFormats = ["mixed", "choice", "fill"] as const;
+export const quizFormats = ["mixed", "choice", "fill", "multiple", "order", "match", "numeric", "explain"] as const;
 export const maxQuizQuestions = 24;
 export const defaultQuizOptions = { questionCount: 8, difficulty: "challenge", format: "mixed" } as const;
 export const quizOptionsSchema = z.object({

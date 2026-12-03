@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { migrateCourses, migrateCurriculum } from "./legacyMigrations.mjs";
-import { createCourseBuildStore, initializeCourseBuilds, pacedBuildWaiting } from "./courseBuilds.mjs";
+import { createCourseBuildStore, initializeCourseBuilds, pacedBuildWaiting, stagedChapterBuild } from "./courseBuilds.mjs";
 import { migrateStudyFeatures } from "./migrations.mjs";
 import { createSavedRepository, lessonVersion } from "./saved.mjs";
 import { createSourceRepository } from "./sources.mjs";
@@ -90,9 +90,11 @@ export function createStore(path) {
     "(SELECT id FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS latestLessonId, " +
     "(SELECT next_step FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS nextStep," +
     `b.id AS buildId,CASE WHEN ${pacedBuildWaiting} THEN 'waiting' ELSE b.state END AS buildState,` +
-    "b.message AS buildMessage,b.ready AS buildReady, " +
+    `CASE WHEN ${pacedBuildWaiting} AND ${stagedChapterBuild}
+      THEN 'Ready to build' ELSE b.message END AS buildMessage,b.ready AS buildReady, ` +
     "CASE WHEN b.paced=1 THEN b.practice_ready END AS buildSettled, " +
     "b.finish_in_background AS buildFinishing, " +
+    `CASE WHEN NOT b.finish_in_background AND ${stagedChapterBuild} THEN 1 END AS buildChapterMode, ` +
     "CASE WHEN json_type(b.options,'$.revision')='array' THEN 'revision' END AS buildKind, " +
     "CASE WHEN b.outline<>'' THEN json_array_length(b.outline,'$.lessons') END AS buildTotal";
   const courseRows = "SELECT " + courseColumns + " FROM courses c LEFT JOIN course_builds b ON b.id=" +
@@ -108,13 +110,13 @@ export function createStore(path) {
     db.prepare(`DELETE FROM ${table} WHERE course_id=? OR course_id IN (SELECT id FROM course_aliases WHERE course_id=?)`));
   const deleteAliases = db.prepare("DELETE FROM course_aliases WHERE course_id=?");
   const deleteCourse = db.prepare("DELETE FROM courses WHERE id=?");
-  const selectLessons = db.prepare("SELECT id,question,title,objective,created,completed,next_step AS nextStep,course_id AS courseId FROM lessons WHERE course_id=? ORDER BY rowid DESC");
+  const selectLessons = db.prepare("SELECT id,question,title,objective,created,completed,chapter,next_step AS nextStep,course_id AS courseId FROM lessons WHERE course_id=? ORDER BY rowid DESC");
   const selectRecentLessonTitles = db.prepare("SELECT title FROM lessons WHERE course_id=? ORDER BY rowid DESC LIMIT 4");
-  const selectLesson = db.prepare("SELECT id,question,title,body,activities,objective,practice_brief AS practiceBrief,scene_plan AS scenePlan,created,completed,course_id AS courseId,previous_id AS previousId,next_step AS nextStep FROM lessons WHERE id=?");
+  const selectLesson = db.prepare("SELECT id,question,title,body,activities,objective,practice_brief AS practiceBrief,scene_plan AS scenePlan,created,completed,chapter,course_id AS courseId,previous_id AS previousId,next_step AS nextStep FROM lessons WHERE id=?");
   const lessonPosition = db.prepare("SELECT count(*) AS position FROM lessons WHERE course_id=? AND rowid <= (SELECT rowid FROM lessons WHERE id=? AND course_id=?)");
   const markCompletion = db.prepare("UPDATE lessons SET completed=? WHERE id=?");
   const selectLatest = db.prepare("SELECT id FROM lessons WHERE course_id=? ORDER BY rowid DESC LIMIT 1");
-  const insertLesson = db.prepare("INSERT INTO lessons (id,question,title,body,activities,course_id,previous_id,next_step,objective,practice_brief,scene_plan) VALUES(?,?,?,?,?,?,?,?,?,?,?)");
+  const insertLesson = db.prepare("INSERT INTO lessons (id,question,title,body,activities,course_id,previous_id,next_step,objective,practice_brief,scene_plan,chapter) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
   const insertRevisionDraft = db.prepare("INSERT INTO course_revision_drafts (build_id,position,lesson) VALUES (?,?,?)");
   const revisionDrafts = db.prepare("SELECT lesson FROM course_revision_drafts WHERE build_id=? ORDER BY position");
   const clearRevisionDrafts = db.prepare("DELETE FROM course_revision_drafts WHERE build_id=?");
@@ -134,7 +136,7 @@ export function createStore(path) {
     "ON CONFLICT(course_id,lesson_numbers) DO UPDATE SET lesson_id=excluded.lesson_id,artifact=excluded.artifact,updated=excluded.updated," +
     "question_count=excluded.question_count,difficulty=excluded.difficulty,format=excluded.format,instruction=excluded.instruction");
   const writeResume = db.prepare("UPDATE courses SET resume_lesson_id=? WHERE id=? AND EXISTS (SELECT 1 FROM lessons WHERE id=? AND course_id=?)");
-  const questionColumns = "id,question,answer,created,exercise,json_extract(practice,'$.state') AS practiceState";
+  const questionColumns = "id,question,answer,created,exercise,saved_heading AS savedHeading,json_extract(practice,'$.state') AS practiceState";
   const selectQuestions = db.prepare(`SELECT ${questionColumns} FROM lesson_questions WHERE lesson_id=? ORDER BY rowid DESC LIMIT ?`);
   const pastConversation = db.prepare(`SELECT l.title, q.question, q.answer
     FROM lesson_questions q JOIN lessons l ON l.id=q.lesson_id
@@ -142,7 +144,7 @@ export function createStore(path) {
   const selectQuestion = db.prepare(`SELECT ${questionColumns},practice FROM lesson_questions WHERE lesson_id=? AND id=?`);
   const writeQuestionPractice = db.prepare("UPDATE lesson_questions SET practice=? WHERE lesson_id=? AND id=?");
   const findQuestionActivity = db.prepare("SELECT practice FROM lesson_questions WHERE lesson_id=? AND json_extract(practice,'$.activity.id')=?");
-  const insertQuestion = db.prepare("INSERT INTO lesson_questions(id,lesson_id,question,answer,created,exercise) VALUES(?,?,?,?,?,?)");
+  const insertQuestion = db.prepare("INSERT INTO lesson_questions(id,lesson_id,question,answer,created,exercise,saved_heading) VALUES(?,?,?,?,?,?,?)");
   const insertNote = db.prepare("INSERT INTO course_notes (course_id,kind,note,evidence) VALUES (?,?,?,?) ON CONFLICT(course_id,kind,note) DO UPDATE SET evidence=excluded.evidence, updated=datetime('now')");
   const insertAttempt = db.prepare("INSERT INTO attempts (lesson,course_id,skill,question,answer,expected,correct,help,misconception,activity_id) VALUES(?,?,?,?,?,?,?,?,?,?)");
   const selectNotes = db.prepare("SELECT id,kind,note,evidence FROM course_notes WHERE course_id=? ORDER BY updated DESC,id DESC LIMIT 100");
@@ -160,6 +162,7 @@ export function createStore(path) {
   function read(id) {
     const lesson = selectLesson.get(id);
     return lesson ? { ...lesson, scenePlan: lesson.scenePlan ? JSON.parse(lesson.scenePlan) : null,
+      chapter: lesson.chapter ? JSON.parse(lesson.chapter) : undefined,
       completed: Boolean(lesson.completed), version: lessonVersion(lesson), activities: JSON.parse(lesson.activities) } : null;
   }
 
@@ -243,7 +246,8 @@ export function createStore(path) {
       upsertCourse.run(courseId, courseTitle, observedAt, lesson.courseGoal ?? "", id, Number(Boolean(build)));
       const previousId = selectLatest.get(courseId)?.id ?? null;
       insertLesson.run(id, question, title, body, JSON.stringify(activities), courseId, previousId,
-        lesson.nextStep ?? "", lesson.objective ?? "", lesson.practiceBrief ?? "", lesson.scenePlan ? JSON.stringify(lesson.scenePlan) : null);
+        lesson.nextStep ?? "", lesson.objective ?? "", lesson.practiceBrief ?? "", lesson.scenePlan ? JSON.stringify(lesson.scenePlan) : null,
+        lesson.chapter ? JSON.stringify(lesson.chapter) : null);
       saveLearnerNotes(courseId, question, notes);
       db.exec("COMMIT");
     } catch (error) {
@@ -259,8 +263,11 @@ export function createStore(path) {
     const fallback = course.resumeLessonId ? read(course.resumeLessonId) : null;
     const lesson = chosen?.courseId === course.id ? chosen : fallback?.courseId === course.id
       ? fallback : course.latestLessonId ? read(course.latestLessonId) : null;
-    const lessons = selectLessons.all(course.id).map((item) => ({ ...item, completed: Boolean(item.completed) }));
-    return { course, build: builds.latest(course.id) ?? null, lessons, memory: memory(course.id), references: builds.references(course.id),
+    const lessons = selectLessons.all(course.id).map((item) => ({ ...item, completed: Boolean(item.completed),
+      chapter: item.chapter ? JSON.parse(item.chapter) : undefined }));
+    const build = builds.latest(course.id);
+    const followUps = build?.options.revision ? builds.previousFollowUps(course.id) : build?.outline?.followUps;
+    return { course, build: build ?? null, followUps, lessons, memory: memory(course.id), references: builds.references(course.id),
       lesson: lesson ? { ...lesson, questions: questions(lesson.id) } : null };
   }
 
@@ -319,11 +326,11 @@ export function createStore(path) {
   }
 
   return {
-    recentDiscussion: (lessonId) => questions(lessonId, 3).map(({ question, answer, exercise }, index, turns) => {
+    recentDiscussion: (lessonId) => questions(lessonId, 3).map(({ question, answer, exercise, savedHeading }, index, turns) => {
       const limit = index === turns.length - 1 ? 5000 : 800;
       const excerpt = question.length <= limit ? question :
         question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
-      return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300) };
+      return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300), savedHeading: savedHeading ?? undefined };
     }),
     builds, saved, sources, records, course: courseAt, courses: () => listCourses.all(), courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
     quiz(courseId, lessonNumbers) {
@@ -365,7 +372,7 @@ export function createStore(path) {
       try {
         const lesson = read(lessonId);
         if (!lesson) throw new Error("The lesson was removed.");
-        insertQuestion.run(turn.id, lessonId, turn.question, turn.answer, turn.created, turn.exercise ?? null);
+        insertQuestion.run(turn.id, lessonId, turn.question, turn.answer, turn.created, turn.exercise ?? null, turn.savedHeading ?? null);
         if (attempt) insertAttempt.run(lessonId, lesson.courseId, attempt.skill, attempt.question, attempt.answer,
           attempt.expected, Number(attempt.correct), "unknown", null, attempt.activityId ?? null);
         saveLearnerNotes(lesson.courseId, turn.question, notes);

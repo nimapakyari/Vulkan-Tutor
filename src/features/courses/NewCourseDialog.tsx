@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Clock3, GitBranch, ListTree } from "lucide-react
 import { useEffect, useId, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { CourseOptions } from "../../../shared/contracts/course";
+import { courseChapters } from "../../../shared/practice/courseChapters";
 import { Dialog } from "../../ui/Dialog";
 import { CourseOptionsPanel } from "../settings/CourseOptionsPanel";
 import { BidiText } from "../study/BidiText";
@@ -9,9 +10,10 @@ import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import type { CoursePlanDraft, PlanRefinement } from "./useCoursePlans";
 
-export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId, onParentChange, onClose, onPreview, onDirect, onApprove, onAfterClose }: {
+export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId, initialGoal, onParentChange, onClose, onPreview, onDirect, onApprove, onAfterClose }: {
   open: boolean; draft?: CoursePlanDraft; defaults?: CourseOptions; onClose: () => void; onAfterClose: () => void;
   parents: Course[]; parentCourseId?: string; onParentChange: (id?: string) => void;
+  initialGoal?: string;
   onDirect: (goal: string, options: CourseOptions) => Promise<boolean>;
   onPreview: (goal: string, options: CourseOptions, refinement?: PlanRefinement) => Promise<boolean>;
   onApprove: () => Promise<boolean>;
@@ -21,7 +23,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const planTip = useId();
   const buildTip = useId();
   const lessonAccordion = useId();
-  const [goal, setGoal] = useState(draft?.question ?? "");
+  const [goal, setGoal] = useState(draft?.question ?? initialGoal ?? "");
   const [options, setOptions] = useState<CourseOptions>(draft?.options ?? defaults ?? {});
   const [editingSetup, setEditingSetup] = useState(false);
   const [excluded, setExcluded] = useState<number[]>([]);
@@ -31,6 +33,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const planHeading = useRef<HTMLHeadingElement>(null);
   const goalField = useRef<HTMLTextAreaElement>(null);
   const count = outline?.lessons.length ?? 0;
+  const chapters = outline ? courseChapters(outline) : [];
   const selectedCount = count - excluded.length;
   const parentTitle = parents.find((parent) => parent.id === parentCourseId)?.title;
   const minutes = outline?.lessons.every((lesson) => lesson.minutes) ?
@@ -80,7 +83,8 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || !goal.trim()}>
         {pending ? <><LoaderGrid />{pending === "build" ? "Queuing…" : "Planning…"}</> : <>Build course <ArrowRight size={16} /></>}
       </button>
-      <span role="tooltip" id={buildTip}>Start writing lessons immediately using these settings.</span>
+      <span role="tooltip" id={buildTip}>{options.buildAll ? "Start writing all lessons in the background." :
+        "Plan the course so you can start each chapter when you’re ready."}</span>
     </span>
   </div>;
 
@@ -94,25 +98,32 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
         <p dir="auto"><BidiText text={outline.goal} /></p>
         <div className="course-plan-meta">
           <span>{outline.lessons.length} {outline.lessons.length === 1 ? "lesson" : "lessons"}</span>
+          {chapters.length > 1 && <span>{chapters.length} chapters</span>}
           {minutes > 0 && <span><Clock3 size={15} aria-hidden="true" /> About {minutes} min</span>}
         </div>
-        {!!outline.references?.length && <details className="plan-references"><summary>References used to plan</summary>
-          <ul>{outline.references.map(({ title, url }) => <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
+        {(Boolean(outline.references?.length) || Boolean(outline.research?.unavailable?.length)) &&
+          <details className="plan-references"><summary>Course references</summary>
+          {!!outline.references?.length && <ul>{outline.references.map(({ title, url }) =>
+            <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>}
+          {!!outline.research?.unavailable?.length && <p>Couldn’t read {outline.research.unavailable.join(", ")}.</p>}
         </details>}
       </div>
-      <div className="plan-selection-bar">
+      {outline.lessons.some(lesson => !lesson.deferredTitle) && <div className="plan-selection-bar">
         <label className="plan-choice"><input type="checkbox" checked={selectedCount === count}
           ref={(node) => { if (node) node.indeterminate = selectedCount > 0 && selectedCount !== count; }}
           disabled={Boolean(pending)} onChange={() => setExcluded(selectedCount === count ? outline.lessons.map((_, index) => index) : [])} />
           Select all
         </label>
         <span aria-live="polite">{selectedCount === count ? "Whole plan selected" : `${selectedCount} of ${count} selected`}</span>
-      </div>
+      </div>}
       <div className="course-plan-scroll" data-long={count > 6 || undefined} tabIndex={count > 6 ? 0 : undefined}
         role={count > 6 ? "region" : undefined} aria-label={count > 6 ? "Scroll through planned lessons" : undefined}>
-      <ol className="course-plan-steps" aria-label="Planned lessons">
-        {outline.lessons.map((step, index) => {
-
+      {chapters.map(({ number, title, objective, start, end, lessonCount }) => {
+        const steps = outline.lessons.slice(start, end);
+        const planned = steps.some(step => !step.deferredTitle) && <ol className="course-plan-steps" aria-label="Planned lessons">
+        {steps.map((step, position) => {
+          const index = start + position;
+          if (step.deferredTitle) return null;
           const activities = step.scenePlan?.count ?? 1;
           return <li key={index}>
           <label className="plan-lesson-pick">
@@ -122,7 +133,10 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
                 setExcluded((previous) => checked ? previous.filter((item) => item !== index) : [...previous, index]);
               }} />
           </label>
-          <details name={lessonAccordion}>
+          {step.deferred ? <div className="plan-deferred-lesson">
+            <span className="plan-lesson-number" aria-hidden="true">{index + 1}</span>
+            <bdi><BidiText text={step.title} /></bdi>
+          </div> : <details name={lessonAccordion}>
             <summary><span className="plan-lesson-number" aria-hidden="true">{index + 1}</span><span dir="auto"><BidiText text={step.title} /></span>{step.minutes && <small>{step.minutes} min</small>}</summary>
             <div className="course-plan-detail">
               <p dir="auto"><BidiText text={step.objective} /></p>
@@ -145,10 +159,16 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
                 </ul>}
               </> : step.practiceBrief && <p><strong>Try it</strong> <bdi>{step.practiceBrief}</bdi></p>}
             </div>
-          </details>
+          </details>}
         </li>;
         })}
-      </ol>
+      </ol>;
+      return chapters.length === 1 ? planned : <details key={number} className="course-plan-chapter" open={number === 1}>
+        <summary><bdi><BidiText text={title} /></bdi><small>{lessonCount} {lessonCount === 1 ? "lesson" : "lessons"}</small></summary>
+        <p dir="auto"><BidiText text={objective} /></p>
+        {planned}
+      </details>;
+      })}
       </div>
       <form className="study-form course-plan-revision" onSubmit={(event) => {
         event.preventDefault();

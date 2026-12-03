@@ -1,13 +1,13 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { useRef, useState } from "react";
-import { ArrowDownRight, ArrowRight, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ArrowRight, Check, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import type { CourseSubject } from "../../../shared/contracts/course";
 import { openFromButton } from "../../ui/Dialog";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import { BidiText } from "../study/BidiText";
-import { activeBuild, courseLocked, pausedBuild } from "./buildRequests";
+import { activeBuild, courseLocked, courseReadyToFinish, pausedBuild } from "./buildRequests";
 import { version } from "../../../package.json";
 import { DashboardField } from "./DashboardField";
 import { courseCover, courseSubject, subjectLabels } from "./courseCover";
@@ -133,6 +133,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, onSetti
 function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan, onDeletePlan, onDelete, onRetry, onStop }:
   Actions & { node: LibraryNode; parent?: LibraryNode; onJump: (id: string) => void }) {
   const [pending, setPending] = useState(false);
+  const entry = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const course = node.kind === "course" ? node.course : null;
   const plan = node.kind === "plan" ? node.draft : null;
@@ -149,7 +150,8 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
       : paused || waiting ? course?.buildMessage || "Build paused" : "";
   const completed = course?.completedLessonCount ?? 0;
   const total = revising ? course?.lessonCount ?? 0 : Math.max(course?.lessonCount ?? 0, course?.buildTotal ?? 0);
-  const emptyAfterLeaving = waiting && (!course?.lessonCount || course.buildSettled === 0);
+  const complete = courseReadyToFinish(course) && completed === course?.lessonCount;
+  const emptyAfterLeaving = waiting && !course?.buildChapterMode && (!course?.lessonCount || course.buildSettled === 0);
   const resumeAction = course?.buildState === "failed" ? "Retry build" : "Resume build";
 
   async function apply(action: typeof onRetry) {
@@ -160,7 +162,12 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
   }
 
   return <article className="library-row" id={cardId(node.id)} data-subject={node.subject} data-course-id={node.id}
-    data-building={building || undefined} data-plan-phase={plan && (plan.pending ?? (plan.outline ? "approval" : "retry")) || undefined}>
+    data-building={building || undefined} data-completed={complete || undefined} data-enterable={!locked || undefined}
+    data-plan-phase={plan && (plan.pending ?? (plan.outline ? "approval" : "retry")) || undefined}
+    onClick={(event) => {
+      if (!locked && !event.defaultPrevented && event.target instanceof Element &&
+          !event.target.closest("a,button,input,select,textarea")) entry.current?.click();
+    }}>
     <div className="course-card-art" aria-hidden="true">
       <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
     </div>
@@ -170,13 +177,14 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
         : parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
         <ArrowDownRight size={14} aria-hidden="true" /><span>From <bdi>{parent.title}</bdi></span>
       </button>}</div>
-      <button type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
+      <button ref={entry} type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
         onClick={(event) => plan ? openFromButton(event, () => onOpenPlan(node.id)) : onOpen(node.id)}>
         <strong dir="auto"><BidiText text={node.title} /></strong>
         <small className={"course-row-status" + (plan ? " plan-row-status" : "")} data-state={course?.buildState ?? undefined}>
           {!error && (building || plan?.pending) && <LoaderGrid />}
+          {complete && <Check size={14} aria-hidden="true" />}
           <span className="course-status-copy" role={error ? "alert" : undefined}>
-            {error || phase || (course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
+            {error || phase || (complete ? "Completed" : course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
           </span>
         </small>
         <ArrowRight size={17} className="library-chevron" aria-hidden="true" />
@@ -188,7 +196,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
             aria-label={`${resumeAction} for ${node.title}`} onClick={() => void apply(onRetry)}>
             {course.buildState === "failed" ? <RotateCcw size={16} /> : <Play size={16} />}
           </button>}
-          {course && (building || (waiting && !emptyAfterLeaving)) && <button type="button" className="icon-button" title="Stop build"
+          {course && (building || (waiting && !emptyAfterLeaving && !course.buildChapterMode)) && <button type="button" className="icon-button" title="Stop build"
             aria-label={`Stop build for ${node.title}`} disabled={pending || !course.buildId || course.buildMessage === "Saving your request"}
             onClick={() => void apply(onStop)}><Pause size={16} /></button>}
           {course && !locked && course.lessonCount > 0 && <>

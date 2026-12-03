@@ -1,5 +1,5 @@
 import { guitarPositions } from "../../../shared/practice/fretboard.ts";
-import { createPluckPlayer } from "./fretboardAudio.mjs";
+import { createPluckPlayer } from "../../../shared/practice/pluckPlayer.mjs";
 import { html } from "./recipeVisuals.mjs";
 
 function mountFretboard({ positions, start, labels, locale }, createPlayer) {

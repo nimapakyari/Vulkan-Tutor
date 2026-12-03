@@ -87,6 +87,17 @@ export function applyDerived(values, derived) {
   for (const [key, expression] of derived) values[key] = evaluateExpression(expression, values);
 }
 
+export const isSceneNumber = value => Number.isFinite(value) && Math.abs(value) <= 1e7;
+
+export function angleBetween(a, vertex, c) {
+  const first = a.map((n, i) => n - vertex[i]);
+  const second = c.map((n, i) => n - vertex[i]);
+  const denominator = Math.hypot(...first) * Math.hypot(...second);
+  if (denominator <= 1e-8) return NaN;
+  const cosine = first.reduce((dot, n, i) => dot + n * second[i], 0) / denominator;
+  return Math.acos(Math.min(1, Math.max(-1, cosine))) * 180 / Math.PI;
+}
+
 export function readPose(rig, values) {
   if (!rig) return;
   const position = rig.drive ? values[rig.drive] : 0;
@@ -100,21 +111,34 @@ export function readPose(rig, values) {
     const first = point.map(read), end = next[name].map(read);
     return [name, first.map((n, i) => (n + (end[i] - n) * fraction) * rig.scale + offset[i])];
   }));
-  if (Object.values(joints).some(point => point.some(value => !Number.isFinite(value) || Math.abs(value) > 1e7))) {
+  if (Object.values(joints).some(point => !point.every(isSceneNumber))) {
     for (const measure of rig.measures) values[measure.id] = NaN;
     return;
   }
   for (const measure of rig.measures) {
     const [a, b, c] = measure.joints.map(name => joints[name]);
-    const towardA = a.map((n, i) => n - b[i]);
-    if (!c) { values[measure.id] = Math.hypot(...towardA); continue; }
-    const towardC = c.map((n, i) => n - b[i]);
-    const denominator = Math.hypot(...towardA) * Math.hypot(...towardC);
-    values[measure.id] = denominator > 1e-8
-      ? Math.acos(Math.min(1, Math.max(-1, towardA.reduce((dot, n, i) => dot + n * towardC[i], 0) / denominator))) * 180 / Math.PI
-      : NaN;
+    values[measure.id] = c ? angleBetween(a, b, c) : Math.hypot(...a.map((n, i) => n - b[i]));
   }
   return { ...rig, joints };
+}
+
+
+export function jointFrame(a, b) {
+  const offset = a.map((value, i) => (value + b[i]) / 2);
+  const direction = b.map((value, i) => value - a[i]);
+  const length = Math.hypot(...direction);
+  if (length < 1e-8) return;
+  const [x, y, z] = direction.map(value => value / length);
+  const quaternion = [z, 0, -x, 1 + y];
+  const magnitude = Math.hypot(...quaternion);
+  return { offset, quaternion: magnitude > 1e-8 ? quaternion.map(value => value / magnitude) : [1, 0, 0, 0] };
+}
+
+export function rotateByQuaternion([x, y, z], [a, b, c, w]) {
+  const tx = 2 * (b * z - c * y);
+  const ty = 2 * (c * x - a * z);
+  const tz = 2 * (a * y - b * x);
+  return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx];
 }
 
 

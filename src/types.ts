@@ -2,6 +2,7 @@ import type { CourseOutline, CourseSubject } from "../shared/contracts/course";
 import type { SceneRecipe } from "../shared/contracts/scene";
 import type { EvidenceRecord } from "../shared/contracts/study";
 import type { ActivityLibrary } from "../shared/practice/libraries";
+import type { LessonChapter } from "../shared/practice/courseChapters";
 
 export type Activity = {
   id?: string;
@@ -34,6 +35,7 @@ export type Course = {
   buildReady?: number | null;
   buildSettled?: number | null;
   buildFinishing?: number | null;
+  buildChapterMode?: number | null;
   buildTotal?: number | null;
   buildKind?: "revision" | null;
 };
@@ -57,6 +59,7 @@ export type Lesson = {
   question: string;
   activities: Activity[];
   scenePlan?: { count?: number } | null;
+  chapter?: LessonChapter;
   objective: string;
   completed?: boolean;
   questions: LessonQuestion[];
@@ -65,7 +68,7 @@ export type Lesson = {
 };
 
 type QuestionPracticeResult = { state: "ready"; activity: Activity } | { state: "skipped"; reason: string };
-export type LessonQuestion = { exercise?: string | null; id: string; question: string; answer: string; created: number;
+export type LessonQuestion = { exercise?: string | null; savedHeading?: string | null; id: string; question: string; answer: string; created: number;
   practiceState?: QuestionPracticeResult["state"] | null };
 export type QuestionEvent =
   | { type: "text"; answer: string }
@@ -86,7 +89,7 @@ export type CoachingRequest = { prompt: string; answer: string; rubric: string;
 type CoachingEdit = { original: string; revision: string; reason: string };
 export type CoachingResult = { verdict: "met" | "needs_work" | "unscored"; feedback: string; hint: string; edits?: CoachingEdit[] };
 
-export type LessonSummary = Pick<Lesson, "id" | "courseId" | "title" | "question" | "objective" | "completed">;
+export type LessonSummary = Pick<Lesson, "id" | "courseId" | "title" | "question" | "objective" | "completed" | "chapter">;
 type PracticeStage = "observed" | "checking" | "needs_practice" | "improving" | "steady";
 
 export type Memory = {
@@ -97,5 +100,5 @@ export type Memory = {
 };
 
 export type CourseView = { course: Course; lessons: LessonSummary[]; memory: Memory; lesson: Lesson | null; build: CourseBuild | null;
-  references?: CourseOutline["references"] };
+  references?: CourseOutline["references"]; followUps?: CourseOutline["followUps"] };
 export type Bootstrap = { courses: Course[]; view: CourseView | null; voice: boolean; openai: boolean };

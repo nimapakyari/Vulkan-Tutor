@@ -1,9 +1,15 @@
+import { polygonPlane, solidShapes, surfaceRings, surfaceSides } from "./composedSurfaces.mjs";
 import { sceneDimensions } from "./composedProjection.mjs";
 
 export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
   let renderer;
   const geometries = new Set(), materials = new Set();
   const colors = { blue: 0x4e74b4, teal: 0x44877d, amber: 0xc98b47, violet: 0x8065a6, rose: 0xa96476, slate: 0x65768b };
+  const theme = getComputedStyle(surface);
+  for (const name of Object.keys(colors)) {
+    const color = theme.getPropertyValue("--composition-" + name).trim();
+    if (/^(?:#[0-9a-f]{3,8}|rgba?\()/i.test(color)) colors[name] = color;
+  }
   let observer;
   let disposed = false;
 
@@ -31,9 +37,9 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
 
     const trackedGeometry = geometry => { geometries.add(geometry); return geometry; };
     const trackedMaterial = material => { materials.add(material); return material; };
-    const meshMaterial = (color, opacity = 1) => trackedMaterial(new T.MeshStandardMaterial({
-      color: colors[color] ?? colors.blue, roughness: .69, metalness: .08,
-      side: T.DoubleSide, transparent: opacity < 1, opacity,
+    const meshMaterial = (color, opacity = 1, finish) => trackedMaterial(new T.MeshStandardMaterial({
+      color: colors[color] ?? colors.blue, roughness: finish === "gloss" ? .26 : .69, metalness: finish === "gloss" ? .23 : .05,
+      side: T.DoubleSide, transparent: opacity < 1, depthWrite: opacity === 1, opacity,
     }));
     const shapes = new Map([
       ["sphere", () => new T.SphereGeometry(.5, 24, 16)], ["box", () => new T.BoxGeometry(1, 1, 1)],
@@ -48,22 +54,34 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
       (byId.get(mark.parent) ?? scene).add(group);
       byId.set(mark.id, group);
       const shape = shapes.get(mark.shape);
-      if (shape) group.add(new T.Mesh(trackedGeometry(shape()), meshMaterial(mark.color, mark.shape === "plane" ? .75 : 1)));
+      if (shape) group.add(new T.Mesh(trackedGeometry(shape()), meshMaterial(mark.color, 1, mark.finish)));
+      if (solidShapes.has(mark.shape)) {
+        const count = mark.curve?.samples ?? mark.points.length;
+        const rings = mark.shape === "extrude" ? 2 : count;
+        const sides = mark.shape === "extrude" ? count : 24;
+        const geometry = trackedGeometry(new T.BufferGeometry());
+        geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(rings * sides * 3), 3).setUsage(T.DynamicDrawUsage));
+        geometry.setIndex(new T.BufferAttribute(new Uint16Array((rings - 1) * sides * 6 + (sides - 2) * 6), 1).setUsage(T.DynamicDrawUsage));
+        const mesh = new T.Mesh(geometry, meshMaterial(mark.color, 1, mark.finish));
+        mesh.frustumCulled = false;
+        group.add(mesh);
+      }
       if (mark.shape === "path" || mark.shape === "polygon") {
         const geometry = trackedGeometry(new T.BufferGeometry());
         const count = mark.curve?.samples ?? mark.points.length;
         geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage));
         const polygon = mark.shape === "polygon";
         if (polygon) geometry.setIndex(new T.BufferAttribute(new Uint16Array((count - 2) * 3), 1).setUsage(T.DynamicDrawUsage));
-        const display = polygon ? new T.Mesh(geometry, meshMaterial(mark.color)) :
+        const display = polygon ? new T.Mesh(geometry, meshMaterial(mark.color, 1, mark.finish)) :
           new T.Line(geometry, trackedMaterial(new T.LineBasicMaterial({ color: colors[mark.color] ?? colors.blue })));
         display.frustumCulled = false;
         group.add(display);
       }
     }
 
-    const jointGeometry = rig && trackedGeometry(new T.SphereGeometry(.12, 14, 10));
-    const boneGeometry = rig && trackedGeometry(new T.CylinderGeometry(.075, .075, 1, 12));
+    const solidRig = rig?.style === "solid";
+    const jointGeometry = rig && trackedGeometry(new T.SphereGeometry(1, 18, 12));
+    const boneGeometry = rig && trackedGeometry(new T.CylinderGeometry(.5, .5, 1, 18));
     const jointMaterial = rig && meshMaterial(rig.color ?? "teal");
     const joints = new Map(), bones = [];
     if (rig) {
@@ -86,17 +104,19 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
     const difference = new T.Vector3();
     const direction = new T.Vector3();
     const midpoint = new T.Vector3();
+    const alignment = new T.Quaternion();
     let width, height;
     function project(cameraFrame) {
-      const { scale, back } = cameraFrame;
+      const { scale, back, center } = cameraFrame;
       camera.left = -sceneDimensions.width / (2 * scale);
       camera.right = -camera.left;
       camera.top = sceneDimensions.height / (2 * scale);
       camera.bottom = -camera.top;
-      camera.near = .05;
-      camera.far = extent * 16;
-      camera.position.fromArray(back).multiplyScalar(extent * 5);
-      camera.lookAt(0, 0, 0);
+      const distance = Math.max(extent * 5, sceneDimensions.height / scale * 2);
+      camera.near = Math.min(.05, distance / 25);
+      camera.far = distance * 3;
+      camera.position.set(...back.map((value, i) => value * distance + center[i]));
+      camera.lookAt(...center);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
     }
@@ -114,17 +134,57 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
       renderer.setSize(width, height, false);
     }
 
+    function updateSolid(mark, geometry) {
+      const signature = JSON.stringify([mark.points, mark.radius, mark.endRadius, mark.depth]);
+      if (geometry.userData.signature === signature) return;
+      geometry.userData.signature = signature;
+      const { rings, cap } = surfaceRings(mark);
+      const positions = rings.flat();
+      const position = geometry.getAttribute("position");
+      position.array.set(positions.flat());
+      position.needsUpdate = true;
+      const indices = surfaceSides(rings).flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+      if (cap) {
+        const count = rings[0].length;
+        const contour = mark.shape === "extrude" ? mark.points.map(([x, y]) => new T.Vector2(x, y)) :
+          Array.from({ length: count }, (_, i) => new T.Vector2(Math.cos(i * Math.PI * 2 / count), Math.sin(i * Math.PI * 2 / count)));
+        const triangles = T.ShapeUtils.triangulateShape(contour, []);
+        const offset = positions.length - count;
+        for (const [a, b, c] of triangles) indices.push(c, b, a, offset + a, offset + b, offset + c);
+      }
+      const index = geometry.getIndex();
+      index.array.set(indices);
+      index.needsUpdate = true;
+      geometry.setDrawRange(0, indices.length);
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    }
+
     function draw(nextMarks, pose, cameraFrame) {
       if (disposed) return;
       project(cameraFrame);
       for (const mark of nextMarks) {
         const group = byId.get(mark.id);
         group.visible = mark.show;
+        if (!mark.show) continue;
         group.position.fromArray(mark.at);
         group.scale.fromArray(mark.size);
         group.rotation.set(...mark.rotate.map(angle => angle * Math.PI / 180));
-        const material = group.children.find(child => child.isMesh)?.material;
-        if (material) material.emissive.setHex(mark.selected ? 0x234571 : 0x000000);
+        if (mark.alignment) group.quaternion.premultiply(alignment.fromArray(mark.alignment));
+        const material = group.children.find(child => child.material)?.material;
+        if (material) {
+          material.emissive?.setHex(mark.selected ? 0x234571 : 0x000000);
+          const opacity = mark.material ? (mark.material === "glass" ? .42 : 1) * (mark.opacity ?? 1)
+            : mark.opacity ?? (mark.shape === "plane" ? .75 : 1);
+          if (material.opacity !== opacity) {
+            const transparent = opacity < 1;
+            if (material.transparent !== transparent) material.needsUpdate = true;
+            material.opacity = opacity;
+            material.transparent = transparent;
+            material.depthWrite = !transparent;
+          }
+        }
+        if (solidShapes.has(mark.shape)) updateSolid(mark, group.children[0].geometry);
         if (mark.shape === "path" || mark.shape === "polygon") {
           const geometry = group.children[0].geometry;
           const position = geometry.getAttribute("position");
@@ -134,8 +194,9 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
             position.needsUpdate = true;
             geometry.userData.ready = true;
             if (mark.shape === "polygon") {
-              const contour = mark.points.map(([x, y]) => new T.Vector2(x, y));
-              const indices = T.ShapeUtils.triangulateShape(contour, []).flat();
+              const { coordinates } = polygonPlane(mark.points);
+              const contour = coordinates.map(([x, y]) => new T.Vector2(x, y));
+              const indices = contour.length ? T.ShapeUtils.triangulateShape(contour, []).flat() : [];
               const buffer = geometry.getIndex();
               buffer.array.set(indices);
               buffer.needsUpdate = true;
@@ -154,7 +215,9 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
           const joint = joints.get(name);
           joint.visible = true;
           joint.position.fromArray(point);
-          joint.scale.setScalar((name === "head" ? 2.6 : 1) * scale);
+          const diameter = Math.max(...pose.links.map(([a, b], i) => a === name || b === name ? pose.widths?.[i] ?? .15 : 0));
+          const radius = name === "head" ? .32 : solidRig ? Math.max(.075, diameter * .42) : .12;
+          joint.scale.setScalar(radius * scale);
         }
         pose.links.forEach(([start, end], index) => {
           const a = joints.get(start).position, b = joints.get(end).position;
@@ -165,7 +228,8 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
           if (!bone.visible) return;
           midpoint.addVectors(a, b).multiplyScalar(.5);
           bone.position.copy(midpoint);
-          bone.scale.set(scale, length, scale);
+          const width = (solidRig ? pose.widths[index] : .15) * scale;
+          bone.scale.set(width, length, width);
           bone.quaternion.setFromUnitVectors(up, direction.copy(difference).normalize());
         });
       }

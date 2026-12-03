@@ -48,6 +48,38 @@ test("pauses a moving model in place, resumes, and replays twice", async ({ page
   await expect(joint).toHaveAttribute("cx", "25");
 });
 
+test("keeps a plotted comparison and its feedback in reach at either width", async ({ page }) => {
+  await page.setViewportSize({ width: 1224, height: 900 });
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "plot-lab", title: "Compare trail heights",
+    prompt: "Choose the trail with the higher point at the same distance.", view: "scatter",
+    axes: ["Distance (km)", "Height (m)"],
+    marks: [{ label: "Lower trail", x: 2, y: 8, detail: "The path reaches 8 meters." },
+      { label: "Higher trail", x: 2, y: 15, detail: "The path reaches 15 meters." }],
+    checkpoint: { index: 1, reason: "The second trail gains seven more meters.", retry: "Compare heights at the same distance." },
+  });
+  await lesson(page, "<!-- any:practice -->", [activity]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const check = frame.getByRole("button", { name: "Check selection" });
+  await expect(frame.locator("#workshop-reading")).toHaveText("Distance (km) 2 · Height (m) 8");
+  await expect(frame.locator("#workshop-reading")).toBeVisible();
+  await check.click();
+  await expect(frame.locator("#workshop-checkpoint-result")).toHaveText("Compare heights at the same distance.");
+  await frame.getByRole("button", { name: "Higher trail" }).click();
+  await expect(frame.locator("#workshop-reading")).toHaveText("Distance (km) 2 · Height (m) 15");
+  await expect(frame.locator("#workshop-reading")).toBeVisible();
+  await check.click();
+  await expect(frame.locator("#workshop-checkpoint-result")).toHaveText("The second trail gains seven more meters.");
+  const layout = () => frame.locator("main").evaluate(main => {
+    const visual = main.querySelector("[data-any-figure]")!.getBoundingClientRect();
+    const feedback = main.querySelector("[data-any-result]")!.getBoundingClientRect();
+    return { beside: feedback.left >= visual.right, fits: main.scrollWidth <= main.clientWidth };
+  });
+  await expect.poll(layout).toEqual({ beside: true, fits: true });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(layout).toEqual({ beside: false, fits: true });
+  await expect(frame.locator("#workshop-checkpoint-result")).toBeVisible();
+});
+
 test("moves a moon by direct drag, then checks the Earth-side phase", async ({ page }) => {
   const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "phase-lab", title: "Compare lunar views",
     prompt: "Move the Moon to first quarter.", start: 0, target: "first-quarter" });
@@ -330,6 +362,7 @@ test.describe("canvas on a touch screen", () => {
 
   test("connects two tapped edges and cancels an unfinished connection", async ({ page }) => {
     const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", mode: "flow", title: "Trace the claim", task: "Connect a claim to its evidence.",
+      edit: { move: false, connect: true },
       nodes: [["Claim", "text", 22, 31], ["Evidence", "box", 74, 31]] });
     await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "canvas-touch" }]);
     const frame = page.frameLocator("iframe.activity-frame");
@@ -609,4 +642,69 @@ test("plays pitched shapes with pointer and keyboard and measures the sounding i
   await frame.getByRole("button", { name: "Play F4" }).press("Space");
   await expect(frame.locator("#pitch-reading")).toHaveText("F4 · 349.23 Hz");
   await expect(frame.locator("#pitch-interval")).toHaveText("1 semitone up");
+});
+
+test("a move-only canvas checks the arrangement without exposing authoring tools", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const scene = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", title: "Match the centerlines", mode: "arrange",
+    task: "Move the sample so its center is level with the reference.", nodes: [["Sample", "circle", 28, 50], ["Reference", "box", 72, 58]],
+    goal: { rules: [{ op: "align", a: 0, b: 1, axis: "y", tolerance: 2 }],
+      success: "The centers share a horizontal line.", hint: "Move the sample down toward the reference center." } });
+  await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "canvas-arrange" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  await expect(frame.locator("#canvas-add, .canvas-port, #canvas-rename, #canvas-remove")).toHaveCount(0);
+  await frame.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(frame.locator("#canvas-feedback")).toContainText("Move the sample down");
+  const sample = frame.getByRole("button", { name: "Sample", exact: true });
+  for (let i = 0; i < 4; i++) await sample.press("ArrowDown");
+  await frame.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(frame.locator("#canvas-feedback")).toContainText("The centers share a horizontal line.");
+  expect(await frame.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("canvas add, label, and remove are independent and an edited board survives reload", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", title: "Build a labeled board", mode: "arrange",
+    task: "Replace the triangle with a named marker.", nodes: [["Reference", "box", 22, 30], ["Old marker", "triangle", 78, 70]],
+    edit: { move: false, add: ["text", "star"], label: true, remove: true },
+    goal: { rules: [{ op: "count", shape: "triangle", count: 0 }, { op: "count", shape: "text", count: 1 }],
+      success: "The board now contains one text piece and no triangle.", hint: "Replace the triangle with a text piece." } });
+  await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "canvas-edit" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  await frame.getByRole("button", { name: "Old marker" }).click();
+  await frame.getByRole("button", { name: "Remove selected piece" }).click();
+  await frame.getByRole("button", { name: "Add", exact: true }).click();
+  await frame.getByRole("button", { name: "Edit label" }).click();
+  const field = frame.getByRole("textbox", { name: "Piece label" });
+  await field.fill("North");
+  await field.press("Tab");
+  await frame.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(frame.locator("#canvas-feedback")).toContainText("one text piece");
+  await expect(frame.locator(".canvas-port")).toHaveCount(0);
+  await page.reload();
+  await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
+});
+
+test("uses a custom pitched surface for a checkable phrase and replays its reference", async ({ page }) => {
+  const activity = compileSceneRecipe({ v: 1, kind: "illustration", lang: "en", title: "Reproduce a phrase",
+    task: "Listen to the three notes, then reproduce them on the pads.",
+    layers: [{ shape: "panel", box: [24, 20, 58, 76], color: "#7392a6" },
+      { shape: "oval", box: [112, 22, 56, 70], color: "#91b5a7" }],
+    pitches: [{ layer: 0, label: "Long pad", midi: 62 }, { layer: 1, label: "Short pad", midi: 64 }],
+    phrase: { notes: [0, 1, 0], beatMs: 260, reason: "You returned to the lower note.", retry: "Listen to the pitch of the last note." } });
+  await lesson(page, "<!-- any:practice -->", [{ ...activity, id: "pitch-pattern" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const reference = frame.locator("#pitch-reference");
+  for (let i = 0; i < 2; i++) {
+    await reference.click();
+    await expect(reference).toHaveAttribute("aria-label", "Pause reference");
+    await expect(reference).toHaveAttribute("aria-label", "Play reference");
+  }
+  await frame.getByRole("button", { name: "Check phrase" }).click();
+  await expect(frame.locator("#pitch-feedback")).toContainText("Play 3 notes");
+  for (const name of ["Play Long pad", "Play Short pad", "Play Long pad"]) {
+    await frame.getByRole("button", { name: new RegExp(name, "i") }).press("Enter");
+  }
+  await frame.getByRole("button", { name: "Check phrase" }).click();
+  await expect(frame.locator("#pitch-feedback")).toHaveText("You returned to the lower note.");
 });

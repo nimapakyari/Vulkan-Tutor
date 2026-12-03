@@ -23,6 +23,7 @@ export function initializeCourseBuilds(db) {
 }
 
 export const pacedBuildWaiting = "b.paced=1 AND b.finish_in_background=0 AND b.state='queued' AND b.ready>=b.target_ready AND b.practice_ready>=b.ready";
+export const stagedChapterBuild = "coalesce(json_extract(b.options,'$.chapterSteps'),0)=1 AND coalesce(json_array_length(nullif(b.outline,''),'$.chapters'),0)>1";
 
 export function createCourseBuildStore(db) {
   const fields = "id,course_id AS courseId,question,provider,previous_id AS previousId,previous_activity AS previousActivity," +
@@ -30,6 +31,8 @@ export function createCourseBuildStore(db) {
     "paced,target_ready AS targetReady,practice_ready AS practiceReady,active_until AS activeUntil,finish_in_background AS finishInBackground";
   const byId = db.prepare("SELECT " + fields + " FROM course_builds WHERE id=?");
   const latest = db.prepare("SELECT " + fields + " FROM course_builds WHERE course_id=? ORDER BY rowid DESC LIMIT 1");
+  const completedFollowUps = db.prepare("SELECT json_extract(outline,'$.followUps') AS topics FROM course_builds " +
+    "WHERE course_id=? AND state='complete' AND outline<>'' AND json_type(options,'$.revision') IS NULL ORDER BY rowid DESC LIMIT 1");
   const references = db.prepare("SELECT DISTINCT value FROM course_builds, json_each(CASE WHEN json_valid(outline) THEN outline ELSE '{}' END, '$.references') " +
     "WHERE course_id=? AND outline<>'' ORDER BY course_builds.rowid DESC LIMIT 24");
   const active = db.prepare("SELECT id FROM course_builds WHERE course_id=? AND state IN ('queued','building')");
@@ -37,8 +40,16 @@ export function createCourseBuildStore(db) {
   const insertBuild = db.prepare("INSERT INTO course_builds(id,course_id,question,provider,previous_id,previous_activity,options,outline,paced,target_ready,finish_in_background,state,message) " +
     "VALUES(?,?,?,?,?,?,?,?,?,?,?,'queued','In queue')");
   const renameDraft = db.prepare("UPDATE courses SET title=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM lessons WHERE course_id=?)");
-  const saveOutline = db.prepare("UPDATE course_builds SET outline=?,target_ready=CASE WHEN finish_in_background=1 THEN ? ELSE target_ready END,message='Writing the first lesson' " +
+  const saveOutline = db.prepare("UPDATE course_builds SET outline=?,target_ready=CASE WHEN finish_in_background=1 THEN ? " +
+    "WHEN json_extract(options,'$.chapterSteps')=1 AND ?>1 THEN 0 ELSE target_ready END,message='Writing the first lesson' " +
     "WHERE id=? AND owner=? AND state='building' AND outline=''");
+  const expandOutline = db.prepare("UPDATE course_builds SET outline=? WHERE id=? AND owner=? AND state='building' AND ready=?");
+  const stageChapter = db.prepare("UPDATE course_builds AS b SET state='queued',options=?,target_ready=?,message='Building chapter' " +
+    "WHERE id=? AND ((state='queued' AND target_ready<=ready) OR state IN ('failed','stopped')) " +
+    "AND finish_in_background=0 AND ready=? AND practice_ready=ready " +
+    "AND id=(SELECT id FROM course_builds WHERE course_id=b.course_id ORDER BY rowid DESC LIMIT 1)");
+  const applyChapter = db.prepare("UPDATE course_builds SET outline=?,options=?,target_ready=CASE WHEN finish_in_background=1 THEN ? ELSE ? END " +
+    "WHERE id=? AND owner=? AND state='building' AND ready=?");
   const eligible = "(state='queued' OR (state='building' AND lease_until<=?)) AND " +
     "(paced=0 OR finish_in_background=1 OR ready<target_ready OR practice_ready<ready OR ready=json_array_length(CASE WHEN outline='' THEN '{}' ELSE outline END,'$.lessons'))";
   const next = db.prepare(`SELECT id FROM course_builds WHERE ${eligible} ORDER BY rowid LIMIT 1`);
@@ -56,8 +67,9 @@ export function createCourseBuildStore(db) {
   const wait = db.prepare("UPDATE course_builds SET state='queued',message='Open the latest lesson to continue',owner=NULL,lease_until=0 " +
     "WHERE id=? AND owner=? AND state='building'");
   const settlePractice = db.prepare("UPDATE course_builds SET practice_ready=? WHERE id=? AND owner=? AND state='building' AND ready=?");
-  const attend = db.prepare("UPDATE course_builds SET target_ready=max(target_ready,min(?,json_array_length(CASE WHEN outline='' THEN NULL ELSE outline END,'$.lessons'))) " +
-    "WHERE id=? AND outline<>'' AND paced=1 AND finish_in_background=0 AND state IN ('queued','building')");
+  const attend = db.prepare("UPDATE course_builds AS b SET target_ready=max(target_ready,min(?,json_array_length(nullif(outline,''),'$.lessons'))) " +
+    "WHERE id=? AND outline<>'' AND paced=1 AND finish_in_background=0 AND state IN ('queued','building') " +
+    "AND NOT (" + stagedChapterBuild + ")");
   const finishAll = db.prepare("UPDATE course_builds AS current SET finish_in_background=1,target_ready=CASE WHEN outline='' THEN 1 ELSE json_array_length(outline,'$.lessons') END," +
     "state=CASE WHEN state IN ('failed','stopped') THEN 'queued' ELSE state END,message='Building all lessons' " +
     "WHERE id=? AND paced=1 AND ((finish_in_background=0 AND state IN ('queued','building')) OR state IN ('failed','stopped')) " +
@@ -73,7 +85,8 @@ export function createCourseBuildStore(db) {
     const job = decode(row);
     if (job?.paced && !job.finishInBackground && ["queued", "building"].includes(job.state)) {
       if (job.state === "queued" && job.ready >= job.targetReady && job.practiceReady >= job.ready) {
-        return { ...job, state: "waiting", message: "Open the latest lesson to continue" };
+        return { ...job, state: "waiting", message: job.options.chapterSteps && job.outline?.chapters?.length > 1 ?
+          "Ready to build the next chapter" : "Open the latest lesson to continue" };
       }
     }
     return job;
@@ -81,6 +94,10 @@ export function createCourseBuildStore(db) {
   return {
     get: (id) => display(byId.get(id)),
     latest: (id) => display(latest.get(id)),
+    previousFollowUps: (id) => {
+      const topics = completedFollowUps.get(id)?.topics;
+      return topics ? JSON.parse(topics) : undefined;
+    },
     references: (id) => references.all(id).map(({ value }) => JSON.parse(value)),
     enqueue({ id, courseId, question, provider, previousId = null, previousActivity = null, parentCourseId = null, options = {}, outline }, existing) {
       db.exec("BEGIN IMMEDIATE");
@@ -102,7 +119,8 @@ export function createCourseBuildStore(db) {
         const paced = !options.revision && (Boolean(outline) || typeof options.buildAll === "boolean");
         const background = paced && options.buildAll === true;
         insertBuild.run(id, courseId, question, provider, previousId, previousActivity, JSON.stringify(options),
-          outline ? JSON.stringify(outline) : "", Number(paced), background ? outline?.lessons.length ?? 1 : Number(paced), Number(background));
+          outline ? JSON.stringify(outline) : "", Number(paced), background ? outline?.lessons.length ?? 1 :
+            options.chapterSteps && outline?.chapters?.length > 1 ? 0 : Number(paced), Number(background));
         db.exec("COMMIT");
         return { build: decode(byId.get(id)) };
       } catch (error) {
@@ -119,10 +137,16 @@ export function createCourseBuildStore(db) {
     progress: (job, owner, message, { title = null, body = null } = {}) =>
       progress.run(message, title, body, job.id, owner),
     plan(job, owner, outline) {
-      if (!saveOutline.run(JSON.stringify(outline), outline.lessons.length, job.id, owner).changes) return false;
+      if (!saveOutline.run(JSON.stringify(outline), outline.lessons.length, outline.chapters?.length ?? 0, job.id, owner).changes) return false;
       renameDraft.run(outline.title, job.courseId, job.courseId);
       return true;
     },
+    expandOutline: (id, owner, ready, outline) => expandOutline.run(JSON.stringify(outline), id, owner, ready).changes > 0,
+    stageChapter: (job, chapter, instruction) => stageChapter.run(
+      JSON.stringify({ ...job.options, chapterRequest: instruction ? { instruction, start: chapter.start } : undefined }),
+      chapter.end, job.id, chapter.start).changes > 0,
+    applyChapter: (job, owner, start, end, outline, options) =>
+      applyChapter.run(JSON.stringify(outline), JSON.stringify(options), outline.lessons.length, end, job.id, owner, start).changes > 0,
     record: (job, courseId, lessonId) => record.run(lessonId, job.finished ? "complete" : "building",
       job.finished ? "" : job.message ?? "Writing the next lesson", job.id, courseId, job.owner, job.index).changes > 0,
     finish: (id, owner) => finish.run(id, owner).changes > 0,

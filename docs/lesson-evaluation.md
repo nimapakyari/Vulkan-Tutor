@@ -52,3 +52,17 @@ Run `node scripts/evaluate-lessons.mjs --live --composed` for the targeted four-
 The four trials used Codex `gpt-6.2-sol` with medium reasoning. Each lesson selected the composed-scene recipe and a rendered interaction passed verification. The model chose the flat view in three cases. These development runs included retries and took place before the final SVG projection option was added. Separately, the browser suite checks the projection without making a Three.js request and checks the Three.js path when available.
 
 A follow-up phase-delay run exposed two authoring problems. A reviewer replaced a suitable composition with a parameter-only tool, and a later author used underscores in several valid visual names. The reviewer now sees the scene's curve and controls and keeps composition repairs within the same recipe kind. The contract accepts those identifiers. The exact model-authored two-curve scene from the failed run was replayed after the fix and passed the browser verifier.
+
+## Background drafting pilot
+
+The same approved three-lesson sewing plan was built in fresh workspaces with Codex `gpt-6.2-sol`, low reasoning and research off. This comparison used one run per version.
+
+| Measure | One lesson per request | Later lessons drafted together |
+| --- | ---: | ---: |
+| First lesson ready | 33.77 s | 33.76 s |
+| Full course ready | 115.70 s | 102.81 s |
+| Drafting requests | 3 | 2 |
+| Total input and output tokens across all turns | 68,116 | 56,355 |
+| Verified lesson interactions | 2 of 3 | 3 of 3 |
+
+Both runs included two repairs and one independent review. The grouped draft kept the same worked example across its first two lessons. Its final lesson verified a branching repair exercise. The separate draft's final lesson fell back to a written exercise. Provider cache hits differed between runs, so these token totals cannot establish savings in billed usage.

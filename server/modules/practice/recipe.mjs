@@ -444,6 +444,10 @@ const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-
   "tense-timeline": tenseTimeline, "voice-shift": voiceShift, "language-lab": languageLab,
   "reading-evidence": readingEvidence, "reading-headings": readingHeadings, "clause-scope": clauseScope, writing, worked, code, "code-trace": codeTrace, quiz };
 
+const figurePanelKinds = new Set(["composed-scene", "plot-lab", "inspect-lab", "parameter-lab", "motion-lab"]);
+export const hasFigurePanel = kind => figurePanelKinds.has(kind);
+export const figurePanelAttribute = 'data-figure-panel="integrated-v2"';
+
 export function compileSceneRecipe(input) {
   const recipe = sceneRecipeSchema.parse(input);
   const stage = renderers[recipe.kind](recipe);
@@ -454,7 +458,7 @@ export function compileSceneRecipe(input) {
       kind: recipe.kind, version: recipe.v, ...(recipe.kind === "word" ? { term: recipe.term } : {}),
       ...(bookmarks && { bookmarks }),
     },
-    html: `<main class="recipe" data-any-scene data-scene-kind="${recipe.kind}" lang="${recipe.lang}" dir="${rightToLeft.test(recipe.lang) ? "rtl" : "ltr"}">
+    html: `<main class="recipe" data-any-scene data-scene-kind="${recipe.kind}"${hasFigurePanel(recipe.kind) ? " " + figurePanelAttribute : ""} lang="${recipe.lang}" dir="${rightToLeft.test(recipe.lang) ? "rtl" : "ltr"}">
     <style>${stage.sharedStyle === false ? "" : recipeStyle}${stage.style ?? ""}</style>
     <figure data-any-figure>${stage.figure}</figure>
     <div data-any-controls>${stage.controls}</div>

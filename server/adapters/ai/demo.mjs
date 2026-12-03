@@ -126,7 +126,11 @@ function planFor(prompt) {
     rc: ["A Capacitor Under Load", "Predict how changing the load moves the final voltage and time constant.", ["Where the voltage settles"]],
     worked: ["Linear Equations", "Find the unknown in a simple linear equation.", ["Keep both sides balanced"]],
   }[topic];
-  return { title, goal, lessons: Array.from({ length: count }, (_, index) => {
+  const followUps = topic === "ielts" ? [
+    { title: "Describe a chart with an exception", goal: "Write an overview that distinguishes the overall trend from one series moving the other way." },
+    { title: "Compare two charts together", goal: "Group related changes across two charts and write one accurate comparison that combines their evidence." },
+  ] : undefined;
+  return { title, goal, followUps, lessons: Array.from({ length: count }, (_, index) => {
     const name = topics[index] ?? "Application " + (index + 1);
     return { title: name, objective: `Apply ${name.toLowerCase()} in a fresh example.`, topics: [name], minutes: 8,
       practiceBrief: topic === "art" && index === 0 ? "Sample a warm area and a cool area in Van Gogh’s The Bedroom." :
@@ -260,15 +264,30 @@ function demoQuizSet(prompt) {
   const count = Number(prompt.match(/Write exactly (\d+) questions/)?.[1]) || 8;
   const lang = "en";
 
-  const choiceOnly = prompt.includes("Use only choice questions.");
-  const fillOnly = prompt.includes("Use only fill questions.");
+  const selected = /Use only (choice|fill|multiple|order|match|numeric|explain) questions\./.exec(prompt)?.[1];
+  const formats = ["fill", "choice", "order", "match", "multiple"];
   const questions = Array.from({ length: count }, (_, index) => {
     const total = 30 + index * 2;
+    const type = selected ?? formats[index % formats.length];
     const reason = `Add ${total - 12} to 12 to get ${total}.`;
     const task = (index === 0 ? "What is the new total?" : `Starting at 12, what total does an increase of ${total - 12} give?`);
-    if (choiceOnly || (!fillOnly && index % 2 === 1)) {
+    if (type === "choice") {
       return { type: "choice", prompt: task, options: [total - 2, total + 1, total, total + 5].map(String), answer: 2, reason };
     }
+    if (type === "order") return { type, prompt: `Order the steps for describing a rise from 12 to ${total}.`,
+      options: ["Write the amount after by", "Identify the initial and final values", "Find the difference"], answer: [1, 2, 0],
+      reason: "Identify the two values before you subtract. Then write the change after by." };
+    if (type === "match") return { type, prompt: `For the rise from 12 to ${total}, match each description to its value.`,
+      pairs: [["Initial value", "12"], ["Increase", String(total - 12)], ["Final value", String(total)]], reason };
+    if (type === "multiple") return { type, prompt: `Which statements correctly describe a rise from 12 to ${total}?`,
+      options: [`It went up by ${total - 12}.`, `It went up by ${total}.`, `It rose to ${total}.`, "It fell from 12."],
+      answers: [0, 2], reason: "Use by for the amount of the change and to for the final value." };
+    if (type === "numeric") return { type, prompt: `A runner goes from the 12 m mark to the ${total} m mark. How far did they run?`,
+      calculation: { inputs: [["start", 12], ["end", total]], expression: "end - start" },
+      unit: "m", reason: `Subtract the starting position of 12 m from the final position of ${total} m.` };
+    if (type === "explain") return { type, prompt: `Why is “rose by ${total}” misleading if the total went from 12 to ${total}?`,
+      criteria: "Distinguish the final value from the amount of the change, and use the figures in the explanation.",
+      reason: `The value rose to ${total}. It rose by ${total - 12}, because the starting value was 12.` };
     return { type: "fill", prompt: task, accepted: [String(total)], reason };
   });
   return ":::quiz " + JSON.stringify({ lang, questions });

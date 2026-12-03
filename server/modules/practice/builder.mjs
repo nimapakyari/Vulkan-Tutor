@@ -18,9 +18,9 @@ export function createPracticeBuilder({ store, registry, validator, practices })
     const task = practices.get(key);
     const current = revisionId ? lesson : store.read(lesson.id);
     if (!current) throw new Error("This lesson is unavailable.");
-    if (!quiz && !instructions && current.activities.some((activity) => requireVerified ? activity.validation?.state === "verified" : activity.validation?.state !== "fallback")) {
-      return current.activities;
-    }
+    const requested = sceneIndex === undefined ? current.activities : [current.activities[sceneIndex]].filter(Boolean);
+    if (!quiz && !instructions && requested.some((activity) =>
+      requireVerified ? activity.validation?.state === "verified" : activity.validation?.state !== "fallback")) return current.activities;
     if (task) {
       if (!task.signal.aborted && (sceneIndex === undefined || sceneIndex === task.sceneIndex)) return task.promise;
       await task.promise.catch(() => {});
@@ -65,7 +65,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         return verify(compileSceneRecipe(draft));
       };
       const compose = async () => {
-        const { kind, recipe, language, presets } = lesson.scenePlan;
+        const { kind, recipe, language, presets, priorDraft } = lesson.scenePlan;
         const slot = { preset: presets?.[0] };
         let reason = instructions ?? lesson.scenePlan.repairHint ?? "The lesson is missing valid scene data.";
         if (!instructions && recipe) {
@@ -75,16 +75,18 @@ export function createPracticeBuilder({ store, registry, validator, practices })
             reason = error instanceof Error ? error.message : String(error);
           }
         }
-        const repaired = await generateWithModel("repair", buildSceneRecipeRepair(lesson, reason),
+        const original = recipe ?? priorDraft;
+        const repaired = await generateWithModel("repair", buildSceneRecipeRepair(lesson, reason, original),
           ["language-lab", "reading-evidence", "reading-headings", "composed-scene"].includes(kind) ? 3200 : 2400);
-        const replacement = readSceneRecipeLine(repaired);
+        const replacement = readSceneRecipeLine(repaired, original);
         const activity = await render(replacement, kind, language, slot);
         savedPlan = { ...lesson.scenePlan, recipe: replacement };
         delete savedPlan.repairHint;
+        delete savedPlan.priorDraft;
         return [activity];
       };
       const composeBatch = async () => {
-        const { count, kind, kinds, language, recipes, items, groups, presets } = lesson.scenePlan;
+        const { count, kind, kinds, language, recipes, items, groups, presets, repairHints, repairDrafts } = lesson.scenePlan;
         const indices = sceneIndex === undefined ? Array.from({ length: count }, (_, index) => index) : [sceneIndex];
         const result = Array.from({ length: count }, (_, index) => current.activities[index]);
         const revised = Array.from({ length: count }, (_, index) => recipes?.[index] ?? null);
@@ -95,19 +97,22 @@ export function createPracticeBuilder({ store, registry, validator, practices })
             if (kind === "word" && items?.[index] && draft?.term?.normalize("NFKC").toLowerCase() !== items[index].normalize("NFKC").toLowerCase()) {
               throw new Error("Keep the approved word: " + items[index]);
             }
+            if (!draft && repairHints?.[index + 1]) throw new Error(repairHints[index + 1]);
             result[index] = await render(draft, kinds?.[index] ?? kind, language, { group: groups?.[index], preset: presets?.[index] });
             revised[index] = draft;
             return null;
           }
           catch (error) {
             runSignal.throwIfAborted();
-            return { number: index + 1, reason: String(error.message).slice(0, 170) };
+            return { number: index + 1, reason: String(error.message).slice(0, 260) };
           }
         }
         const pending = instructions ? indices.map((index) => ({ number: index + 1, reason: "Requested revision." })) :
           (await Promise.all(indices.map((index) => place(index, authored[index])))).filter(Boolean);
         if (pending.length) {
           try {
+            const slots = pending.map(slot => ({ ...slot, original: authored[slot.number - 1] ?? repairDrafts?.[slot.number] }));
+            const originals = new Map(slots.filter(slot => slot.original).map(slot => [slot.number, slot.original]));
             const repairTokens = pending.reduce((budget, { number }) => {
               const selected = kinds?.[number - 1] ?? kind;
               return budget + (selected === "composed-scene" ? 2800 :
@@ -115,9 +120,9 @@ export function createPracticeBuilder({ store, registry, validator, practices })
                 ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
                 ["illustration", "source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
             }, 450);
-            const raw = await generateWithModel("repair", buildSceneBatchRepair(lesson, pending, instructions),
+            const raw = await generateWithModel("repair", buildSceneBatchRepair(lesson, slots, instructions),
               Math.min(10_000, repairTokens));
-            const replacements = readNumberedSceneRecipes(raw);
+            const replacements = readNumberedSceneRecipes(raw, originals);
             const remaining = await Promise.all(pending.map(({ number }) => place(number - 1, replacements.get(number))));
             if (sceneIndex !== undefined && remaining.some(Boolean)) throw new Error("The selected scene could not be updated.");
           } catch (error) {
@@ -127,6 +132,10 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         }
         if (!result.some((activity) => activity?.validation?.state === "verified")) throw new Error("No scene in the lesson passed verification.");
         savedPlan = { ...lesson.scenePlan, recipes: revised };
+        delete savedPlan.repairHints;
+        const remainingDrafts = Object.fromEntries(Object.entries(repairDrafts ?? {}).filter(([number]) => !revised[Number(number) - 1]));
+        if (Object.keys(remainingDrafts).length) savedPlan.repairDrafts = remainingDrafts;
+        else delete savedPlan.repairDrafts;
         const parts = lessonPracticeParts(lesson.body);
         return result.map((activity, index) => {
           if (activity) return activity;
@@ -143,7 +152,9 @@ export function createPracticeBuilder({ store, registry, validator, practices })
         const prompt = buildCourseQuizPrompt({ ...quiz.course, language }, quiz.lessons, context, reason, quiz.options);
         const raw = await generateWithModel("quiz", prompt, Math.min(9600, 550 + 340 * quiz.options.questionCount));
         const parsed = readCourseQuizSet(raw, quiz.options, language);
-        return [await verify(compileCourseQuiz(parsed))];
+        const activity = await verify(compileCourseQuiz(parsed));
+        if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
+        return [activity];
       };
       let previousDraft;
       const generate = async (repair, reason) => {

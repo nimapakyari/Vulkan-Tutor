@@ -4,9 +4,12 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { courseOptionsSchema } from "../shared/contracts/course.ts";
+import { courseOptionsSchema, courseSizes } from "../shared/contracts/course.ts";
+import { courseChapters } from "../shared/practice/courseChapters.ts";
 import { sceneRecipeSchema } from "../shared/contracts/scene.ts";
 import { createApi } from "../server/api.mjs";
+import { createStore } from "../server/adapters/sqlite/store.mjs";
+import { startCourseWorker } from "../server/modules/generation/worker.mjs";
 import { readCourseLessonBlocks, readCourseOutline } from "../server/modules/generation/prompts.mjs";
 
 it("ignores old private review metadata while reading a lesson", () => {
@@ -20,6 +23,17 @@ const initial = {
     title, objective: "Explain current in a simple circuit", practiceBrief: "", nextStep: "Compare another circuit",
   })),
 };
+
+it("keeps actionable course follow-ups and preserves a valid plan if suggestions are malformed", () => {
+  const followUps = [
+    { title: "Budget a battery", goal: "Use measured current to predict how long a battery can run a small circuit." },
+    { title: "Find a wiring failure", goal: "Identify the failed component from a sequence of voltage readings." },
+  ];
+  const parse = topics => readCourseOutline(JSON.stringify({ ...initial, followUps: topics }));
+  expect(parse(followUps).followUps).toEqual(followUps);
+  expect(parse([followUps[0], followUps[0]]).followUps).toBeUndefined();
+  expect(parse([followUps[0], followUps[0]]).lessons).toHaveLength(3);
+});
 
 it("accepts English course settings and keeps language practice in English", () => {
   expect(courseOptionsSchema.safeParse({}).success).toBe(true);
@@ -37,6 +51,70 @@ it("rejects malformed numeric fields in a plan", () => {
   expect(readCourseOutline(':::plan {"lessons":[{"minutes":nine}]}')).toBeNull();
 });
 
+it("keeps a compact 400-lesson roadmap in twenty bounded chapters", () => {
+  const chapters = Array.from({ length: 20 }, (_, index) => ({ title: "Chapter " + (index + 1),
+    objective: "Build and test the next subsystem.", lessonCount: 20 }));
+  const titles = Array.from({ length: 400 }, (_, index) => "Design decision " + (index + 1));
+  const outline = readCourseOutline(":::plan " + JSON.stringify({ ...initial, chapters, lessons: titles }));
+  expect(outline.lessons).toHaveLength(400);
+  expect(outline.lessons[399]).toMatchObject({ title: "Design decision 400", deferred: true });
+  expect(courseChapters(outline).at(-1)).toMatchObject({ number: 20, start: 380, end: 400 });
+  const compact = readCourseOutline(JSON.stringify({ title: initial.title, goal: initial.goal, chapters }));
+  expect(compact.lessons).toHaveLength(400);
+  expect(compact.lessons[399]).toMatchObject({ title: "Lesson 400", deferred: true, deferredTitle: true });
+  expect(readCourseOutline(JSON.stringify({ ...initial, chapters, lessons: [...titles, "Extra decision"] }))).toBeNull();
+  expect(courseSizes.short).toMatchObject({ min: 1, max: 5 });
+  expect(courseSizes.standard).toMatchObject({ min: 5, max: 15 });
+});
+
+it("expands only the chapter being built and preserves its order and global prerequisites", async () => {
+  const store = createStore(":memory:");
+  const id = randomUUID();
+  const first = initial.lessons[0];
+  const blueprint = readCourseOutline(JSON.stringify({
+    ...initial,
+    chapters: [{ title: "Read a circuit", objective: "Explain the relationship.", lessonCount: 1 },
+      { title: "Changing resistance", objective: "Apply the method to different circuits.", lessonCount: 2 }],
+    lessons: [first, { title: "Lesson 2", objective: "Lesson 2", deferred: true, deferredTitle: true }, "Explain the result"],
+  }));
+  const expanded = { ...initial, lessons: initial.lessons.slice(1).map(lesson => ({
+    ...lesson, learning: { phase: "guided", prerequisites: [1], transfer: "Explain current in a different circuit." },
+  })) };
+  const calls = [];
+  const registry = {
+    selectionFor: () => ({ provider: "fixture" }),
+    async generate(_selection, task, prompt) {
+      calls.push({ task, prompt });
+      if (task === "course-plan") return ":::plan " + JSON.stringify(expanded);
+      const lesson = /Write only lessons (\d+) through/.exec(prompt);
+      return ":::lesson " + lesson[1] + "\nExplain how current responds to the change in resistance.\n:::end";
+    },
+  };
+  const worker = startCourseWorker(store, registry);
+  try {
+    store.builds.enqueue({ id, courseId: id, question: "Explain current in simple circuits", provider: "fixture",
+      options: { size: "deep", buildAll: false, research: false }, outline: blueprint });
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ ready: 1, state: "waiting" }));
+    expect(calls.map(call => call.task)).toEqual(["course"]);
+    expect(store.builds.get(id).outline.lessons[1].deferred).toBe(true);
+    expect(store.courseView(id).lessons[0].chapter).toMatchObject({ title: "Read a circuit", count: 1 });
+    store.builds.attend(id, 1);
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ ready: 2, state: "waiting" }));
+    expect(calls.map(call => call.task)).toEqual(["course", "course-plan", "course"]);
+    expect(calls[1].prompt).toContain('Lessons to expand: [{"number":2},{"number":3,"title":"Explain the result"}]');
+    expect(store.builds.get(id).outline.lessons[1].title).toBe("Predict a change");
+    expect(store.builds.get(id).outline.lessons[1].learning.prerequisites).toEqual([1]);
+    expect(store.courseView(id).lessons[0].chapter).toMatchObject({ title: "Changing resistance", position: 1, count: 2 });
+    store.builds.finishAll(id);
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ ready: 3, state: "complete" }));
+    expect(calls.map(call => call.task)).toEqual(["course", "course-plan", "course", "course"]);
+    expect(store.courseView(id).lessons[0].chapter.position).toBe(2);
+  } finally { await worker.close(); store.close(); }
+});
+
 it("keeps turn labels flexible for one workshop and preserves multiple approved groups", () => {
   const scenePlan = { kind: "language-lab", form: "run", action: "Speak, write and rewrite the report.", observation: "Compare the two tenses." };
   const groups = [["Present Perfect"], ["Past Simple"]];
@@ -47,6 +125,179 @@ it("keeps turn labels flexible for one workshop and preserves multiple approved 
   const parsed = readCourseOutline(":::plan " + JSON.stringify(outline));
   expect(parsed.lessons[0].scenePlan).toEqual(scenePlan);
   expect(parsed.lessons[1].scenePlan.groups).toEqual(groups);
+});
+
+it("waits at chapter boundaries and splits a single instruction by where its changes apply", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "vulkan-chapter-build-"));
+  const generated = [];
+  const initialChapters = initial.lessons.map(({ title, objective }) => ({ title, objective, lessonCount: 1 }));
+  const localInstruction = "Add a practice problem using a flashlight in this chapter.";
+  const secondOnly = "Use a toggle switch as the worked example in this chapter.";
+  const continuing = "Use accessible controls in all the remaining lessons.";
+  const laterOnly = "In later chapters only, include a wiring diagram.";
+  const courseInstruction = `${secondOnly} ${continuing} ${laterOnly} Replan the remaining path.`;
+  const future = [{ title: "Test a switch", objective: "Check accessible switch feedback.", lessonCount: 1 },
+    { title: "Design a control", objective: "Design an accessible circuit control.", lessonCount: 1 }];
+  const api = createApi({ directory: process.cwd(), stateDir, providerAdapters: [{
+    id: "fixture", name: "Fixture", available: true, defaultModel: "fixture", local: false,
+    models: [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }],
+    async run(prompt, update) {
+      generated.push(prompt);
+      const lesson = /Write only lessons (\d+) through/.exec(prompt);
+      const expanding = /Expand the listed lessons from chapter (\d+), "([^"]+)"/.exec(prompt);
+      const result = lesson ? `:::lesson ${lesson[1]}\nExplain how the input changes the output.\n:::end` :
+        expanding ? JSON.stringify({ ...initial, lessons: [{ title: expanding[2], objective: "Test one control." }] }) :
+        prompt.includes('Return one JSON object with directions') ? JSON.stringify(prompt.includes(courseInstruction) ?
+          { directions: [{ scope: "chapter", text: secondOnly }, { scope: "remaining", text: continuing },
+            { scope: "later", text: laterOnly }], path: { scope: "remaining", chapters: future } } :
+          { directions: [{ scope: "chapter", text: localInstruction }] }) :
+        JSON.stringify({ ...initial, chapters: initialChapters });
+      update(result);
+      return result;
+    },
+  }] });
+  const server = createServer((request, response) => api(request, response, () => response.end()));
+  try {
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    const origin = "http://127.0.0.1:" + server.address().port;
+    const post = (path, data) => fetch(origin + path, { method: "POST", body: JSON.stringify(data),
+      headers: { origin, "Content-Type": "application/json" } });
+    const id = randomUUID();
+    const course = "/api/course/" + id;
+    const chapter = "/api/course-builds/" + id + "/chapter";
+    const read = async () => (await fetch(origin + course)).json();
+    expect((await post("/api/learn", { requestId: id, question: "Teach me circuits",
+      options: { size: "short", research: false, buildAll: false, provider: "fixture", model: "fixture" } })).status).toBe(202);
+    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 0 }));
+    expect(generated).toHaveLength(1);
+    expect((await read()).course.buildChapterMode).toBe(1);
+    expect((await post(chapter, { start: 1 })).status).toBe(409);
+    expect((await post(chapter, { start: 0, instruction: localInstruction })).status).toBe(202);
+    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 1 }));
+    const first = (await read()).lesson;
+    expect(generated.find(prompt => prompt.includes("Write only lessons 1 through"))).toContain(localInstruction);
+    expect((await post("/api/lesson/" + first.id + "/completion", { completed: true })).status).toBe(200);
+    expect((await post("/api/course-builds/" + id + "/activity", { lessonId: first.id })).status).toBe(204);
+    expect((await read()).build).toMatchObject({ state: "waiting", ready: 1, targetReady: 1 });
+    expect((await post(chapter, { start: 1, instruction: courseInstruction })).status).toBe(202);
+    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 2 }));
+    const middle = (await read());
+    expect(middle.build.outline.chapters.map(({ title }) => title)).toEqual([initialChapters[0].title, ...future.map(({ title }) => title)]);
+    expect(middle.lesson).toMatchObject({ id: first.id, body: first.body, completed: true });
+    expect((await post(chapter, { start: 2 })).status).toBe(202);
+    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "complete", ready: 3 }));
+    const prompts = generated.filter(value => /Write only lessons [23] through|Expand the listed lessons from chapter [23]/.test(value));
+    expect(prompts).toHaveLength(4);
+    for (const prompt of prompts) {
+      expect(prompt).toContain(continuing);
+      expect(prompt).not.toContain(localInstruction);
+      if (/Write only lessons 2 through|Expand the listed lessons from chapter 2/.test(prompt)) {
+        expect(prompt).toContain(secondOnly);
+        expect(prompt).not.toContain(laterOnly);
+      } else {
+        expect(prompt).not.toContain(secondOnly);
+        expect(prompt).toContain(laterOnly);
+      }
+    }
+  } finally {
+    await api.close();
+    await new Promise(resolve => server.close(resolve));
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});
+
+it.each([1, 3])("starts a single-chapter course with %i lessons directly", async (count) => {
+  const store = createStore(":memory:");
+  const id = randomUUID();
+  const tasks = [];
+  const plan = { ...initial, lessons: initial.lessons.slice(0, count) };
+  const worker = startCourseWorker(store, {
+    selectionFor: () => ({ provider: "demo" }),
+    async generate(_selection, task) {
+      tasks.push(task);
+      return task === "course-plan" ? ":::plan " + JSON.stringify(plan) :
+        ":::lesson 1\nExplain how current responds to a changing resistance.\n:::end";
+    },
+  });
+  try {
+    store.builds.enqueue({ id, courseId: id, question: "Teach me circuits", provider: "demo",
+      options: { size: "short", research: false, buildAll: false, chapterSteps: true } });
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({
+      ready: 1, practiceReady: 1, state: count === 1 ? "complete" : "waiting",
+    }));
+    expect(store.courseView(id).lesson.title).toBe(plan.lessons[0].title);
+    expect(store.course(id).buildChapterMode).toBeNull();
+    expect(tasks).toEqual(["course-plan", "course"]);
+    if (count > 1) expect(store.builds.attend(id, 1)).toBe(true);
+  } finally { await worker.close(); store.close(); }
+});
+
+it("batches later background lessons within a chapter and recovers a missing lesson without redoing settled work", async () => {
+  const store = createStore(":memory:");
+  const id = randomUUID();
+  const requested = [];
+  const preparing = [];
+  const lessons = [...initial.lessons,
+    { ...initial.lessons[0], title: "Check the prediction" },
+    { ...initial.lessons[0], title: "Apply the method to an unfamiliar circuit" },
+  ].map(lesson => ({ ...lesson, practiceBrief: "Explain the result using current and resistance." }));
+  const outline = { ...initial, lessons, chapters: [
+    { title: "Current and resistance", objective: initial.goal, lessonCount: 4 },
+    { title: "Transfer the skill", objective: "Apply the principle to a new circuit.", lessonCount: 1 },
+  ] };
+  const block = number => `:::lesson ${number}\nExplain how current responds to a changing resistance.\n:::end`;
+  const worker = startCourseWorker(store, {
+    selectionFor: () => ({ provider: "fixture" }),
+    async generate(_selection, task, prompt, update) {
+      expect(task).toBe("course");
+      const [, first, last] = /Write only lessons (\d+) through (\d+)/.exec(prompt).map(Number);
+      requested.push([first, last]);
+      if (first === 2) {
+        update(block(2) + "\n:::lesson 3\nThis block was cut off.");
+        throw new Error("The connection dropped");
+      }
+      const raw = Array.from({ length: last - first + 1 }, (_, index) => block(first + index)).join("\n");
+      update(raw);
+      return raw;
+    },
+  }, async () => {
+    const { ready, practiceReady } = store.builds.get(id);
+    preparing.push([ready, practiceReady]);
+  });
+  try {
+    store.builds.enqueue({ id, courseId: id, question: "Teach me circuits", outline, provider: "fixture",
+      options: { size: "short", research: false, buildAll: true } });
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "complete", ready: 5, practiceReady: 5 }));
+    expect(requested).toEqual([[1, 1], [2, 3], [3, 4], [5, 5]]);
+    expect(preparing).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4]]);
+    expect(store.courseView(id).lessons.toReversed().map(lesson => lesson.title)).toEqual(lessons.map(lesson => lesson.title));
+  } finally { await worker.close(); store.close(); }
+});
+
+it("keeps a background build aimed at the full revised plan if it starts during chapter refinement", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vulkan-chapter-finish-"));
+  const store = createStore(join(directory, "test.sqlite"));
+  const id = randomUUID();
+  const parse = outline => readCourseOutline(":::plan " + JSON.stringify(outline));
+  const outline = parse({ ...initial, chapters: initial.lessons.map(({ title, objective }) => ({ title, objective, lessonCount: 1 })) });
+  try {
+    store.builds.enqueue({ id, courseId: id, question: "Teach me circuits", provider: "fixture",
+      options: { size: "short", buildAll: false, chapterSteps: true }, outline });
+    expect(store.builds.stageChapter(store.builds.get(id), courseChapters(outline)[0], "Add a final diagnosis chapter.")).toBe(true);
+    const owner = randomUUID();
+    const now = Date.now();
+    const job = store.builds.take(owner, now, now + 60_000);
+    expect(store.builds.finishAll(id)).toBe(true);
+    const extra = { title: "Diagnose a circuit", objective: "Verify which component failed." };
+    const revised = parse({ ...outline, chapters: [...outline.chapters, { ...extra, lessonCount: 1 }], lessons: [...outline.lessons, extra] });
+    expect(store.builds.applyChapter(job, owner, 0, 1, revised, { ...job.options, chapterRequest: undefined })).toBe(true);
+    expect(store.builds.get(id)).toMatchObject({ finishInBackground: 1, targetReady: 4 });
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it("previews and revises without generating lessons, then persists the approved path and progress", async () => {

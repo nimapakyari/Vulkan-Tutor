@@ -10,7 +10,7 @@ const figure = (label, content, viewBox = "0 0 480 280") =>
   `<svg class="workshop-svg" viewBox="${viewBox}" role="img" aria-label="${html(label)}" data-any-object>${content}</svg>`;
 const outcomes = '<div class="workshop-readout"><strong id="workshop-name"></strong><p id="workshop-reading"></p><p id="workshop-note"></p></div>';
 
-function mountSelection({ entries, kind, image, checkpoint }) {
+function mountSelection({ entries, kind, image, checkpoint, prompt }) {
   const get = (id) => document.getElementById(id);
   let current = 0;
   if (image && globalThis.AnyArt?.bedroom) {
@@ -44,25 +44,36 @@ function mountSelection({ entries, kind, image, checkpoint }) {
     if (kind !== "timeline") get("workshop-mark-" + index)?.addEventListener("click", () => show(index));
   });
   if (checkpoint) get("workshop-checkpoint").onclick = () => {
-    const correct = checkpoint.event === current;
+    const correct = checkpoint.index === current;
     get("scene-result").dataset.tone = correct ? "success" : "hint";
     get("workshop-checkpoint-result").textContent = correct ? checkpoint.reason : checkpoint.retry;
+    window.any.answer({ question: prompt, answer: entries[current].label, expected: entries[checkpoint.index].label, correct });
   };
   show(0);
 }
 
-function selection(entries, { visual, prompt, kind, image, checkpoint, result = outcomes, controls = buttons(entries.map(entry => entry.label)) }) {
+function selection(entries, { visual, prompt, kind, image, checkpoint, result = outcomes,
+  controls = buttons(entries.map(entry => entry.label)) }) {
   const step = (index) => click("workshop-pick-" + index,
     target("workshop-name", entries[index].label), target("workshop-reading", entries[index].reading));
+  let steps = [step(1), step(0)];
+  if (checkpoint) {
+    const wrong = entries.findIndex((_, index) => index > 0 && index !== checkpoint.index);
+    const cases = wrong < 0 ? [checkpoint.index, 0] : [wrong, checkpoint.index];
+    steps = cases.flatMap(index => [step(index), click("workshop-checkpoint",
+      target("workshop-checkpoint-result", index === checkpoint.index ? checkpoint.reason : checkpoint.retry))]);
+  }
   return {
-    figure: instruction(prompt) + visual, controls, result,
-    style: workshopStyle, mount: mountSelection, data: { entries, kind, image, checkpoint },
-    steps: [step(1), step(0), ...(checkpoint ? [step(checkpoint.event), click("workshop-checkpoint", target("workshop-checkpoint-result", checkpoint.reason))] : [])],
+    figure: instruction(prompt) + visual, controls: controls + (checkpoint ? '<div class="scene-actions scene-actions--end">' +
+      actionButton("workshop-checkpoint", "Check selection", "check", { primary: true }) + '</div>' : ""),
+    result: result + (checkpoint ? '<p id="workshop-checkpoint-result"></p>' : ""),
+    style: workshopStyle, mount: mountSelection, data: { entries, kind, image, checkpoint, prompt },
+    steps,
     ...(image && { libraries: ["art"] }),
   };
 }
 
-export function plotLab({ prompt, view, axes, marks }) {
+export function plotLab({ prompt, view, axes, marks, checkpoint }) {
   const number = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
   const scaleLabel = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
   const extents = (values) => {
@@ -103,7 +114,7 @@ export function plotLab({ prompt, view, axes, marks }) {
       axes[0] + " " + number.format(mark.x) + " · " + axes[1] + " " + number.format(mark.y), note: mark.detail }));
   const legend = view === "slope" ? `<div class="workshop-axis" data-paired><span>${html(axes[0])}</span><span>${html(axes[1])}</span></div>` :
     `<p class="workshop-axis">${html(view === "scatter" ? "Horizontal · " + axes[0] + " / Vertical · " + axes[1] : heading)}</p>`;
-  return selection(entries, { kind: "plot", prompt, visual: '<div class="workshop-visual">' +
+  return selection(entries, { kind: "plot", prompt, checkpoint, visual: '<div class="workshop-visual">' +
     figure(heading, horizontal + vertical + plotted, "0 0 480 259") + legend + "</div>" });
 }
 
@@ -118,14 +129,12 @@ export function timelineLab({ prompt, events, checkpoint }) {
   return selection(events.map(({ when, label, evidence, consequence }) => ({
     label: when + " · " + label, reading: evidence, note: consequence,
   })), {
-    visual, prompt, kind: "timeline", checkpoint,
-    controls: checkpoint ? '<div class="scene-actions scene-actions--end">' +
-      actionButton("workshop-checkpoint", "Check this event", "check", { primary: true }) + '</div>' : "",
-    result: checkpoint ? '<p id="workshop-checkpoint-result"></p>' : "",
+    visual, prompt, kind: "timeline", checkpoint: checkpoint && { ...checkpoint, index: checkpoint.event },
+    controls: "", result: "",
   });
 }
 
-export function inspectLab({ prompt, image, diagram, pins }) {
+export function inspectLab({ prompt, image, diagram, pins, checkpoint }) {
   const drawing = image
     ? '<img id="workshop-image" width="330" height="261" alt="The Bedroom, painted by Vincent van Gogh in 1889">'
     : figure("Annotated diagram", diagramLayers([{ objects: diagram }]), "0 0 480 232");
@@ -139,7 +148,7 @@ export function inspectLab({ prompt, image, diagram, pins }) {
     label: (index + 1) + ". " + label, reading: "Observe · " + observation, note: "Interpret · " + interpretation,
   })), {
     visual: `<div class="workshop-inspect"><div id="workshop-image-panel" class="workshop-pin-board" role="group" data-any-object>${drawing}<div class="workshop-pins">${overlay}</div></div>${image ? '<p class="workshop-credit">Vincent van Gogh, 1889 · Art Institute of Chicago · Public domain</p>' : ""}</div>`,
-    prompt, image, kind: "inspect",
+    prompt, image, checkpoint, kind: "inspect",
   });
 }
 
@@ -377,7 +386,7 @@ export function sequenceLab({ prompt, pieces, order, why, retry }) {
   };
 }
 
-function mountDecision({ nodes }) {
+function mountDecision({ nodes, prompt }) {
   const get = (id) => document.getElementById(id);
   let current = 0;
   const choices = [...document.querySelectorAll("[data-branch-choice]")];
@@ -386,6 +395,14 @@ function mountDecision({ nodes }) {
     const { title, evidence, outcomes = [] } = nodes[current];
     get("workshop-branch-title").textContent = title;
     get("workshop-branch-evidence").textContent = evidence;
+    const visual = get("workshop-branch-visual");
+    if (visual) {
+      visual.hidden = !nodes[current].visual;
+      visual.firstElementChild.setAttribute("aria-label", title);
+      nodes.forEach((_, index) => {
+        get("diagram-frame-" + index).toggleAttribute("hidden", index !== current);
+      });
+    }
     choices.forEach((button, index) => {
       const choice = outcomes[index];
       button.hidden = !choice;
@@ -399,6 +416,14 @@ function mountDecision({ nodes }) {
       history.push(current);
       current = choice.next;
       get("workshop-note").textContent = choice.why;
+      const result = nodes[current];
+      if (result.success !== undefined) {
+        get("scene-result").dataset.tone = result.success ? "success" : "hint";
+        window.any?.answer({ question: prompt, answer: history.map((node, i) => {
+          const next = history[i + 1] ?? current;
+          return nodes[node].outcomes.find(outcome => outcome.next === next)?.label;
+        }).join(" → ").slice(0, 500), expected: nodes.filter(node => node.success).map(node => node.title).join(" / "), correct: result.success });
+      }
       show();
       (choices.find(item => !item.hidden) ?? get("workshop-branch-reset")).focus();
     };
@@ -407,6 +432,7 @@ function mountDecision({ nodes }) {
     history.length = 0;
     current = 0;
     get("workshop-note").textContent = "";
+    get("scene-result").removeAttribute("data-tone");
     show();
     choices[0].focus();
   };
@@ -415,13 +441,16 @@ function mountDecision({ nodes }) {
 
 export function decisionLab({ prompt, nodes }) {
   const next = nodes[0].outcomes[0];
+  const visuals = nodes.some(({ visual }) => visual) ?
+    `<div id="workshop-branch-visual"${nodes[0].visual ? "" : " hidden"}>${figure(nodes[0].title,
+      diagramLayers(nodes.map(({ visual }) => ({ objects: visual ?? [] }))), "0 0 480 232")}</div>` : "";
   return {
-    figure: instruction(prompt) + '<div class="workshop-branch" data-any-object><strong id="workshop-branch-title"></strong><p id="workshop-branch-evidence"></p></div>',
+    figure: instruction(prompt) + '<div class="workshop-branch" data-any-object><strong id="workshop-branch-title"></strong>' + visuals + '<p id="workshop-branch-evidence"></p></div>',
     controls: '<div class="workshop-branch-actions"><div class="scene-actions">' +
       Array.from({ length: Math.max(...nodes.map(node => node.outcomes?.length ?? 0)) }, (_, index) =>
         `<button id="workshop-branch-${index}" type="button" data-branch-choice hidden></button>`).join("") + '</div>' +
       actionButton("workshop-branch-reset", "Start over", "reset") + '</div>',
-    result: '<p id="workshop-note"></p>', style: workshopStyle, mount: mountDecision, data: { nodes },
+    result: '<p id="workshop-note"></p>', style: workshopStyle, mount: mountDecision, data: { nodes, prompt },
     steps: [click("workshop-branch-0", target("workshop-branch-title", nodes[next.next].title), target("workshop-note", next.why)),
       click("workshop-branch-reset", target("workshop-branch-title", nodes[0].title))],
   };
@@ -431,7 +460,7 @@ const workshopStyle = `
   .recipe:has(.workshop-instruction) > [data-any-figure] { display:grid; gap:var(--space-2); padding:0; background:transparent; min-inline-size:0; overflow:visible; border-radius:0 }
   .recipe:has(.workshop-instruction) > [data-any-result] { background:var(--stage); border:0; min-block-size:0; padding:var(--space-2) var(--space-3) }
   .recipe:has(.workshop-instruction) > [data-any-controls]:empty { display:none }
-  .recipe:has(.workshop-instruction) > [data-any-result]:is(:empty,:has(> p:empty)) { display:none }
+  .recipe:has(.workshop-instruction) > [data-any-result]:is(:empty,:has(> p:only-child:empty)) { display:none }
   .recipe:has(.workshop-instruction) [data-tone="success"] { background:var(--success-fill); color:var(--success-ink) }
   .recipe:has(.workshop-instruction) [data-tone="hint"] { background:var(--notice-fill); color:var(--notice-ink) }
   .recipe .workshop-instruction { margin:0; color:var(--body-ink); font-size:.875rem; line-height:1.45 }

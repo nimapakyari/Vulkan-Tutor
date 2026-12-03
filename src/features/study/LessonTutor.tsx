@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Bookmark, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import { Dialog } from "../../ui/Dialog";
 import type { Lesson } from "../../types";
@@ -15,11 +15,12 @@ type Props = {
   onClose: () => void;
   onChange: (draft: string) => void;
   onSend: () => void;
+  onRemoveSavedMaterial: () => void;
   onNext?: () => void;
 };
 
-export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onNext }: Props) {
-  const { draft, pending, preview, error } = conversation;
+export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, onClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
+  const { draft, pending, preview, error, savedMaterial } = conversation;
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerViewport = useRef<HTMLDivElement>(null);
   const empty = !pending && !lesson.questions?.length;
@@ -35,6 +36,14 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
     <span>Ask Vulcan<small title={lesson.title}><span className="tutor-context-number">Lesson {lessonNumber}</span> · {lesson.title}</small></span>
   </span>} className="tutor-panel" open={open} onClose={onClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
+    {savedMaterial && <div className="tutor-saved-context">
+      <Bookmark size={15} aria-hidden="true" />
+      <span dir="auto" title={savedMaterial.heading}>Saved · {savedMaterial.heading}</span>
+      <button type="button" className="icon-button" aria-label="Remove saved context" title="Remove saved context" onClick={() => {
+        onRemoveSavedMaterial();
+        composer.current?.focus({ preventScroll: true });
+      }}><X size={15} aria-hidden="true" /></button>
+    </div>}
     <form className="composer tutor-composer" onSubmit={event => { event.preventDefault(); onSend(); }}>
       <div className="tutor-composer-viewport" ref={composerViewport}>
         <TextareaAutosize ref={composer} data-initial-focus minRows={1} maxRows={5} dir="auto"

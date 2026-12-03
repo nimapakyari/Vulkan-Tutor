@@ -3,12 +3,13 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, Check, ChevronDown, Library } from "lucide-react";
 import { BidiText } from "./BidiText";
 import type { LessonSummary } from "../../types";
+import type { LessonChapter } from "../../../shared/practice/courseChapters";
 
-export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitle, buildActions, notice, onNext, onOpen, onCourses }: {
-  lessons: LessonSummary[]; upcoming: { title: string }[]; lessonId?: string;
+export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitle, buildActions, notice, onNext, nextLabel = "Next lesson", onOpen, onCourses }: {
+  lessons: LessonSummary[]; upcoming: { title: string; chapter?: LessonChapter }[]; lessonId?: string;
   building?: { title: string; label: string }; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
-  notice?: string; onNext?: () => void;
+  notice?: string; onNext?: () => void; nextLabel?: string;
   onOpen: (id: string) => void; onCourses: () => void;
 }) {
   const current = lessons.find(({ id }) => id === lessonId);
@@ -18,6 +19,14 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitl
   const [open, setOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(false);
   const total = lessons.length + upcoming.length;
+  const rows = [...lessons.toReversed().map(({ id, title, chapter, completed }) => ({ id, title, chapter, completed })),
+    ...(!building ? upcoming.map(({ title, chapter }) => ({ id: undefined, title, chapter, completed: false })) : [])];
+  const groups: { chapter?: LessonChapter; rows: ((typeof rows)[number] & { number: number })[] }[] = [];
+  rows.forEach((row, index) => {
+    const prior = groups.at(-1);
+    if (!prior || prior.chapter?.id !== row.chapter?.id) groups.push({ chapter: row.chapter, rows: [] });
+    groups.at(-1)!.rows.push({ ...row, number: index + 1 });
+  });
 
   return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root open={open} onOpenChange={setOpen}>
     <Dropdown.Trigger className="lesson-picker-trigger glass-surface" data-glass aria-label="Choose lesson"
@@ -45,20 +54,21 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitl
               setPendingAction(true);
               void run().finally(() => setPendingAction(false));
             }}>{label}</Dropdown.Item>)}
-          {lessons.toReversed().map((step, index) => <Dropdown.Item key={step.id}
-            aria-current={step.id === lessonId ? "step" : undefined} className="lesson-picker-row" onSelect={() => {
-              if (step.id !== lessonId) { navigating.current = true; onOpen(step.id); }
-            }}>
-            <span className="lesson-step-dot" data-complete={step.completed || undefined} aria-hidden="true">{step.completed && <Check size={11} strokeWidth={2.7} />}</span>
-            <span className="lesson-step-number">{String(index + 1).padStart(2, "0")}</span>
-            <span dir="auto"><BidiText text={step.title} /></span>
-            {step.completed && <span className="screen-reader-only">Completed</span>}
-          </Dropdown.Item>)}
-          {!building && upcoming.map(({ title }, index) => <Dropdown.Item className="lesson-picker-row" key={index} disabled>
-            <span className="lesson-step-dot" aria-hidden="true" />
-            <span className="lesson-step-number">{String(lessons.length + index + 1).padStart(2, "0")}</span>
-            <span dir="auto"><BidiText text={title} /></span><span className="screen-reader-only">Not built yet</span>
-          </Dropdown.Item>)}
+          {groups.map(({ chapter, rows: steps }) => <Dropdown.Group key={chapter?.id ?? steps[0].number}
+            className={groups.length > 1 ? "lesson-picker-chapter" : undefined}>
+            {groups.length > 1 && <Dropdown.Label className="lesson-picker-chapter-label" dir="auto">
+              <BidiText text={chapter?.title ?? "Other lessons"} />
+            </Dropdown.Label>}
+            {steps.map(({ id, title, completed, number }) => <Dropdown.Item key={id ?? number}
+              disabled={!id} aria-current={id && id === lessonId ? "step" : undefined} className="lesson-picker-row" onSelect={() => {
+                if (id && id !== lessonId) { navigating.current = true; onOpen(id); }
+              }}>
+              <span className="lesson-step-dot" data-complete={completed || undefined} aria-hidden="true">{completed && <Check size={11} strokeWidth={2.7} />}</span>
+              <span className="lesson-step-number">{String(number).padStart(2, "0")}</span>
+              <span dir="auto"><BidiText text={title} /></span>
+              {(!id || completed) && <span className="screen-reader-only">{id ? "Completed" : "Not built yet"}</span>}
+            </Dropdown.Item>)}
+          </Dropdown.Group>)}
           {building && <Dropdown.Item disabled className="lesson-picker-row lesson-building-row">
             <span className="lesson-step-dot" aria-hidden="true" />
             <span className="lesson-building-copy"><span dir="auto"><BidiText text={building.title} /></span>
@@ -67,6 +77,6 @@ export function LessonPicker({ lessons, upcoming, lessonId, building, courseTitl
         </div>
       </Dropdown.Content>
     </Dropdown.Portal>
-  </Dropdown.Root>{onNext && <div className="picker-next-slot" inert={open}><button type="button" className="picker-next" aria-label="Next lesson"
-    title="Next lesson" onClick={onNext}><span>Next</span><ChevronRight aria-hidden="true" /></button></div>}</div>;
+  </Dropdown.Root>{onNext && <div className="picker-next-slot" inert={open}><button type="button" className="picker-next" aria-label={nextLabel}
+    title={nextLabel} onClick={onNext}><span>Next</span><ChevronRight aria-hidden="true" /></button></div>}</div>;
 }

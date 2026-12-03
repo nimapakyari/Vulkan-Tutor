@@ -144,11 +144,11 @@ it("finishes the approved plan in the background after the reader leaves and the
   let worker;
   let interruption = true;
   const generate = vi.fn(async (_selection, _task, prompt, _update, { signal }) => {
-    const number = Number(prompt.match(/Write only lessons (\d+) through \1/)?.[1]);
-    if (number === 2 && interruption) {
+    const [, first, last] = /Write only lessons (\d+) through (\d+)/.exec(prompt).map(Number);
+    if (first === 2 && interruption) {
       return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
     }
-    return write(number);
+    return Array.from({ length: last - first + 1 }, (_, index) => write(first + index)).join("");
   });
   const registry = { selectionFor: (saved) => saved, generate };
   try {
@@ -169,7 +169,7 @@ it("finishes the approved plan in the background after the reader leaves and the
     worker = startCourseWorker(store, registry);
     await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "complete", ready: 3, practiceReady: 3 }));
     expect(store.courseView(id).lessons.map(({ title }) => title).reverse()).toEqual(plan.lessons.map(({ title }) => title));
-    expect(generate).toHaveBeenCalledTimes(4);
+    expect(generate).toHaveBeenCalledTimes(3);
   } finally {
     await worker?.close();
     store.close();

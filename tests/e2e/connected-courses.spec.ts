@@ -35,6 +35,9 @@ test("continues across subjects, links cards in the flat library and keeps the c
   await page.goto("/");
   const parent = page.locator(`[data-course-id="${id}"]`);
   await expect(parent).toHaveAttribute("data-subject", "arts");
+  await parent.locator(".course-card-art").click();
+  await expect(page.getByRole("button", { name: "Choose lesson" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to dashboard" }).click();
   await parent.getByRole("button", { name: /^Create a follow-up course from/ }).press("Enter");
   const builder = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await expect(builder.getByLabel("Continue from")).toHaveValue(id);
@@ -66,6 +69,153 @@ test("continues across subjects, links cards in the flat library and keeps the c
   await page.reload();
   await expect(child.getByRole("button", { name: /^From / })).toHaveCount(0);
   expect((await read(request, course.id)).course.parentCourseId).toBeNull();
+});
+
+test("opens a chapter overview before its first lesson and groups the lesson menu", async ({ page }) => {
+  const id = "chapter-example";
+  const course = { id, title: "Light and lenses", latestLessonId: "second", resumeLessonId: "first", lessonCount: 2, goal: "", updated: 1 };
+  const lessons = [
+    { id: "second", title: "Focus an image", chapter: { id: "2", title: "Lenses", objective: "Focus detail at different distances.", count: 1, position: 1 } },
+    { id: "first", title: "Trace the ray", chapter: { id: "1", title: "Light", objective: "Follow a ray through a model.", count: 1, position: 1 } },
+  ].map(lesson => ({ ...lesson, courseId: id, body: "Use \\(f = 2\\) to focus the light.\n\n| Property | Value |\n| --- | --- |\n| Focal length | \\(f = 2\\) |", question: "Study light and lenses.",
+    objective: lesson.chapter.objective, questions: [], activities: [] }));
+  const view = (lessonId: string | null) => ({ course, lesson: lessons.find(({ id }) => id === lessonId) ?? lessons[1], lessons,
+    build: null, memory: { notes: [], skills: [], profile: [] } });
+  await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { view: view(null), courses: [course], voice: false } }));
+  await page.route("**/api/course/" + id + "*", route =>
+    route.fulfill({ json: view(new URL(route.request().url()).searchParams.get("lesson")) }));
+  await page.route("**/api/course/" + id + "/quiz?*", route => route.fulfill({ json: { quiz: null } }));
+  const saved: { id: string; courseId: string; lessonTitle: string; note: string; kind: string; heading: string; excerpt: string; lessonId: string; category: string }[] = [];
+  await page.route("**/api/course/" + id + "/saved", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { items: saved } });
+    const item = { ...route.request().postDataJSON(), id: "saved-" + (saved.length + 1), courseId: id, lessonTitle: lessons[0].title, note: "" };
+    saved.push(item);
+    return route.fulfill({ status: 201, json: { item } });
+  });
+  await page.route(/\/api\/course-builds(?:\?.*)?$/, route => route.fulfill({ json: { build: null, courses: [course] } }));
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/?course=" + id);
+  const opening = page.getByRole("region", { name: "Chapter overview" });
+  await expect(opening.getByRole("heading", { name: "Light", exact: true })).toBeVisible();
+  await expect(opening).toContainText("Chapter 1 of 2");
+  await expect(page.getByRole("heading", { name: "Trace the ray" })).toHaveCount(0);
+  await opening.getByRole("button", { name: "Start chapter" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Trace the ray" })).toBeFocused();
+  await page.getByRole("button", { name: "Choose lesson" }).click();
+  const menu = page.getByRole("menu", { name: "Choose lesson" });
+  await expect(menu.locator(".lesson-picker-chapter-label")).toHaveText(["Light", "Lenses"]);
+  await menu.getByRole("menuitem", { name: /Focus an image/ }).click();
+  await expect(opening.getByRole("heading", { name: "Lenses" })).toBeVisible();
+  await expect(opening).toContainText("Chapter 2 of 2");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await opening.getByRole("button", { name: "Start chapter" }).click();
+  const scopedQuiz = page.waitForRequest(request => request.url().includes("/quiz?"));
+  await page.getByRole("button", { name: "Chapter practice" }).click();
+  const quiz = page.getByRole("dialog", { name: "Chapter practice" });
+  await expect(quiz.getByRole("button", { name: "Lesson 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(quiz.getByRole("button", { name: "Lesson 1" })).toHaveCount(0);
+  await expect(quiz.getByLabel("Exact question count")).toBeVisible();
+  expect(new URL((await scopedQuiz).url()).searchParams.get("lessonNumbers")).toBe("2");
+  await page.keyboard.press("Escape");
+  await expect(quiz).toBeHidden();
+  await page.getByRole("button", { name: "Ask Vulcan" }).click();
+  const tutor = page.getByRole("dialog", { name: /^Ask Vulcan/ });
+  const question = tutor.getByRole("textbox", { name: "Ask about this lesson" });
+  await question.fill("How does this affect the image?");
+  await tutor.getByRole("button", { name: "Close dialog" }).click();
+  await expect(tutor).toBeHidden();
+
+  const formula = page.locator("#lesson-pane p").filter({ hasText: /to focus the light/ }).first();
+  await formula.scrollIntoViewIfNeeded();
+  await formula.evaluate(node => {
+    const selection = getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.getByRole("button", { name: "Quick save selection" }).click();
+  await expect.poll(() => saved[0]?.excerpt).toBe("Use \\(f = 2\\) to focus the light.");
+  const cell = page.getByRole("cell", { name: "Focal length" });
+  await cell.scrollIntoViewIfNeeded();
+  await cell.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node.firstChild ?? node);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await expect(page.getByRole("group", { name: "Save selected text" })).toBeVisible();
+  await page.getByRole("button", { name: "Save table" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved to this course." })).toBeVisible();
+  await page.getByRole("button", { name: "More lesson actions" }).click();
+  await page.getByRole("menuitem", { name: "Saved", exact: true }).click();
+  const notebook = page.getByRole("dialog", { name: "Saved" });
+  await expect(notebook.getByRole("heading", { name: "Lenses" })).toBeVisible();
+  await expect(notebook.getByRole("table").getByRole("cell", { name: "Focal length" })).toBeVisible();
+  await expect(notebook.getByRole("table").locator(".katex")).toBeVisible();
+  await notebook.getByRole("listitem").filter({ has: page.getByRole("table") }).getByRole("button", { name: "Ask Vulcan" }).click();
+  await expect(question).toHaveValue("How does this affect the image?");
+  const removeContext = tutor.getByRole("button", { name: "Remove saved context" });
+  await expect(removeContext).toBeInViewport({ ratio: 1 });
+  await page.route("**/api/lesson-question", async route => {
+    const data = route.request().postDataJSON();
+    expect(data).toEqual({ lessonId: "second", question: "How does this affect the image?", savedItemId: "saved-2" });
+    await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "done", turn: {
+      id: "saved-turn", question: data.question, answer: "The table gives the focal length as 2. \\(\\frac{1}{3\\,\\mathrm{m}} + \\frac{1}{6\\,\\mathrm{m}} = \\frac{1}{2\\,\\mathrm{m}}\\).",
+      created: 1, savedHeading: "Focus an image",
+    } }) + "\n" });
+  });
+  await tutor.getByRole("button", { name: "Send lesson question" }).click();
+  await expect(tutor.getByText("The table gives the focal length as 2.", { exact: false })).toBeVisible();
+  await expect(tutor.locator(".tutor-answer .katex")).toBeVisible();
+  await expect(removeContext).toBeInViewport({ ratio: 1 });
+  await removeContext.click();
+  await expect(removeContext).toHaveCount(0);
+});
+
+test("starts a planned chapter with one instruction field and enters the first ready lesson", async ({ page }) => {
+  const id = "build-chapter";
+  const instruction = "Use a hands-on example with a magnifying glass in this module.";
+  const chapters = [{ title: "Light", objective: "Follow a ray through a model.", lessonCount: 1 },
+    { title: "Lenses", objective: "Focus detail at different distances.", lessonCount: 1 }];
+  const lesson = { id: "first", title: "Trace the ray", chapter: { id: id + ":1", title: "Light", objective: chapters[0].objective, count: 1, position: 1 },
+    courseId: id, body: "Trace the path and compare it with your prediction.", question: "Study light and lenses.", questions: [], activities: [] };
+  let state = "waiting";
+  let ready = false;
+  const course = () => ({ id, title: "Light and lenses", latestLessonId: ready ? lesson.id : null, resumeLessonId: null,
+    lessonCount: Number(ready), buildId: id, buildState: state, buildSettled: Number(ready), buildChapterMode: 1, goal: "", updated: 1 });
+  const build = () => ({ id, ready: Number(ready), paced: 1, practiceReady: Number(ready), state, outline: {
+    title: "Light and lenses", goal: "Explain refraction.", chapters, lessons: [{ title: lesson.title }, { title: "Focus an image" }],
+  } });
+  const view = () => ({ course: course(), lesson: ready ? lesson : null, lessons: ready ? [lesson] : [],
+    build: build(), memory: { notes: [], skills: [], profile: [] } });
+  await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { view: view(), courses: [course()], voice: false } }));
+  await page.route("**/api/course/" + id + "*", route => route.fulfill({ json: view() }));
+  await page.route(/\/api\/course-builds(?:\?.*)?$/, route => {
+    if (state === "building") { ready = true; state = "waiting"; }
+    return route.fulfill({ json: { build: build(), courses: [course()] } });
+  });
+  await page.route("**/api/course-builds/" + id + "/chapter", route => {
+    expect(route.request().postDataJSON()).toEqual({ start: 0, instruction });
+    state = "building";
+    return route.fulfill({ json: { build: build(), courses: [course()] } });
+  });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto("/?course=" + id);
+  const overview = page.getByRole("region", { name: "Chapter overview" });
+  await expect(overview.getByRole("heading", { name: "Light", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: lesson.title })).toHaveCount(0);
+  await overview.getByRole("button", { name: "Add instructions" }).click();
+  await expect(overview.getByRole("textbox")).toHaveCount(1);
+  await overview.getByRole("textbox").fill(instruction);
+  await overview.getByRole("button", { name: "Build chapter" }).click();
+  await expect(page.getByRole("heading", { name: lesson.title })).toBeFocused();
+  await page.getByRole("button", { name: "Next chapter" }).click();
+  await expect(overview.getByRole("heading", { name: "Lenses", exact: true })).toBeVisible();
+  await expect(overview.getByRole("button", { name: "Build chapter" })).toBeEnabled();
+  await overview.getByRole("button", { name: "Back to lesson" }).click();
+  await expect(page.getByRole("heading", { name: lesson.title })).toBeVisible();
 });
 
 test("generates a real multi-scene HCI lesson and revises only the selected lesson with its progress intact", async ({ page, request }) => {

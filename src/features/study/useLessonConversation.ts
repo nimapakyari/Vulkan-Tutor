@@ -2,8 +2,10 @@ import { useRef, useState } from "react";
 import { apiRequest, post, streamEvents } from "../../app/apiClient";
 import type { Lesson, LessonQuestion, Memory, QuestionEvent } from "../../types";
 
-const emptyConversation = { draft: "", pending: "", preview: "", error: "" };
-type Conversation = typeof emptyConversation;
+type SavedMaterial = { id: string; heading: string };
+const savedStarter = "Help me review this.";
+type Conversation = { draft: string; pending: string; preview: string; error: string; savedMaterial?: SavedMaterial };
+const emptyConversation: Conversation = { draft: "", pending: "", preview: "", error: "" };
 
 export function useLessonConversation(lessonId: string, addTurn: (lesson: Lesson, turn: LessonQuestion) => void, applyMemory: (courseId: string, memory: Memory) => void) {
   const [conversations, setConversations] = useState<Record<string, Conversation>>({});
@@ -36,7 +38,7 @@ export function useLessonConversation(lessonId: string, addTurn: (lesson: Lesson
     answering.current.add(lesson.id);
     patchConversation(lesson.id, { draft: "", pending: question, preview: "", error: "" });
     try {
-      const request = post({ lessonId: lesson.id, question });
+      const request = post({ lessonId: lesson.id, question, savedItemId: conversations[lesson.id]?.savedMaterial?.id });
       const response = await apiRequest("/api/lesson-question", { ...request,
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" } });
       let turn;
@@ -62,6 +64,11 @@ export function useLessonConversation(lessonId: string, addTurn: (lesson: Lesson
 
   return {
     review, askAbout, conversation: conversations[lessonId] ?? emptyConversation,
-    updateQuestion: (draft: string) => { if (lessonId) patchConversation(lessonId, { draft, error: "" }); },
+    updateQuestion: (draft: string, id = lessonId) => { if (id) patchConversation(id, { draft, error: "" }); },
+    attachSavedMaterial: (id: string, savedMaterial: SavedMaterial) =>
+      patchConversation(id, (current) => ({ savedMaterial, draft: current.draft.trim() ? current.draft : savedStarter, error: "" })),
+    removeSavedMaterial: (id: string) => patchConversation(id, (current) => ({
+      savedMaterial: undefined, draft: current.draft === savedStarter ? "" : current.draft, error: "",
+    })),
   };
 }

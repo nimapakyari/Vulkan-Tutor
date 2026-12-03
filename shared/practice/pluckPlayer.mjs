@@ -31,7 +31,7 @@ export function createPluckPlayer() {
     voices = [];
   }
 
-  function wav(notes, interval) {
+  function wav(notes, interval, level) {
     const rate = 24_000;
     const length = Math.round(rate * (duration + (notes.at(-1)?.at ?? (notes.length - 1) * interval)));
     const samples = new Float32Array(length);
@@ -43,7 +43,7 @@ export function createPluckPlayer() {
         const angle = 2 * Math.PI * hz * harmonic / rate;
         const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
         const decay = Math.exp(-(8 + harmonic * 2 / brightness(string)) / rate);
-        let x = 1, y = 0, amplitude = strength * 0.14;
+        let x = 1, y = 0, amplitude = strength * 0.14 * level;
         for (let sample = 0; sample < count; sample++) {
           samples[offset + sample] += y * amplitude * Math.min(1, sample / (rate * 0.008));
           const next = x * cos - y * sin;
@@ -66,11 +66,21 @@ export function createPluckPlayer() {
     return new Blob([bytes], { type: "audio/wav" });
   }
 
-  async function playMedia(notes, next, interval) {
+  function schedule(notes, interval, startsAt) {
+    const offset = startsAt === undefined ? 0 : (startsAt - performance.now()) / 1000;
+    return notes.flatMap((note, index) => {
+      const time = offset + (note.at ?? index * interval);
+      return time >= -.08 ? [{ ...note, at: Math.max(0, time) }] : [];
+    }).sort((a, b) => a.at - b.at);
+  }
+
+  async function playMedia(notes, next, interval, startsAt, level) {
     try {
       const element = document.createElement("audio");
       if (!element.canPlayType("audio/wav")) return false;
-      const url = URL.createObjectURL(wav(notes, interval));
+      const scheduled = schedule(notes, interval, startsAt);
+      if (!scheduled.length) return false;
+      const url = URL.createObjectURL(wav(scheduled, interval, level));
       media = { element, url };
       element.src = url;
       element.addEventListener("ended", () => { if (media?.element === element) clearMedia(); }, { once: true });
@@ -83,18 +93,20 @@ export function createPluckPlayer() {
     }
   }
 
-  async function play(notes, interval = spacing) {
+  async function play(notes, interval = spacing, { startsAt, level = 1 } = {}) {
     stop();
     if (window.any?.soundMuted?.()) return true;
     const next = sequence;
     const Audio = window.AudioContext ?? window.webkitAudioContext;
-    if (!Audio) return playMedia(notes, next, interval);
+    if (!Audio) return playMedia(notes, next, interval, startsAt, level);
     try {
       context ??= new Audio();
       if (context.state !== "running") await context.resume();
       if (next !== sequence || context.state !== "running") return next !== sequence;
+      const scheduled = schedule(notes, interval, startsAt);
+      if (!scheduled.length) return false;
       const first = context.currentTime + 0.014;
-      notes.forEach(({ hz, string, at: offset }, index) => {
+      scheduled.forEach(({ hz, string, at: offset }) => {
         let wave = waves.get(string);
         if (!wave) {
           const harmonics = partials(string);
@@ -104,15 +116,15 @@ export function createPluckPlayer() {
         const oscillator = context.createOscillator();
         const filter = context.createBiquadFilter();
         const gain = context.createGain();
-        const at = first + (offset ?? index * interval);
+        const at = first + offset;
         oscillator.setPeriodicWave(wave);
         oscillator.frequency.setValueAtTime(hz, at);
         filter.type = "lowpass";
         filter.frequency.setValueAtTime(Math.min(5000, hz * 13 * brightness(string)), at);
         filter.frequency.exponentialRampToValueAtTime(Math.min(2000, hz * 3 * brightness(string)), at + 0.4);
         gain.gain.setValueAtTime(0.0001, at);
-        gain.gain.exponentialRampToValueAtTime(0.17, at + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.024, at + 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.17 * level, at + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.024 * level, at + 0.16);
         gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.56);
         oscillator.connect(filter).connect(gain).connect(context.destination);
         const voice = { oscillator, gain };
@@ -134,5 +146,10 @@ export function createPluckPlayer() {
   }
 
   document.addEventListener("vulkan-mute", stop);
-  return { play, stop, spacingMs: spacing * 1000 };
+  function dispose() {
+    document.removeEventListener("vulkan-mute", stop);
+    stop();
+    if (context && context.state !== "closed") void context.close().catch(() => {});
+  }
+  return { play, stop, dispose, spacingMs: spacing * 1000 };
 }

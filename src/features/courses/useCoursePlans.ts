@@ -81,7 +81,7 @@ export function useCoursePlans(createCourse: (question: string, options: CourseO
     if (current.current.find((entry) => entry.id === id)?.pending) return false;
     update(id, { ...draft, pending: "build", error: undefined });
     let failure: string | undefined;
-    try { failure = await createCourse(draft.question, { ...draft.options, buildAll: draft.options.buildAll ?? true }, draft.outline, draft.id, draft.parentCourseId); }
+    try { failure = await createCourse(draft.question, { ...draft.options, buildAll: draft.options.buildAll ?? false }, draft.outline, draft.id, draft.parentCourseId); }
     catch { failure = "This course could not be queued. Try again."; }
     if (failure) update(id, { ...draft, pending: null, error: failure });
     else update(id);

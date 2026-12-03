@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { practiceDocument } from "../../../shared/practice/frame.ts";
 import { checkPractice } from "../../../shared/practice/check.ts";
 import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
+import { hasFigurePanel } from "../../modules/practice/recipe.mjs";
 import { evaluateNumbers, verifyLearningScene } from "./verifyLearningScene.mjs";
 
 const chromeOnMac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -34,7 +35,7 @@ export function checkAnswerFixture(check) {
 }
 
 // Inspect the rendered figure; deliberate overlaps between artwork layers are allowed.
-function figureLayoutIssue(root, custom) {
+function figureLayoutIssue(root, { custom, figurePanel }) {
   for (const svg of root.querySelectorAll("figure svg:not(svg svg)")) {
     const bounds = svg.getBoundingClientRect();
     if (!bounds.width || !bounds.height) continue;
@@ -54,7 +55,18 @@ function figureLayoutIssue(root, custom) {
       boxes.push(box);
     }
   }
-  if (custom) {
+  if (figurePanel) {
+    const groups = [...root.querySelectorAll("[data-figure-panel] > :is(figure,[data-any-controls],output)")];
+    const boxes = groups.map(group => group.getBoundingClientRect()).filter(box => box.width && box.height);
+    for (const [index, box] of boxes.entries()) {
+      if (boxes.slice(0, index).some(other =>
+        Math.min(box.right, other.right) - Math.max(box.left, other.left) > 2 &&
+        Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 2)) {
+        return "Keep the model, controls and readings in separate, non-overlapping areas.";
+      }
+    }
+  }
+  if (custom || figurePanel) {
     const controls = root.querySelectorAll("[data-any-scene] > [data-any-controls] :is(button,[role=button],select)");
     for (const control of controls) {
       const { width, height } = control.getBoundingClientRect();
@@ -148,6 +160,7 @@ export function createPracticeValidator(directory) {
     const interaction = mode === "practice" ? activity.interaction : null;
     const scene = interaction?.steps ? interaction : null;
     const customScene = Boolean(scene && !activity.recipe?.kind);
+    const figurePanel = Boolean(scene && hasFigurePanel(activity.recipe?.kind));
     const keyCheck = interaction ? "interaction" : checkAnswerFixture(verification);
     const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
     const tools = (activity.libraries ?? []).filter(isActivityLibrary);
@@ -156,7 +169,7 @@ export function createPracticeValidator(directory) {
       return tools.includes("composed") && id === "three" ? file.catch(() => "") : file;
     }));
     signal.throwIfAborted();
-    const context = await instance.newContext({ viewport: { width: 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
+    const context = await instance.newContext({ viewport: { width: figurePanel ? 900 : 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
       offline: true, serviceWorkers: "block", acceptDownloads: false });
     try {
       signal.throwIfAborted();
@@ -182,7 +195,7 @@ export function createPracticeValidator(directory) {
         });
       });
       page.on("pageerror", (error) => errors.push(error.message));
-      const html = practiceDocument(activity.html, "qa", null, libraries, { palette, embedded: customScene });
+      const html = practiceDocument(activity.html, "qa", null, libraries, { palette, embedded: customScene || figurePanel });
       const mount = async () => {
         await Promise.all([
           page.waitForEvent("framenavigated", { predicate: (frame) => frame.url() === "about:srcdoc", timeout: 3000 }),
@@ -196,10 +209,10 @@ export function createPracticeValidator(directory) {
       await mount();
       const frame = page.frameLocator("iframe");
       if (scene) {
-        const flexible = customScene || ["illustration", "plot-lab", "inspect-lab", "motion-lab", "composed-scene"].includes(activity.recipe?.kind);
+        const flexible = customScene || figurePanel || activity.recipe?.kind === "illustration";
         async function checkLayout() {
           if (!flexible) return;
-          const issue = await frame.locator("body").evaluate(figureLayoutIssue, customScene);
+          const issue = await frame.locator("body").evaluate(figureLayoutIssue, { custom: customScene, figurePanel });
           if (issue) throw new Error(issue);
         }
         await checkLayout();

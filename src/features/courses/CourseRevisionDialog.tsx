@@ -2,7 +2,7 @@ import { workspaceStorage } from "../../app/workspaceStorage";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, PencilLine } from "lucide-react";
-import { courseRevisionApplySchema, maxCourseLessons, type CourseRevisionProposal } from "../../../shared/contracts/course";
+import { courseRevisionApplySchema, maxRevisionLessons, type CourseRevisionProposal } from "../../../shared/contracts/course";
 import { json, post } from "../../app/apiClient";
 import type { Course, CourseView } from "../../types";
 import { Dialog } from "../../ui/Dialog";
@@ -62,7 +62,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
   }, [open, proposal]);
 
   async function preview() {
-    if (pending || !instruction.trim() || !selected.length || selected.length > maxCourseLessons) return;
+    if (pending || !instruction.trim() || !selected.length || selected.length > maxRevisionLessons) return;
     const abort = new AbortController();
     request.current = abort;
     setPending("preview");
@@ -107,7 +107,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
     {proposal ? <button type="button" className="primary-button" disabled={Boolean(pending)} onClick={() => void approve()}>
       {pending === "apply" ? <><LoaderGrid /> Queuing…</> : <><Check size={16} /> Apply changes</>}
     </button> : <button type="submit" form={formId} className="primary-button" disabled={Boolean(pending) || !instruction.trim() || !selected.length ||
-      selected.length > maxCourseLessons || query.isFetching}>
+      selected.length > maxRevisionLessons || query.isFetching}>
       {pending === "preview" ? <><LoaderGrid /> Reviewing…</> : <>Preview changes <ArrowRight size={16} /></>}
     </button>}
   </div>;
@@ -147,7 +147,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
             <label><input type="checkbox" checked={selected.length === lessons.length}
               ref={(input) => { if (input) input.indeterminate = selected.length > 0 && selected.length !== lessons.length; }}
               onChange={(event) => setExcluded(event.target.checked ? [] : lessons.map(({ id }) => id))} /> Select all</label>
-            <span aria-live="polite">{selected.length > maxCourseLessons ? `Choose up to ${maxCourseLessons}` : `${selected.length} of ${lessons.length} selected`}</span>
+            <span aria-live="polite">{selected.length > maxRevisionLessons ? `Choose up to ${maxRevisionLessons}` : `${selected.length} of ${lessons.length} selected`}</span>
           </div>
           <ol>
             {lessons.map(({ id, title }, index) => <li key={id}><label>

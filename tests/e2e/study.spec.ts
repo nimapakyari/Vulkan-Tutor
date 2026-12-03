@@ -20,6 +20,9 @@ async function createCourse(request: APIRequestContext, question: string, size =
   return { id: courseId, view: await (await request.get("/api/course/" + courseId)).json() };
 }
 test("queues a direct course and finishes its lessons after the browser tab closes", async ({ request, page }) => {
+  await page.addInitScript(() => {
+    if (window === window.top) localStorage.setItem("vulkan/preferences/v1", JSON.stringify({ course: { buildAll: true } }));
+  });
   await page.goto("/");
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
   const dialog = page.getByRole("dialog", { name: "What would you like to learn?" });
@@ -40,6 +43,9 @@ test("queues a direct course and finishes its lessons after the browser tab clos
 });
 
 test("builds in the background, survives reload, and keeps lesson questions in the lesson", async ({ request, page }) => {
+  await page.addInitScript(() => {
+    if (window === window.top) localStorage.setItem("vulkan/preferences/v1", JSON.stringify({ course: { buildAll: true } }));
+  });
   const initialCourses = (await (await request.get("/api/course-builds")).json()).courses.length;
   await page.goto("/");
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
@@ -216,6 +222,111 @@ test("builds and restores a quiz for individually selected lessons", async ({ re
   await expect(dialog.getByText("2 selected lessons", { exact: true })).toBeVisible();
 });
 
+test("checks sequenced steps, matched pairs and several correct answers inside the quiz", async ({ request, page }) => {
+  const { id } = await createCourse(request, "IELTS change vocabulary");
+  await page.goto("/?course=" + id);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  const dialog = page.getByRole("dialog", { name: "Course quiz" });
+  await dialog.getByLabel("Exact question count").fill("5");
+  await dialog.getByRole("button", { name: "Build quiz" }).click();
+  const quiz = dialog.frameLocator("iframe");
+  const check = () => clickActivity(quiz.getByRole("button", { name: "Check answer" }));
+  const next = () => clickActivity(quiz.getByRole("button", { name: "Next question" }));
+  await quiz.getByRole("textbox").fill("30");
+  await check();
+  await next();
+  await clickActivity(quiz.getByRole("button", { name: "32", exact: true }));
+  await check();
+  await next();
+  for (const step of ["Identify the initial and final values", "Find the difference", "Write the amount after by"]) {
+    await clickActivity(quiz.getByRole("button", { name: step }));
+  }
+  await expect(quiz.locator("#quiz-sequence")).toHaveText("Identify the initial and final values → Find the difference → Write the amount after by");
+  await check();
+  await expect(quiz.locator("#quiz-feedback")).toHaveAttribute("data-result", "correct");
+  await next();
+  await quiz.getByRole("combobox", { name: "Initial value" }).selectOption({ label: "12" });
+  await quiz.getByRole("combobox", { name: "Increase" }).selectOption({ label: "24" });
+  await quiz.getByRole("combobox", { name: "Final value" }).selectOption({ label: "36" });
+  await check();
+  await expect(quiz.locator("#quiz-feedback")).toHaveAttribute("data-result", "correct");
+  await next();
+  await clickActivity(quiz.getByRole("button", { name: "It went up by 26." }));
+  await clickActivity(quiz.getByRole("button", { name: "It rose to 38." }));
+  await check();
+  await expect(quiz.locator("#quiz-feedback")).toHaveAttribute("data-result", "correct");
+  await clickActivity(quiz.getByRole("button", { name: "See results" }));
+  await expect(quiz.locator("#quiz-score")).toHaveText("5 / 5");
+});
+
+test("celebrates only when the last unfinished lesson is done and returns to a completed card", async ({ request, page }) => {
+  const { id, view } = await createCourse(request, "IELTS chart writing");
+  const ordered = view.lessons.toReversed();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 610 });
+  await page.goto("/?course=" + id);
+  await page.getByRole("button", { name: "Next lesson", exact: true }).click();
+  await page.getByRole("button", { name: "Mark lesson complete" }).click();
+  await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose lesson" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(ordered[0].title) }).click();
+  await page.getByRole("button", { name: "Complete course" }).click();
+  const ending = page.getByRole("region", { name: "Course complete" });
+  await expect(ending.getByRole("heading", { name: "Course complete" })).toBeFocused();
+  expect(view.followUps).toHaveLength(2);
+  for (const { title, goal } of view.followUps) {
+    const option = ending.getByRole("button", { name: title, exact: true });
+    await expect(option).toBeVisible();
+    await expect(option).toHaveAccessibleDescription(goal);
+  }
+  await expect(ending.getByRole("button", { name: "Finish", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(ending.locator(".course-ending-confetti")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(ending.getByRole("heading", { name: "What to learn next" })).toBeVisible();
+  await ending.getByRole("button", { name: "Finish", exact: true }).click();
+  const card = page.locator(`[data-course-id="${id}"]`);
+  await expect(card).toHaveAttribute("data-completed", "true");
+  await card.locator(".course-card-art").click();
+  await page.getByRole("button", { name: "Next lesson", exact: true }).click();
+  await page.getByRole("button", { name: "Course completion" }).click();
+  const second = view.followUps[1];
+  await ending.getByRole("button", { name: second.title, exact: true }).press("Enter");
+  const draft = page.getByRole("dialog", { name: "What would you like to learn?" });
+  await expect(draft.getByRole("textbox", { name: "What would you like to learn?" })).toHaveValue(second.goal);
+  await expect(draft.getByRole("combobox", { name: /Continue from/ })).toHaveValue(id);
+});
+
+test("opens course completion after the final build settles", async ({ page }) => {
+  const id = "settling-last-lesson";
+  let completed = false;
+  let built = false;
+  const course = () => ({ id, title: "Optics", latestLessonId: id, resumeLessonId: id, lessonCount: 1,
+    buildId: id, buildState: built ? "complete" : "building", buildTotal: 1, buildSettled: 1,
+    completedLessonCount: Number(completed), goal: "Use a lens", updated: 1 });
+  const build = () => ({ id, state: built ? "complete" : "building", ready: 1, practiceReady: 1, paced: 1,
+    outline: { title: "Optics", goal: "Use a lens", lessons: [{ title: "Place a lens" }] } });
+  const lesson = () => ({ id, courseId: id, title: "Place a lens", completed, body: "Trace rays from the object through the lens.",
+    objective: "Position a lens", questions: [], activities: [] });
+  const view = () => ({ course: course(), lesson: lesson(), lessons: [lesson()], build: build(), memory: { notes: [], skills: [], profile: [] } });
+  await page.route("**/api/generation/events*", route => route.abort());
+  await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { view: view(), courses: [course()], voice: false } }));
+  await page.route("**/api/course/" + id + "*", route => route.fulfill({ json: view() }));
+  await page.route(/\/api\/course-builds(?:\?.*)?$/, route => route.fulfill({ json: { build: build(), courses: [course()] } }));
+  await page.route("**/api/lesson/" + id + "/completion", route => {
+    completed = true;
+    return route.fulfill({ json: { completed, completedLessonCount: 1 } });
+  });
+  await page.goto("/?course=" + id);
+  await page.getByRole("button", { name: "Mark lesson complete" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Mark lesson incomplete" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
+  built = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const ending = page.getByRole("region", { name: "Course complete" });
+  await expect(ending.getByRole("heading", { name: "Course complete" })).toBeFocused();
+});
+
 test("grows the lesson question field up to five lines before it scrolls", async ({ page, request }) => {
   const { id } = await createCourse(request, "Explain a loop boundary");
   await page.setViewportSize({ width: 390, height: 850 });
@@ -343,6 +454,50 @@ test("explores lesson material and persists a separate course quiz", async ({ re
   await expect(dialog.getByRole("radio", { name: "Review", exact: true })).toBeChecked();
 });
 
+test("adds units to numeric practice and keeps open responses available for revision and tutor feedback", async ({ request, page }) => {
+  const { id } = await createCourse(request, "IELTS change vocabulary");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/?course=" + id);
+  await page.getByRole("banner").getByRole("button", { name: "More lesson actions", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  const dialog = page.getByRole("dialog", { name: "Course quiz" });
+  const quiz = dialog.frameLocator("iframe");
+  const type = dialog.getByLabel("Answer format");
+  await dialog.getByRole("spinbutton", { name: "Exact question count" }).fill("1");
+  await type.selectOption("numeric");
+  const generated = page.waitForResponse(response => response.url().endsWith("/quiz") && response.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Build quiz" }).press("Enter");
+  expect(await (await generated).json()).toMatchObject({ quiz: { activity: { validation: { keyCheck: "quiz-calculation" } } } });
+  const numeric = quiz.getByRole("textbox", { name: /How far did they run/ });
+  await expect(numeric).toHaveAttribute("inputmode", "decimal");
+  await expect(numeric).toHaveAccessibleDescription("m");
+  await numeric.fill("about eighteen");
+  await quiz.getByRole("button", { name: "Check answer" }).press("Enter");
+  await expect(numeric).toHaveAttribute("aria-invalid", "true");
+  await expect(numeric).toBeFocused();
+  await numeric.fill("18.0");
+  await quiz.getByRole("button", { name: "Check answer" }).press("Enter");
+  await expect(quiz.getByText("That’s right")).toBeVisible();
+  await quiz.getByRole("button", { name: "See results" }).press("Enter");
+  await expect(quiz.getByText("1 / 1")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Quiz setup" }).press("Enter");
+  await type.selectOption("explain");
+  await dialog.getByRole("button", { name: "Build quiz" }).press("Enter");
+  const draft = quiz.getByRole("textbox", { name: /misleading/ });
+  const criteria = quiz.getByText("Distinguish the final value", { exact: false });
+  await expect(criteria).toHaveCount(0);
+  await draft.fill("The value rose to 30. The increase was 18 because we started at 12.");
+  await quiz.getByRole("button", { name: "Review response" }).press("Enter");
+  await expect(criteria).toBeVisible();
+  await expect(draft).toBeEditable();
+  await quiz.getByRole("button", { name: "Ask Vulcan for feedback" }).press("Enter");
+  await expect(quiz.getByText(/The reasoning matches the rule/)).toBeVisible();
+  await quiz.getByRole("button", { name: "See results" }).press("Enter");
+  await expect(quiz.getByText("1 response reviewed")).toBeVisible();
+  expect(await quiz.locator("body").evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("keeps a one-lesson text-only plan focused and leaves practice optional", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
@@ -358,6 +513,7 @@ test("keeps a one-lesson text-only plan focused and leaves practice optional", a
   await expect(row).toBeEnabled();
   await row.click();
   await expect(page.getByRole("heading", { name: "Words for a trip" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Chapter overview" })).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(page.getByRole("button", { name: "Practice", exact: true })).toHaveCount(0);
@@ -453,7 +609,7 @@ test("keeps activities in the single reading pane and controls reachable at 200 
 test("keeps the top bar and a long Saved dialog usable on a compact screen", async ({ request, page, browserName }) => {
   const id = randomUUID();
   const response = await request.post("/api/learn", { headers,
-    data: { requestId: id, question: "Teach me IELTS comparisons", options: { size: "deep" } } });
+    data: { requestId: id, question: "Teach me IELTS comparisons in 9 lessons", options: { size: "deep" } } });
   expect(response.status()).toBe(202);
   await expect.poll(async () => (await (await request.get("/api/course/" + id)).json()).build.state, { timeout: 12_000 }).toBe("complete");
   const { lesson } = await (await request.get("/api/course/" + id)).json();

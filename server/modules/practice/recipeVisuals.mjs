@@ -32,7 +32,7 @@ export function actionIcon(name) {
 
 export function actionButton(id, label, icon, { primary, hidden, iconOnly } = {}) {
   return `<button id="${id}" type="button" class="scene-action${iconOnly ? " scene-action-icon-only" : ""}"
-    ${iconOnly ? `aria-label="${html(label)}" title="${html(label)}"` : ""}${primary ? " data-any-primary" : ""}${hidden ? " hidden" : ""}>
+    ${iconOnly ? `aria-label="${html(label)}" title="${html(label)}"` : ""}${primary ? " data-any-primary" : ""}${icon === "check" ? " data-practice-check" : ""}${hidden ? " hidden" : ""}>
     ${actionIcon(icon)}${iconOnly ? "" : `<span>${html(label)}</span>`}</button>`;
 }
 

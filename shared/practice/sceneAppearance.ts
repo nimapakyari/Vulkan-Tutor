@@ -103,9 +103,10 @@ export const sceneAppearance = `
   }
 
   html .recipe > [data-any-controls], html .recipe :is(.draft-actions,.lab-navigation,.voice-controls,.tense-windows,.reading-actions,.chart-choices,.word-choices,.computing-group,.guitar-score-notes) {
-    display:flex; flex-wrap:wrap; align-items:center; gap:.48rem .58rem; min-inline-size:0;
+    display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0;
   }
-  html .recipe > [data-any-controls] { margin-block-start:.15rem; }
+  html .recipe > [data-any-controls] { margin-block-start:0; }
+  html .recipe .draft-actions { flex:none; inline-size:max-content; max-inline-size:100%; }
   html .recipe :is([data-any-controls],.draft-actions,.lab-navigation,.voice-controls,.tense-windows,.reading-actions,.lab-timer,.computing-group,.guitar-score-notes) > button {
     min-block-size:var(--control-size); border-radius:var(--radius-control); padding:.38rem .7rem; font-size:.83rem; font-weight:720; line-height:1.22;
     border:1px solid var(--soft-line); background:var(--paper); color:var(--ink); box-shadow:0 1px 2px color-mix(in srgb, var(--primary-pressed) 7%, transparent);
@@ -132,7 +133,7 @@ export const sceneAppearance = `
   html .recipe .lab-navigation button { white-space:nowrap; }
   html .recipe .lab-navigation #lab-next:not(:disabled) { color:var(--on-accent); background:var(--accent); border-color:var(--accent-line); }
   @media (max-width:420px) {
-    html .recipe .draft-actions { justify-content:start; }
+    html .recipe .draft-actions { justify-content:start; column-gap:var(--space-2); }
     html .recipe > [data-any-controls]:has(.draft-actions:not(:empty),.lab-navigation) { align-content:start; }
   }
 
@@ -221,14 +222,14 @@ export const sceneAppearance = `
   html .recipe[data-scene-kind=compose] > [data-compose-state=sent] { background:var(--success-fill); }
   html .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--notice-fill); color:var(--notice-ink); }
 
-  html .quiz-run { gap:.95rem; }
+  html .quiz-run { gap:var(--space-3); }
   html .quiz-run #quiz-position { color:var(--muted); }
   html .quiz-run :is(#quiz-question,#quiz-summary) { color:var(--ink); }
   html .quiz-run #quiz-progress { background:var(--accent); }
   html .quiz-run #quiz-progress::before { background:var(--primary); }
-  html .quiz-run .quiz-choice-bank { gap:.55rem; }
+  html .quiz-run .quiz-choice-bank { gap:var(--space-2) var(--space-3); }
   html .quiz-run :is(button,input) { border:1px solid var(--soft-line); border-radius:13px; color:var(--ink); background:var(--paper); box-shadow:none; }
-  html .quiz-run .quiz-choice-bank button { min-block-size:49px; padding:.44rem .66rem; }
+  html .quiz-run .quiz-choice-bank button { min-block-size:var(--control-size); padding:var(--space-2) var(--space-3); }
   html .quiz-run .quiz-choice-bank span { background:var(--stage); color:var(--muted); border-radius:7px; }
   html .quiz-run .quiz-choice-bank button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); }
   html .quiz-run .quiz-choice-bank button[aria-pressed=true] span { background:var(--primary); color:var(--on-primary); }
@@ -259,6 +260,30 @@ export const sceneAppearance = `
   html .recipe :is(.draft-feedback, .writing-drill-feedback, #lab-review-feedback):not([hidden]):not(:empty) {
     padding:.45rem .7rem; border-inline-start:2px solid var(--accent-line); border-radius:3px;
     background:color-mix(in srgb,var(--activity-accent) 24%,transparent);
+  }
+  html [data-any-scene] :is(.scene-actions,.compose-actions,.rc-actions,.reading-verdicts,[data-any-actions]),
+  html [data-any-scene] [data-any-controls] :is(div,form):has(> [data-practice-check] ~ button, > button ~ [data-practice-check]),
+  html .quiz-run .quiz-run-actions {
+    gap:var(--space-2) var(--space-3);
+  }
+  html .recipe[data-figure-panel] {
+    padding-block:var(--space-3); padding-inline:clamp(var(--space-3),2vw,var(--space-4));
+    row-gap:var(--space-3);
+  }
+  @media (min-width:720px) {
+    html .recipe[data-figure-panel]:has(.composition-choice-actions) .composition-stage[data-view=flat] {
+      max-block-size:19rem;
+    }
+  }
+  html body :is(button,[role=button],input[type=submit])[data-practice-check]:not([data-ai-review]):not(:disabled):not([aria-disabled=true]) {
+    min-block-size:var(--control-size); padding-inline:var(--space-3);
+    border:1px solid color-mix(in srgb,var(--accent-line) 48%,var(--soft-line));
+    background:var(--accent); color:var(--on-accent); box-shadow:none;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    html body :is(button,[role=button],input[type=submit])[data-practice-check]:not([data-ai-review]):not(:disabled):not([aria-disabled=true]):hover {
+      background:var(--accent-hover); border-color:var(--accent-line);
+    }
   }
   /* Diagram pieces, ports and fret positions keep the geometry of the visual model. */
   html :is(button,[role=button],select,input[type=button],input[type=submit]):not(.canvas-node,.canvas-port,.guitar-board button) {

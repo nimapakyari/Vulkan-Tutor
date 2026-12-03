@@ -111,8 +111,9 @@ try {
   if (compare) {
     const base = join(temporary, "baseline");
     await mkdir(base);
-    const archive = execFileSync("git", ["archive", compare]);
-    execFileSync("tar", ["-x", "-C", base], { input: archive });
+    const archive = join(temporary, "baseline.tar");
+    execFileSync("git", ["archive", "--output", archive, compare]);
+    execFileSync("tar", ["-xf", archive, "-C", base]);
     await symlink(join(candidate, "node_modules"), join(base, "node_modules"), "dir");
     await cp(join(candidate, "dist"), join(base, "dist"), { recursive: true });
     sites.unshift(["baseline", base]);

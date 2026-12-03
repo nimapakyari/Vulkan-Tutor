@@ -14,15 +14,56 @@ export const recipeStyle = `
     border-radius:11px; padding:.5rem .7rem; min-block-size:2.7rem; display:block;
     overflow-wrap:anywhere;
   }
-  .recipe [data-any-controls] { gap:var(--scene-control-gap) }
+  .recipe [data-any-controls] { gap:var(--scene-control-row-gap) var(--scene-control-gap) }
   .recipe [data-any-controls] button { flex:0 1 auto }
   .recipe [data-any-controls] input[type=range] { min-block-size:44px }
-  .recipe .scene-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-gap); min-inline-size:0 }
+  .recipe[data-figure-panel] {
+    gap:var(--space-3);
+    padding-block:var(--space-3); padding-inline:clamp(var(--space-3),2vw,var(--space-4));
+    background:var(--stage);
+    border-radius:var(--radius-control);
+  }
+  .recipe[data-figure-panel] > [data-any-result] { min-block-size:0; border:0; border-radius:var(--radius-control);
+    padding:var(--space-2) var(--space-3); background:var(--paper) }
+  .recipe[data-figure-panel] > [data-any-result][data-tone=success] { background:var(--success-fill); color:var(--success-ink) }
+  .recipe[data-figure-panel] > [data-any-result][data-tone=hint] { background:var(--notice-fill); color:var(--notice-ink) }
+  @media (min-width: 720px) {
+    .recipe[data-figure-panel] { align-items:start; column-gap:var(--space-5);
+      grid-template-columns:minmax(0, 3fr) minmax(14rem, 2fr); grid-template-rows:auto minmax(0,1fr);
+      grid-template-areas:"figure controls" "figure result" }
+    .recipe[data-figure-panel] > [data-any-figure] { grid-area:figure; min-inline-size:0 }
+    .recipe[data-figure-panel] > [data-any-controls] { grid-area:controls; min-inline-size:0 }
+    .recipe[data-figure-panel] > [data-any-result] { grid-area:result; min-inline-size:0 }
+  }
+  @supports (grid-template-rows:subgrid) {
+    @media (min-width:720px) {
+      .recipe[data-figure-panel]:not(:has([data-compact-controls])):has(> figure > figcaption:first-child + :last-child) {
+        grid-template-rows:auto auto 1fr;
+        grid-template-areas:"figure ." "figure controls" "figure result";
+      }
+      .recipe[data-figure-panel]:not(:has([data-compact-controls])) > figure:has(> figcaption:first-child + :last-child) {
+        grid-template-rows:subgrid;
+        row-gap:var(--space-3);
+      }
+      .recipe[data-figure-panel]:not(:has([data-compact-controls])) > figure > figcaption:first-child + :last-child { grid-row:span 2 }
+    }
+  }
+  .recipe .scene-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0 }
   .recipe .scene-actions--end { justify-content:flex-end; inline-size:100% }
-  .recipe button.scene-action { display:inline-flex; align-items:center; gap:.35rem; justify-content:center;
-    min-block-size:var(--control-size); max-inline-size:100%; white-space:normal; line-height:1.28 }
+  .recipe button.scene-action { display:inline-flex; align-items:center; gap:var(--space-2); justify-content:center;
+    min-block-size:var(--control-size); max-inline-size:100%; white-space:normal; text-align:center;
+    font-size:var(--text-control); font-weight:var(--weight-control); line-height:1.28 }
   .recipe button.scene-action[hidden] { display:none }
   .recipe button.scene-action-icon-only { inline-size:var(--control-size); padding:0; flex:none }
+  .recipe[data-figure-panel] button.scene-action[data-any-primary]:not([data-practice-check]):not(:disabled) {
+    background:color-mix(in srgb,var(--accent-hover) 84%,var(--primary));
+    color:var(--on-accent); border-color:var(--accent-line); padding-inline:var(--space-4);
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .recipe[data-figure-panel] button.scene-action[data-any-primary]:not([data-practice-check]):hover:not(:disabled) {
+      background:color-mix(in srgb,var(--accent-hover) 75%,var(--primary)); border-color:var(--focus);
+    }
+  }
   .recipe .scene-action-icon { inline-size:1.05rem; block-size:1.05rem; flex:none }
   .recipe button.scene-transport { display:grid; place-items:center; inline-size:var(--control-size);
     min-block-size:var(--control-size); flex:none; padding:0; border-radius:var(--radius-pill); color:var(--primary); background:var(--accent) }

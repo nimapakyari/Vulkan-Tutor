@@ -17,11 +17,13 @@ const labels = {
     placeholder: "For example, include polite requests and common mistakes.", open: "Opening course quiz", writing: "Writing your quiz",
     setup: "Quiz setup", resume: "Resume quiz", newQuiz: "New quiz", build: "Build quiz", busy: "Building quiz…",
     levels: { review: "Review", standard: "Apply", challenge: "Challenge", progressive: "Progressive" },
-    formats: { mixed: "Mixed", choice: "Four options", fill: "Fill in" },
+    formats: { mixed: "Mixed formats", choice: "Single choice", fill: "Short answer", multiple: "Multiple answers",
+      order: "Put in order", match: "Match pairs", numeric: "Numeric answer", explain: "Explain your reasoning" },
   };
 
-export function CourseQuiz({ courseId, lessonCount, language, open, onClose, record, coach, speak }: {
+export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onClose, record, coach, speak }: {
   courseId: string; lessonCount: number; language: "en"; open: boolean; onClose: () => void;
+  chapter?: { title: string; lessonNumbers: number[] };
   record: (lesson: EvidenceTarget, index: number, attempt: Attempt) => Promise<void>;
   coach: (lesson: EvidenceTarget, index: number, request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>;
   speak: (text: string) => void;
@@ -34,19 +36,21 @@ export function CourseQuiz({ courseId, lessonCount, language, open, onClose, rec
   const key = ["course-quiz", courseId];
   const path = "/api/course/" + encodeURIComponent(courseId) + "/quiz";
   const latest = useQuery({
-    queryKey: key, enabled: open, staleTime: 30_000,
+    queryKey: key, enabled: open && !chapter, staleTime: 30_000,
     queryFn: ({ signal }) => json<QuizRecord>(path, { signal }),
   });
   const allLessons = Array.from({ length: lessonCount }, (_, index) => index + 1);
-  const lessonNumbers = selection ? selection.filter(number => number <= lessonCount) : allLessons;
+  const availableLessons = chapter?.lessonNumbers ?? allLessons;
+  const lessonNumbers = selection ? selection.filter(number => availableLessons.includes(number)) : availableLessons;
+  const scoped = Boolean(chapter || selection);
   const selectionKey = lessonNumbers.join(",");
   const selectionQuery = useQuery({
-    queryKey: [...key, selectionKey], enabled: open && selection !== null && lessonNumbers.length > 0, staleTime: 30_000,
+    queryKey: [...key, selectionKey], enabled: open && scoped && lessonNumbers.length > 0, staleTime: 30_000,
     queryFn: ({ signal }) => json<QuizRecord>(path + "?" + new URLSearchParams({ lessonNumbers: selectionKey }), { signal }),
   });
-  const query = selection ? selectionQuery : latest;
+  const query = scoped ? selectionQuery : latest;
   const quiz = query.data?.quiz;
-  const previousOptions = quiz ?? latest.data?.quiz;
+  const previousOptions = quiz ?? (!chapter ? latest.data?.quiz : undefined);
   const options = optionsChoice ?? {
     questionCount: previousOptions?.questionCount ?? defaultQuizOptions.questionCount,
     difficulty: previousOptions?.difficulty ?? defaultQuizOptions.difficulty,
@@ -54,7 +58,7 @@ export function CourseQuiz({ courseId, lessonCount, language, open, onClose, rec
     instruction: previousOptions?.instruction ?? "",
   };
   const validCount = Number.isInteger(options.questionCount) && options.questionCount >= 1 && options.questionCount <= maxQuizQuestions;
-  const quizLessons = quiz?.lessonNumbers ?? allLessons;
+  const quizLessons = quiz?.lessonNumbers ?? availableLessons;
   const scopeLabel = quizLessons.length === 1 ? labels.one + " " + quizLessons[0] :
     quizLessons.length === lessonCount ? "All lessons" : quizLessons.length + " selected lessons";
   const evidence = quiz && { id: quiz.lessonId, courseId, activities: [quiz.activity] };
@@ -105,10 +109,10 @@ export function CourseQuiz({ courseId, lessonCount, language, open, onClose, rec
     </button>
   </div>;
 
-  return <Dialog title={labels.title} lang={language} className="quiz-dialog" open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
+  return <Dialog title={chapter ? "Chapter practice" : labels.title} lang={language} className="quiz-dialog" open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
     {open && (showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
       <div className="quiz-session-toolbar">
-        <span>{scopeLabel}</span>
+        <span>{chapter?.title ?? scopeLabel}</span>
         <button type="button" className="subtle-button" onClick={() => { setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
       </div>
       <Suspense fallback={<PracticeLoading phase={labels.open} />}>
@@ -117,10 +121,10 @@ export function CourseQuiz({ courseId, lessonCount, language, open, onClose, rec
           onSpeak={speak} onRepair={() => generate(true)} />
       </Suspense>
     </div> : <div className="course-quiz quiz-config">
-      <fieldset className="quiz-lesson-range" disabled={build.isPending || latest.isPending}>
-        <legend>{labels.scope}</legend>
+      <fieldset className="quiz-lesson-range" disabled={build.isPending || (lessonNumbers.length > 0 && query.isPending)}>
+        <legend>{chapter?.title ?? labels.scope}</legend>
         <div className="quiz-lesson-picks">
-          {allLessons.map(number => <button type="button" key={number}
+          {availableLessons.map(number => <button type="button" key={number}
             aria-label={labels.one + " " + number.toLocaleString(language)}
             aria-pressed={lessonNumbers.includes(number)} onClick={() => chooseLesson(number)}>
             {number.toLocaleString(language)}
@@ -146,14 +150,13 @@ export function CourseQuiz({ courseId, lessonCount, language, open, onClose, rec
           </label>)}
           </div>
         </fieldset>
-        <fieldset className="quiz-option" disabled={build.isPending}>
-          <legend>{labels.format}</legend><div className="quiz-segments">
-          {quizFormats.map((format) => <label key={format}>
-            <input className="screen-reader-only" type="radio" name="quiz-format" checked={options.format === format}
-              onChange={() => setOptionsChoice({ ...options, format })} /><span>{labels.formats[format]}</span>
-          </label>)}
-          </div>
-        </fieldset>
+        <label className="quiz-format-field">
+          <span>{labels.format}</span>
+          <select value={options.format} disabled={build.isPending} onChange={(event) =>
+            setOptionsChoice({ ...options, format: event.currentTarget.value as QuizOptions["format"] })}>
+            {quizFormats.map(format => <option key={format} value={format}>{labels.formats[format]}</option>)}
+          </select>
+        </label>
       </div>
       <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
         disabled={build.isPending} placeholder={labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>

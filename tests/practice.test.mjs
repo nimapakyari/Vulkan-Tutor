@@ -10,14 +10,56 @@ import { createStore } from "../server/adapters/sqlite/store.mjs";
 import { checkAnswerFixture, createPracticeValidator } from "../server/adapters/browser/validatePractice.mjs";
 import { runDemo } from "../server/adapters/ai/demo.mjs";
 import { createPracticeBuilder } from "../server/modules/practice/builder.mjs";
+import { compileCourseQuiz } from "../server/modules/practice/recipeCourseQuiz.mjs";
+import { resolveQuizCalculations } from "../server/modules/practice/quizCalculations.mjs";
 import { checkTeachingScene, readPractice } from "../server/modules/practice/artifact.mjs";
 import { demoTeachingGrowth } from "../server/adapters/ai/demoScene.mjs";
 import { readCoaching } from "../server/modules/practice/coach.mjs";
 import { questionPracticeRoutes } from "../server/modules/practice/questionPractice.mjs";
+import { learnerRoutes } from "../server/modules/learner/routes.mjs";
 import { buildCourseQuizPrompt, readCourseQuizSet } from "../server/modules/generation/prompts.mjs";
 import { quizOptionsSchema } from "../shared/contracts/course.ts";
 import { run } from "../shared/practice/code.ts";
 import { singleSceneAnchor } from "../shared/practice/slots.ts";
+
+it("answers with the complete saved excerpt only in its original lesson", async () => {
+  const store = createStore(":memory:");
+  const lesson = { id: "original", courseId: "course", title: "Optics", question: "Study lenses",
+    body: "Trace rays through a lens.", activities: [] };
+  store.saveLesson(lesson);
+  store.saveLesson({ ...lesson, id: "other", title: "Colour" });
+  const excerpt = "| Measurement | Value |\n| --- | --- |\n" +
+    "| Distance | \\(f = 2\\) |\n".repeat(90) + "| Final case | \\(f = 17\\) |";
+  const note = "Which measurement will be affected? ".repeat(35).trim();
+  const item = store.saved.save(store.read(lesson.id), { kind: "quote", heading: "Focal lengths", excerpt, note });
+  const prompts = [];
+  const server = createServer((request, response) => void learnerRoutes({
+    request, response, url: new URL(request.url, "http://localhost"), store, conversations: new Map(),
+    registry: { selectionFor: () => ({}), generate: (_selection, _lane, prompt) => {
+      prompts.push(prompt);
+      return "Use the final case in the saved table.";
+    } },
+  }));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const path = `http://127.0.0.1:${server.address().port}/api/lesson-question`;
+  const ask = lessonId => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lessonId, question: "Explain the final case.", savedItemId: item.id }) });
+  try {
+    expect((await ask("other")).status).toBe(404);
+    expect(prompts).toHaveLength(0);
+    const response = await ask("original");
+    expect(response.status).toBe(200);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain(JSON.stringify({ heading: "Focal lengths", excerpt, note }));
+    const { turn } = await response.json();
+    expect(turn).toMatchObject({ question: "Explain the final case.", savedHeading: "Focal lengths" });
+    expect(store.questions("original")).toEqual([expect.objectContaining({ id: turn.id, savedHeading: "Focal lengths" })]);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  }
+});
 
 it("keeps a single teaching anchor and rejects a scene without a model or with excessive copy", () => {
   const marker = "<!-- any:practice -->";
@@ -101,9 +143,31 @@ it("honors an exact quiz count and keeps question types constrained by the chose
   const parsed = readCourseQuizSet(raw, options, "en");
   expect(readCourseQuizSet(raw.replace(":::quiz ", ":::quiz\n"), options, "en")).toEqual(parsed);
   expect(parsed.questions).toHaveLength(17);
-  expect(new Set(parsed.questions.map(({ type }) => type))).toEqual(new Set(["fill", "choice"]));
+  expect(new Set(parsed.questions.map(({ type }) => type))).toEqual(new Set(["fill", "choice", "multiple", "match", "order"]));
   expect(() => readCourseQuizSet(raw, { ...options, questionCount: 7 }, "en")).toThrow(/exactly 7/);
   expect(() => readCourseQuizSet(raw, { ...options, format: "fill" }, "en")).toThrow(/format/);
+});
+
+it("computes each numeric quiz key from named inputs, including decimal rounding", () => {
+  const numeric = { type: "numeric", prompt: "Subtract the readings and round to two decimal places.",
+    reason: "Subtract the initial reading from the final reading.", unit: "m",
+    calculation: { inputs: [["initial", 2], ["final", 3.005]], expression: "final - initial", decimals: 2 } };
+  const negative = { ...numeric, prompt: "Invert the subtraction.", calculation: { ...numeric.calculation, expression: "initial - final" } };
+  const questions = [numeric, negative];
+  const options = quizOptionsSchema.parse({ format: "numeric", questionCount: 2 });
+  const parsed = readCourseQuizSet(":::quiz " + JSON.stringify({ lang: "en", questions }), options, "en");
+  expect(resolveQuizCalculations(parsed.questions).map(({ answer }) => answer)).toEqual([1.01, -1.01]);
+  expect(compileCourseQuiz(parsed).interaction.steps[0].value).toBe("1.01");
+  for (const expression of ["initial / (final - final)", "initial / (final / (final - final))", "1.01", "initial < final", "initial + absent"]) {
+    const invalid = { ...negative, calculation: { ...negative.calculation, expression } };
+    expect(() => compileCourseQuiz({ lang: "en", questions: [numeric, invalid] })).toThrow(/Question 2 has an invalid calculation/);
+  }
+  const multiStep = { ...numeric, calculation: {
+    inputs: [["front", 292], ["back", 309], ["focus", 300], ["n", 10], ["k", .003]],
+    expression: "(front-focus/(1+k*n)+focus/(1-k*n)-back-abs(front-focus/(1+k*n)-(focus/(1-k*n)-back)))/2",
+    decimals: 2,
+  } };
+  expect(resolveQuizCalculations([multiStep])[0].answer).toBe(.28);
 });
 
 it("aborts a cancelled lesson follow-up and keeps the course’s practice slot reusable", async () => {

@@ -1,7 +1,8 @@
 import { readBody, sendJson } from "../../http/transport.mjs";
 import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
-import { compileSceneRecipe } from "../practice/recipe.mjs";
+import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel } from "../practice/recipe.mjs";
+import { supportsCompactScene } from "../../../shared/practice/composedProjection.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
 
@@ -12,7 +13,10 @@ function publicView(view) {
   const activities = lesson.activities.map((activity, index) => {
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
-    if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="aligned"')) ||
+    if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
+        (hasFigurePanel(source.kind) && !activity.html.includes(figurePanelAttribute)) ||
+        (source.kind === "composed-scene" && (!activity.html.includes('data-composition-layout="adaptive-controls"') ||
+          supportsCompactScene(source) && !activity.html.includes('data-composition-frame="adaptive"'))) ||
         (source.kind === "worked" && !activity.html.includes('aria-label="Choose a practice step"')) ||
         (discreteSceneKinds.has(source.kind) && !activity.html.includes("data-scene-step-picker")) ||
         (source.kind === "orbit" && !activity.html.includes("data-scene-quantity"))) {

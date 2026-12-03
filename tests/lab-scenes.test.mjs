@@ -8,6 +8,18 @@ import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { courseRoutes } from "../server/modules/courses/routes.mjs";
 
+test("keeps composition controls and checks available while omitting unrelated advanced schemas", () => {
+  const ordinary = sceneRecipeDirections(["composed-scene"], { focus: "Compare how volume changes with a container and temperature." });
+  const timed = sceneRecipeDirections(["composed-scene"], { focus: "Show swing timing with playback and pitch." });
+  const full = sceneRecipeDirections(["composed-scene"]);
+  expect(ordinary).toContain("controls (1–5");
+  expect(ordinary).toContain("tests:[{control");
+  expect(ordinary).not.toContain('rig?:{preset:"human"');
+  expect(timed).toContain("cues?:[{at,midi}]");
+  expect(full).toContain('scale:{kind:"linear"|"radial"');
+  expect(ordinary.length).toBeLessThan(full.length * .7);
+});
+
 test("compiles bounded canvas data with no external library and rejects broken associations", () => {
   const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
     nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]], links: [[0, 1]] };
@@ -23,7 +35,7 @@ test("compiles bounded canvas data with no external library and rejects broken a
 
 test("opens an existing canvas with new edge handles and the same activity identity", async () => {
   const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
-    nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]] };
+    nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]], edit: { connect: true } };
   const previous = { id: "saved-canvas", html: '<button id="canvas-connect">Connect</button>', recipe: { kind: "canvas", version: 1 } };
   const view = { lesson: { scenePlan: { kind: "canvas", recipe }, activities: [previous] } };
   let delivered;
@@ -143,4 +155,30 @@ test("rejects a fixed landmark that also moves or a handle that points outside t
   for (const point of [0,2]) {
     expect(sceneRecipeSchema.safeParse({...base,pathEdit:{...edit,landmarks:[{segment:1,point,label:"Fixed"}]}}).success).toBe(false);
   }
+});
+
+test("a two-mark graph checks the last mark and still starts its browser test with a change", () => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "plot-lab", title: "Compare two trails", view: "scatter",
+    prompt: "Choose the trail that reaches the higher point without increasing distance.",
+    axes: ["Distance (km)", "Height (m)"],
+    marks: [{ label: "Lower trail", x: 2, y: 8, detail: "The path reaches 8 meters." },
+      { label: "Higher trail", x: 2, y: 15, detail: "The path reaches 15 meters." }],
+    checkpoint: { index: 1, reason: "Both routes have the same distance. The second gains 7 meters.", retry: "Compare heights at the same distance." },
+  });
+  expect(activity.interaction.steps.map(({ control }) => control)).toEqual([
+    "workshop-pick-1", "workshop-checkpoint", "workshop-pick-0", "workshop-checkpoint",
+  ]);
+  expect(() => checkTeachingScene(activity)).not.toThrow();
+});
+
+test("rejects canvas exercises whose goal cannot be reached with their allowed actions", () => {
+  const scene = { v: 1, lang: "en", kind: "canvas", title: "Work with two nodes", mode: "arrange", task: "Meet the board goal.",
+    nodes: [["Entry", "client", 24, 25], ["Store", "database", 76, 62]], edit: { label: true } };
+  const check = (rules, edit = scene.edit) => compileSceneRecipe({
+    ...scene, edit, goal: { rules, success: "The result meets the request.", hint: "Review the board constraint." },
+  });
+  expect(() => check([{ op: "link", from: 0, to: 1 }])).toThrow(/tools needed/);
+  expect(() => check([{ op: "place", piece: 1, at: [50, 50] }], { move: false, label: true, remove: true })).toThrow(/Enable movement/);
+  expect(() => check([{ op: "count", shape: "triangle", count: 10 }], { add: ["triangle"] })).toThrow(/piece count/);
+  expect(() => check([{ op: "link", from: 0, to: 1 }], { move: false, connect: true })).not.toThrow();
 });

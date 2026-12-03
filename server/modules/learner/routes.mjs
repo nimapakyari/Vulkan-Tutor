@@ -10,7 +10,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
   const method = request.method;
   const pathname = url.pathname;
   if (method === "POST" && pathname === "/api/lesson-question") {
-    const { lessonId, question, provider, exercise } = await readBody(request, 96_000);
+    const { lessonId, question, provider, exercise, savedItemId } = await readBody(request, 96_000);
     const lesson = typeof lessonId === "string" ? store.read(lessonId) : null;
     if (!lesson) return sendJson(response, 404, { error: "This lesson is unavailable." });
     if (!content(question, 3500)) return sendJson(response, 400, { error: "Enter a question under 3,500 characters." });
@@ -24,6 +24,14 @@ export async function learnerRoutes({ request, response, url, store, registry, c
     if (review && (!task || !exercise.draft.trim())) {
       return sendJson(response, 400, { error: "Enter an answer for this exercise first." });
     }
+    if (savedItemId !== undefined && (!content(savedItemId, 200) || exercise)) {
+      return sendJson(response, 400, { error: "Choose one saved item for this lesson question." });
+    }
+    const item = savedItemId ? store.saved.get(lesson.courseId, savedItemId) : undefined;
+    if (savedItemId && item?.lessonId !== lesson.id) {
+      return sendJson(response, 404, { error: "That saved item is unavailable. Remove it from the tutor to continue." });
+    }
+    const savedMaterial = item ? { heading: item.heading || item.lessonTitle, excerpt: item.excerpt, note: item.note } : undefined;
     const lane = review ? "coach" : "question";
     const runKey = lane + ":" + lesson.id;
     if (conversations.has(runKey) || [...conversations.values()].filter((turn) => turn.lane === lane).length >= 2) {
@@ -37,7 +45,8 @@ export async function learnerRoutes({ request, response, url, store, registry, c
     const emit = request.headers.accept?.includes("application/x-ndjson") ? beginStream(response) : null;
     try {
       const recent = store.recentDiscussion(lesson.id);
-      const context = store.context(lesson.courseId, (task?.prompt ?? question).slice(0, 1600), lesson.id);
+      const topic = savedMaterial ? `${savedMaterial.heading} ${question}` : task?.prompt ?? question;
+      const context = store.context(lesson.courseId, topic.slice(0, 1600), lesson.id);
       const attempt = exercise ? {
         intent: review ? "review" : "ask", type: task?.kind, codeLanguage: task?.language, task: task?.prompt ?? exercise.prompt,
         approvedCases: task?.cases,
@@ -48,7 +57,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
         })) : [],
       } : null;
       const latest = store.builds.latest(lesson.courseId);
-      const prompt = buildLessonQuestionPrompt(lesson, recent, question.trim(), context, store.courseOutline(lesson.courseId), attempt);
+      const prompt = buildLessonQuestionPrompt(lesson, recent, question.trim(), context, store.courseOutline(lesson.courseId), attempt, savedMaterial);
       let lastUpdate = 0;
       const selection = registry.selectionFor(latest?.options, provider ?? latest?.provider);
       const raw = await registry.generate(selection, lane, prompt, (raw) => {
@@ -62,6 +71,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       if (!answer || abort.signal.aborted) throw new Error("No usable answer.");
       const learnerText = review ? exercise.draft : exercise?.draft.trim() ? [question.trim(), exercise.draft].join("\n\n") : question.trim();
       const turn = { id: randomUUID(), question: learnerText, answer, created: Date.now(),
+        ...(savedMaterial ? { savedHeading: savedMaterial.heading } : {}),
         ...(exercise ? { exercise: task?.prompt ?? exercise.prompt } : {}) };
       store.saveQuestion(lesson.id, turn, exercise ? [] : notes);
       if (emit) emit({ type: "done", turn, memory: !exercise && notes.length ? store.memory(lesson.courseId) : undefined });
