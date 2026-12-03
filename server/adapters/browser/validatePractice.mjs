@@ -193,7 +193,7 @@ export function createPracticeValidator(directory) {
       await mount();
       const frame = page.frameLocator("iframe");
       if (scene) {
-        const flexible = customScene || activity.recipe?.kind === "illustration";
+        const flexible = customScene || ["illustration", "plot-lab", "inspect-lab", "motion-lab"].includes(activity.recipe?.kind);
         async function checkLayout() {
           if (!flexible) return;
           const issue = await frame.locator("body").evaluate(figureLayoutIssue, customScene);

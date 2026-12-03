@@ -1,6 +1,6 @@
 import { midiPitch, standardTuning } from "../../../shared/practice/fretboard.ts";
 import { createPluckPlayer } from "./fretboardAudio.mjs";
-import { html } from "./recipeVisuals.mjs";
+import { html, playbackButton } from "./recipeVisuals.mjs";
 
 const writtenNames = ["c", "c#", "d", "eb", "e", "f", "f#", "g", "g#", "a", "bb", "b"];
 const durationBeats = { eighth: .5, quarter: 1, half: 2, whole: 4 };
@@ -81,7 +81,9 @@ function mountScore({ measures, beats, tempo, labels }, createPlayer) {
     timers.forEach(clearTimeout);
     timers = [];
     player.stop();
-    play.textContent = labels.play;
+    play.dataset.action = "play";
+    play.title = labels.play;
+    play.setAttribute("aria-label", play.title);
     play.setAttribute("aria-pressed", "false");
   }
   function updateTempo() { tempoLabel.textContent = tempoInput.value + " BPM"; }
@@ -102,7 +104,9 @@ function mountScore({ measures, beats, tempo, labels }, createPlayer) {
       return { ...note, at };
     });
     timers.push(setTimeout(stop, beat * seconds * 1000));
-    play.textContent = labels.stop;
+    play.dataset.action = "stop";
+    play.title = labels.stop;
+    play.setAttribute("aria-label", play.title);
     play.setAttribute("aria-pressed", "true");
     if (event.isTrusted) void player.play(timeline);
   });
@@ -125,7 +129,7 @@ export function guitarScore({ lang, prompt, beats, measures, tempo }) {
       `<button type="button" id="guitar-score-note-${index}" aria-label="${index + 1}. ${pitch}, ${labels.string} ${string}, ${labels.fret} ${fret}" aria-pressed="false">${pitch}</button>`).join("")}</div>`;
   return {
     figure, libraries: ["notation"], helper: createPluckPlayer, mount: mountScore, data: { measures: engravings, tempo, beats, labels },
-    controls: `<button type="button" id="guitar-score-play" data-any-primary aria-pressed="false">${labels.play}</button>
+    controls: `${playbackButton("guitar-score-play", labels.play)}
       <label class="guitar-score-tempo">${labels.tempo}<input id="guitar-score-tempo" type="range" min="40" max="180" step="1" value="${tempo}">
       <span id="guitar-score-bpm" dir="ltr">${tempoText}</span></label>`,
     result: '<span id="guitar-score-result" dir="auto"></span>',

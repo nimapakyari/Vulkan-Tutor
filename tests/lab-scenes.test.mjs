@@ -49,6 +49,12 @@ test("preserves data and counts real comparisons and swaps", () => {
   expect(distributionStats(group, 60)).toEqual({ mean: 107 / 6, median: 10 });
 });
 
+test("validates a long sort trace with a compact native step picker", () => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "algorithm-sort", title: "Trace insertion",
+    algorithm: "insertion", values: [9, 8, 7, 6, 5, 4] });
+  expect(() => checkTeachingScene(activity)).not.toThrow();
+});
+
 test("writes and repairs mixed lessons with only the relevant schemas", () => {
   const kinds = ["ux-scale", "focus-order", "palette-audit", "step-motion"];
   const scenePlan = { kinds, count: kinds.length, form: "compare", action: "Compare three layouts", observation: "Record the effect on the workflow" };
@@ -69,13 +75,16 @@ test("writes and repairs mixed lessons with only the relevant schemas", () => {
   expect(repair).not.toContain("palette-audit —");
 });
 
-test("the model catalog describes every built-in kind and narrows specialist openings", () => {
+test("the recipe directions describe every built-in kind and narrow specialist openings", () => {
   for (const kind of sceneKindSchema.options) expect(sceneRecipeDirections([kind])).toContain(kind + " —");
   expect(openingRecipeKinds("computing")).toContain("buffer-trace");
   expect(openingRecipeKinds("computing")).not.toContain("guitar-score");
   for (const subject of ["computing", "humanities", "arts", "music", "language", "physics"]) {
-    expect(openingRecipeKinds(subject)).toEqual(expect.arrayContaining(["canvas", "chart", "step-motion"]));
+    expect(openingRecipeKinds(subject)).toEqual(expect.arrayContaining(["plot-lab", "sequence-lab", "decision-lab", "illustration"]));
   }
+  expect(openingRecipeKinds(undefined, "Sew a pocket")).toContain("parameter-lab");
+  expect(openingRecipeKinds(undefined, "Practise basketball footwork")).toContain("motion-lab");
+  expect(openingRecipeKinds(undefined, "The history of the Wright brothers")).toContain("timeline-lab");
   expect(openingRecipeKinds(undefined)).toContain("illustration");
   expect(openingRecipeKinds(undefined)).not.toContain("guitar-score");
   const frames = [
@@ -105,6 +114,24 @@ test("accepts fenced or formatted provider output while retaining schema and dup
   expect(valid.body).not.toContain("algorithm-sort");
   expect(readCourseLessonBlocks(lessonBody + numbered + numbered + ":::end").get(1).scenes).toBeUndefined();
   expect(readCourseLessonBlocks(lessonBody + numbered.replace(":::scene 1", ":::scene") + ":::end").get(1).recipe).toEqual(recipe);
+});
+
+test("keeps evidence in a numbered decision and accepts integer dates in a mixed lesson", () => {
+  const common = { v: 1, lang: "en", prompt: "Compare the records and choose what to try next." };
+  const timeline = { ...common, kind: "timeline-lab", title: "Track the field tests",
+    events: [1900, "Late 1901", 1902].map((when, index) => ({ when, label: "Trial " + (index + 1),
+      evidence: "Read the corresponding record.", consequence: "Use it to decide the next step." })) };
+  const evidence = "Both models use the same material and are tested under the same conditions. The first is familiar and quick to build, but leaves little room for changes. The second needs one extra component and takes longer to build, yet it can be adjusted without replacing a part. The team wants to test two settings in the same afternoon.";
+  const decision = { ...common, kind: "decision-lab", title: "Choose an adjustable model",
+    nodes: [{ title: "Compare the options", evidence, outcomes: [{ label: "Choose the fixed model", next: 1, why: "It builds quickly." },
+      { label: "Choose the adjustable model", next: 2, why: "Both settings can be tested." }] },
+    { title: "Fixed model", evidence: "Try a second build." }, { title: "Adjustable model", evidence: "Try the second setting." }] };
+  const markup = ":::" + "lesson 1\nExamine the trial records.\n:::scene 1 " + JSON.stringify(timeline) + "\n:::scene 2 " +
+    JSON.stringify(decision) + "\n:::end";
+  const { scenes } = readCourseLessonBlocks(markup).get(1);
+  expect(scenes.get(1).events.map(event => event.when)).toEqual(["1900", "Late 1901", "1902"]);
+  expect(scenes.get(2).nodes[0].evidence).toBe(evidence);
+  for (const recipe of scenes.values()) expect(() => checkTeachingScene(compileSceneRecipe(recipe))).not.toThrow();
 });
 
 test("rejects a fixed landmark that also moves or a handle that points outside the curve", () => {

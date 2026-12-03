@@ -412,3 +412,6 @@
 .lesson-questions .tutor-answer { padding: .55rem .85rem; background: color-mix(in srgb, var(--primary) 5%, transparent); border-inline-start: 2px solid var(--accent-line); }
 /* Frame resizing preserves the reader's scroll position in Sandbox. */
 .lesson-pane:has(.activity-frame) { overflow-anchor:none; }
+.lesson-reference-image { margin:var(--space-4) 0; inline-size:min(100%,36rem); }
+.lesson-reference-image img { display:block; inline-size:100%; block-size:auto; max-block-size:24rem; object-fit:contain; object-position:start; border-radius:var(--radius-control); }
+.lesson-reference-image figcaption { margin-block-start:var(--space-2); color:var(--muted); font-size:.84rem; line-height:1.45; }

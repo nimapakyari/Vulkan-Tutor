@@ -14,9 +14,24 @@ export const recipeStyle = `
     border-radius:11px; padding:.5rem .7rem; min-block-size:2.7rem; display:block;
     overflow-wrap:anywhere;
   }
-  .recipe [data-any-controls] { gap:.45rem }
+  .recipe [data-any-controls] { gap:var(--scene-control-gap) }
   .recipe [data-any-controls] button { flex:0 1 auto }
   .recipe [data-any-controls] input[type=range] { min-block-size:44px }
+  .recipe .scene-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-gap); min-inline-size:0 }
+  .recipe .scene-actions--end { justify-content:flex-end; inline-size:100% }
+  .recipe button.scene-action { display:inline-flex; align-items:center; gap:.35rem; justify-content:center;
+    min-block-size:var(--control-size); max-inline-size:100%; white-space:normal; line-height:1.28 }
+  .recipe button.scene-action[hidden] { display:none }
+  .recipe button.scene-action-icon-only { inline-size:var(--control-size); padding:0; flex:none }
+  .recipe .scene-action-icon { inline-size:1.05rem; block-size:1.05rem; flex:none }
+  .recipe button.scene-transport { display:grid; place-items:center; inline-size:var(--control-size);
+    min-block-size:var(--control-size); flex:none; padding:0; border-radius:var(--radius-pill); color:var(--primary); background:var(--accent) }
+  .recipe .scene-transport svg { inline-size:1.55rem; block-size:1.55rem; stroke-linecap:round; stroke-linejoin:round }
+  .recipe .scene-transport [data-icon] { display:none }
+  .recipe .scene-transport[data-action=play] [data-icon=play],.recipe .scene-transport[data-action=pause] [data-icon=pause],
+  .recipe .scene-transport[data-action=stop] [data-icon=stop],.recipe .scene-transport[data-action=replay] [data-icon=replay],
+  .recipe .scene-transport[data-action=step] [data-icon=step] { display:block }
+  .recipe .scene-transport :is([data-icon=replay],[data-icon=step]) { fill:none; stroke:currentColor; stroke-width:2 }
   .recipe .scene-svg { inline-size:100%; overflow:visible; font:600 15px Any Latin,system-ui,sans-serif }
   .recipe .scene-svg text { fill:var(--lab-ink) }
   .recipe .scene-svg .scene-axis { fill:var(--lab-muted) }

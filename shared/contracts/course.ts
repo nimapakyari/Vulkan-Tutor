@@ -80,6 +80,19 @@ export const courseReferenceSchema = z.object({
   title: z.string().trim().min(1).max(180),
   url: z.url({ protocol: /^https$/ }).max(700),
   excerpt: z.string().trim().min(1).max(780),
+  image: z.object({
+    source: z.union([z.literal("bedroom"), z.url({ protocol: /^https$/ }).max(900).refine(
+      (value) => new URL(value).hostname === "upload.wikimedia.org" && /\.(jpe?g|png|webp)$/i.test(new URL(value).pathname))]),
+    alt: z.string().trim().min(1).max(170),
+    credit: z.string().trim().min(1).max(240),
+    width: z.number().int().positive().max(1200),
+    height: z.number().int().positive().max(1200),
+  }).optional().catch(undefined),
+});
+export const courseResearchSchema = z.object({
+  requests: z.number().int().nonnegative(),
+  bytes: z.number().int().nonnegative(),
+  cached: z.boolean(),
 });
 
 export const outlineSchema = z.object({
@@ -91,6 +104,7 @@ export const outlineSchema = z.object({
   "Lesson titles must be distinct."),
   memory: z.array(z.unknown()).max(3).optional().catch([]),
   references: z.array(courseReferenceSchema).max(4).optional(),
+  research: courseResearchSchema.optional(),
 });
 
 const courseBriefSchema = z.object({

@@ -326,7 +326,7 @@ export function App() {
                   return work.reviewTask(lesson, prompt, answer, output);
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
-                  references={slot.data?.references?.map(({ url }) => url)}
+                  references={slot.data?.references}
                   target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}
                   practice={readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
                     <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}

@@ -14,6 +14,86 @@ async function lesson(page: Page, body: string, activities: ReturnType<typeof co
   await page.goto("/?course=" + id);
 }
 
+test("pauses a moving model in place, resumes, and replays twice", async ({ page }) => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "motion-lab", title: "Follow a joint",
+    prompt: "Follow the moving elbow.", tracks: [{ name: "Base", tone: "quiet" }, { name: "Elbow", tone: "active" }],
+    links: [[0, 1]], frames: [
+      { label: "Start", cue: "The arm is folded.", positions: [[20,40],[25,40]] },
+      { label: "Extend", cue: "The elbow moves away from the base.", positions: [[20,40],[80,40]] },
+    ] });
+  await lesson(page, "<!-- any:practice -->", [activity]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const transport = frame.locator("#workshop-motion-play");
+  const joint = frame.locator("#workshop-joint-1");
+  const angle = async () => Number(await joint.getAttribute("cx"));
+  await frame.getByRole("button", { name: "Play sequence" }).click();
+  await expect(transport.locator('[data-icon="pause"]')).toBeVisible();
+  await expect.poll(angle, { intervals: [25, 30, 40] }).toBeGreaterThan(30);
+  await frame.getByRole("button", { name: "Pause sequence" }).click();
+  const paused = await angle();
+  expect(paused).toBeGreaterThan(25);
+  expect(paused).toBeLessThan(80);
+  await expect(transport.locator('[data-icon="play"]')).toBeVisible();
+  await frame.getByRole("button", { name: "Play sequence" }).click();
+  await expect.poll(angle, { intervals: [25, 30, 40] }).toBeGreaterThan(paused);
+  await expect(frame.getByRole("button", { name: "Replay sequence" })).toBeVisible();
+  for (let replay = 0; replay < 2; replay++) {
+    await frame.getByRole("button", { name: "Replay sequence" }).click();
+    await expect(frame.getByRole("button", { name: "Pause sequence" })).toBeVisible();
+    await expect(frame.getByRole("button", { name: "Replay sequence" })).toBeVisible();
+    await expect(joint).toHaveAttribute("cx", "80");
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await frame.getByRole("button", { name: "Next pose" }).click();
+  await expect(joint).toHaveAttribute("cx", "25");
+});
+
+test("moves a moon by direct drag, then checks the Earth-side phase", async ({ page }) => {
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "phase-lab", title: "Compare lunar views",
+    prompt: "Move the Moon to first quarter.", start: 0, target: "first-quarter" });
+  await lesson(page, "<!-- any:practice -->", [activity]);
+  const iframe = page.locator("iframe.activity-frame");
+  const frame = iframe.contentFrame();
+  const orbit = frame.locator("#phase-orbit");
+  await orbit.scrollIntoViewIfNeeded();
+  const bounds = await iframe.boundingBox();
+  expect(bounds).not.toBeNull();
+  const [start, finish] = await orbit.evaluate((node: SVGSVGElement) =>
+    [[58,104],[132,178]].map(([x,y]) => {
+      const point = new DOMPoint(x,y).matrixTransform(node.getScreenCTM()!);
+      return { x: point.x, y: point.y };
+    }));
+  await expect(frame.locator("#phase-percent")).toHaveText("0%");
+  await page.mouse.move(bounds!.x + start.x, bounds!.y + start.y);
+  await page.mouse.down();
+  await page.mouse.move(bounds!.x + finish.x, bounds!.y + finish.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(frame.locator("#phase-percent")).toHaveText("50%");
+  await frame.getByRole("button", { name: "Check phase" }).click();
+  await expect(frame.locator("#scene-result")).toHaveAttribute("data-tone", "success");
+});
+
+test("checks a gap from the keyboard and waits for a separate next action", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "gap-lab", title: "Complete the report",
+    prompt: "Choose a verb that fits the count.", rounds: [
+      { before: "It", after: "twice yesterday.", accept: ["rained"], reason: "Yesterday is a finished time.", hint: "Use the past tense." },
+      { before: "So far, it", after: "twice today.", accept: ["has rained"], reason: "The count includes today.", hint: "Use the present perfect." },
+    ] });
+  await lesson(page, "<!-- any:practice -->", [activity]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const field = frame.getByRole("textbox", { name: "Missing words" });
+  await field.fill("rained");
+  await field.press("Enter");
+  const next = frame.getByRole("button", { name: "Next sentence" });
+  await expect(next).toBeFocused();
+  await expect(frame.locator("#gap-progress")).toHaveText("1 / 2");
+  await expect(frame.getByRole("button", { name: "Check answer" })).toHaveCount(0);
+  await next.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(frame.locator("#gap-progress")).toHaveText("2 / 2");
+});
+
 test("keeps the master sound switch in sync between the library and lesson frames", async ({ page }) => {
   await page.addInitScript(() => {
     const ActualAudioContext = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

@@ -5,6 +5,37 @@ export function svg(label, content, extra = "") {
   return `<svg class="scene-svg ${extra}" id="scene-visual" viewBox="0 0 480 232" dir="ltr" role="img" aria-label="${html(label)}">${content}</svg>`;
 }
 
+export function playbackButton(id, label) {
+  return `<button id="${id}" type="button" class="scene-transport" aria-label="${html(label)}" title="${html(label)}" data-action="play">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path data-icon="play" fill="currentColor" d="M8 5v14l11-7z"/>
+      <path data-icon="pause" fill="currentColor" d="M7 5h4v14H7zm6 0h4v14h-4z"/>
+      <path data-icon="stop" fill="currentColor" d="M6 6h12v12H6z"/>
+      <path data-icon="replay" d="M5 10a7 7 0 1 1 1 7M5 5v5h5"/>
+      <path data-icon="step" d="m8 6 6 6-6 6m8-12v12"/>
+    </svg></button>`;
+}
+
+const actionPaths = {
+  check: "m5 12 4 4L19 6",
+  reset: "M4 11a8 8 0 1 1 2.4 6M4 5v6h6",
+  next: "M4 12h15m-6-6 6 6-6 6",
+  send: "m3 4 18 8-18 8 4-8-4-8Zm4 8h14",
+  listen: "M3 9h4l5-4v14l-5-4H3zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12",
+  transcript: "M6 4h12v16H6zM9 8h6m-6 4h6m-6 4h4",
+};
+
+export function actionIcon(name) {
+  return `<svg class="scene-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${actionPaths[name]}"/></svg>`;
+}
+
+export function actionButton(id, label, icon, { primary, hidden, iconOnly } = {}) {
+  return `<button id="${id}" type="button" class="scene-action${iconOnly ? " scene-action-icon-only" : ""}"
+    ${iconOnly ? `aria-label="${html(label)}" title="${html(label)}"` : ""}${primary ? " data-any-primary" : ""}${hidden ? " hidden" : ""}>
+    ${actionIcon(icon)}${iconOnly ? "" : `<span>${html(label)}</span>`}</button>`;
+}
+
 const round = (value) => Math.round(value * 100) / 100;
 
 export function chartGapPath(x, first, second) {

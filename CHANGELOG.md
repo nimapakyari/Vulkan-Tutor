@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Build lessons with sampled plots, evidence timelines, annotated images, pose sequences, measured models, and branching decisions. Drag the Moon to see phase geometry, replay requests to inspect duplicate writes, connect language pairs, and fill gaps from a sentence or audio cue.
+- Lesson activities use shared controls, focus styling, and feedback. Motion sequences pause in place, resume, replay, and step through poses with reduced motion enabled.
+- With research enabled, examples can cite official teaching references and show a verified visual when it supports an observation. Lessons can continue when a source or image is unavailable.
+- Plans identify prerequisite connections and a useful depth for each lesson. Lesson prompts focus on consequential worked examples and independent application.
+
 ## 0.4.0
 
 - Try the static web demo with six courses and 18 hands-on lessons. It shares the connected app’s reader and interaction components and runs without a server or API key.

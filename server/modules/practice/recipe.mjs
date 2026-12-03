@@ -2,7 +2,7 @@ import { reviewLabel } from "../../../shared/practice/reviewControl.ts";
 import { sceneRecipeSchema } from "../../../shared/contracts/scene.ts";
 import { run } from "../../../shared/practice/code.ts";
 import { recipeStyle } from "./recipeStyle.mjs";
-import { chartGapPath, chartVisual, circularOrbitRadius, diagramLayers, html, sceneSelect, svg, traceLight } from "./recipeVisuals.mjs";
+import { chartGapPath, chartVisual, circularOrbitRadius, diagramLayers, html, playbackButton, sceneSelect, svg, traceLight } from "./recipeVisuals.mjs";
 import { rc } from "./recipeRc.mjs";
 import { focus } from "./recipeFocus.mjs";
 import { tenseTimeline } from "./recipeTenseTimeline.mjs";
@@ -22,6 +22,9 @@ import { readingHeadings } from "./recipeReadingHeadings.mjs";
 import { clauseScope } from "./recipeClauseScope.mjs";
 import { worked } from "./recipeWorked.mjs";
 import { codeTrace } from "./recipeCodeTrace.mjs";
+import { decisionLab, inspectLab, motionLab, parameterLab, plotLab, sequenceLab, timelineLab } from "./recipeWorkshop.mjs";
+import { eventLab, phaseLab } from "./recipeModels.mjs";
+import { gapLab, matchLab } from "./recipeDrills.mjs";
 import { algorithmSort, bufferTrace, distribution, focusOrder, paletteAudit, searchStrategy, sourceCompare, stepMotion, uxScale } from "./recipeLab.mjs";
 import { sceneBookmarks } from "./sceneBookmarks.mjs";
 import { canvasScene } from "./recipeCanvas.mjs";
@@ -262,7 +265,9 @@ function mountOrbit({ play, pause, step }, solve) {
   function stop() {
     cancelAnimationFrame(frame);
     frame = 0;
-    toggle.textContent = motion.matches ? step : play;
+    toggle.dataset.action = motion.matches ? "step" : fraction === 1 ? "replay" : "play";
+    toggle.title = motion.matches ? step : fraction === 1 ? "Replay orbit" : play;
+    toggle.setAttribute("aria-label", toggle.title);
     toggle.setAttribute("aria-pressed", "false");
   }
   toggle.addEventListener("click", () => {
@@ -275,7 +280,9 @@ function mountOrbit({ play, pause, step }, solve) {
     if (fraction >= 1) fraction = 0;
     const duration = orbit.period * 3100;
     const start = performance.now() - fraction * duration;
-    toggle.textContent = pause;
+    toggle.dataset.action = "pause";
+    toggle.title = pause;
+    toggle.setAttribute("aria-label", toggle.title);
     toggle.setAttribute("aria-pressed", "true");
     function tick(now) {
       fraction = Math.min(1, Math.max(0, (now - start) / duration));
@@ -286,9 +293,9 @@ function mountOrbit({ play, pause, step }, solve) {
     frame = requestAnimationFrame(tick);
   });
   range.addEventListener("input", () => {
-    stop();
     orbit = solve(Number(range.value));
     fraction = 0;
+    stop();
     range.setAttribute("aria-valuetext", orbit.radius.toFixed(2) + " AU");
     path.setAttribute("r", orbit.pixels);
     get("scene-orbit-radius").textContent = orbit.radius.toFixed(2);
@@ -335,7 +342,7 @@ function orbit(recipe) {
         <span>${elapsed} <bdi><strong id="scene-orbit-elapsed" dir="ltr">0.00</strong> ${html(years)}</bdi></span>
         <span class="scene-orbit-reference">${reference} <bdi>1 AU</bdi></span>
       </figcaption>`,
-    controls: `<input data-scene-quantity id="scene-control" aria-label="${html(radius)}" type="range" min="0" max="6" step=".04" value="2" dir="ltr" aria-valuetext="1.00 AU">` + button("scene-orbit-play", play),
+    controls: `<input data-scene-quantity id="scene-control" aria-label="${html(radius)}" type="range" min="0" max="6" step=".04" value="2" dir="ltr" aria-valuetext="1.00 AU">` + playbackButton("scene-orbit-play", play),
     result: `<bdi>${html(radius)} <strong dir="ltr"><span id="scene-orbit-radius">1.00</span> AU</strong></bdi> · <bdi>${html(period)} <strong id="scene-orbit-period" dir="ltr">1.00</strong> ${html(years)}</bdi>`,
     steps: [testStep("End", 6), testStep("Home", 0)], mount: mountOrbit, data: { play, pause, step }, helper: circularOrbitRadius,
   };
@@ -424,6 +431,9 @@ function quiz(recipe) {
 }
 
 const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-context": colorContext, fretboard, "guitar-score": guitarScore,
+  "plot-lab": plotLab, "timeline-lab": timelineLab, "inspect-lab": inspectLab, "parameter-lab": parameterLab,
+  "motion-lab": motionLab, "sequence-lab": sequenceLab, "decision-lab": decisionLab,
+  "phase-lab": phaseLab, "event-lab": eventLab, "gap-lab": gapLab, "match-lab": matchLab,
   canvas: canvasScene, "register-shift": registerScene,
   "algorithm-sort": algorithmSort, "buffer-trace": bufferTrace, "focus-order": focusOrder, "palette-audit": paletteAudit,
   "search-strategy": searchStrategy, "source-compare": sourceCompare, "step-motion": stepMotion, "ux-scale": uxScale,

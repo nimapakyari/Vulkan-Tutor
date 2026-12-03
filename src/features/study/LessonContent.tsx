@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { SelectionBookmark } from "./SelectionBookmark";
@@ -9,6 +9,21 @@ import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 
 import { lessonTaskParts, olderLessonTask } from "../../../shared/practice/lessonTasks";
 import { LessonTaskPanel } from "./LessonTaskPanel";
+import { courseReferenceSchema, type CourseOutline } from "../../../shared/contracts/course";
+import bedroomImage from "../../../shared/practice/assets/the-bedroom.jpg";
+
+type Reference = NonNullable<CourseOutline["references"]>[number];
+
+function ReferenceImage({ reference }: { reference: Reference }) {
+  const [unavailable, setUnavailable] = useState(false);
+  const image = reference.image;
+  if (!image || unavailable) return null;
+  return <figure className="lesson-reference-image">
+    <img alt={image.alt} src={image.source === "bedroom" ? bedroomImage : image.source} width={image.width} height={image.height}
+      loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setUnavailable(true)} />
+    <figcaption>{image.alt} <a href={reference.url} target="_blank" rel="noreferrer">{image.credit}</a></figcaption>
+  </figure>;
+}
 
 function LessonTarget({ target }: { target?: string | null }) {
   useEffect(() => {
@@ -28,7 +43,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onReview?: (prompt: string, draft: string, output: string) => Promise<void>;
-  openingPractice?: number; references?: readonly string[];
+  openingPractice?: number; references?: readonly Reference[];
 }) {
 
   const article = useRef<HTMLElement>(null);
@@ -66,6 +81,11 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   }) ?? [];
 
   const seenPrompts = new Map<string, number>();
+  const photo = references?.flatMap(reference => {
+    const item = courseReferenceSchema.safeParse(reference);
+    return item.success && item.data.image ? [item.data] : [];
+  })[0];
+  let photoShown = false;
   function renderFlow(parts: LessonPracticePart[], scope: string) {
     const items: ReactNode[] = [];
     for (let index = 0; index < parts.length; index++) {
@@ -74,7 +94,15 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         lessonTaskParts(part.body).forEach((piece, n) => {
           const slot = scope + "/" + index + "/" + n;
           if ("body" in piece) {
-            items.push(<LessonMarkdown key={slot} body={piece.body} direction={direction} />);
+            const marker = /^\s*<!-- any:reference-image -->\s*$/m.exec(piece.body);
+            if (photo && marker && !photoShown) {
+              photoShown = true;
+              items.push(<Fragment key={slot}>
+                <LessonMarkdown body={piece.body.slice(0, marker.index)} direction={direction} />
+                <ReferenceImage key={photo.url} reference={photo} />
+                <LessonMarkdown body={piece.body.slice(marker.index + marker[0].length)} direction={direction} />
+              </Fragment>);
+            } else items.push(<LessonMarkdown key={slot} body={piece.body} direction={direction} />);
             return;
           }
           // Inserting an adjacent scene after generation must not move the learner's saved draft.
@@ -103,7 +131,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return items;
   }
 
-  return <LessonReferences value={references ?? []}><article className="lesson-copy" dir={direction} ref={article}>
+  return <LessonReferences value={references?.map(({ url }) => url) ?? []}><article className="lesson-copy" dir={direction} ref={article}>
     <LessonTarget key={lessonId} target={target} />
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
       {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">

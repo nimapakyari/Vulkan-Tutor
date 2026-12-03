@@ -31,8 +31,9 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
   } catch (error) { return sendJson(response, 422, { error: error.message }); }
   const signal = responseSignal(response, shutdownSignal, AbortSignal.timeout(100_000));
   try {
+    const research = {};
     const references = selection.provider === "demo" || options?.research === false ? [] :
-      outline?.references?.length && lessonIndices ? outline.references : await researchCourse(question, { signal });
+      outline?.references?.length && lessonIndices ? outline.references : await researchCourse(question, { signal, metrics: research });
     signal.throwIfAborted();
     const prompt = buildCoursePlanPrompt(question, null, options, outline, refinement && { ...refinement, lessonIndices }, references, predecessor);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -51,7 +52,8 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
         }
       }
       if (proposed && outlineSchema.safeParse(proposed).success && matchesSize(proposed, options)) {
-        return sendJson(response, 200, { outline: { ...proposed, references: references.length ? references : undefined } });
+        return sendJson(response, 200, { outline: { ...proposed, references: references.length ? references : undefined,
+          research: "requests" in research ? research : undefined } });
       }
     }
     return sendJson(response, 502, { error: "The tutor returned an incomplete plan. Your request is still here." });

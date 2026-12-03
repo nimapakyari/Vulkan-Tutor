@@ -2,7 +2,8 @@
 export const teachingStage = `
   [data-any-scene] {
     --scene-active:var(--primary); --scene-compare:var(--notice-ink); --scene-quiet:var(--muted);
-    display:grid; gap:.75rem; min-inline-size:0; max-inline-size:100%; color:var(--ink); line-height:1.4;
+    --scene-gap:var(--space-3); --scene-control-gap:var(--space-2);
+    display:grid; gap:var(--scene-gap); min-inline-size:0; max-inline-size:100%; color:var(--ink); line-height:1.4;
   }
   [data-any-scene] > p { margin:0; color:var(--body-ink); font-size:.875rem; }
   [data-any-scene] > [data-any-figure] {
@@ -14,7 +15,7 @@ export const teachingStage = `
   }
   [data-any-scene] > [data-any-figure] figcaption { color:var(--muted); font-size:.8rem; margin-block-start:.4rem; }
   [data-any-scene] > [data-any-controls] {
-    display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .6rem; min-inline-size:0;
+    display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-gap); min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
     border-radius:var(--practice-control-radius); min-block-size:var(--control-size); max-inline-size:100%; box-shadow:none;
@@ -24,6 +25,15 @@ export const teachingStage = `
   [data-any-scene] > [data-any-controls] [data-any-primary] {
     background:var(--accent); border-color:var(--accent-line); color:var(--on-accent);
   }
+  [data-any-scene] > [data-any-controls] :is(button,[role=button],select):focus-visible {
+    outline:2px solid var(--focus); outline-offset:2px;
+  }
+  [data-any-scene] > [data-any-controls] :is(button,[role=button],select):is(:disabled,[aria-disabled=true]) {
+    background:var(--disabled-fill); border-color:var(--soft-line); color:var(--disabled-ink);
+  }
+  [data-any-scene] > [data-any-result][data-tone=success] { background:var(--success-fill); color:var(--success-ink); }
+  [data-any-scene] > [data-any-result][data-tone=hint] { background:var(--notice-fill); color:var(--notice-ink); }
+  [data-any-scene] > [data-any-result][data-tone=error] { background:var(--error-fill); color:var(--error-ink); }
   [data-any-scene] > [data-any-controls] input[type=range] {
     flex:1 0 min(10rem,100%); min-inline-size:0; accent-color:var(--focus); min-block-size:44px;
   }

@@ -116,6 +116,12 @@ export function checkTeachingScene(activity) {
     if (!activity.recipe?.kind && sceneTitle && /^h[1-6]$/.test(node.tagName) && normalize(visibleText(node)) === sceneTitle) {
       throw new Error("The lesson already displays the activity title. Keep one short instruction near the action.");
     }
+    if (node.tagName === "select" && !node.attrs?.some(({ name }) => name === "multiple" || name === "size")) {
+      const options = (node.childNodes ?? []).flatMap(child => child.tagName === "optgroup" ? child.childNodes : [child])
+        .filter(child => child.tagName === "option");
+      const shown = options.find(option => option.attrs?.some(({ name }) => name === "selected")) ?? options[0];
+      return shown ? inspect(shown, figure, result) : "";
+    }
     if (node.nodeName === "#text") return figure ? "" : node.value;
     return (node.childNodes ?? []).map((child) => inspect(child, figure, result)).join(" ");
   }

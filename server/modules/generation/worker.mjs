@@ -104,8 +104,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         return;
       }
       const predecessor = predecessorContext(store, store.course(job.courseId)?.parentCourseId);
+      const research = {};
       const openingReferences = !outline && job.options?.research !== false && selection.provider !== "demo" ?
-        await researchCourse(job.question, { signal: abort.signal }) : [];
+        await researchCourse(job.question, { signal: abort.signal, metrics: research }) : [];
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;
         // Handle failure immediately, even while the text writer is still streaming.
@@ -159,7 +160,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           try {
             if (!outline) {
               const parsed = readCourseOutline(raw);
-              const plan = parsed && { ...parsed, references: openingReferences.length ? openingReferences : undefined };
+              const plan = parsed && { ...parsed, references: openingReferences.length ? openingReferences : undefined,
+                research: "requests" in research ? research : undefined };
               if (plan && plan.lessons.length >= min && plan.lessons.length <= max && store.builds.plan(job, owner, plan)) outline = plan;
             }
             if (!outline) return;

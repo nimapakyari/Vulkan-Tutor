@@ -76,6 +76,7 @@ const components: Components = {
   th: ({ node: _node, ...props }) => <th scope="col" {...props} />,
   td: GlossaryCell,
   a: ReferenceLink,
+  img: ({ alt }) => alt ? <span>{alt}</span> : null,
 };
 
 type MathPlugins = {

@@ -1,4 +1,4 @@
-import { html } from "./recipeVisuals.mjs";
+import { html, playbackButton } from "./recipeVisuals.mjs";
 
 const labels = {
     schematic: "A voltage source and a series resistor feed a capacitor and parallel load.",
@@ -127,14 +127,15 @@ function mountRc({ scale, states, labels }, voltageAt) {
   function stop() {
     cancelAnimationFrame(frame);
     frame = 0;
-    play.textContent = motion.matches ? labels.step : labels.play;
+    play.dataset.action = motion.matches ? "step" : time >= maxTime ? "replay" : "play";
+    play.title = motion.matches ? labels.step : time >= maxTime ? "Replay charge" : labels.play;
+    play.setAttribute("aria-label", play.title);
     play.setAttribute("aria-pressed", "false");
     range.setAttribute("aria-valuetext", display(time) + " " + labels.timeUnit);
     result.setAttribute("aria-live", "polite");
   }
 
   function switchLoad(index) {
-    stop();
     state = states[index];
     loadButtons[selected].setAttribute("aria-pressed", "false");
     loadButtons[index].setAttribute("aria-pressed", "true");
@@ -150,11 +151,12 @@ function mountRc({ scale, states, labels }, voltageAt) {
     byId("rc-tau-line").setAttribute("d", "M" + marker + " " + (top + 21) + "V" + bottom);
     byId("rc-tau-mark").setAttribute("x", marker);
     draw(0);
+    stop();
   }
 
   function seek(value) {
-    stop();
     draw(value);
+    stop();
   }
 
   loadButtons.forEach((button, index) => button.addEventListener("click", () => {
@@ -168,7 +170,9 @@ function mountRc({ scale, states, labels }, voltageAt) {
     if (frame) { stop(); return; }
     const began = performance.now() - start / maxTime * 2800;
     result.setAttribute("aria-live", "off");
-    play.textContent = labels.pause;
+    play.dataset.action = "pause";
+    play.title = labels.pause;
+    play.setAttribute("aria-label", play.title);
     play.setAttribute("aria-pressed", "true");
     function tick(now) {
       draw((now - began) * maxTime / 2800);
@@ -220,7 +224,7 @@ export function rc(recipe) {
         ${html(labels.reference)} <bdi dir="ltr">${start.load} kΩ</bdi></span></figcaption>`,
     controls: `<div class="rc-controls"><div class="rc-scrub"><label for="rc-time-input">${html(labels.time)}</label>
       <input id="rc-time-input" type="range" min="0" max="${scale.maxTime}" step="any" value="0" dir="ltr"/></div>
-      <div class="rc-actions">${button("rc-play", labels.play, 'aria-pressed="false" data-any-primary')}
+      <div class="rc-actions">${playbackButton("rc-play", labels.play)}
       ${button("rc-jump", labels.jump, `aria-label="${html(labels.jumpLabel)}"`)}</div></div>`,
     result: `<span class="rc-metrics">${metric("rc-time", labels.time, 0, "ms")}
       ${metric("rc-voltage", labels.voltage, start.initialV, "V")}

@@ -1,4 +1,4 @@
-import { html, svg } from "./recipeVisuals.mjs";
+import { html, playbackButton, svg } from "./recipeVisuals.mjs";
 
 const presets = {
   "target-acquisition": {
@@ -162,13 +162,15 @@ function mountStudio({ preset, ranges, playLabel, stopLabel, stepLabel }, model)
     cancelAnimationFrame(frame);
     frame = 0;
     if (motionButton) {
-      motionButton.textContent = reduced.matches ? stepLabel : playLabel;
+      motionButton.dataset.action = reduced.matches ? "step" : progress >= 1 ? "replay" : "play";
+      motionButton.title = reduced.matches ? stepLabel : progress >= 1 ? "Replay trajectory" : playLabel;
+      motionButton.setAttribute("aria-label", motionButton.title);
       motionButton.setAttribute("aria-pressed", "false");
     }
   }
   inputs.forEach((input) => input.addEventListener("input", () => {
-    stop();
     progress = 0;
+    stop();
     if (start) resetTrial();
     render();
   }));
@@ -203,7 +205,9 @@ function mountStudio({ preset, ranges, playLabel, stopLabel, stepLabel }, model)
       if (frame) { stop(); return; }
       if (progress >= 1) progress = 0;
       const startAt = performance.now() - progress * 1500;
-      motionButton.textContent = stopLabel;
+      motionButton.dataset.action = "pause";
+      motionButton.title = stopLabel;
+      motionButton.setAttribute("aria-label", motionButton.title);
       motionButton.setAttribute("aria-pressed", "true");
       const tick = (now) => {
         progress = Math.min(1, Math.max(0, (now - startAt) / 1500));
@@ -430,7 +434,7 @@ export function studio(recipe) {
       (preset === "target-acquisition" ? '<small> px</small>' : "") + '</bdi></div>' +
       '<input id="studio-control-' + index + '" type="range" dir="ltr" min="' + min +
       '" max="' + max + '" value="' + value + '" step="' + step + '"></div>').join("") + '</div>' +
-      (preset === "trajectory" ? '<button id="studio-play" type="button" aria-pressed="false">' + play + '</button>' : ""),
+      (preset === "trajectory" ? playbackButton("studio-play", play) : ""),
     result: '<div class="studio-results">' + measures.map((name, index) => '<span>' + labels(name) + ' <strong id="studio-value-' +
       index + '" dir="auto">' + html(state.readings[index]) + '</strong></span>').join("") +
       (preset === "target-acquisition" ? '<span>' + ("One trial") + ' <strong id="studio-clock" dir="auto">—</strong></span>' : "") + '</div>',

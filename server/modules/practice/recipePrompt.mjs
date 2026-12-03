@@ -6,6 +6,17 @@ const transferFields = Object.entries(workedTransferLimits).map(([key, limit]) =
 const graphFields = 'graph {type:bar|line,labels (2–8 distinct short labels ≤16),unit (≤28),series (1–2 named series, names ≤30, one numeric value per label)}. Use bar for separate groups or methods, line only for ordered, equally spaced observations. Use a common unit. The first series is blue and the second amber, matching those highlight tones in the text.';
 
 const fields = {
+  "plot-lab": 'prompt, view scatter|rank|range|slope, axes [x label,y label] (use before/after for slope, endpoint labels for range), marks [{label,x,y,detail}] (2–8, distinct labels, numeric values). Rank uses y only. Range requires x≤y. State whether data are measured or illustrative. Ask for a comparison tied to the data.',
+  "timeline-lab": 'prompt ≤120, events [{when ≤20,label ≤48,evidence ≤215,consequence ≤190}] (3–8 events in teaching order), optional checkpoint:{event (0-based correct event), reason (≤165), retry (≤115)}. Ask learners to locate a turning point and justify it from evidence. Spacing shows order.',
+  "phase-lab": 'prompt ≤140, optional start (0–359 degrees), optional target:new|first-quarter|full|third-quarter. The learner drags the Moon and compares the orbit to the lit portion visible from Earth. Match the diagram in prose: sunlight comes from the left, new Moon is at left (0°), first quarter at bottom (90°), full at right (180°), third quarter at top (270°). Ask for a prediction or a phase.',
+  "event-lab": 'prompt ≤140, register (name of the resulting record list, ≤28), events [{key ≤15,label ≤34}] (2–4 distinct keys). Learners send and replay events with or without a duplicate-key guard. Ask them to produce a duplicate then stop it, or compare repeated and fresh keys.',
+  "match-lab": 'prompt ≤140, pairs [{left ≤52,right ≤55,reason ≤150}] (3–6). Use one defensible answer per pair and a reason that teaches a collocation, explains a contrast or connects a cause and result. The app shuffles one side and draws connections.',
+  "gap-lab": 'prompt ≤140, rounds (1–4) each {before?:≤100, after?:≤100, audio?:≤140, choices?:[2–5 options ≤30], accept:[1–4 alternatives ≤50], reason ≤165,hint ≤105}. Put the missing words between before and after, or give the audio sentence as a dictation cue. Include an accepted answer in a word bank when one is used. Change the context each round and use hints that keep the answer hidden.',
+  "inspect-lab": 'prompt ≤120, either image:"bedroom" for Van Gogh’s 1889 painting or diagram:[objects] in the diagram shape format, pins [{at:[x,y],label ≤38,observation ≤155,interpretation ≤155}] (2–6, coordinates 0–100 from top-left). Point to distinct details and separate observation from interpretation.',
+  "parameter-lab": 'prompt, visual bars|vessel|dimension, operation sum|difference|product|ratio|share|scale, result:[metric,unit], inputs [{label,min,max,initial,color?:blue|violet|teal|amber}] (2–3). Scale computes a×b/c; share computes 100×a/sum. Difference and ratio use two inputs. For dimension use sum, with finished width first and one or two nonnegative edge allowances. Keep denominators positive and ask for a predicted result.',
+  "motion-lab": 'prompt, tracks [{name,tone:active|compare|quiet,head?:boolean}] (2–13), links [[trackIndex,trackIndex]] (0–18), frames [{label,cue,positions:[[x,y] per track]}] (2–6, coordinates 0–100), optional angle:[end,joint,end] track indices. Link joints in order and validate the technique against a provided source before giving specialized form cues. Motion is schematic; show the reference landmarks and meaningful phases.',
+  "sequence-lab": 'prompt (≤120), pieces (3–8 distinct strings, each ≤75), order (2–8 distinct zero-based piece indices in correct order), why (≤170), retry (≤120). The app shuffles a bank already in solved order. Include a helpful reason and one retry cue.',
+  "decision-lab": 'prompt ≤170, nodes [{title ≤48,evidence ≤380,outcomes?:[{label ≤48,next,why ≤150}]}] (3–7). Start at node 0. Use a short instruction and put all inputs required to decide in evidence. Give decisions 2–4 branches with different later node indices. Omit outcomes at conclusions. Ensure all are reachable and each choice has an observable consequence.',
   illustration: 'task, layers (1–12, back to front) on a 200×120 stage. Each {shape,box:[left,top,width,height],color:"#rrggbb",finish?:ink|paper|glass|fabric|metal}. Shape = oval|panel|bottle|drop|leaf|capsule|figure (a complete connected character; animate it as one layer)|profile, icon:PascalCaseLucideName (e.g. Scissors, Fish, Flower2, ScanFace) or short SVG path in local 0–100 coordinates. Draw the distinctive contour of the actual object: sleeve cap and tapered sides, jointed character limbs, etc. Reserve panel for rectangular objects. Keep reference points fixed when the lesson says they stay fixed. Use simple paths for custom silhouettes and icons for recognizable details. For a symmetric silhouette use shape:"profile", profile:[[y,widthPercent],...] from top to bottom, y=0–100; these are total widths around the centerline. Choose ONE behavior. For an editable outline use pathEdit:{layer,segments:[{op:"M"|"L"|"Q"|"C"|"Z",points:[[x,y],...]}],handles:[{segment,point,label,axis:"x"|"y"|"both"}]}. Put shape:"panel" on its backing layer; the renderer replaces it with the path. Coordinates 0–100; M/L need one point, Q two, C three, Z none. Start M. For fixed named locations set pathEdit.landmarks:[{segment,point,label}]; the engine places markers on those exact points. A single backing layer and its named landmarks are enough for a line or shape. Expose only educationally meaningful endpoints or curve handles. Or shapeEdit:{layer,station,label,fullWidth,unit} (layer and station are zero-based array indices) to drag just one width on a profile while the other stations stay fixed; fullWidth is the real measurement at 100%. Good for a cuff, vessel or section. OR mix:{layer:zero-based vessel index,unit,parts:[{name,color,max,start}]} for 2–4 ingredients in whole units, drawn as a proportional fill with calculated shares (colors schematic). For an exact blending exercise add mix.target:[amount per part in order] in reach of the controls; OR pitches:[{layer,midi}] for audible, equal-tempered notes on 2–12 custom shapes. Map each played surface to its MIDI note (C4=60, A4=69); the renderer supplies labels, sound and interval measurements. OR spots:[{layer,label,finding}] for 2–6 distinct locations to inspect and diagnose from evidence; OR frames:[{name,note,poses:[[layer,dx,dy,degrees,optional scaleX,optional scaleY]]}] for 2–8 scrub/play key poses, assembled parts or pattern alterations. Offsets in stage units from the base layer, rotation about its center; scale factors 0.1–4 (1 = unchanged). Omitted layers keep base pose. Include at least one visible change. For editable animation only, use shape figure for the connected body and frames plus adjust:{layer,label,property:angle|dx|dy|width|height,range:[min,max]} to edit the active pose and replay; integer range contains 0 (scale deltas in %, min above -100). For shapeEdit use a profile layer such as {"shape":"profile","profile":[[0,12],[22,92],[72,75],[100,48]],"box":[65,8,70,102],"color":"#678e86","finish":"fabric"}; only the chosen station changes. Put the task and title at the root.',
   canvas: `mode:flow|layout|triangle|field, task≤115, nodes:[[label≤22,icon,x,y,optional tone]], 2–8 distinct nodes. x=16–84, y=13–87 (whole percent). Icons: ${canvasTools.join("|")}. Optional tones mint|iris|peach|sky|stone. Optional links:[[from,to,flow|line]], 0-based distinct directed pairs, ≤12; omit the third value for default. Optional tools:[icons] (≤8). Flow shows moving packets; layout measures offsets from node 0. Triangle uses three point nodes and computes area. Field uses two separate nodes (source, probe) and computes relative attraction 1/r². For triangle/field, omit links/tools and use 10 percent = 1 unit. Leave space between labels. Ask for a meaningful rearrangement or prediction.`,
   "register-shift": "situation≤85, intent≤100, exampleLang, contexts (exactly two {person≤28,relationship≤36,cue≤76,sample≤190,why≤125}). Keep the intent fixed and vary recipient/power distance. Ask for the learner's own response in each context before showing idiomatic examples. Cues and samples are in the English, guidance in the teaching language. Avoid cartoonishly formal phrasing.",
@@ -49,9 +60,10 @@ const fields = {
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
 export const sceneRecipeSelection = `Choose by learner action across subject boundaries:
 • Make or inspect a physical object → illustration: mix measured parts, drag custom outline vertices or curve handles, edit one width of a silhouette with fixed landmarks, inspect parts for evidence, or edit and replay poses. Use a recognizable object from the lesson. With a jointed character keep features attached.
+• Compare distributions, paired values or ranges → plot-lab. Change inputs and compute a result → parameter-lab. Find a turning point in dated evidence → timeline-lab. Inspect an image with actual details → inspect-lab. Examine a visible movement or footwork → motion-lab with labelled landmarks and positions. Model the Moon's visible phases → phase-lab. Replay events and inspect actual recorded effects → event-lab. Rebuild an order → sequence-lab. Take a decision and compare consequences → decision-lab.
 • Arrange or wire → canvas. Investigate measurements → chart or distribution. Track changing states → step-motion, diagram or code-trace. Research → search-strategy or source-compare.
 • Explore an actual model → refraction, orbit, rc, classifier, algorithm-sort, binary-search or buffer-trace. Design → ux-scale, palette-audit, color-context, focus-order or studio. For studio name its preset in slot order.
-• Play guitar → fretboard or guitar-score. For other pitched instruments or interval drills → illustration with pitches. For a different acoustic mechanism use a custom scene. Change wording → word, focus, compose, dialogue, register-shift, clause-scope, voice-shift, tense-timeline. Practise extended language → language-lab, reading-evidence or reading-headings. For IELTS Task 1 choose writing with evidence and short drills before the draft.
+• Play guitar → fretboard or guitar-score. For other pitched instruments or interval drills → illustration with pitches. For a different acoustic mechanism use custom. Change wording → focus, compose, register-shift, clause-scope, voice-shift or tense-timeline. Connect collocations or meanings → match-lab. Fill words in context or listen and transcribe → gap-lab. Find reading evidence → reading-evidence or reading-headings. Practise speaking, drafting and IELTS Task 2 → language-lab. For IELTS Task 1 choose writing with evidence and short drills.
 • Work a fresh case → worked. Check a decision → quiz. Implement/debug → editable task with tests. Use custom if the existing tools cannot express the model.
 Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. Keep a text-only request or genuinely verbal goal in its own medium.`;
 
@@ -64,22 +76,34 @@ export function sceneRecipeDirections(kinds = Object.keys(fields), { standalone 
 ${descriptions.join("\n")}`;
 }
 
-export function openingRecipeKinds(subject) {
-  const reusable = ["illustration", "canvas", "chart", "diagram", "worked", "distribution", "search-strategy", "source-compare", "step-motion"];
+export function openingRecipeKinds(subject, goal = "") {
+  const portable = ["worked", "illustration", "plot-lab", "sequence-lab", "decision-lab"];
+  const intent = [
+    [/\b(?:perfume|perfumery|accords?|ratio|mixtures?|sewing|tailor|seam|pocket|pattern)\b/i, ["parameter-lab", "inspect-lab"]],
+    [/\b(?:histor(?:y|ical)|archive|wright|evidence|chronolog\w*)\b/i, ["timeline-lab", "inspect-lab", "source-compare"]],
+    [/\b(?:basketball|lay.?up|athletic|sport|footwork|animation|pos(?:e|es))\b/i, ["motion-lab", "step-motion"]],
+    [/\b(?:moon|astronom\w*|orbit|eclipse)\b/i, ["phase-lab", "orbit", "motion-lab"]],
+    [/\b(?:retries|retry|duplicate|idempot\w*|replay)\b/i, ["event-lab", "code-trace"]],
+  ].flatMap(([matcher, kinds]) => matcher.test(goal) ? kinds : []);
   const bySubject = {
-    computing: ["algorithm-sort", "binary-search", "buffer-trace", "code-trace"],
-    ai: ["classifier", "code-trace"],
-    arts: ["studio", "ux-scale", "palette-audit", "color-context", "focus-order"],
-    astronomy: ["orbit", "studio"],
-    engineering: ["rc", "studio", "code-trace"],
-    humanities: ["dialogue", "reading-evidence"],
-    language: ["dialogue", "focus", "word", "compose", "tense-timeline", "voice-shift", "clause-scope",
-      "language-lab", "register-shift", "reading-evidence", "reading-headings", "writing"],
+    computing: ["code-trace", "canvas", "algorithm-sort", "binary-search", "buffer-trace"],
+    ai: ["classifier", "code-trace", "chart"],
+    arts: ["inspect-lab", "motion-lab", "studio", "palette-audit", "color-context", "ux-scale", "focus-order"],
+    astronomy: ["phase-lab", "orbit", "motion-lab"],
+    engineering: ["parameter-lab", "canvas", "rc", "code-trace", "studio"],
+    humanities: ["timeline-lab", "inspect-lab", "dialogue", "reading-evidence"],
+    language: /\b(?:writing task 1|graph|overviews?)\b/i.test(goal) ? ["writing", "chart", "language-lab"] :
+      /\b(?:reading|headings?|not given)\b/i.test(goal) ? ["reading-evidence", "reading-headings"] :
+      /\b(?:task\s*2|essays?|speaking)\b/i.test(goal) ? ["language-lab", "compose", "gap-lab"] :
+      /\b(?:relative clauses?|word placement|vocabulary|tenses?|register|grammar|collocations?|listening|dictation)\b/i.test(goal) ?
+        ["gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
+        ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence"],
     mathematics: ["studio", "algorithm-sort"],
     music: ["fretboard", "guitar-score"],
-    physics: ["refraction", "orbit", "rc", "studio"],
+    physics: ["refraction", "orbit", "motion-lab", "parameter-lab", "studio"],
   };
-  return [...reusable, ...(bySubject[subject] ?? ["dialogue", "quiz"])];
+  const broad = ["inspect-lab", "parameter-lab", "timeline-lab", "motion-lab", "diagram"];
+  return [...new Set([...intent, ...(bySubject[subject] ?? (intent.length ? ["diagram"] : broad)), ...portable])];
 }
 
 const illustrationExamples = {

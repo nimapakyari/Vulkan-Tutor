@@ -1,7 +1,7 @@
 import { icons } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { html } from "./recipeVisuals.mjs";
+import { html, playbackButton } from "./recipeVisuals.mjs";
 
 import { pitchedSurfaces } from "./recipePitchSurface.mjs";
 import { editablePath, pathMarkup } from "./recipeEditablePath.mjs";
@@ -74,6 +74,7 @@ function mountFrames({ frames, adjust, box, basePoses }, transform) {
   const get = (id) => document.getElementById(id);
   const buttons = [...document.querySelectorAll(".pose-button")];
   const play = get("pose-play");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const dial = get("pose-dial");
   const saved = window.any?.initialState;
   const edits = frames.map((_, i) => {
@@ -119,13 +120,18 @@ function mountFrames({ frames, adjust, box, basePoses }, transform) {
   function stop() {
     clearInterval(timer);
     timer = undefined;
-    play.textContent = "Play poses";
+    play.dataset.action = reduced.matches ? "step" : current === frames.length - 1 ? "replay" : "play";
+    play.title = reduced.matches ? "Next pose" : current === frames.length - 1 ? "Replay poses" : "Play poses";
+    play.setAttribute("aria-label", play.title);
   }
-  buttons.forEach((b, i) => b.addEventListener("click", () => { stop(); show(i); window.any?.saveState({ frame: i, edits }); }));
+  buttons.forEach((b, i) => b.addEventListener("click", () => { show(i); stop(); window.any?.saveState({ frame: i, edits }); }));
   play.addEventListener("click", () => {
     if (timer) return stop();
+    if (reduced.matches) { show((current + 1) % frames.length); return; }
     if (current === frames.length - 1) show(0);
-    play.textContent = "Pause";
+    play.dataset.action = "pause";
+    play.title = "Pause poses";
+    play.setAttribute("aria-label", play.title);
     timer = setInterval(() => {
       show(current + 1);
       if (current === frames.length - 1) stop();
@@ -133,6 +139,8 @@ function mountFrames({ frames, adjust, box, basePoses }, transform) {
   });
   frames.forEach((_, i) => applyEdit(i));
   show(current);
+  stop();
+  reduced.addEventListener("change", stop);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
   window.addEventListener("pagehide", stop);
 }
@@ -306,7 +314,7 @@ export function illustration({ task, layers, mix, frames, adjust, spots, pitches
     aria-label="${html(f.name)}" title="${html(f.name)}"><svg aria-hidden="true" viewBox="0 0 200 120"><use href="#pose-${i}"/></svg></button>`).join("");
   const dial = adjust ? `<label class="pose-adjust">${html(adjust.label)} <bdi id="pose-value"></bdi>
     <input id="pose-dial" type="range" min="${adjust.range[0]}" max="${adjust.range[1]}" value="0"/></label>` : "";
-  return { figure, style, controls: `${dial}<div class="pose-strip">${buttons}<button id="pose-play" type="button">Play poses</button></div>`,
+  return { figure, style, controls: `${dial}<div class="pose-strip">${playbackButton("pose-play", "Play poses")}${buttons}</div>`,
     result: `<strong id="pose-name">${html(frames[0].name)}</strong> <span id="pose-note">${html(frames[0].note)}</span>`,
     mount: mountFrames, helper: poseTransform, data: { frames: frames.map(({ name, note }) => ({ name, note })),
       adjust, box: adjust && layers[adjust.layer].box, basePoses: adjust && frames.map((f) => f.poses.find(([i]) => i === adjust.layer)) },

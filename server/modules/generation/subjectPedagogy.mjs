@@ -3,7 +3,7 @@ import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
 const profiles = {
   computing: {
     plan: "Sequence one runnable example, a trace or small repair, boundary cases, and an independent build. For a bounded implement-or-debug lesson in Python or JavaScript, set learning.runnableExercise to python or javascript. Put the editor and tests in a task block. Use canvas for a data path the learner can change; use algorithm-sort, binary-search or code-trace for changing state or cost. State runtime and prerequisites; include an invariant and a difficult input.",
-    write: "Trace actual values on a named input, explain the decision that moves the state, then let the learner edit or debug a different case. Put the main editable Python/JavaScript exercise and its tests in a task block even if an older plan also specifies a scene. Give normal, boundary and counterexample cases where meaningful. Explain complexity in terms of the input variable and state version or runtime assumptions.",
+    write: "Trace actual values on a named input, explain the decision that moves the state, then let the learner edit or debug a different case. Put the main editable Python/JavaScript exercise and its tests in a task block even if an older plan also specifies a scene. Give normal, boundary and counterexample cases where meaningful. Explain complexity and runtime assumptions when they affect the lesson’s decision or are a learning goal.",
     review: "Test one concrete input mentally against the submitted code, identify the first wrong state or missing guarantee, and suggest a small edit or test. Distinguish observed output from inferred behavior.",
   },
   ai: {

@@ -110,7 +110,8 @@ export function createPracticeBuilder({ store, registry, validator, practices })
           try {
             const repairTokens = pending.reduce((budget, { number }) => {
               const selected = kinds?.[number - 1] ?? kind;
-              return budget + (selected === "language-lab" ? 1300 : ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
+              return budget + (["language-lab", "decision-lab", "timeline-lab", "motion-lab"].includes(selected) ? 1300 :
+                ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
                 ["illustration", "source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
             }, 450);
             const raw = await generateWithModel("repair", buildSceneBatchRepair(lesson, pending, instructions),

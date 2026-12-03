@@ -154,6 +154,85 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
 
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   illustration,
+  z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
+    axes: z.tuple([text(32), text(32)]),
+    marks: z.array(z.object({ label: text(36), x: number, y: number, detail: text(130) })).min(2).max(8),
+  }).refine(({ marks, view }) => new Set(marks.map(mark => words(mark.label))).size === marks.length &&
+    (view === "rank" ? marks.every(mark => mark.y >= 0) && marks.some(mark => mark.y > 0) :
+      view !== "range" || marks.every(mark => mark.x <= mark.y)), "Give each mark a distinct name and use valid range endpoints."),
+  z.object({ ...common, kind: z.literal("timeline-lab"), prompt: text(120),
+    events: z.array(z.object({ when: z.union([text(20), z.number().int().min(-100_000).max(100_000).transform(String)]),
+      label: text(48), evidence: text(215), consequence: text(190) })).min(3).max(8),
+    checkpoint: z.object({ event: z.number().int().min(0).max(7), reason: text(165), retry: text(115) }).optional(),
+  }).refine(({ events, checkpoint }) => new Set(events.map(event => words(event.label))).size === events.length &&
+    (!checkpoint || checkpoint.event < events.length), "Give each event a distinct label and point the checkpoint to an existing event."),
+  z.object({ ...common, kind: z.literal("phase-lab"), prompt: text(140),
+    start: z.number().int().min(0).max(359).default(35),
+    target: z.enum(["new", "first-quarter", "full", "third-quarter"]).optional(),
+  }),
+  z.object({ ...common, kind: z.literal("event-lab"), prompt: text(140), register: text(28),
+    events: z.array(z.object({ key: text(15), label: text(34) })).min(2).max(4),
+  }).refine(({ events }) => new Set(events.map(({ key }) => words(key))).size === events.length, "Use a different key for each operation."),
+  z.object({ ...common, kind: z.literal("match-lab"), prompt: text(140),
+    pairs: z.array(z.object({ left: text(52), right: text(55), reason: text(150) })).min(3).max(6),
+  }).refine(({ pairs }) => ["left", "right"].every(side => new Set(pairs.map(pair => words(side === "left" ? pair.left : pair.right))).size === pairs.length),
+    "Make every item on each side distinct and give each item only one valid match."),
+  z.object({ ...common, kind: z.literal("gap-lab"), prompt: text(140),
+    rounds: z.array(z.object({ before: text(100).optional(), after: text(100).optional(), audio: text(140).optional(),
+      choices: z.array(text(30)).min(2).max(5).optional(), accept: z.array(text(50)).min(1).max(4),
+      reason: text(165), hint: text(105),
+    }).refine(({ before, after, audio, choices, accept }) => (before || after || audio) &&
+      (!choices || (new Set(choices.map(words)).size === choices.length && accept.some(value => choices.some(choice => words(choice) === words(value))))),
+    "Include a sentence or audio cue, and keep an accepted answer in a distinct word bank.")).min(1).max(4),
+  }),
+  z.object({ ...common, kind: z.literal("inspect-lab"), prompt: text(120),
+    image: z.literal("bedroom").optional(), diagram: objects.optional(),
+    pins: z.array(z.object({ at: point, label: text(38), observation: text(155), interpretation: text(155) })).min(2).max(6),
+  }).refine(({ image, diagram, pins }) => Boolean(image) !== Boolean(diagram) &&
+    new Set(pins.map(pin => words(pin.label))).size === pins.length &&
+    new Set(pins.map(pin => pin.at.join())).size === pins.length, "Choose one image or diagram and use distinct locations and labels."),
+  z.object({ ...common, kind: z.literal("parameter-lab"), prompt: text(120),
+    visual: z.enum(["bars", "vessel", "dimension"]),
+    operation: z.enum(["sum", "difference", "product", "ratio", "share", "scale"]),
+    result: z.tuple([text(34), text(18)]),
+    inputs: z.array(z.object({ label: text(23), min: number, max: number, initial: number,
+      color: z.enum(["blue", "violet", "teal", "amber"]).optional() })).min(2).max(3),
+  }).refine(({ inputs, operation, visual }) => inputs.every(({ min, max, initial }) => max - min >= .01 && min <= initial && initial <= max) &&
+    new Set(inputs.map(input => words(input.label))).size === inputs.length &&
+    (["sum", "product", "share"].includes(operation) || inputs.length === (operation === "scale" ? 3 : 2)) &&
+    ((operation !== "ratio" && operation !== "scale") || inputs.at(-1)!.min >= .01) &&
+    (operation !== "share" || inputs.every(input => input.min >= 0) && inputs.some(input => input.min >= .01)) &&
+    (visual !== "vessel" || inputs.every(input => input.min >= 0)) &&
+    (visual !== "dimension" || operation === "sum" && inputs[0].min >= .01 && inputs.every(input => input.min >= 0)),
+  "Bound each input around its start value and keep denominators above zero."),
+  z.object({ ...common, kind: z.literal("motion-lab"), prompt: text(120),
+    tracks: z.array(z.object({ name: text(24), tone, head: z.boolean().optional() })).min(2).max(13),
+    links: z.array(z.tuple([z.number().int().min(0).max(12), z.number().int().min(0).max(12)])).max(18),
+    frames: z.array(z.object({ label: text(30), cue: text(145), positions: z.array(point).min(2).max(13) })).min(2).max(6),
+    angle: z.tuple([z.number().int().min(0).max(12), z.number().int().min(0).max(12), z.number().int().min(0).max(12)]).optional(),
+  }).refine(({ tracks, links, frames, angle }) => links.every(([a, b]) => a !== b && a < tracks.length && b < tracks.length) &&
+    frames.every(frame => frame.positions.length === tracks.length) &&
+    frames.some(frame => JSON.stringify(frame.positions) !== JSON.stringify(frames[0].positions)) &&
+    new Set(frames.map(frame => words(frame.label))).size === frames.length &&
+    (!angle || new Set(angle).size === 3 && angle.every(index => index < tracks.length)),
+  "Link existing tracks and provide distinct, aligned poses."),
+  z.object({ ...common, kind: z.literal("sequence-lab"), prompt: text(120),
+    pieces: z.array(text(75)).min(3).max(8), order: z.array(z.number().int().min(0).max(7)).min(2).max(8),
+    why: text(170), retry: text(120),
+  }).refine(({ pieces, order }) => new Set(pieces.map(words)).size === pieces.length && new Set(order).size === order.length &&
+    order.every(index => index < pieces.length), "Use distinct pieces and valid indices for the correct order."),
+  z.object({ ...common, kind: z.literal("decision-lab"), prompt: text(170),
+    nodes: z.array(z.object({ title: text(48), evidence: text(380), outcomes: z.array(z.object({ label: text(48),
+      next: z.number().int().min(1).max(6), why: text(150) })).min(2).max(4).optional() })).min(3).max(7),
+  }).refine(({ nodes }) => {
+    const reached = new Set([0]);
+    return Boolean(nodes[0].outcomes) && nodes.every(({ outcomes }, index) => reached.has(index) && (!outcomes ||
+      new Set(outcomes.map(choice => words(choice.label))).size === outcomes.length &&
+      new Set(outcomes.map(choice => choice.next)).size === outcomes.length && outcomes.every(({ next }) => {
+        reached.add(next);
+        return next > index && next < nodes.length;
+      })));
+  }, "Make each decision lead forward to a different reachable node."),
   z.object({ ...common, kind: z.literal("canvas"), mode: z.enum(["flow", "layout", "triangle", "field"]),
     task: text(115), nodes: z.array(canvasNode).min(2).max(8), links: z.array(canvasLink).max(12).optional(),
     tools: z.array(z.enum(canvasTools)).min(1).max(8).optional(),

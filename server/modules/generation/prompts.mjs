@@ -104,9 +104,10 @@ const lessonTitle = (value) => field(value, 200).replace(/^\p{Nd}+[.)\-:]\s+/u, 
 
 const courseStructure = `Match the span to the outcome. A focused question can fit one lesson; a substantial course typically needs 12–24 lessons. Default to 6–15 minutes per lesson, including practice, and budget longer work separately. Sequence real prerequisites and progressively remove scaffolding. Give each lesson an observable outcome, an explanation, and a fresh application. Revisit earlier skills in a new context. For each practical objective identify the object the learner will manipulate, their decision, and the observable result. Plan a scene when the goal is building, mixing, arranging, inspecting, performing or diagnosing a concrete artifact. Writing and discussion belong where the wording or argument is the skill. Across lessons vary the action when the skill changes; reuse a tool to deepen the skill. Give objects and data details specific to this course. Plan independent scenes where action reveals or exercises the concept, up to ${maxLessonScenes}. Respect an explicit request for one scene per target; otherwise group related targets by situation. For twenty language targets, four groups of five usually fit. Select a concrete scene kind. ${sceneRecipeSelection}`;
 const outlineFormat = `Start with one :::plan line containing valid JSON. Use ASCII digits for numeric fields. Use title (≤95), a short plain-text goal, and ordered lessons with title, objective, topics and minutes. Save formulas and Markdown for the lesson body. For substantive lessons add learning {phase:model|guided|transfer, transfer (one concrete new case, ≤200), optional recallFrom (1-based earlier lesson), optional languageTargets (2–12 exact short forms in the target language, ≤60 each; include for substantial writing lessons)}. In the model phase show a method, in guided fade help, in transfer prioritize independent use. The app uses objective as the skill and transfer as the next step. Include learning.skill or nextStep only if distinct. Use 2–4 compact topic terms. For useful interactions include scenePlan {form:adjust|compare|inspect|assemble|run, optional kind, behavior (illustration only: mix|frames|poseEdit|shapeEdit|pathEdit|pitches|spots), action (≤140), observation (≤190), count (omit for one scene), optional items (≤56 chars each, same count and order)}. For standalone word sequences put the target words in items. Use groups:[[targets for scene 1],[targets for scene 2]] only when distributing a list of target phrases across multiple language-lab scenes. Give each group 1–6 short labels (≤48 chars each), one per turn. Omit groups for a single workshop, including when it contrasts several grammar rules, and for exam parts. State the intended number of turns in action when requested. For a mixed lesson, specify kinds:[kind per numbered slot] with count matching its length and omit kind. When writing immediately, select the first lesson only from the documented recipe kinds below. Use compatible teaching methods in the other lessons. Optional memory has up to three objects with kind, note and a verbatim quote from the request.`;
-const inlineTasks = `Place EACH requested learner action directly inside a Markdown fenced block labelled task-write, task-read, task-solve, task-speak, task-python, task-javascript or task-code, or inside a matching interactive scene. The block contains the actual task in the teaching language. Include all needed inputs, evidence, reading passage or data there or immediately above. Use task-read to present a passage with a question about it. Use task-speak for a spoken attempt and optional transcript. For Python 3 and JavaScript give runnable examples in the correct task type, with editable code following a line containing exactly --- starter --- inside the same fence. Use print or console.log, inline sample inputs and no interactive stdin. Other languages have an editor and tutor review. For a solution include a fresh attempt before showing it. Never send the learner elsewhere to write, paste into the tutor, or run code. Keep one task per block and one primary decision at a time. Include at least one such inline task per substantive lesson in addition to its planned scene. Avoid duplicating an instruction in the surrounding prose.`;
+const inlineTasks = `Put each learner action inside a matching scene or fenced task-write, task-read, task-solve, task-speak, task-python, task-javascript or task-code block. Supply the actual inputs and evidence in or directly above the action. Use one decision per exercise and give the learner a check, feedback or delayed model answer. A complete scene can be the main exercise. Add a separate inline task for a new application, not a repeat. If a task asks to draw or arrange something, supply controls to do it here. A text field can ask for measurements, labels or reasoning. For Python or JavaScript put editable code after a line containing exactly --- starter --- inside the fence. Use print or console.log, inline inputs and no interactive stdin. Keep all work in the lesson.`;
 const lessonWriting = `${inlineTasks}
-Open with a situation or worked example that makes the objective useful. Explain the deciding step and why it works. Ask for a prediction or recall when the learner has the prerequisites. Use the approved transfer for a fresh case and keep its answer hidden. Where a scene owns that case, keep its instructions and answer there. Place single or numbered <!-- any:practice --> markers at their point of use; number them 1 through the approved count on separate lines. Preserve approved targets and order. Use a short model, one useful contrast or common error, and independent practice appropriate to the depth. Give a concrete criterion the learner can check. For deeper methods state assumptions and show a case where they matter. Omit markers for text-only lessons. No outer fences, repeated H1 or extra HTML.`;
+Start from the learner's decision in one concrete case. Show the deciding step and why it works, then contrast a tempting alternative that changes the outcome. Use authentic examples or label made-up numbers as illustrative. Explain new terms before use. Ask for a prediction where it reveals understanding. Give the approved transfer a new input, constraint or situation and a success criterion that is observable. Keep its solution hidden until the learner has a chance to try. For specialist depth include an assumption, boundary case or tradeoff where it matters. Be brief around visuals and let the scene show the changing state. Put single or numbered <!-- any:practice --> markers on their own lines where learners need them, in approved order. Omit markers for text-only lessons. Skip repeated H1, extra HTML and end-of-lesson recaps that repeat the worked example.`;
+const depthAndPrerequisites = "For each later lesson list up to three prerequisite lesson numbers in learning.prerequisites when the connection is real. Use learning.depth foundation for vocabulary and first methods, core for guided decisions, advanced for conditions or tradeoffs. Prefer a small prerequisite bridge to reteaching the previous lesson. Give the last substantial lesson an independent task with an observable standard.";
 const programmingTasks = "For task-code put language: <name> before the prompt and editable starter code after the --- starter --- divider. For every bounded implement-or-debug exercise in Python or JavaScript, include one task-python or task-javascript fence with the actual editable starter and 2–4 runnable cases. Append --- cases --- on its own line, then one JSON array of {name,check,expected}. A check prints one small function call's result; expected is the exact one-line stdout string. Cover a typical input and a boundary or counterexample and mentally verify them against a correct implementation. Never substitute a code scene or a prose checklist for these cases. Give the learner runnable partial or buggy code without the solution.";
 const codeGuidance = (subject, approved = false) =>
   approved || subject === "computing" || subject === "ai" ? programmingTasks + "\n" : "";
@@ -115,6 +116,16 @@ const blockFormat = `For each requested lesson put :::lesson N on its own line (
 const subjectPath = `Choose the primary subject actually being learned, even if the lesson uses a tool or example from another field. Return subject as one of ${courseSubjects.join(", ")} when it fits. Use arts for UX, HCI and visual design; computing for implementing an interface. Use humanities for history, literature, social sciences and philosophy. Omit subject for a course outside these ten. End a broad course with an independent task and explicit success criteria.`;
 
 const courseLanguage = "Write the plan, lessons, exercises, feedback and learner-facing controls in natural English (en).";
+
+function publicEvidence(references) {
+  return references.map(({ title, url, excerpt, image }) => ({ title, url, excerpt, ...(image && { availableImage: image.alt }) }));
+}
+
+function referenceImageInstruction(references) {
+  return references.some(reference => reference.image)
+    ? 'A verified picture is available. If learners need to inspect it, place <!-- any:reference-image --> on its own line beside the explanation and give them a visible detail to inspect. Use the marker once in the most relevant lesson. If the scene already displays that picture, use the scene alone. Do not invent image URLs.'
+    : "";
+}
 
 function planPreferences(options) {
   const size = courseSizes[options.size] ?? courseSizes.auto;
@@ -141,9 +152,10 @@ ${subjectPath}
 Subject teaching method: ${pedagogy("plan", priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject)}
 ${planPreferences(options)}
 ${outlineFormat}
+${depthAndPrerequisites}
 ${sourceGuidance}
 Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
-Public reference excerpts: ${JSON.stringify(references)}
+Public reference excerpts: ${JSON.stringify(publicEvidence(references))}
 ${predecessor ? `This is a new course continuing the predecessor below. Build on completed work and pick up from the last relevant skill. Introduce a new capability and avoid repeating material unless it is a brief prerequisite check. Predecessor: ${JSON.stringify(predecessor)}\n` : ""}
 
 ${predecessor ? "Continue from this predecessor, building on completed skills: " + JSON.stringify(predecessor) : ""}
@@ -166,13 +178,14 @@ Lesson teaching method: ${pedagogy("write", question, context?.course?.goal, con
 ${planPreferences(options)}
 ${lessonWriting}
 ${codeGuidance(subject)}${lessonLayout}
-${sceneRecipeDirections(openingRecipeKinds(subject))}
+${sceneRecipeDirections(openingRecipeKinds(subject, question))}
 
-${outlineFormat} After the full plan, write only lesson 1. ${blockFormat}
+${outlineFormat} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
 
 ${sourceGuidance}
 Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
-Public reference excerpts: ${JSON.stringify(references)}. Use the published URL only when the excerpt supports what you teach.
+Public reference excerpts: ${JSON.stringify(publicEvidence(references))}. Cite the exact page for the claim it supports.
+${referenceImageInstruction(references)}
 ${predecessor ? "Continue from this predecessor, building on completed skills: " + JSON.stringify(predecessor) : ""}
 Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}`;
@@ -199,7 +212,7 @@ export function buildCourseSectionPrompt(job, outline, from, through, previous, 
   const subject = inferCourseSubject(outline.title, outline.goal || job.question, outline.subject ?? context?.course?.subject);
   const recipeKinds = lessons.some(({ scenePlan }) => scenePlan && !scenePlan.kind && !scenePlan.kinds) ? undefined :
     lessons.flatMap(({ scenePlan }) => scenePlan?.kinds ?? (scenePlan?.kind ? [scenePlan.kind] : []));
-  const flexibleKinds = ["illustration", "canvas", "chart", "source-compare"];
+  const flexibleKinds = openingRecipeKinds(subject, lessons.map(lesson => lesson.objective).join(" "));
   const flexible = lessons.some(({ scenePlan }) => !scenePlan);
   const outlineSummary = outline.lessons.map(({ title, objective, learning, scenePlan }, index) => ({ number: index + 1, title,
     objective: index + 1 >= from - 2 && index + 1 <= through + 2 ? objective.slice(0, 180) : undefined, stage: learning?.phase,
@@ -223,19 +236,20 @@ Subject teaching method: ${pedagogy("write", "", "", subject)}
 ${lessonWriting}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)))}${lessonLayout}
 ${flexible ? "For an unplanned practical opportunity, choose from the documented tools and include a scene and inline placement. Keep an explicitly text-only lesson or genuinely verbal task in words." : ""}
-${sceneRecipeDirections(recipeKinds && flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds)}
+${sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds)}
 ${recipeKinds?.includes("writing") ? "For a writing workshop, the scene JSON must include the drills array. Give at least two separate prompt, sample and reason sets before the main draft. If the approved objective is a short paragraph, use format paragraph." : ""}
 ${recipeKinds?.includes("language-lab") ? "For an IELTS Task 2 writing workshop, put patterns on each guided writing turn. If there is a full essay, include at least three different guided turns before it." : ""}
 ${courseLanguage}
 ${depth ? `${depth}\n` : ""}${blockFormat}
-Follow the saved objectives. Check the nearby practice actions and vary the decision, materials or constraints as the learner advances. Use earlier material as a prerequisite or recall cue. Reserve upcoming methods for their lesson. Where a previous lab produced an artifact, name the part being carried forward and include the small piece the learner needs here.
+Follow the saved objectives and the depth specified for each lesson. Check nearby practice and change the decision, material or constraint as the learner advances. Use the supplied earlier skills as a short recall cue and reserve upcoming methods for their own lesson. Carry forward a previous artifact only when the learner will use or improve it here.
 
 Course goal: ${outline.goal}
 Ordered course path: ${JSON.stringify(outlineSummary)}
 Lessons to write: ${JSON.stringify(lessons)}
 ${recall.length ? `Earlier skills to retrieve: ${JSON.stringify(recall)}\n` : ""}Previous completed lesson: ${JSON.stringify(previous)}
 References: ${JSON.stringify(sourceContext(sources))}
-Public reference excerpts: ${JSON.stringify(outline.references ?? [])}
+Public reference excerpts: ${JSON.stringify(publicEvidence(outline.references ?? []))}
+${referenceImageInstruction(outline.references ?? [])}
 ${predecessor ? `Predecessor course: ${JSON.stringify(predecessor)}\n` : ""}
 Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2), gaps: learner.recentEvidence?.slice(0, 3), notes: learner.notes?.slice(0, 2) })}
 ${sourceGuidance}
@@ -297,7 +311,13 @@ export function readCourseOutline(text) {
   }
   const parsed = outlineSchema.safeParse(raw);
   if (!parsed.success) return null;
-  const lessons = parsed.data.lessons.map((lesson) => ({ ...lesson, title: lessonTitle(lesson.title) }));
+  const lessons = parsed.data.lessons.map((lesson, index) => ({
+    ...lesson, title: lessonTitle(lesson.title),
+    ...(lesson.learning && { learning: { ...lesson.learning,
+      prerequisites: lesson.learning.prerequisites?.filter(number => number <= index),
+      recallFrom: lesson.learning.recallFrom && lesson.learning.recallFrom <= index ? lesson.learning.recallFrom : undefined,
+    } }),
+  }));
   if (lessons.some((lesson) => !lesson.title) ||
       new Set(lessons.map((lesson) => lesson.title.toLowerCase())).size !== lessons.length) return null;
   return { ...parsed.data, lessons, memory: parsed.data.memory ?? [] };
