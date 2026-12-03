@@ -25,6 +25,7 @@ import { codeTrace } from "./recipeCodeTrace.mjs";
 import { decisionLab, inspectLab, motionLab, parameterLab, plotLab, sequenceLab, timelineLab } from "./recipeWorkshop.mjs";
 import { eventLab, phaseLab } from "./recipeModels.mjs";
 import { gapLab, matchLab } from "./recipeDrills.mjs";
+import { composedScene } from "./recipeComposed.mjs";
 import { algorithmSort, bufferTrace, distribution, focusOrder, paletteAudit, searchStrategy, sourceCompare, stepMotion, uxScale } from "./recipeLab.mjs";
 import { sceneBookmarks } from "./sceneBookmarks.mjs";
 import { canvasScene } from "./recipeCanvas.mjs";
@@ -434,6 +435,7 @@ const renderers = { illustration, refraction, orbit, rc, diagram, chart, "color-
   "plot-lab": plotLab, "timeline-lab": timelineLab, "inspect-lab": inspectLab, "parameter-lab": parameterLab,
   "motion-lab": motionLab, "sequence-lab": sequenceLab, "decision-lab": decisionLab,
   "phase-lab": phaseLab, "event-lab": eventLab, "gap-lab": gapLab, "match-lab": matchLab,
+  "composed-scene": composedScene,
   canvas: canvasScene, "register-shift": registerScene,
   "algorithm-sort": algorithmSort, "buffer-trace": bufferTrace, "focus-order": focusOrder, "palette-audit": paletteAudit,
   "search-strategy": searchStrategy, "source-compare": sourceCompare, "step-motion": stepMotion, "ux-scale": uxScale,

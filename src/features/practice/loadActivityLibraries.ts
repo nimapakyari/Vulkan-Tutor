@@ -21,5 +21,6 @@ function load(name: ActivityLibrary) {
 export async function loadActivityLibraries(key: string) {
   const names = key.split(",");
   if (!names.every(isActivityLibrary)) throw new Error("Unknown activity tool.");
-  return Promise.all(names.map(load));
+  const fallback = names.includes("composed");
+  return Promise.all(names.map(name => fallback && name === "three" ? load(name).catch(() => "") : load(name)));
 }

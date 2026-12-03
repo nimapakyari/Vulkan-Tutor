@@ -3,7 +3,7 @@ import { parseFragment } from "parse5";
 import { parse } from "acorn";
 import { activityLibraries, isActivityLibrary } from "../../../shared/practice/libraries.ts";
 
-const libraryGuide = Object.entries(activityLibraries).map(([key, item]) =>
+const libraryGuide = Object.entries(activityLibraries).filter(([key]) => key !== "composed").map(([key, item]) =>
   key + " → " + item.global + " (" + item.use + ")").join("; ");
 
 export const practiceInstructions = `

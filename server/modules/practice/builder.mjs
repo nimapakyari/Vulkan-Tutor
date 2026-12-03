@@ -76,7 +76,7 @@ export function createPracticeBuilder({ store, registry, validator, practices })
           }
         }
         const repaired = await generateWithModel("repair", buildSceneRecipeRepair(lesson, reason),
-          ["language-lab", "reading-evidence", "reading-headings"].includes(kind) ? 3200 : 2400);
+          ["language-lab", "reading-evidence", "reading-headings", "composed-scene"].includes(kind) ? 3200 : 2400);
         const replacement = readSceneRecipeLine(repaired);
         const activity = await render(replacement, kind, language, slot);
         savedPlan = { ...lesson.scenePlan, recipe: replacement };
@@ -110,7 +110,8 @@ export function createPracticeBuilder({ store, registry, validator, practices })
           try {
             const repairTokens = pending.reduce((budget, { number }) => {
               const selected = kinds?.[number - 1] ?? kind;
-              return budget + (["language-lab", "decision-lab", "timeline-lab", "motion-lab"].includes(selected) ? 1300 :
+              return budget + (selected === "composed-scene" ? 2800 :
+                ["language-lab", "decision-lab", "timeline-lab", "motion-lab"].includes(selected) ? 1300 :
                 ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
                 ["illustration", "source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
             }, 450);

@@ -49,3 +49,25 @@ test("retrieves a related discussion from the same course and a late section of 
     expect(study.lesson.body.length).toBeLessThan(6500);
   } finally { store.close(); }
 });
+
+test("the review sees composed curves and cannot downgrade them to an unrelated renderer", async () => {
+  const objective = "Adjust the angle and measure the changing slope.";
+  const recipe = { v: 1, kind: "composed-scene", lang: "en", title: "Graph a slope", view: "flat", extent: 5,
+    prompt: "Change the slope of a plotted line.",
+    controls: [{ type: "range", id: "slope", label: "Slope", min: 0, max: 2, start: 1, step: 1 }],
+    marks: [{ id: "line", shape: "path", curve: { parameter: "t", from: -2, to: 2, samples: 32, at: ["t", "t * slope", 0] } }],
+    readings: [{ label: "At x = 2", value: "2 * slope", precision: 0 }],
+    tests: [{ control: "slope", action: "max", reading: 0, expect: 4 }] };
+  const scenePlan = { kind: "composed-scene", form: "adjust", action: objective, observation: "The plotted line changes slope.", recipe };
+  const lesson = { question: objective, body: "Make the line steeper.\n\n<!-- any:practice -->", scenePlan };
+  let reviewed;
+  const checked = await alignPractice(lesson, { objective }, async prompt => {
+    reviewed = prompt;
+    return JSON.stringify({ decision: "repair", plan: { ...scenePlan, kind: "parameter-lab" } });
+  }, new AbortController().signal);
+  expect(reviewed).toContain('"curve":{"parameter":"t"');
+  expect(checked).toBe(lesson);
+  const missing = { ...lesson, scenePlan: { ...scenePlan, recipe: undefined } };
+  expect(await alignPractice(missing, { objective }, () => { throw new Error("The composer should repair the missing recipe."); },
+    new AbortController().signal)).toBe(missing);
+});

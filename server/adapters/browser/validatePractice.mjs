@@ -150,8 +150,11 @@ export function createPracticeValidator(directory) {
     const customScene = Boolean(scene && !activity.recipe?.kind);
     const keyCheck = interaction ? "interaction" : checkAnswerFixture(verification);
     const palette = await readFile(join(directory, "src", "theme.css"), "utf8");
-    const libraries = await Promise.all((activity.libraries ?? []).filter(isActivityLibrary)
-      .map((id) => readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8")));
+    const tools = (activity.libraries ?? []).filter(isActivityLibrary);
+    const libraries = await Promise.all(tools.map((id) => {
+      const file = readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8");
+      return tools.includes("composed") && id === "three" ? file.catch(() => "") : file;
+    }));
     signal.throwIfAborted();
     const context = await instance.newContext({ viewport: { width: 540, height: 800 }, reducedMotion: scene ? "no-preference" : "reduce",
       offline: true, serviceWorkers: "block", acceptDownloads: false });
@@ -193,7 +196,7 @@ export function createPracticeValidator(directory) {
       await mount();
       const frame = page.frameLocator("iframe");
       if (scene) {
-        const flexible = customScene || ["illustration", "plot-lab", "inspect-lab", "motion-lab"].includes(activity.recipe?.kind);
+        const flexible = customScene || ["illustration", "plot-lab", "inspect-lab", "motion-lab", "composed-scene"].includes(activity.recipe?.kind);
         async function checkLayout() {
           if (!flexible) return;
           const issue = await frame.locator("body").evaluate(figureLayoutIssue, customScene);

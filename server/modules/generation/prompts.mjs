@@ -1,6 +1,6 @@
 import { courseSizes, courseSubjects, defaultQuizOptions, outlineSchema, sceneKindSchema } from "../../../shared/contracts/course.ts";
 import { courseQuizSetSchema } from "../../../shared/contracts/courseQuiz.ts";
-import { maxSceneRecipeLength, sceneRecipeSchema } from "../../../shared/contracts/scene.ts";
+import { maxComposedSceneRecipeLength, maxSceneRecipeLength, sceneRecipeSchema } from "../../../shared/contracts/scene.ts";
 import { pedagogy } from "./subjectPedagogy.mjs";
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
 import { compactCourseContext, compactStudyContext, sourceContext, sourceGuidance } from "./context.mjs";
@@ -324,10 +324,11 @@ export function readCourseOutline(text) {
 }
 
 function parseRecipe(text) {
-  const json = jsonObject(text, maxSceneRecipeLength);
+  const json = jsonObject(text, maxComposedSceneRecipeLength);
   if (!json) return { issue: "Missing or incomplete scene JSON." };
   try {
     const value = JSON.parse(json);
+    if (json.length > maxSceneRecipeLength && value?.kind !== "composed-scene") return { issue: "Keep scene JSON within 5,000 characters." };
     if (value?.kind === "illustration") {
       value.task ||= value.title;
       const edit = value.shapeEdit;

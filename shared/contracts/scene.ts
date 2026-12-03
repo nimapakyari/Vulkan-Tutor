@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -153,6 +154,7 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
 }, "Choose exactly one behavior: mix, frames, pathEdit, shapeEdit, pitches or spots. Refer to existing layers and profile station indices.");
 
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
+  composedSceneSchema,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]),
@@ -500,4 +502,5 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const maxSceneRecipeLength = 5_000;
+export const maxComposedSceneRecipeLength = 9_000;
 export type SceneRecipe = z.infer<typeof sceneRecipeSchema>;

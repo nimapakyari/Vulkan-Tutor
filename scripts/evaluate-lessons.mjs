@@ -17,9 +17,16 @@ const panel = {
   sport: "Explain the takeoff and finishing footwork for a beginner’s right-handed basketball layup. Use a sourced footwork sequence and clearly label the takeoff foot.",
   astronomy: "Explain why the Moon shows different phases using Sun–Earth–Moon geometry. Include a prediction that distinguishes phases from eclipses.",
 };
+const compositionPanel = {
+  rings: "Teach why Saturn's rings can look almost edge-on. Let the student change the ring tilt against a fixed viewpoint and check a measurable prediction.",
+  stitching: "Teach how a running stitch differs on the front and back of fabric. Let the learner draw a stitch path on a grid, flip the fabric and inspect what that same path looks like.",
+  linkage: "Teach how a simple inspection-arm linkage moves. Let the learner see its articulated joints from different viewpoints and change the angle between two links while checking a numeric prediction.",
+  signal: "Teach a beginner how a sinusoidal signal differs after adding a phase delay. Let the student change the delay and compare the displacement against the unchanged wave on one diagram.",
+};
 const args = process.argv.slice(2);
-const topics = args.find(arg => arg.startsWith("--topics="))?.slice(9).split(",") ?? Object.keys(panel);
-if (topics.some(topic => !Object.hasOwn(panel, topic))) throw new Error("Unknown evaluation topic.");
+const prompts = args.includes("--composed") ? compositionPanel : panel;
+const topics = args.find(arg => arg.startsWith("--topics="))?.slice(9).split(",") ?? Object.keys(prompts);
+if (topics.some(topic => !Object.hasOwn(prompts, topic))) throw new Error("Unknown evaluation topic.");
 const live = args.includes("--live");
 const planOnly = args.includes("--plan-only");
 const selection = live ? { provider: "codex", model: "gpt-6.2-sol", effort: "medium", research: true } : { research: false };
@@ -57,7 +64,7 @@ try {
     catch (error) { if (attempt === 60 || child.exitCode !== null) throw error; await pause(150); }
   }
   for (const topic of topics) {
-    const prompt = (planOnly ? "Plan exactly three lessons with a worked model, guided practice and a new application. " : "Create exactly one complete lesson. ") + panel[topic];
+    const prompt = (planOnly ? "Plan exactly three lessons with a worked model, guided practice and a new application. " : "Create exactly one complete lesson. ") + prompts[topic];
     const turn = usage.length;
     const start = performance.now();
     try {

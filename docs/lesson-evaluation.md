@@ -37,3 +37,18 @@ The eight one-lesson prompts ran against `af6aba7` and 0.5.0 development snapsho
 Course quality averaged 3.56 → 3.81 out of 4. Accuracy, example, clarity, and path averaged 3.84 → 3.91. Both revisions produced at least one verified activity in all eight selected runs. Mean lesson time was 60.8 → 54.3 seconds. Total provider tokens were 158,826 → 141,740 across 11 → 10 turns. Art drove most of the time and token savings. Earlier candidate runs included history and sport activity fallbacks and a 69.4-second sewing run. The two three-lesson plan comparisons added explicit prerequisites and tighter sourcing, while language took 33.6 → 38.8 seconds and history took 31.9 → 42.3 seconds. This pilot did not meet the exploratory quality targets. A larger, blinded panel with repeated runs is needed to establish a stable speed or quality improvement.
 
 Candidate research made one to three requests per lesson and read 22 to 365,920 bytes of source responses. These counts exclude image downloads in the browser. The baseline did not record source request counts or bytes.
+
+## Composed-scene pilot
+
+Run `node scripts/evaluate-lessons.mjs --live --composed` for the targeted four-topic panel. This panel probes tool selection and verification on new subjects. It does not measure a speed improvement against the earlier baseline.
+
+| Prompt | Model-selected visual | Verified | Wall time | Provider turns |
+| --- | --- | --- | ---: | ---: |
+| View Saturn’s rings edge-on | Flat SVG | Yes | 78.6 s | 2 |
+| Draw a running stitch and view the fabric back | Flat SVG | Yes | 189.9 s | 3 |
+| Inspect an articulated linkage from different angles | Three.js | Yes | 76.1 s | 1 |
+| Compare the phase of two signals | Flat SVG | Yes | 145.1 s | 2 |
+
+The four trials used Codex `gpt-6.2-sol` with medium reasoning. Each lesson selected the composed-scene recipe and a rendered interaction passed verification. The model chose the flat view in three cases. These development runs included retries and took place before the final SVG projection option was added. Separately, the browser suite checks the projection without making a Three.js request and checks the Three.js path when available.
+
+A follow-up phase-delay run exposed two authoring problems. A reviewer replaced a suitable composition with a parameter-only tool, and a later author used underscores in several valid visual names. The reviewer now sees the scene's curve and controls and keeps composition repairs within the same recipe kind. The contract accepts those identifiers. The exact model-authored two-curve scene from the failed run was replayed after the fix and passed the browser verifier.

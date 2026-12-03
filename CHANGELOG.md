@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+- Models can compose scenes from shapes, curves, drawing pads and adjustable rigs. SVG is the default and supports multiple viewpoints. Three.js is available when depth matters. Short numeric expressions connect learner input, scene geometry and feedback. Three.js scenes include named camera views and an SVG fallback.
+
 - Build lessons with sampled plots, evidence timelines, annotated images, pose sequences, measured models, and branching decisions. Drag the Moon to see phase geometry, replay requests to inspect duplicate writes, connect language pairs, and fill gaps from a sentence or audio cue.
 - Lesson activities use shared controls, focus styling, and feedback. Motion sequences pause in place, resume, replay, and step through poses with reduced motion enabled.
 - With research enabled, examples can cite official teaching references and show a verified visual when it supports an observation. Lessons can continue when a source or image is unavailable.

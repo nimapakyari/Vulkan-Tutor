@@ -94,6 +94,15 @@ A scene that needs an original simulation, illustration or local library can use
 
 To add a built-in, extend the scene contract, describe its learning use in the planning prompt, and supply a renderer with a keyboard action and a visible result to verify. Add a fixture to `tests/scene-recipes.test.mjs` to exercise the same runtime used in lessons at both widths.
 
+### Composed scenes
+
+Use the composed scene recipe when learners need to combine visual objects and controls in a single task. It supports a hierarchy of primitive shapes, paths, an optional image backdrop, a movable or drawable pad, and an articulated rig. A rig can start with the human joint layout or supply its own joints and links. Pose frames can be interpolated and joint measurements can drive geometry, readings and feedback. Flat SVG is the default. The projection view uses the same scene data to show an object from multiple angles in SVG. Lessons that need depth and volume can opt in to an orthographic Three.js view. If WebGL or the Three.js bundle is unavailable, the SVG projection preserves the camera controls and readings. A model can describe a curve with a sampled expression as well as a list of points.
+
+The model declares numeric state and may write short JavaScript-style expressions for transforms, visibility, measurements and feedback. A button can update several declared values atomically in response to a learner action. The compiler parses expressions into a limited instruction tree. The runtime interprets that tree with a closed set of math operations. The recipe does not grant expressions access to the page, network, imports or arbitrary JavaScript execution. See the [schema](../shared/contracts/composedScene.ts) and [authoring guidance](../server/modules/practice/recipePrompt.mjs).
+
+The compiler checks references, pose links, controls, formula values and authored expected readings. At least one test must change a visible object, pose, selection or path. The browser verifier uses the same scene renderer at standard and narrow widths. A lesson can keep using the normal repair or reading fallback if a scene does not verify.
+
+
 | Learning task | Local tools |
 | --- | --- |
 | Change a coefficient, compare data or explore a circuit | Start with native controls and SVG. Load D3 for axes, scales and meaningful dragging. Derive schematic labels and visual values from the same equation. [D3 scales](https://d3js.org/d3-scale/linear) · [D3 dragging](https://d3js.org/d3-drag) |
