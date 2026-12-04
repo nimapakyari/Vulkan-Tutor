@@ -2,7 +2,7 @@ import { chapterRefinementSchema, courseSubjects, maxChapterLessons, maxCourseCh
 import { courseChapters } from "../../../shared/practice/courseChapters.ts";
 import { readPlannedCourse } from "../../../shared/course/readOutline.mjs";
 import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
-import { chapterFormat, courseLanguage, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoice as teacher } from "../../../shared/course/teaching.ts";
+import { chapterFormat, courseLanguageFor, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoice as teacher } from "../../../shared/course/teaching.ts";
 import { pedagogy } from "./subjectPedagogy.mjs";
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
 import { subjectDefinition } from "../../../shared/subjectModules/registry.ts";
@@ -135,7 +135,7 @@ ${coursePlanningPreferences(options)}
 ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject)}${lessonLayout}
-${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question })}
+${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question, targetLanguage: profile?.targetLanguage })}
 
 ${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
 
@@ -161,7 +161,7 @@ Preserve the role of every selected lesson in the full path and its bridge to th
 ${all ? "Preserve the course title and goal unless the learner explicitly asks to change them." : "Preserve the course title and goal."}
 ${outlineFormat()}
 ${activityPlanning(profile)}
-${courseLanguage}
+${courseLanguageFor(profile)}
 Full ordered course path: ${JSON.stringify(path)}
 Selected lesson excerpts in order: ${JSON.stringify(excerpts)}
 Current plan: ${JSON.stringify({ ...current, lessons: current.lessons.map(availableLessonForPrompt) })}
@@ -214,7 +214,7 @@ Explain one skill per lesson. Sequence prerequisites inside this chapter and let
 ${subjectGuidance("plan", outline.subjectModule)}
 ${outlineFormat()}
 ${activityPlanning(activeSubjectProfile(outline.subjectModule))}
-${courseLanguage}
+${courseLanguageFor(outline.subjectModule)}
 Course goal: ${outline.goal}
 Chapter objective: ${objective}
 Other lessons in the chapter: ${JSON.stringify(outline.lessons.slice(chapter.start, chapter.end).filter(lesson => !lesson.deferred).map(({ title, objective }) => ({ title, objective })))}
@@ -261,11 +261,12 @@ ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)))}${lessonLayout}
 ${flexible ? "For an unplanned practical opportunity, choose from the documented tools and include a scene and inline placement. Keep an explicitly text-only lesson or genuinely verbal task in words." : ""}
-${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds, { focus: lessonFocus }) : ""}
+${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds,
+  { focus: lessonFocus, targetLanguage: profile?.targetLanguage }) : ""}
 ${recipeLessons.length !== lessons.length ? "For scenePlan.scene, place one <!-- any:practice --> marker. For scenePlan.sceneSlots, place <!-- any:practice 1 --> and <!-- any:practice 2 --> beside each planned phenomenon in order. The app builds the scenes separately. Describe the starting observation. Present a challenge only for a planned exercise. Leave recipes and control labels to the scene builder." : ""}
 ${isInteractionAvailable("writing") && recipeKinds?.includes("writing") ? "For a writing workshop, the scene JSON must include the drills array. Give at least two separate prompt, sample and reason sets before the main draft. If the approved objective is a short paragraph, use format paragraph." : ""}
 ${isInteractionAvailable("language-lab") && recipeKinds?.includes("language-lab") ? "For an IELTS Task 2 writing workshop, put patterns on each guided writing turn. If there is a full essay, include at least three different guided turns before it." : ""}
-${courseLanguage}
+${courseLanguageFor(profile)}
 ${lessonTeachingPreferences(job.options)}
 ${blockFormat}
 Follow the saved objectives and the depth specified for each lesson. Check nearby practice and change the decision, material or constraint as the learner advances. Use the supplied earlier skills as a short recall cue and reserve upcoming methods for their own lesson. Carry forward a previous artifact only when the learner will use or improve it here.

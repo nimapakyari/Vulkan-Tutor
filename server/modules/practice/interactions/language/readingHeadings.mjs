@@ -14,6 +14,7 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
   const next = get("next");
   const feedback = get("feedback");
   const saved = window.any.initialState;
+  const focused = document.documentElement.hasAttribute("data-language-practice");
   const claimed = new Set();
   const entries = paragraphs.map((_, index) => {
     const entry = saved?.entries?.[index];
@@ -24,7 +25,8 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
       checked: choice !== null && entry?.checked === true };
   });
   let active = Number.isInteger(saved?.active) && entries[saved.active] ? saved.active : 0;
-  let bankOpen = saved?.bankOpen === true || entries.some(({ choice }) => choice !== null);
+  let bankOpen = focused || saved?.bankOpen === true || entries.some(({ choice }) => choice !== null);
+  if (focused) draft.closest(".headings-gist").hidden = true;
 
   function render() {
     const paragraph = paragraphs[active];
@@ -66,7 +68,7 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
     }
   }
 
-  function save() { window.any.saveState({ active, entries, bankOpen }); }
+  function save() { window.any.saveState({ active, entries, bankOpen, completed: entries.every(entry => entry.checked) }); }
   function show(index) {
     if (!entries[index]) return;
     active = index;
@@ -93,7 +95,17 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
   }));
   draft.addEventListener("input", () => { entries[active].draft = draft.value; save(); });
   check.addEventListener("click", () => {
-    entries[active].checked = true;
+    const entry = entries[active];
+    const paragraph = paragraphs[active];
+    if (entry.choice === null) return;
+    const correct = entry.choice === paragraph.heading;
+    window.any.answer({ question: `Choose a heading for paragraph ${active + 1}`, answer: headings[entry.choice],
+      expected: headings[paragraph.heading], correct });
+    entry.checked = true;
+    if (entries.every(value => value.checked)) {
+      window.any.complete?.({ outcome: paragraphs.every(({ heading }, slot) => entries[slot].choice === heading) ? "correct" : "incorrect" });
+    }
+    if (!correct) window.any.markHelp("hint");
     render();
     feedback.focus({ preventScroll: true });
     save();
@@ -187,7 +199,7 @@ export function readingHeadings({ lang, passageLang, headings, paragraphs }) {
     gist: "Main idea in your own words (optional)", placeholder: "What does this paragraph say about its topic?",
     show: "Show headings", check: "Check heading", next: "Next paragraph", yes: "This heading fits the whole paragraph.", tryAgain: "Best fit for the main idea",
   };
-  const dir = /^(ar|ur|he)(?:-|$)/i.test(passageLang) ? "rtl" : "ltr";
+  const dir = /^(ar|fa|he|ur|ps|ckb)(?:-|$)/i.test(passageLang) ? "rtl" : "ltr";
   const tabs = paragraphs.map((_, index) => '<button class="headings-tab" type="button" id="headings-tab-' + index +
     '" aria-pressed="' + (index === 0) + '" aria-controls="headings-paragraph-' + index + '" aria-label="' + labels.paragraph +
     ' ' + letters[index] + '"><bdi dir="ltr">' + letters[index] + '</bdi></button>').join("");

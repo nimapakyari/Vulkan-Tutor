@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { buildCourseQuizPrompt, readCourseQuizSet } from "./quizPrompts.mjs";
+import { subjectVocabulary } from "../subjects/index.mjs";
 import { inspectSceneRecipeLine, readNumberedSceneRecipes } from "./recipeInput.mjs";
 import { checkTeachingScene, readPractice } from "./artifact.mjs";
 import { demoPracticeFixture } from "../../adapters/ai/demo.mjs";
@@ -12,12 +13,14 @@ import { recipeRegistry } from "./recipeRegistry.mjs";
 import { sceneKindSchema } from "../../../shared/contracts/course.ts";
 import { courseQuizSetSchema, fullReadingPractice } from "../../../shared/contracts/courseQuiz.ts";
 import { flashcardTermKey } from "../../../shared/contracts/scene.ts";
+import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { readingPractice } from "../../../shared/practice/fallback.ts";
 import { alignWordScenes, lessonPracticeParts, maxLessonScenes } from "../../../shared/practice/slots.ts";
 import { defaultSceneIntent, lessonChartIntent, missingAffordances, preferredSceneIntent, sceneEngineEnabled } from "./scene/rollout.mjs";
 import { generateSceneActivity } from "./scene/generate.mjs";
 import { compileSceneArtifact } from "./scene/artifact.mjs";
 import { algorithmExhibitFor } from "./scene/algorithmExhibits.mjs";
+import { verifyReadingKeys } from "../subjects/english/readingValidation.mjs";
 
 function lessonForScene(lesson, index, count, parts) {
   if (count === 1 && lesson.scenePlan) return lesson;
@@ -115,14 +118,16 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     const runSignal = AbortSignal.any([cancellation, AbortSignal.timeout(210_000)]);
     const promise = (async () => {
       const teaching = !quiz && Boolean(lesson.scenePlan);
-      const course = instructions && store.course?.(current.courseId);
+      const course = !quiz && store.course?.(current.courseId);
+      const targetLanguage = course?.subjectModule?.id === "english" ? profileStudyLanguage(course.subjectModule) : undefined;
       const revisionContext = course ? { courseTitle: course.title, courseGoal: course.goal } : {};
       let savedPlan;
-      const generateWithModel = (task, prompt, maxOutputTokens, image) => {
+      const selectedModel = () => {
         const latest = store.builds.latest(lesson.courseId);
-        const model = selection ?? registry.selectionFor(latest?.options, provider ?? latest?.provider);
-        return registry.generate(model, task, prompt, () => {}, { signal: runSignal, maxOutputTokens, image });
+        return selection ?? registry.selectionFor(latest?.options, provider ?? latest?.provider);
       };
+      const generateWithModel = (task, prompt, maxOutputTokens, image) =>
+        registry.generate(selectedModel(), task, prompt, () => {}, { signal: runSignal, maxOutputTokens, image });
       const verify = async (activity) => {
         if (!quiz && !activity.interaction?.steps) throw new Error('Include "interaction":{"steps":[...]} with checks for the learning scene.');
         if (teaching) checkTeachingScene(activity);
@@ -148,6 +153,10 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         }
         if (preset && draft.preset !== preset) throw new Error("Use the approved studio preset: " + preset + ".");
         if (language && draft.lang.split("-")[0] !== language) throw new Error("Use the approved teaching language: " + language + ".");
+        const draftLanguage = draft.exampleLang ?? draft.passageLang ?? draft.termLanguage ?? draft.audioLanguage;
+        if (targetLanguage && draftLanguage && new Intl.Locale(draftLanguage).language !== targetLanguage) {
+          throw new Error("Use the approved target language: " + targetLanguage + ".");
+        }
         const chart = lesson.scenePlan?.chart;
         if (chart && !isDeepStrictEqual(draft.graph, chart)) {
           throw new Error("Copy the approved chart exactly, including labels, units and each series' values.");
@@ -190,7 +199,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         for (let attempt = 0; attempt < (recover ? 2 : 1); attempt++) {
           const draftBefore = original;
           const repaired = await generateWithModel("repair", buildSceneRecipeRepair({ ...lesson, ...revisionContext }, reason, draftBefore,
-            { instructions, previousMarkup, fullContract: recover }), budget);
+            { instructions, previousMarkup, fullContract: recover, targetLanguage }), budget);
           const inspected = /^\s*:::scene\b/m.test(repaired) ? inspectSceneRecipeLine(repaired, draftBefore) :
             inspectSceneRecipeLine(":::scene " + repaired, draftBefore);
           const replacement = inspected.recipe;
@@ -244,7 +253,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
                 ["reading-evidence", "reading-headings"].includes(selected) ? 1700 :
                 ["illustration", "source-compare", "search-strategy", "step-motion", "code-trace", "canvas", "register-shift"].includes(selected) ? 1000 : 550);
             }, 450);
-            const raw = await generateWithModel("repair", buildSceneBatchRepair({ ...lesson, ...revisionContext }, slots, instructions),
+            const raw = await generateWithModel("repair", buildSceneBatchRepair({ ...lesson, ...revisionContext }, slots, instructions, targetLanguage),
               Math.min(10_000, repairTokens));
             const replacements = readNumberedSceneRecipes(raw, originals);
             const remaining = await Promise.all(pending.map(({ number }) => place(number - 1, replacements.get(number))));
@@ -277,15 +286,25 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id, undefined, quiz.lessonIds);
         const language = "en";
         const course = { ...quiz.course, language };
+        const englishReview = quiz.options.englishStudyPurpose === "practice" ? subjectVocabulary(course.subjectModule, store,
+          quiz.lessons.map(({ title, objective }) => title + " " + (objective ?? "")).join(" ").slice(0, 3200))?.due : undefined;
+        const checkReadingKeys = quiz.options.english?.skill === "reading" && selectedModel().provider !== "demo";
         const writeQuiz = async (options, passageNumber) => {
-          const prompt = buildCourseQuizPrompt(course, quiz.lessons, context, reason, options, passageNumber);
+          const prompt = buildCourseQuizPrompt(course, quiz.lessons, context, reason, options, passageNumber, englishReview);
           const raw = await generateWithModel("quiz", prompt, Math.min(9600, (options.english ? 2100 : 550) + 340 * options.questionCount));
-          return readCourseQuizSet(raw, options, language, course.subjectModule, passageNumber);
+          const draft = readCourseQuizSet(raw, options, language, course.subjectModule, passageNumber);
+          if (checkReadingKeys) {
+            await verifyReadingKeys(draft, (prompt, budget) => generateWithModel("quiz", prompt, budget), passageNumber);
+          }
+          return draft;
         };
         let parsed;
         if (quiz.options.english?.fullReading) {
-          const sections = await Promise.all(fullReadingPractice.questions.map((questionCount, index) =>
+          const outcomes = await Promise.allSettled(fullReadingPractice.questions.map((questionCount, index) =>
             writeQuiz({ ...quiz.options, questionCount }, index + 1)));
+          const failed = outcomes.find(outcome => outcome.status === "rejected");
+          if (failed) throw failed.reason;
+          const sections = outcomes.map(outcome => outcome.value);
           parsed = courseQuizSetSchema.parse({ lang: language,
             session: { ...sections[0].session, fullReading: true },
             passages: sections.map(section => section.passage),
@@ -295,7 +314,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
           });
         } else parsed = await writeQuiz(quiz.options);
         const activity = await verify(compileCourseQuiz(parsed));
-        if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
+        if (checkReadingKeys) activity.validation.keyCheck = "reading-key-review";
+        else if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
         return [activity];
       };
       const generateTyped = (item, intent, prior, sharedFrom, previousMarkup) => generateSceneActivity({ lesson: { ...item, ...revisionContext }, intent,

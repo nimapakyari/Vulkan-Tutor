@@ -1,6 +1,7 @@
 import { Component as AiLoader } from "@/components/ui/ai-loader";
 import type { Ref } from "react";
 import { openFromButton } from "../../ui/Dialog";
+import "./tutorLauncher.css";
 
 export function TutorLauncher({ open, motion, working, onOpen, ref }: {
   working: boolean; open: boolean; motion: boolean; onOpen: () => void; ref?: Ref<HTMLButtonElement>;

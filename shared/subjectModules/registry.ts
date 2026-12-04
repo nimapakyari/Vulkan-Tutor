@@ -1,21 +1,26 @@
 import { z } from "zod";
 import type { InteractionModule } from "../practice/interactionModules.ts";
 import type { CourseSubject } from "../contracts/course.ts";
+import { detectNamedStudyLanguage, englishStudyLanguage, profileStudyLanguage } from "./studyLanguage.ts";
 
 export const englishTracks = ["general", "ielts-academic"] as const;
-export const englishSkills = ["reading", "writing", "speaking"] as const;
+export const englishSkills = ["reading", "writing", "speaking", "listening"] as const;
 const level = z.string().trim().min(1).max(40);
 
 export const englishProfileSchema = z.strictObject({
   id: z.literal("english"),
   version: z.literal(1),
+  targetLanguage: z.string().regex(/^[a-z]{2,3}$/u).optional(),
   track: z.enum(englishTracks),
+  examVariant: z.literal("general-training").optional(),
+  focus: z.literal("single-tense").optional(),
   currentLevel: level.optional(),
   targetLevel: level.optional(),
   skills: z.array(z.enum(englishSkills)).min(1).max(englishSkills.length)
     .refine(items => new Set(items).size === items.length).optional(),
   useCases: z.string().trim().min(1).max(500).optional(),
-});
+}).refine(value => profileStudyLanguage(value) === englishStudyLanguage ||
+  (value.track === "general" && !value.examVariant), "IELTS is an English exam.");
 
 export const subjectModuleSchema = englishProfileSchema;
 export type SubjectModuleProfile = z.infer<typeof subjectModuleSchema>;
@@ -43,23 +48,43 @@ const generalTraining = /\bgeneral training\b|جنرال ترینینگ|آیلت
 const nonEnglish = /\b(?:french|spanish|japanese|german|arabic|persian|italian|turkish|korean|portuguese|chinese|russian|farsi)\b|فرانسوی|آلمانی|اسپانیایی|عربی|ترکی|ژاپنی|کره‌ای|چینی|ایتالیایی|فارسی/iu;
 const useAsMedium = /\b(?:in|using|written in|explain in|translated into)\s+english\b|به\s+زبان\s+انگلیسی/iu;
 const computingGrammar = /\b(?:context[- ]free|formal|parser|regular|computer|compiler|programming language)\b.{0,22}\bgrammar\b|\bgrammar\s+(?:for|of)\s+(?:a\s+)?(?:programming language|compiler|parser)\b/iu;
+const tenseName = /\b(?:present|past|future)\s+(?:simple|continuous|perfect)(?:\s+continuous)?\b|\b(?:simple|continuous|perfect)\s+(?:present|past|future)\b/giu;
+const englishStructures = /\benglish\b.{0,24}\b(?:sentence|verb|word)\s+(?:patterns?|forms?|order|structures?)\b/iu;
 const examSkill = {
   reading: /\breading\b|ریدینگ|درک مطلب/iu,
   writing: /\bwriting\b|\btask\s*[12]\b|رایتینگ|نوشتاری|تسک\s*[12]/iu,
   speaking: /\bspeaking\b|اسپیکینگ|گفتاری/iu,
+  listening: /\blistening\b|لیسنینگ|شنیداری/iu,
 };
 
 function englishRequest(request: string): SubjectModuleProfile | undefined {
   const plain = latinDigits(request);
+  const selectedLanguage = detectNamedStudyLanguage(plain);
+  if (selectedLanguage && selectedLanguage !== englishStudyLanguage) {
+    const levels = [...plain.matchAll(/\b([ABC][12])\b/giu)].map(match => match[1].toUpperCase());
+    const skills = englishSkills.filter(skill => examSkill[skill].test(plain));
+    const [first, second] = levels;
+    const currentLevel = second || /\b(?:from|currently)\b|از\s+سطح/iu.test(plain) ? first : undefined;
+    const targetLevel = second ?? (!currentLevel ? first : undefined);
+    return {
+      id: "english", version: 1, track: "general", targetLanguage: selectedLanguage,
+      ...(currentLevel && { currentLevel }), ...(targetLevel && { targetLevel }),
+      ...(skills.length && { skills }),
+    };
+  }
   const isExam = ielts.test(plain);
-  if (isExam && generalTraining.test(plain)) return;
+  const isGeneralTraining = isExam && generalTraining.test(plain);
+  const namedTenses = [...plain.matchAll(tenseName)];
+  const teachesStructure = namedTenses.length > 0 || englishStructures.test(plain);
+  const singleTense = !isExam && namedTenses.length === 1 &&
+    !/\b(?:all|complete|comprehensive|entire)\s+(?:english\s+)?(?:grammar|tenses)\b|گرامر\s+کامل|همهٔ?\s+زمان‌ها/iu.test(plain);
   const explicitlyEnglish = /\benglish\b|انگلیسی/iu.test(plain);
   const conversationalGoal = /\b(?:hold|start|have)\s+(?:a\s+)?conversation\s+in\s+english\b|\b(?:express myself|speak more naturally)\s+in\s+english\b/iu.test(plain);
-  const onlyMedium = useAsMedium.test(plain) && !studyEnglish.test(plain.replace(useAsMedium, "")) &&
+  const onlyMedium = useAsMedium.test(plain) && !studyEnglish.test(plain.replace(useAsMedium, "")) && !teachesStructure &&
     !conversationalGoal && !/(?:حرف|صحبت|مکالمه)\s*(?:بزن|کردن|کن)|(?:نوشتن|یاد\s*گرفتن)\s+به\s+زبان\s+انگلیسی/iu.test(plain);
-  if (!isExam && ((!studyEnglish.test(plain) && !conversationalGoal && !/^\s*(?:english|انگلیسی)\s*$/iu.test(plain)) ||
+  if (!isExam && ((!studyEnglish.test(plain) && selectedLanguage !== englishStudyLanguage && !teachesStructure && !conversationalGoal && !/^\s*(?:english|انگلیسی)\s*$/iu.test(plain)) ||
     onlyMedium || (nonEnglish.test(plain) && !explicitlyEnglish) || computingGrammar.test(plain))) return;
-  const track = isExam && !generalEnglish.test(plain) && !examTransfer.test(plain) ? "ielts-academic" : "general";
+  const track = isExam && !isGeneralTraining && !generalEnglish.test(plain) && !examTransfer.test(plain) ? "ielts-academic" : "general";
   const skillSelection = englishSkills.filter(skill => examSkill[skill].test(plain));
   const levels = isExam || /\bband\b|سطح/iu.test(plain) ? "(?:[1-8](?:\\.[05])?|9(?:\\.0)?|[ABC][12])" : "[ABC][12]";
   const range = new RegExp(`(?:\\bfrom\\s+|از\\s*)(?:\\b(?:level|band)\\s+|سطح\\s*)?(${levels})\\s*(?:to\\s+|تا\\s*|به\\s*|[→–-]\\s*)(?:\\b(?:level|band)\\s+|سطح\\s*)?(${levels})(?![.\\d])`, "iu").exec(plain);
@@ -67,6 +92,8 @@ function englishRequest(request: string): SubjectModuleProfile | undefined {
   const targetLevel = range?.[2] ?? new RegExp(`(?:\\b(?:aim for|target|reach)\\s+(?:(?:level|band)\\s+)?|(?:هدفم|رسیدن\\s*به|برسم\\s*به)\\s*(?:(?:سطح|باند)\\s*)?)(${levels})(?![.\\d])`, "iu").exec(plain)?.[1];
   return {
     id: "english", version: 1, track,
+    ...(isGeneralTraining ? { examVariant: "general-training" } as const : {}),
+    ...(singleTense ? { focus: "single-tense" } as const : {}),
     ...(currentLevel && { currentLevel: currentLevel.toUpperCase() }),
     ...(targetLevel && { targetLevel: targetLevel.toUpperCase() }),
     ...(skillSelection.length ? { skills: skillSelection } : {}),

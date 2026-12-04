@@ -61,6 +61,7 @@ function mountScope({ cases, labels }) {
   get("next").addEventListener("click", () => show(1));
   get("check").addEventListener("click", () => {
     checked = true;
+    window.any.complete?.({ outcome: chosen === cases[round].intent ? "correct" : "incorrect" });
     render();
     get("feedback").focus({ preventScroll: true });
     save();

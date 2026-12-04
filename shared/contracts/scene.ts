@@ -2,6 +2,7 @@ import { z } from "zod";
 import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
+import { languageTagSchema } from "./language.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const workedStepLimits = { given: 120, question: 100, hint: 75, answer: 105, why: 128 } as const;
@@ -62,14 +63,15 @@ const focusPlacement = z.object({ at: z.number().int().min(0).max(5),
 }).refine(({ included, excluded }) => included.label.normalize("NFKC").toLowerCase() !== excluded.label.normalize("NFKC").toLowerCase(),
 "Show a different alternative for the focused item.");
 const words = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}\u200c]+/gu, " ").trim();
-const containsTerm = (text: string, term: string) => (" " + words(text) + " ").includes(" " + words(term) + " ");
+const containsTerm = (text: string, term: string, locale: string) => {
+  const source = words(text);
+  const target = words(term);
+  return /^(?:ja|zh|yue|th|lo|km|my)(?:-|$)/iu.test(locale) ? source.includes(target) :
+    (" " + source + " ").includes(" " + target + " ");
+};
 const wordExample = z.object({ cue: text(23), line: text(110), gloss: text(92), icon: z.enum(focusIcons) });
 export const flashcardLimits = { min: 2, max: 24 } as const;
 export const flashcardTermKey = (term: string) => term.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
-const deckLocale = text(35).refine(value => {
-  try { return Intl.getCanonicalLocales(value).length === 1; }
-  catch { return false; }
-}, "Use a valid language tag such as en or es-MX.");
 const flashcard = z.strictObject({ term: text(56), meaning: text(125), example: text(150).optional(),
   exampleMeaning: text(150).optional(), usage: text(30).optional() }).refine(card => !card.exampleMeaning || Boolean(card.example),
   "Give the example sentence when translating it.");
@@ -215,19 +217,19 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   z.object({ ...common, kind: z.literal("event-lab"), prompt: text(140), register: text(28),
     events: z.array(z.object({ key: text(15), label: text(34) })).min(2).max(4),
   }).refine(({ events }) => new Set(events.map(({ key }) => words(key))).size === events.length, "Use a different key for each operation."),
-  z.object({ ...common, kind: z.literal("match-lab"), prompt: text(140),
+  z.object({ ...common, kind: z.literal("match-lab"), prompt: text(140), exampleLang: languageTagSchema.optional(),
     pairs: z.array(z.object({ left: text(52), right: text(55), reason: text(150) })).min(3).max(6),
   }).refine(({ pairs }) => ["left", "right"].every(side => new Set(pairs.map(pair => words(side === "left" ? pair.left : pair.right))).size === pairs.length),
     "Make every item on each side distinct and give each item only one valid match."),
-  z.object({ ...common, kind: z.literal("gap-lab"), prompt: text(140),
+  z.object({ ...common, kind: z.literal("gap-lab"), prompt: text(140), exampleLang: languageTagSchema.optional(),
     rounds: z.array(z.object({ before: text(100).optional(), after: text(100).optional(), audio: text(140).optional(),
       choices: z.array(text(30)).min(2).max(5).optional(), accept: z.array(text(50)).min(1).max(4),
       reason: text(165), hint: text(105),
     }).refine(({ before, after, audio, choices, accept }) => (before || after || audio) &&
       (!choices || (new Set(choices.map(words)).size === choices.length && accept.some(value => choices.some(choice => words(choice) === words(value))))),
-    "Include a sentence or audio cue, and keep an accepted answer in a distinct word bank.")).min(1).max(4),
+    "Include a sentence or audio cue, and keep an accepted answer in a distinct word bank.")).min(1).max(10),
   }),
-  z.strictObject({ ...common, kind: z.literal("listening-set"), context: text(145), audioLanguage: z.enum(["en-US", "en-GB", "en-AU", "en-CA", "en-NZ"]).default("en-US"),
+  z.strictObject({ ...common, kind: z.literal("listening-set"), context: text(145), audioLanguage: languageTagSchema.default("en-US"),
     script: z.string().trim().min(120).max(1800), questions: z.array(z.object({
       prompt: text(145), choices: z.array(text(90)).min(2).max(4).optional(),
       accept: z.array(text(90)).min(1).max(4), evidence: z.string().trim().min(10).max(165), reason: text(180),
@@ -322,7 +324,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
         return validPiece(rule.a) && validPiece(rule.b) && (rule.a !== rule.b || typeof rule.a === "string");
       }));
   }, "Use distinct labels, valid references and a unique palette. Geometry requires movable points and fixed topology. Put the available edit operations in edit."),
-  z.object({ ...common, kind: z.literal("register-shift"), situation: text(85), intent: text(100), exampleLang: language,
+  z.object({ ...common, kind: z.literal("register-shift"), situation: text(85), intent: text(100), exampleLang: languageTagSchema,
     contexts: z.tuple([registerContext, registerContext]),
   }).refine(({ contexts: [a, b] }) => words(a.person) !== words(b.person) && words(a.sample) !== words(b.sample),
   "Use two distinct audiences and model responses for the same intent."),
@@ -452,32 +454,32 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   }).refine(({ samples }) => samples.some(({ actual }) => actual) && samples.some(({ actual }) => !actual) &&
     samples.some(({ score }) => score < 50) && samples.some(({ score }) => score > 50), "Include positive and negative examples with scores on both sides of 50."),
   z.object({
-    ...common, kind: z.literal("dialogue"), setup: text(80), exampleLang: language.optional(),
+    ...common, kind: z.literal("dialogue"), setup: text(80), exampleLang: languageTagSchema.optional(),
     choices: z.array(z.object({ label: text(20), line: text(130), reply: text(105), note: text(85) })).min(2).max(4),
   }).refine(({ choices }) => new Set(choices.map(({ label }) => label)).size === choices.length &&
     new Set(choices.map(({ line, reply }) => JSON.stringify([line, reply]))).size === choices.length,
   "Changing the expression must change the visible conversation."),
   z.object({
-    ...common, kind: z.literal("focus"), exampleLang: language, word: text(18),
+    ...common, kind: z.literal("focus"), exampleLang: languageTagSchema, word: text(18),
     parts: z.array(text(30)).min(2).max(6), placements: z.array(focusPlacement).min(2).max(3),
   }).refine(({ parts, placements }) => placements.every(({ at }, index) => at < parts.length &&
     (index === 0 || at > placements[index - 1].at)) &&
     new Set(placements.map(({ meaning }) => meaning.normalize("NFKC").toLowerCase())).size === placements.length,
   "Provide distinct meanings at two or three increasing positions within the sentence.")
-    .refine(({ word, parts }) => Boolean(words(word)) && !containsTerm(parts.join(" "), word),
+    .refine(({ word, parts, exampleLang }) => Boolean(words(word)) && !containsTerm(parts.join(" "), word, exampleLang),
       "Keep the movable word outside the base sentence."),
   z.object({
-    ...common, kind: z.literal("word"), exampleLang: language, term: text(28),
+    ...common, kind: z.literal("word"), exampleLang: languageTagSchema, term: text(28),
     examples: z.tuple([wordExample, wordExample]),
-  }).refine(({ term, examples: [first, second] }) => Boolean(words(term)) && words(first.line) !== words(second.line) &&
-    words(first.cue) !== words(second.cue) && [first, second].every(({ line }) => containsTerm(line, term)),
+  }).refine(({ term, exampleLang, examples: [first, second] }) => Boolean(words(term)) && words(first.line) !== words(second.line) &&
+    words(first.cue) !== words(second.cue) && [first, second].every(({ line }) => containsTerm(line, term, exampleLang)),
   "Use the same target term in two distinct situations."),
-  z.strictObject({ ...common, kind: z.literal("flashcards"), termLanguage: deckLocale, meaningLanguage: deckLocale.optional(),
+  z.strictObject({ ...common, kind: z.literal("flashcards"), termLanguage: languageTagSchema, meaningLanguage: languageTagSchema.optional(),
     cards: z.array(flashcard).min(flashcardLimits.min).max(flashcardLimits.max),
   }).refine(({ cards }) => new Set(cards.map(({ term }) => flashcardTermKey(term))).size === cards.length,
     "Use one distinct term per card."),
   z.object({
-    ...common, kind: z.literal("compose"), exampleLang: language, icon: z.enum(focusIcons),
+    ...common, kind: z.literal("compose"), exampleLang: languageTagSchema, icon: z.enum(focusIcons),
     incoming: text(94), prompt: text(100), hint: text(100), end: z.enum([".", "?", "!"]),
     tiles: z.array(text(32)).min(3).max(8),
     answers: z.array(replyBranch).min(1).max(3),
@@ -496,12 +498,13 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   z.object({
     ...common, kind: z.literal("writing"), format: z.enum(["paragraph", "task1"]).optional(),
     prompt: text(95), reveal: text(26), example: text(1400), tip: text(110),
-    exampleLang: language.optional(), checks: z.array(text(80)).min(1).max(3).optional(), reason: text(150).optional(),
+    exampleLang: languageTagSchema.optional(), checks: z.array(text(80)).min(1).max(3).optional(), reason: text(150).optional(),
     drills: z.array(z.object({ pattern: text(52), task: text(116), sample: text(165), reason: text(122) })).min(2).max(3).optional(),
     graph: chartEvidenceSchema.optional(), illustration: z.object({ description: text(120), objects }).optional(),
   }).refine(({ graph, illustration }) => !graph || !illustration, "Give the writing exercise a single visual reference.")
-    .refine(({ format, example, graph, illustration }) => format === "task1" ?
-      Boolean(graph || illustration) && words(example).split(" ").length >= 150 : example.length <= (format === "paragraph" ? 650 : 220),
+    .refine(({ format, example, exampleLang, graph, illustration }) => format === "task1" ?
+      Boolean(graph || illustration) && (!exampleLang || /^en(?:-|$)/iu.test(exampleLang)) && words(example).split(" ").length >= 150 :
+      example.length <= (format === "paragraph" ? 650 : 220),
       "Use a visual and a 150-word Task 1 model, a paragraph up to 650 characters, or a sentence up to 220."),
   z.object({
     ...common, kind: z.literal("tense-timeline"), situation: text(100), event: text(34),
@@ -525,21 +528,22 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
       new Set(members.map(({ name }) => words(name))).size === members.length),
   "Supply distinct groups and names, bare sentence parts, and a roster consistent with the transfer intent."),
   z.object({
-    ...common, kind: z.literal("language-lab"), exampleLang: language, situation: text(100),
+    ...common, kind: z.literal("language-lab"), exampleLang: languageTagSchema, situation: text(100),
     turns: z.array(productionTurn).min(1).max(6), format: z.literal("task2").optional(),
   }).refine(({ turns }) => new Set(turns.map(({ task }) => words(task))).size === turns.length &&
     turns.filter(({ mode }) => mode === "essay").length <= 1,
-    "Use a different communicative action on each turn.").refine(({ format, turns }) => !format || turns.at(-1)?.mode === "essay",
-    "Use format task2 for a full response in the final essay turn."),
+    "Use a different communicative action on each turn.").refine(({ format, turns, exampleLang }) =>
+      !format || (turns.at(-1)?.mode === "essay" && /^en(?:-|$)/iu.test(exampleLang)),
+    "Use format task2 for a full English response in the final essay turn."),
   z.object({
-    ...common, kind: z.literal("reading-evidence"), passageLang: language,
+    ...common, kind: z.literal("reading-evidence"), passageLang: languageTagSchema,
     passage: z.array(z.array(text(240)).min(1).max(4)).min(2).max(3),
     items: z.array(readingItem).min(2).max(4),
   }).refine(({ passage, items }) => items.every(({ evidence }) => evidence.every((line) => line < passage.flat().length)) &&
     new Set(items.map(({ claim }) => words(claim))).size === items.length,
     "Tie evidence to a real sentence and use distinct reading claims."),
   z.object({
-    ...common, kind: z.literal("reading-headings"), passageLang: language,
+    ...common, kind: z.literal("reading-headings"), passageLang: languageTagSchema,
     headings: z.array(text(76)).min(3).max(6),
     paragraphs: z.array(z.object({
       sentences: z.array(text(215)).min(2).max(5),

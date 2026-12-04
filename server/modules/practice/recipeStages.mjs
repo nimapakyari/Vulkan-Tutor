@@ -332,7 +332,7 @@ export function code(recipe) {
   const labels = { review: reviewLabel, pending: "Reviewing…", retry: "Feedback didn’t finish. Try again." };
   return {
     figure: `<div data-any-object class="scene-editor scene-code"><label for="scene-source">${html(recipe.prompt)}</label>
-      <div class="scene-code-file"><span aria-hidden="true">&lt;/&gt;</span><bdi>JavaScript</bdi>
+      <div class="scene-code-file"><bdi>JavaScript</bdi>
       <textarea id="scene-source" rows="4" maxlength="4000" spellcheck="false" dir="ltr">${html(recipe.source)}</textarea></div></div>`,
     controls: button("scene-run", recipe.run, "data-any-primary") + button("scene-code-review", labels.review),
     result: `<strong>${html(recipe.output)}</strong><span id="scene-console" class="scene-console" dir="auto">${html(first)}</span>
@@ -342,10 +342,15 @@ export function code(recipe) {
       click("scene-run", target("scene-console", after)),
     ],
     mount: mountCode, data: { errorLabel: recipe.error, prompt: recipe.prompt, labels }, libraries: ["code"],
-    style: `.recipe .scene-code-file { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 .55rem; padding:.4rem .55rem 0;
-        border:1px solid #cad6ea; border-radius:11px; color:#3a5077; background:#edf2fb; font:700 .78rem Any Latin,system-ui,sans-serif; }
-      .recipe .scene-code-file textarea { grid-column:1/-1; margin:.4rem 0 0; background:var(--surface-bright); border-color:var(--accent-hover); border-radius:8px; }
-      .recipe .scene-code-feedback:not(:empty) { display:block; margin-block-start:.45rem; color:var(--on-accent); }`,
+    style: `html[data-any-embedded] .recipe[data-scene-kind=code] > [data-any-figure] { padding:0; background:transparent; }
+      .recipe .scene-code-file { display:grid; grid-template-columns:minmax(0,1fr); align-items:center;
+        gap:var(--space-2); padding:var(--space-3); min-inline-size:0;
+        border:1px solid var(--soft-line); border-radius:var(--interaction-radius,var(--radius-control));
+        color:var(--interaction-muted,var(--muted)); background:var(--interaction-surface,var(--stage));
+        font:var(--weight-control,700) var(--interaction-label-size,.875rem)/1.35 var(--font-ui); }
+      .recipe .scene-code-file textarea { margin:0; background:var(--interaction-field,var(--answer-surface));
+        border-color:var(--interaction-border,var(--line)); border-radius:var(--interaction-radius,var(--radius-control)); }
+      .recipe .scene-code-feedback:not(:empty) { display:block; margin-block-start:var(--space-2); color:var(--on-accent); }`,
   };
 }
 

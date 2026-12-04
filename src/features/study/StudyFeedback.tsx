@@ -1,6 +1,7 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { lazy, Suspense } from "react";
 import { Bookmark } from "lucide-react";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
 import type { Lesson } from "../../types";
@@ -45,7 +46,7 @@ export function LessonQuestions({ lesson, language, pending, preview, anchor }: 
       {preview ? <div className="lesson-copy tutor-answer streaming-answer" dir={readingDirection(preview)} aria-busy="true">
         <Suspense fallback={null}><LessonMarkdown body={preview} direction={readingDirection(preview)} /></Suspense>
       </div> : <p className="lesson-question-status tutor-thinking" lang={language} dir="ltr" role="status">
-        <span className="tutor-thinking-light" aria-hidden="true" />Preparing a reply…
+        <LoaderGrid />Preparing a reply…
       </p>}
     </div>}
     <div ref={anchor} />

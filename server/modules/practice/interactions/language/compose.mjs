@@ -12,6 +12,8 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const reply = get("compose-reply");
   const example = get("compose-example");
   const model = get("compose-model");
+  const submit = get("compose-send");
+  const focused = document.documentElement.hasAttribute("data-language-practice");
   const bank = tiles.map((_, index) => get("compose-tile-" + index));
   const picked = tiles.map((_, index) => get("compose-picked-" + index));
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -23,9 +25,10 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   let help = ["hint", "solution"].includes(saved?.help) ? saved.help : "none";
   let canCompare = help !== "none";
   let insertion = null;
+  let sent = saved?.completed === true;
   const phrase = (order) => order.map((index) => tiles[index]).join(" ") + end;
   const equal = (order) => selected.join() === order.join();
-  const save = () => window.any.saveState({ selected, help });
+  const save = () => window.any.saveState({ selected, help, completed: sent });
   const show = (state, text, response = "", sample = "", changed = null) => {
     if (state) result.dataset.composeState = state;
     else delete result.dataset.composeState;
@@ -34,6 +37,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
     reply.hidden = !response;
     example.textContent = sample;
     example.hidden = !sample;
+    submit.hidden = focused && state === "sent";
     model.hidden = !canCompare;
     picked.forEach((button, index) => button.toggleAttribute("data-adjust", index === changed));
   };
@@ -78,6 +82,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
         { transform: "none", opacity: 1 }], { duration: 180, easing });
     }
     if (result.dataset.composeState) show(null, "");
+    sent = false;
     save();
   }
   function useHelp(level) {
@@ -88,7 +93,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   }
   bank.forEach((button, index) => button.addEventListener("click", (event) => toggle(index, event, false)));
   picked.forEach((button, index) => button.addEventListener("click", (event) => toggle(index, event, true)));
-  get("compose-send").addEventListener("click", (event) => {
+  submit.addEventListener("click", (event) => {
     const answer = answers.find(({ order }) => equal(order));
     const different = repair && equal(repair.order) ? repair : null;
     if (!answer && !different && selected.length < Math.min(...answers.map(({ order }) => order.length))) {
@@ -98,7 +103,16 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
     if (help !== "none") window.any.markHelp(help);
     window.any.check({ question: prompt, answer: phrase(selected), expected: answers.map(({ order }) => phrase(order)),
       misconception: different?.note });
-    if (answer) show("sent", answer.note, answer.reply);
+    window.any.complete?.({ outcome: answer ? "correct" : "incorrect" });
+    if (answer) {
+      show("sent", answer.note, answer.reply);
+      if (focused) {
+        result.tabIndex = -1;
+        result.focus({ preventScroll: true });
+      }
+      sent = true;
+      save();
+    }
     else {
       useHelp("hint");
       let changed = null;
@@ -128,12 +142,14 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
     show("model", answers[0].note, "", phrase(answers[0].order));
   });
   renderDraft();
-  model.hidden = !canCompare;
+  const restored = sent && answers.find(({ order }) => equal(order));
+  if (restored) show("sent", restored.note, restored.reply);
+  else model.hidden = !canCompare;
 }
 
 export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles, answers, repair, hint }) {
 
-  const direction = /^(?:ar|he|ur|ps|ckb)(?:-|$)/i.test(exampleLang) ? "rtl" : "ltr";
+  const direction = /^(?:ar|fa|he|ur|ps|ckb)(?:-|$)/i.test(exampleLang) ? "rtl" : "ltr";
   const targetLanguage = `lang="${exampleLang}" dir="${direction}"`;
   const labels = {
     draft: "Your reply", bank: "Phrase pieces", remove: "Remove", placeholder: "Build your reply here",

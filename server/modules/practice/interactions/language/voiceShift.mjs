@@ -26,7 +26,8 @@ function mountVoice({ agent, receiver, activeVerb, be, participle, time, activeW
   }
   function paint(motion) {
     const before = new Map();
-    if (motion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (motion && !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        document.documentElement.dataset.practiceMotion !== "reduced") {
       Object.values(tokens).forEach((node) => {
         node.getAnimations().forEach((animation) => animation.cancel());
         if (!node.hidden) before.set(node, node.getBoundingClientRect());
@@ -63,7 +64,15 @@ function mountVoice({ agent, receiver, activeVerb, be, participle, time, activeW
   passive.addEventListener("click", () => { isPassive = true; paint(true); save(); });
   by.addEventListener("click", () => { includeAgent = !includeAgent; paint(true); save(); });
   draft.addEventListener("input", () => { report(); save(); });
-  reveal.addEventListener("click", () => { shown = !shown; if (shown) window.any.markHelp("solution"); report(); save(); });
+  reveal.addEventListener("click", () => {
+    shown = !shown;
+    if (shown) {
+      window.any.markHelp("solution");
+      if (draft.value.trim().length >= 5) window.any.complete?.({ outcome: "finished" });
+    }
+    report();
+    save();
+  });
   paint(false);
   report();
 }

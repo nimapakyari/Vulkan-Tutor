@@ -189,6 +189,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
   }
 
   return <article className="library-row" id={cardId(node.id)} data-subject={node.subject} data-course-id={node.id}
+    data-language-course={course?.subjectModule?.id === "english" || undefined}
     data-building={building || undefined} data-completed={complete || undefined} data-enterable={!locked || undefined}
     data-plan-phase={plan && (plan.pending ?? (plan.outline ? "approval" : "retry")) || undefined}
     onClick={(event) => {

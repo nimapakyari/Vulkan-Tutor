@@ -1,4 +1,4 @@
-import { englishNotebookTextPresent, normalizeEnglishNotebookText } from "../../../shared/contracts/englishNotebook.ts";
+import { englishNotebookTextPresent, normalizeEnglishNotebookText, studyLanguageForCourse } from "../../../shared/contracts/englishNotebook.ts";
 import { courseChapters } from "../../../shared/practice/courseChapters.ts";
 import { englishLessonParts } from "../../../shared/practice/englishLessonBlocks.ts";
 import { lessonSections } from "../../../shared/practice/lessonSections.ts";
@@ -24,10 +24,11 @@ function fromPlan(store, lesson) {
 
 export function recordCompletedEnglishLesson(store, course, lesson) {
   if (!lesson || !englishNotebookAvailable(course)) return;
+  const language = studyLanguageForCourse(course);
   const entries = new Map();
   const add = (text, blockId, kind) => {
-    if (typeof text !== "string" || !/[a-z]/i.test(text) || !text.trim() || text.length > 280) return;
-    const key = normalizeEnglishNotebookText(text);
+    if (typeof text !== "string" || !/\p{L}/u.test(text) || !text.trim() || text.length > 280) return;
+    const key = normalizeEnglishNotebookText(text, language);
     const previous = entries.get(key);
     if (!previous || (kind && !previous.kind)) entries.set(key, { text: text.trim(), blockId, kind });
   };
@@ -35,8 +36,8 @@ export function recordCompletedEnglishLesson(store, course, lesson) {
     text: markdownLines(body).filter(line => !line.inCode).map(line => line.text).join("\n"),
     patterns: englishLessonParts(body).filter(block => block.kind === "pattern") }));
   for (const target of fromPlan(store, lesson)) {
-    const found = sections.find(section => englishNotebookTextPresent(section.text, target) ||
-      section.patterns.some(pattern => englishNotebookTextPresent(pattern.pattern, target)));
+    const found = sections.find(section => englishNotebookTextPresent(section.text, target, language) ||
+      section.patterns.some(pattern => englishNotebookTextPresent(pattern.pattern, target, language)));
     if (found) add(target, found.id);
   }
   for (const { id, text, patterns } of sections) {

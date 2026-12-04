@@ -4,8 +4,9 @@ import { compactStudyContext, sourceContext, sourceGuidance } from "../../../sha
 import { pedagogy } from "../generation/subjectPedagogy.mjs";
 import { subjectGuidance } from "../subjects/index.mjs";
 
-export function buildLessonQuestionPrompt(lesson, history, question, context, outline, exercise, savedMaterial) {
+export function buildLessonQuestionPrompt(lesson, history, question, context, outline, exercise, savedMaterial, englishHistory) {
   const study = compactStudyContext(context, lesson, outline, exercise?.task ?? question);
+  if (englishHistory?.length) study.earlierLanguageAttempts = englishHistory;
   const specialist = subjectGuidance("review", context?.course?.subjectModule ?? outline?.subjectModule);
   if (exercise?.intent === "review") return `${teacher}
 
@@ -16,8 +17,7 @@ Earlier questions here: ${JSON.stringify(history.slice(-3))}
 Exercise and submission: ${JSON.stringify(exercise)}`;
   return `${teacher}
 
-${specialist || pedagogy("review", study.course?.title ?? lesson.title, study.course?.goal, study.course?.subject)}
-Answer a follow-up question within the lesson below. Address the question directly. Refer to the relevant line or idea and, when helpful, use one fresh mini-example, trace or counterexample. If the learner asks to show why, explain the reason. When a question is unclear, state a reasonable interpretation and give useful help on that interpretation. Keep the answer focused, usually 50–180 words, with valid small snippets when useful. Reply only in Markdown, without a title, course metadata, or activity markup. Continue from earlier questions within this lesson. This is a conversation in the lesson tutor panel. If the learner is answering your previous exercise, respond to that attempt. Answer a direct question first; when guidance would help, offer one concrete next move or a short optional practice question. Use their relevant history only to adjust support; the current question and lesson take precedence. If the learner explicitly shares a lasting goal, a learning preference, or a difficulty in this latest question, after the Markdown add a separate :::memory line followed on that same line by a JSON array of up to 3 objects with kind (goal, preference, difficulty), a short note, and a quote copied exactly from their latest question. Leave out the memory line when there is no explicit evidence.
+Answer the learner's question in the first sentence. A simple question often needs a single sentence. Usually write one short paragraph of one to three sentences, around 25–70 words when explanation is needed. Use one concrete example only if it clarifies the answer. Skip greetings, summaries, repeated lesson material and unsolicited follow-up questions. If asked why, explain the actual reason. If asked for a walkthrough, or the learner is answering or working through an exercise, include the necessary steps or feedback. Use compact Markdown with no title, course metadata or activity markup. Use earlier turns only when needed to understand what the learner means. If the learner explicitly shares a lasting goal, a learning preference, or a difficulty in this latest question, after the Markdown add a separate :::memory line followed on that same line by a JSON array of up to 3 objects with kind (goal, preference, difficulty), a short note, and a quote copied exactly from their latest question. Leave out the memory line when there is no explicit evidence.
 
 Study context: ${JSON.stringify(study)}
 References: ${JSON.stringify(sourceContext(context.sourcePassages))}

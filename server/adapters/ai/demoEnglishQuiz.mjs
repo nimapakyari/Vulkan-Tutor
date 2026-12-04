@@ -42,6 +42,24 @@ const reading = [
     "Before the new seating arrived, the median stay in the area was eight minutes.", 1),
 ];
 
+const marketHeadings = ["Promising location, uneven early use", "What the entrance counts really measured",
+  "A small experiment with seating", "Reporting the numbers with context", "Replacing a market that lost its customers"];
+const marketParagraphs = market.paragraphs.map(({ id }) => id);
+const matchingHeadings = [
+  choice("Which heading best fits paragraph B?", 1, "This paragraph describes how entries were counted and why the figures cannot represent individuals.",
+    "matching-headings", "B", "They counted movements through a gate, including return visits, so the resulting figures were not counts of individual visitors.", marketHeadings),
+  choice("Which heading best fits paragraph C?", 2, "Seating is introduced as a small change that the council could easily reverse.",
+    "matching-headings", "C", "Rather than moving all the traders, the council tested a single change that could be reversed easily.", marketHeadings),
+];
+const matchingInformation = [
+  choice("A restriction on where and when researchers collected directions from visitors.", 1,
+    "The paragraph explains that the interviews were limited to two Saturdays and mostly one entrance.", "matching-information", "B",
+    "The figures did not establish which route was most common, because the interviewers worked on only two Saturdays and mostly at the station entrance.", marketParagraphs),
+  choice("A suggestion for using entrance totals to make a staffing decision.", 3,
+    "The author says the count can show which entrance needs staff.", "matching-information", "D",
+    "I would keep the count because it still tells the market which entrance needs staff, but I would publish it next to the method, the sample size and a short account of how visitors used the space.", marketParagraphs),
+];
+
 const charts = [
   { title: "weekly library visits", unit: "Visits per week", labels: ["May", "June", "July", "August"], series: [{ name: "East library", values: [180, 210, 230, 260] }, { name: "West library", values: [260, 240, 230, 220] }] },
   { title: "weekday journeys to campus", unit: "Journeys per day", labels: ["Monday", "Tuesday", "Wednesday", "Thursday"], series: [{ name: "Bus", values: [400, 420, 470, 450] }, { name: "Cycle", values: [160, 180, 180, 200] }] },
@@ -77,11 +95,16 @@ const speaking = [
 
 export function demoEnglishQuizSettings(prompt) {
   const match = /English practice track: (general|ielts-academic)\. Skill: (mixed|reading|writing|speaking)\./.exec(prompt);
-  return match && { track: match[1], skill: match[2] };
+  const focus = /^Requested focus: (.*)$/m.exec(prompt)?.[1] ?? "";
+  return match && { track: match[1], skill: match[2],
+    headings: /matching[- ]headings|تطبیق عنوان/i.test(focus), information: /matching[- ]information|تطبیق اطلاعات/i.test(focus) };
 }
 
-export function demoEnglishQuizSet({ track, skill }, count) {
-  if (skill === "reading") return { passage: market, questions: reading.slice(0, count) };
+export function demoEnglishQuizSet({ track, skill, headings, information }, count) {
+  if (skill === "reading") {
+    const bank = [...(headings ? matchingHeadings : []), ...(information ? matchingInformation : []), ...reading];
+    return { passage: market, questions: bank.slice(0, count) };
+  }
   if (skill === "speaking") return { questions: speaking.slice(0, count).map(({ prompt, ...detail }) => ({
     type: "explain", prompt, response: { kind: "typed-speaking", ...detail },
     criteria: "Answer the question directly, link the ideas naturally and add a concrete detail or explanation.",

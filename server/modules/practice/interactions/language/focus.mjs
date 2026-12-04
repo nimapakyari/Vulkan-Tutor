@@ -78,7 +78,8 @@ function mountFocus({ views, word }) {
     segment.textContent = view.first;
     spoken.textContent = view.sentence;
     meaning.textContent = view.meaning;
-    if (animate && !reduced.matches) {
+    window.any.complete?.({ outcome: "finished" });
+    if (animate && !reduced.matches && document.documentElement.dataset.practiceMotion !== "reduced") {
       const next = chip.getBoundingClientRect();
       glide = chip.animate([{ transform: `translate(${old.left - next.left}px,${old.top - next.top}px)` },
         { transform: "none" }], { duration: 160, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -139,7 +140,7 @@ function mountFocus({ views, word }) {
 }
 
 export function focus({ lang, exampleLang, word, parts, placements }) {
-  const direction = /^(ar|he|ur|ps|ckb)(?:-|$)/.test(exampleLang) ? "rtl" : "ltr";
+  const direction = /^(ar|fa|he|ur|ps|ckb)(?:-|$)/.test(exampleLang) ? "rtl" : "ltr";
   const punctuation = /[.!?。]$/u.test(parts.at(-1)) ? "" : ".";
   const views = placements.map(({ at, meaning }) => {
     const chunk = at === 0 ? word : parts[0];

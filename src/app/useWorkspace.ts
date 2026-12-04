@@ -433,11 +433,12 @@ export function useWorkspace() {
 
   const conversation = useLessonConversation(lessonId, addTurn, applyMemory);
   async function reviewTask(lesson: Lesson, prompt: string, draft: string, output: string) {
-    await conversation.review(lesson.id, draft, async () => {
+    return conversation.review(lesson.id, draft, async () => {
       const { turn } = await json<{ turn: LessonQuestion }>("/api/lesson-question", post({
         lessonId: lesson.id, question: "Review my answer", exercise: { intent: "review", prompt, draft, output },
       }));
       addTurn(lesson, turn);
+      return turn.answer;
     });
   }
   const practice = useLessonPractice(savedSlot.lesson, studying, updateLesson);

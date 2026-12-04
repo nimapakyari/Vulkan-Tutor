@@ -64,6 +64,7 @@ function mountTimeline({ frames, labels, locale, event, points, ranges }) {
   reveal.addEventListener("click", () => {
     entries[index].shown = !entries[index].shown;
     if (entries[index].shown) window.any.markHelp("solution");
+    if (entries.every(entry => entry.shown && entry.draft.trim().length >= 5)) window.any.complete?.({ outcome: "finished" });
     renderDraft();
     save();
   });

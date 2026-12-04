@@ -5,6 +5,7 @@ import headingFont from "@fontsource-variable/rethink-sans/files/rethink-sans-la
 import { installActivityContrast } from "./activityContrast";
 import { adaptActivityTheme } from "./activityTheme";
 import { answerMessageSchema, coachMessageSchema } from "../../../shared/contracts/study";
+import { englishActivityOutcome, supportsEnglishActivityCompletion, type EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
 import { getLessonMedia, lessonMediaByteLimit } from "../../../shared/contracts/lessonMedia";
 import { readingPractice } from "../../../shared/practice/fallback";
 import { practiceDocument } from "../../../shared/practice/frame";
@@ -25,16 +26,26 @@ function parseState(key: string) {
 
 export type ActivityRepairStatus = { pending: boolean; error?: string };
 
-export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, repairStatus, embedded = false, motion = true, fillViewport = false }: {
+export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
+  onComplete, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
+  motion = true, fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onRepair?: (error: string) => void;
   repairStatus?: ActivityRepairStatus;
   onState?: (state: unknown) => void;
+  onStateChange?: (state: unknown) => void;
+  onComplete?: (outcome: EnglishActivityOutcome) => void;
+  initialState?: unknown;
+  initialStateUpdatedAt?: number;
+  inlineReview?: boolean;
+  languageTheme?: boolean;
+  timedLanguagePractice?: boolean;
   motion?: boolean;
   fillViewport?: boolean;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const [restoredState] = useState(() => ({ value: initialState, updatedAt: initialStateUpdatedAt ?? 0 }));
   const muted = useContext(OutputMuted);
   const mutedRef = useRef(muted);
   const soundPort = useRef<MessagePort | null>(null);
@@ -54,19 +65,25 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const nativeScene = Boolean(activity.scene);
   const media = activity.recipe?.kind === "media" ? getLessonMedia(activity.mediaAsset) : undefined;
   const builtInScene = !fallback && (activity.recipe?.version === 1 || nativeScene);
+  const trustedLanguagePractice = !fallback && inlineReview && supportsEnglishActivityCompletion(activity);
+  const hostExampleCount = inlineReview && activity.recipe?.kind === "language-lab" && (activity.recipe.bookmarks?.length ?? 0) > 1;
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
   const frameDocument = useMemo(() => {
     if (!fallback && (waitingForTools || activeAssets?.error)) return null;
     const source = fallback ? readingPractice({ title: activity.title, objective: learningGoal }).html : activity.html;
     const token = crypto.randomUUID();
-    const html = practiceDocument(source, token, parseState(storageKey), fallback ? [] : activeAssets?.sources ?? [], {
-      palette, latinFont, headingFont, embedded, writingFeedback, audioMuted: true, motion,
+    const local = parseState(storageKey);
+    const localTime = Number(workspaceStorage.getItem(storageKey + "/updated")) || 0;
+    const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
+    const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
+      palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, motion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
-    return { html, token };
-  }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets, embedded, writingFeedback, motion]);
+    return { html, token, initial };
+  }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets,
+    embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, motion, restoredState]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
@@ -79,14 +96,16 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     );
     return () => { current = false; };
   }, [libraryKey, retry]);
-  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState });
-  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState }; }, [onAnswer, onSpeak, onCoach, onState]);
+  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete });
+  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete }; },
+    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete]);
 
   useLayoutEffect(() => {
     const activityFrame = ref.current;
     if (!activityFrame || html === null) return;
-    handlers.current.onState?.(parseState(storageKey));
+    handlers.current.onState?.(frameDocument?.initial);
     let lastAnswer = 0;
+    let answerBurst = 0;
     let lastSpeak = 0;
     let lastDownload = 0;
     let reviewRequest: AbortController | undefined;
@@ -190,11 +209,22 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         if (typeof text !== "string" || text.length > 1800) return;
         lastSpeak = Date.now();
         handlers.current.onSpeak(text, language);
-      } else if (message.kind === "answer" && Date.now() - lastAnswer > 300) {
+      } else if (message.kind === "answer") {
+        const now = Date.now();
+        if (now - lastAnswer > 300) {
+          lastAnswer = now;
+          answerBurst = 0;
+        }
+        if (answerBurst >= (trustedLanguagePractice ? 16 : 1)) return;
         const attempt = answerMessageSchema.safeParse(message.data);
         if (attempt.success) {
-          lastAnswer = Date.now();
+          answerBurst += 1;
           handlers.current.onAnswer(attempt.data);
+        }
+      } else if (message.kind === "complete") {
+        const outcome = englishActivityOutcome.safeParse(message.data?.outcome);
+        if (outcome.success && trustedLanguagePractice) {
+          handlers.current.onComplete?.(outcome.data);
         }
       } else if (message.kind === "coach") {
         const { id, data } = message.data ?? {};
@@ -204,7 +234,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         if (!coaching.success) return reply(id, { error: "Enter an answer before asking for feedback." });
         if (reviewRequest) return reply(id, { error: "Feedback is already in progress." });
         reviewRequest = new AbortController();
-        void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result: embedded ? { verdict: "unscored", feedback: "Feedback is in the lesson tutor.", hint: "", edits: [] } : result }),
+        void handlers.current.onCoach(coaching.data, reviewRequest.signal).then((result) => reply(id, { result: embedded && !inlineReview ? { verdict: "unscored", feedback: "Feedback is in the lesson tutor.", hint: "", edits: [] } : result }),
           (error: Error) => reply(id, { error: error.message })).finally(() => { reviewRequest = undefined; });
       } else if (message.kind === "lesson-media" && Number.isInteger(message.data?.id)) {
         void sendLessonMedia(message.data.id);
@@ -225,6 +255,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           if (!saved || saved.length > maxStateLength) return;
           handlers.current.onState?.(message.data);
           workspaceStorage.setItem(storageKey, saved);
+          if (handlers.current.onStateChange) workspaceStorage.setItem(storageKey + "/updated", String(Date.now()));
+          if (!fallback) handlers.current.onStateChange?.(message.data);
         } catch { /* A malformed progress update does not affect practice. */ }
       } else if (message.kind === "error" && typeof message.data === "string") {
         setError(message.data.slice(0, 280));

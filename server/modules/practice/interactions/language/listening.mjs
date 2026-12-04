@@ -16,7 +16,7 @@ function mountListening({ script, audioLanguage, questions }) {
   });
   let submitted = source?.submitted === true && answers.some(value => value.trim());
   const isCorrect = index => questions[index].accept.some(answer => normalize(answer) === normalize(answers[index]));
-  const save = () => window.any.saveState({ answers, submitted });
+  const save = () => window.any.saveState({ answers, submitted, completed: submitted && answers.every(value => value.trim()) });
 
   function show() {
     const answered = answers.filter(value => value.trim()).length;
@@ -25,7 +25,7 @@ function mountListening({ script, audioLanguage, questions }) {
     output.textContent = submitted ? `${correct} / ${questions.length} correct` : "";
     output.dataset.tone = submitted && correct === questions.length ? "success" : "";
     submit.hidden = submitted;
-    submit.disabled = answered === 0;
+    submit.disabled = document.documentElement.hasAttribute("data-language-practice") ? answered < questions.length : answered === 0;
     retry.hidden = !submitted || correct === questions.length;
     transcript.hidden = !submitted;
     if (!submitted) transcript.open = false;
@@ -71,7 +71,15 @@ function mountListening({ script, audioLanguage, questions }) {
     window.any.speak(script, audioLanguage);
   });
   submit.addEventListener("click", () => {
+    if (submitted) return;
     submitted = true;
+    questions.forEach((question, index) => {
+      if (answers[index].trim()) window.any.answer({ question: question.prompt, answer: answers[index],
+        expected: question.accept.join(" / "), correct: isCorrect(index) });
+    });
+    const correct = answers.every((_, index) => isCorrect(index));
+    if (!correct) window.any.markHelp("solution");
+    if (answers.every(value => value.trim())) window.any.complete?.({ outcome: correct ? "correct" : "incorrect" });
     show();
     save();
     output.focus();
@@ -94,10 +102,10 @@ export function listeningSet({ context, script, audioLanguage, questions }) {
     const label = `${id}-label`;
     return `<li id="${id}"><div class="listening-item"><span class="listening-number" aria-hidden="true">${index + 1}</span>
       <div><p id="${label}">${html(prompt)}</p>${choices ? `<div class="listening-choices" role="group" aria-labelledby="${label}">
-        ${choices.map((choice, i) => `<button id="listening-${index}-${i}" type="button" data-choice="${i}" aria-pressed="false">${html(choice)}</button>`).join("")}</div>` :
-        `<input id="listening-answer-${index}" aria-labelledby="${label}" type="text" spellcheck="false" autocomplete="off" maxlength="90">`}
+        ${choices.map((choice, i) => `<button id="listening-${index}-${i}" type="button" data-choice="${i}" dir="auto" aria-pressed="false">${html(choice)}</button>`).join("")}</div>` :
+        `<input id="listening-answer-${index}" aria-labelledby="${label}" lang="${html(audioLanguage)}" dir="auto" type="text" spellcheck="false" autocomplete="off" maxlength="90">`}
       <div class="listening-feedback" id="listening-feedback-${index}" hidden><strong id="listening-status-${index}"></strong>
-        <blockquote>${html(evidence)}</blockquote><p>${html(reason)}</p></div></div></div></li>`;
+        <blockquote lang="${html(audioLanguage)}" dir="auto">${html(evidence)}</blockquote><p>${html(reason)}</p></div></div></div></li>`;
   });
   const [first] = questions;
   const pick = first.choices?.indexOf(first.accept[0]) ?? -1;
@@ -109,7 +117,8 @@ export function listeningSet({ context, script, audioLanguage, questions }) {
     controls: `<div class="listening-actions"><span id="listening-progress">0 / ${questions.length} answered</span>
       ${actionButton("listening-check", "Check answers", "check", { primary: true })}
       ${actionButton("listening-retry", "Retry missed questions", "reset", { hidden: true })}</div>
-      <details class="listening-transcript" id="listening-transcript" hidden><summary>Transcript</summary><p>${html(script)}</p></details>`,
+      <details class="listening-transcript" id="listening-transcript" hidden><summary>Transcript</summary>
+       <p lang="${html(audioLanguage)}" dir="auto">${html(script)}</p></details>`,
     result: "", data: { script, audioLanguage, questions }, mount: mountListening, style, sharedStyle: false,
     steps: [
       pick >= 0 ? { action: "click", control: `listening-0-${pick}`,

@@ -13,10 +13,11 @@ import { questionPracticeRoutes } from "./modules/practice/questionPractice.mjs"
 import { createPracticeBuilder } from "./modules/practice/engine.mjs";
 import { savedRoutes } from "./modules/saved/routes.mjs";
 import { sourceRoutes } from "./modules/sources/routes.mjs";
+import { englishStudyRoutes } from "./modules/subjects/english/routes.mjs";
 import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
-const routes = [courseRoutes, generationRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes];
+const routes = [courseRoutes, generationRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes, englishStudyRoutes];
 
 function inside(directory, location) {
   const path = relative(directory, location);

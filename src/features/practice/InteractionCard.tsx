@@ -1,0 +1,36 @@
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { BidiText } from "../study/BidiText";
+import "./interactionCard.css";
+
+type Props = ComponentPropsWithRef<"section"> & {
+  as?: "aside" | "section";
+  variant?: "general" | "language";
+  label?: string;
+};
+
+export function InteractionCard({ as: Element = "section", variant = "general", label, className = "", ...props }: Props) {
+  return <Element aria-label={label} {...props}
+    className={`interaction-card ${className}`} data-interaction-variant={variant} />;
+}
+
+export function InteractionHeader({ title, titleId, progress, status, action }: {
+  title: string;
+  titleId?: string;
+  progress?: { current: number; total: number };
+  status?: ReactNode;
+  action?: ReactNode;
+}) {
+  return <header className="interaction-header" data-activity-region="header">
+    <h2 className="interaction-title" id={titleId} dir="auto"><BidiText text={title} /></h2>
+    {(progress || status || action) && <div className="interaction-header-meta">
+      {progress && <span className="interaction-count" dir="ltr" role="status"
+        aria-label={`Example ${progress.current} of ${progress.total}`}>{progress.current} / {progress.total}</span>}
+      {status}
+      {action}
+    </div>}
+  </header>;
+}
+
+export function InteractionActions({ children }: { children: ReactNode }) {
+  return <footer className="interaction-actions" data-activity-region="actions">{children}</footer>;
+}

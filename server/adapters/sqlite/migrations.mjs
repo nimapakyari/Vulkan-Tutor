@@ -1,3 +1,5 @@
+import { migrateEnglishQuizDrafts, migrateEnglishQuizDraftTime, migrateEnglishStudy } from "./englishStudy.mjs";
+
 const columns = (db, table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
 
 function addColumn(db, table, name, definition) {
@@ -213,6 +215,40 @@ const migrations = [
       );
       CREATE INDEX english_notebook_sources_recent ON english_notebook_sources(item_id,observed_at DESC);
       CREATE INDEX english_notebook_saved ON english_notebook(saved_at DESC) WHERE saved_at IS NOT NULL;
+    `);
+  }],
+  [21, "Focused English study progress and drafts", migrateEnglishStudy],
+  [22, "English quiz session drafts", migrateEnglishQuizDrafts],
+  [23, "English quiz draft timestamps", migrateEnglishQuizDraftTime],
+  [24, "Language-scoped study library and activity outcomes", (db) => {
+    db.exec(`
+      CREATE TABLE language_notebook_v2 (
+        id TEXT PRIMARY KEY, language TEXT NOT NULL, normalized TEXT NOT NULL, text TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('word','phrase','sentence','pattern')),
+        saved_at INTEGER, updated INTEGER NOT NULL, UNIQUE(language,normalized)
+      );
+      CREATE TABLE language_notebook_sources_v2 (
+        item_id TEXT NOT NULL REFERENCES language_notebook_v2(id) ON DELETE CASCADE,
+        evidence TEXT NOT NULL CHECK(evidence IN ('encountered','saved','independent-writing')),
+        source_key TEXT NOT NULL, course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+        lesson_id TEXT REFERENCES lessons(id) ON DELETE SET NULL,
+        course_title TEXT NOT NULL, lesson_title TEXT NOT NULL, block_id TEXT, note TEXT, observed_at INTEGER NOT NULL,
+        PRIMARY KEY(item_id,evidence,source_key)
+      );
+      INSERT INTO language_notebook_v2 SELECT id,'en',normalized,text,kind,saved_at,updated FROM english_notebook;
+      INSERT INTO language_notebook_sources_v2 SELECT * FROM english_notebook_sources;
+      DROP TABLE english_notebook_sources;
+      DROP TABLE english_notebook;
+      ALTER TABLE language_notebook_v2 RENAME TO english_notebook;
+      ALTER TABLE language_notebook_sources_v2 RENAME TO english_notebook_sources;
+      CREATE INDEX english_notebook_sources_recent ON english_notebook_sources(item_id,observed_at DESC);
+      CREATE INDEX english_notebook_saved ON english_notebook(language,saved_at DESC) WHERE saved_at IS NOT NULL;
+      CREATE INDEX english_notebook_context ON english_notebook(language,updated DESC);
+      ALTER TABLE english_study_activity ADD COLUMN outcome TEXT CHECK(outcome IN ('correct','incorrect','reviewed','finished'));
+      ALTER TABLE english_study_evidence ADD COLUMN language TEXT NOT NULL DEFAULT 'en';
+      ALTER TABLE english_study_evidence ADD COLUMN learner_note TEXT;
+      DROP INDEX english_study_evidence_recent;
+      CREATE INDEX english_study_evidence_recent ON english_study_evidence(language,created_at DESC);
     `);
   }],
 ];

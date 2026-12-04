@@ -1,5 +1,6 @@
 import { ArrowUpRight, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { apiRequest, json, post } from "../../app/apiClient";
 import { BidiText } from "../study/BidiText";
 import type { EnglishNotebookEncounter, EnglishNotebookEntry, EnglishNotebookSave,
@@ -7,6 +8,7 @@ import type { EnglishNotebookEncounter, EnglishNotebookEntry, EnglishNotebookSav
 
 const path = (courseId: string) => "/api/course/" + encodeURIComponent(courseId) + "/english-notebook";
 export const englishNotebookKey = ["english-notebook"];
+export const englishNotebookQueryKey = (language = "en") => [...englishNotebookKey, language];
 export const readEnglishNotebook = (courseId: string, signal: AbortSignal) =>
   json<{ entries: EnglishNotebookEntry[] }>(path(courseId), { signal });
 export const saveEnglishNotebookEntry = (courseId: string, input: EnglishNotebookSave) =>
@@ -17,54 +19,51 @@ export async function recordEnglishNotebookEncounter(courseId: string, input: En
 
 const labels = { word: "Word", phrase: "Phrase", sentence: "Sentence", pattern: "Pattern" };
 
-function NotebookReference({ source, onOpen }: { source: EnglishNotebookSource; onOpen?: (item: EnglishNotebookSource) => void }) {
-  const label = `${source.courseTitle} · ${source.lessonTitle}`;
-  return source.courseId && source.lessonId && onOpen ? <button type="button" className="subtle-button english-notebook-source"
-    onClick={() => onOpen(source)} title="Open lesson"><BidiText text={label} /><ArrowUpRight size={14} aria-hidden="true" /></button> :
-    <span className="notebook-source" dir="auto"><BidiText text={label} /></span>;
-}
+const pageSize = 30;
 
-export function EnglishNotebook({ courseId, term, onOpen }: { courseId: string; term: string;
+export function EnglishNotebook({ courseId, language, term, onOpen, restoreFocus }: { courseId: string; language: string; term: string;
   onOpen?: (item: EnglishNotebookSource) => void;
+  restoreFocus: () => void;
 }) {
   const query = useQueryClient();
-  const entries = useQuery({ queryKey: englishNotebookKey, queryFn: ({ signal }) => readEnglishNotebook(courseId, signal) });
+  const [limit, setLimit] = useState(pageSize);
+  const key = englishNotebookQueryKey(language);
+  const entries = useQuery({ queryKey: key, queryFn: ({ signal }) => readEnglishNotebook(courseId, signal) });
   const remove = useMutation({
     mutationFn: (id: string) => json(path(courseId) + "/" + encodeURIComponent(id), { method: "DELETE" }),
-    onSuccess: () => void query.invalidateQueries({ queryKey: englishNotebookKey }),
+    onSuccess: () => {
+      restoreFocus();
+      void query.invalidateQueries({ queryKey: key });
+    },
   });
-  const match = (text: string) => text.normalize("NFKC").toLowerCase().includes(term);
+  const match = (text: string) => text.normalize("NFKC").toLocaleLowerCase().includes(term);
   const visible = entries.data?.entries.filter(item => match(item.text) || item.sources.some(source =>
     [source.lessonTitle, source.courseTitle, source.note ?? ""].some(match)));
-  return <section className="notebook-chapter" aria-label="English notebook">
-    <h3>English notebook</h3>
-    {entries.isPending && <p role="status">Loading English notebook…</p>}
+  return <section className="language-notebook" aria-label="Saved language entries">
+    {entries.isPending && <p role="status">Loading notebook…</p>}
     {(entries.error || remove.error) && <p className="error-text" role="alert">{(entries.error || remove.error)?.message}</p>}
-    {visible?.length === 0 && <p className="notebook-empty">{term ? "No English entries match." : "Save an English word, phrase, sentence or pattern from any of your English lessons."}</p>}
-    <ul className="notebook-list">
-      {visible?.map(item => {
-        const refs = new Map<string, EnglishNotebookSource>();
-        item.sources.forEach(source => {
-          const key = JSON.stringify([source.courseId ?? source.courseTitle, source.lessonId ?? source.lessonTitle, source.blockId]);
-          if (!refs.has(key)) refs.set(key, source);
-        });
-        const [first, ...others] = [...refs.values()];
+    {visible?.length === 0 && <p className="notebook-empty">{term ? "No entries match your search." : "Select a word or phrase in a lesson to save it here."}</p>}
+    {Boolean(visible?.length) && <ul className="notebook-list language-notebook-list">
+      {visible?.slice(0, limit).map(item => {
+        const source = item.sources.find(source => source.courseId && source.lessonId);
         const note = item.sources.find(source => source.note)?.note;
         return <li key={item.id} data-category={item.kind === "word" ? "vocabulary" : "structure"}>
-          <div className="notebook-item-meta"><span className="notebook-chip">{labels[item.kind]}</span></div>
-          <strong dir="auto"><BidiText text={item.text} /></strong>
-          {note && <p className="notebook-source" dir="auto"><BidiText text={note} /></p>}
-          {item.evidence.includes("independent-writing") && <span className="notebook-source">Used in your writing</span>}
-          <div className="notebook-item-actions english-notebook-actions">
-            {first && <NotebookReference source={first} onOpen={onOpen} />}
-            <div className="notebook-item-tools"><button type="button" className="icon-button notebook-remove"
-              aria-label={`Remove ${item.text} from English notebook`} title="Remove from English notebook"
-              disabled={remove.isPending} onClick={() => remove.mutate(item.id)}><Trash2 size={16} aria-hidden="true" /></button></div>
+          <div className="language-notebook-copy">
+            <strong dir="auto"><BidiText text={item.text} /></strong>
+            <span className="language-notebook-kind">{labels[item.kind]}</span>
+            {note && <p className="notebook-source" dir="auto"><BidiText text={note} /></p>}
           </div>
-          {others.length > 0 && <details className="notebook-source"><summary>Other lesson sources</summary>
-            {others.map((source, index) => <div key={index}><NotebookReference source={source} onOpen={onOpen} /></div>)}</details>}
+          <div className="notebook-item-tools">
+            {source && onOpen && <button type="button" className="icon-button" title="Open source lesson"
+              aria-label={`Open source lesson for ${item.text}`} onClick={() => onOpen(source)}><ArrowUpRight size={18} aria-hidden="true" /></button>}
+            <button type="button" className="icon-button notebook-remove"
+              aria-label={`Remove ${item.text} from notebook`} title="Remove from notebook"
+              disabled={remove.isPending} onClick={() => remove.mutate(item.id)}><Trash2 size={17} aria-hidden="true" /></button>
+          </div>
         </li>;
       })}
-    </ul>
+    </ul>}
+    {visible && visible.length > limit && <button className="subtle-button language-notebook-more" type="button"
+      onClick={() => setLimit(count => count + pageSize)}>Show more saved entries</button>}
   </section>;
 }

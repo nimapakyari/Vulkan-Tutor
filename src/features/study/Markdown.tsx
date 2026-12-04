@@ -30,7 +30,7 @@ function GlossaryCell({ node, children, ...props }: React.ComponentProps<"td"> &
   const declared = node?.properties.dataGlossaryKind;
   const kind = declared === "pattern" || declared === "sentence" ? declared : inferEnglishNotebookKind(term);
   const note = typeof node?.properties.dataGlossaryNote === "string" ? node.properties.dataGlossaryNote : undefined;
-  const label = state === "saved" ? "Saved" : englishNotebook ? "Save to English notebook" : "Save";
+  const label = state === "saved" ? "Saved" : englishNotebook ? "Save to notebook" : "Save";
   const name = englishNotebook ? `${label}: ${term}` : `${label} ${term}`;
   return <td {...props} data-english-target={englishNotebook ? term : undefined} data-english-kind={englishNotebook ? kind : undefined}>
     <div className="glossary-cell"><span>{children}</span>

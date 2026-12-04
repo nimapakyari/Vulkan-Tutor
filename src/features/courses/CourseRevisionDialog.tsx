@@ -1,7 +1,7 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, PencilLine } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { courseRevisionApplySchema, maxRevisionLessons, type CourseRevisionProposal } from "../../../shared/contracts/course";
 import { json, post } from "../../app/apiClient";
 import type { Course, CourseView } from "../../types";
@@ -115,7 +115,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
   function close() { if (pending !== "apply") onClose(); }
 
   return <Dialog title="Revise course" className="course-revision-dialog" open={open} onClose={close} busy={pending === "apply"} footer={footer}>
-    <div className="revision-course-name"><PencilLine size={16} aria-hidden="true" /><bdi>{course.title}</bdi></div>
+    <p className="revision-subject" dir="auto"><BidiText text={course.title} /></p>
     {proposal ? <div className="revision-proposal">
       <h3 tabIndex={-1} ref={previewHeading}>Proposed changes</h3>
       {proposal.plan.title !== course.title && <p className="revision-title-change">New course title <bdi>{proposal.plan.title}</bdi></p>}

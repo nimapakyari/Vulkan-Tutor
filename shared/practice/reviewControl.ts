@@ -1,4 +1,5 @@
 export const reviewLabel = "Review my answer";
+export const focusedReviewLabel = "Review answer";
 
 export const reviewActionStyle = `
   html body button[data-ai-review]:is(:enabled,:disabled) {
@@ -11,6 +12,12 @@ export const reviewActionStyle = `
     clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%); }
   html body button[data-ai-review]:disabled {opacity:.55}
   html body button[data-ai-review]:enabled:hover {border-color:var(--focus)}
+  html[data-language-practice] body button[data-ai-review]:enabled {
+    border-color:var(--primary); background:var(--primary); color:var(--on-primary);
+  }
+  html[data-language-practice] body button[data-ai-review]:enabled:hover {
+    border-color:var(--primary-hover); background:var(--primary-hover);
+  }
   #scene-worked-action[data-completed] { display:none !important }
   .lab-extra-tools:has(button:not([hidden])) {display:block}
   .lab-extra-tools {display:none;color:var(--muted);font-size:.84rem}
@@ -24,6 +31,7 @@ export function installReviewControls(label: string) {
     for (const button of buttons) {
       button.dataset.aiReview = "";
       button.removeAttribute("data-any-primary");
+      if (button.id === "writing-review-check") continue;
       const normalize = () => {
         if (button.textContent !== label && !button.textContent?.startsWith("Reviewing")) button.textContent = label;
       };
@@ -45,7 +53,7 @@ export function installReviewControls(label: string) {
     }
     const hint = document.getElementById("lab-hint");
     const listen = document.getElementById("lab-listen");
-    if (hint && listen) {
+    if (hint && listen && hint.parentElement === listen.parentElement) {
       const tools = document.createElement("details");
       tools.className = "lab-extra-tools";
       const summary = document.createElement("summary");

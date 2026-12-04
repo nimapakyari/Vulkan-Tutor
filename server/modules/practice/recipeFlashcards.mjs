@@ -153,8 +153,8 @@ export function flashcards({ cards, termLanguage, meaningLanguage = "en" }) {
         </span>
       </button>
     </div>`,
-    controls: `<div class="deck-toolbar" role="group" aria-label="Flashcard controls">
-      <div class="deck-tools">${action("deck-listen", "Hear word", "listen")}${action("deck-mark", "Mark for review", "bookmark")}
+    controls: `<div class="deck-toolbar" data-deck-control-layout="review" role="group" aria-label="Flashcard controls">
+      <div class="deck-tools">${action("deck-listen", "Hear word", "listen")}${action("deck-mark", "Mark for review", "clock")}
       ${action("deck-review", "Review marked cards", "reset", true)}</div>
       <div class="deck-navigation">${action("deck-previous", "Previous card", "previous")}<span id="deck-progress">1 / ${cards.length}</span>
       ${action("deck-next", "Next card", "next")}</div>

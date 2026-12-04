@@ -126,17 +126,17 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
 
   if (!position) return null;
   const notebook = Boolean(onEnglishSave && !position.structured && position.text.length <= 280 &&
-    !/\n\s*\n/.test(position.text) && /[a-z]/i.test(position.text));
-  const inset = notebook ? Math.min(innerWidth / 2, 163) : position.structured ? 123 : 76;
+    !/\n\s*\n/.test(position.text) && /\p{L}/u.test(position.text));
+  const inset = position.structured ? 123 : 76;
 
   return createPortal(<div className="selection-bookmark glass-surface" role="group" aria-label="Save selected text"
     data-english-notebook={notebook || undefined}
     lang="en" dir="ltr" style={{ left: Math.min(innerWidth - inset, Math.max(inset, position.left)), top: position.top }}
     onPointerDown={(event) => event.preventDefault()}>
-    {onQuickSave && <button type="button" className="subtle-button" aria-label="Quick save selection"
+    {onQuickSave && !notebook && <button type="button" className="subtle-button" aria-label="Quick save selection"
       onClick={() => saveSelection(position, true)}><Bookmark size={16} />Save</button>}
-    {notebook && <button type="button" className="subtle-button english-notebook-save" onClick={() => saveSelection(position, false, true)}>
-      Save to English notebook</button>}
+    {notebook && <button type="button" className="icon-button" aria-label="Save to notebook" title="Save to notebook"
+      onClick={() => saveSelection(position, false, true)}><Bookmark size={17} aria-hidden="true" /></button>}
     {position.structured && <button type="button" className="subtle-button" onClick={() => {
       if (position.structured) saveSelection({ ...position, text: position.structured.markdown }, Boolean(onQuickSave));
     }}>{position.structured.label}</button>}

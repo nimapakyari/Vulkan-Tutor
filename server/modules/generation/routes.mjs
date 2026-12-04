@@ -11,7 +11,7 @@ import { explicitDocumentURLs } from "../sources/publicDocument.mjs";
 import { predecessorContext } from "./context.mjs";
 import { reviseCourse } from "./revisions.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
-import { applySubjectProfile, availableSubjectModules, courseSubjectOptions, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
+import { applySubjectProfile, availableSubjectModules, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
 
 const planBodyLimit = 192_000;
 
@@ -86,7 +86,8 @@ export async function generationRoutes({ request, response, url, store, registry
   const pathname = url.pathname;
   if (method === "GET" && pathname === "/api/providers") return sendJson(response, 200, await registry.listModels());
   if (method === "GET" && pathname === "/api/subject-modules") {
-    return sendJson(response, 200, { modules: availableSubjectModules().map(({ id, version }) => ({ id, version })) });
+    return sendJson(response, 200, { modules: availableSubjectModules().map(({ id, version }) => ({ id, version,
+      ...(focusedEnglishStudy({ id, version }) && { capabilities: { focusedStudy: true } }) })) });
   }
   if (method === "GET" && pathname === "/api/model-usage") return sendJson(response, 200, { usage: store.records.usage.summary() });
   if (method === "POST" && pathname === "/api/course-plans") return generatePlan({ request, response, registry, store, shutdownSignal });

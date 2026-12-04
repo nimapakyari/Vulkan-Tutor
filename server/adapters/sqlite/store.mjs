@@ -5,7 +5,10 @@ import { migrateStudyFeatures } from "./migrations.mjs";
 import { createSavedRepository, lessonVersion } from "./saved.mjs";
 import { createSourceRepository } from "./sources.mjs";
 import { createStudyRecords } from "./studyRecords.mjs";
+import { createEnglishStudyRepository } from "./englishStudy.mjs";
+import { englishAssessmentEvidence } from "../../modules/subjects/english/evidence.mjs";
 import { subjectModuleSchema, subjectModules } from "../../../shared/subjectModules/registry.ts";
+import { studyLanguageForCourse } from "../../../shared/contracts/englishNotebook.ts";
 import { activeInteractionModules } from "../../../shared/practice/interactionModules.ts";
 
 const skillKey = (value) => value.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, " ").trim();
@@ -79,6 +82,7 @@ export function createStore(path) {
   const saved = createSavedRepository(db);
   const sources = createSourceRepository(db);
   const records = createStudyRecords(db);
+  const englishStudy = createEnglishStudyRepository(db, courseId => studyLanguageForCourse(courseAt(courseId)));
   const courseColumns = "c.id, c.title, c.updated, c.goal, c.resume_lesson_id AS resumeLessonId, c.parent_course_id AS parentCourseId, " +
     "(SELECT json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subject') FROM course_builds o " +
     "WHERE o.course_id=c.id AND o.outline<>'' ORDER BY o.rowid LIMIT 1) AS subject, " +
@@ -113,6 +117,7 @@ export function createStore(path) {
     return { ...row, subjectModule: definition && enabled.has(definition.interactionModule) ? result.data : null };
   }
   const courseAt = (id) => decodeCourse(selectCourse.get(id, id));
+  const courses = () => listCourses.all().map(decodeCourse);
   const upsertCourse = db.prepare("INSERT INTO courses (id,title,updated,goal,resume_lesson_id) VALUES(?,?,?,?,?) " +
     "ON CONFLICT(id) DO UPDATE SET updated=max(updated,excluded.updated), " +
     "resume_lesson_id=CASE WHEN ? THEN coalesce(courses.resume_lesson_id,excluded.resume_lesson_id) ELSE excluded.resume_lesson_id END, " +
@@ -189,6 +194,13 @@ export function createStore(path) {
     const lessonNumbers = selection?.split(",").map(Number);
     return { ...details, activity: JSON.parse(artifact),
       ...(lessonNumbers && { lessonNumbers, startLesson: lessonNumbers[0], endLesson: lessonNumbers.at(-1) }) };
+  }
+
+  function focusedQuizScope(quiz) {
+    if (!quiz) return null;
+    const courseId = selectLesson.get(quiz.lessonId)?.courseId;
+    const lessonNumbers = quiz.lessonIds.map(id => lessonPosition.get(courseId, id, courseId).position).sort((a, b) => a - b);
+    return { ...quiz, lessonNumbers, startLesson: lessonNumbers[0], endLesson: lessonNumbers.at(-1) };
   }
 
   const questions = (lessonId, limit = -1) => selectQuestions.all(lessonId, limit).reverse();
@@ -375,13 +387,33 @@ export function createStore(path) {
         question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
       return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300), savedHeading: savedHeading ?? undefined };
     }),
-    builds, saved, sources, records, course: courseAt, courses: () => listCourses.all().map(decodeCourse), courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
+    builds, saved, sources, records, englishStudy: {
+      ...englishStudy,
+      quiz: (...args) => focusedQuizScope(englishStudy.quiz(...args)),
+      totals(language) {
+        const studyCourses = courses().filter(course => course.subjectModule && studyLanguageForCourse(course) === language);
+        const quiz = englishStudy.quizTotals(studyCourses.map(course => course.id));
+        return {
+          courses: studyCourses.length,
+          lessonsComplete: studyCourses.reduce((sum, course) => sum + course.completedLessonCount, 0),
+          lessonsTotal: studyCourses.reduce((sum, course) => sum + Math.max(course.lessonCount, course.buildTotal ?? 0), 0),
+          ...quiz,
+        };
+      },
+      recordEvidence(lesson, activity, report) {
+        if (process.env.ANY_ENGLISH_FOCUSED_STUDY === "0" || courseAt(lesson.courseId)?.subjectModule?.id !== "english") return false;
+        const evidence = englishAssessmentEvidence(lesson, activity, report);
+        return evidence ? englishStudy.recordEvidence(lesson, activity, evidence) : false;
+      },
+    },
+    course: courseAt, courses, courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
     quiz(courseId, lessonNumbers) {
       return decodeQuiz(lessonNumbers ? readQuizSelection.get(courseId, lessonNumbers.join(",")) :
         readLatestQuiz.get(courseId) ?? readQuiz.get(courseId));
     },
     quizForActivity(lessonId, activityId) {
-      return decodeQuiz(findQuizActivity.get(lessonId, activityId) ?? findLegacyQuizActivity.get(lessonId, activityId));
+      return focusedQuizScope(englishStudy.quizByActivity(lessonId, activityId)) ??
+        decodeQuiz(findQuizActivity.get(lessonId, activityId) ?? findLegacyQuizActivity.get(lessonId, activityId));
     },
     saveQuiz(lesson, activity, lessonNumbers, options, lessonIds) {
       db.exec("BEGIN IMMEDIATE");
@@ -390,9 +422,10 @@ export function createStore(path) {
         let written = false;
         if (selectLesson.get(lesson.id) && !scope?.includes(0)) {
           const artifact = JSON.stringify(activity);
-          written = (scope ? writeQuizSelection.run(lesson.courseId, lesson.id, artifact, scope.join(","), Date.now(),
-            options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
-            writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
+          if (options?.englishStudyPurpose && lessonIds?.length) written = englishStudy.saveQuiz(lesson, activity, options, lessonIds);
+          else written = (scope ? writeQuizSelection.run(lesson.courseId, lesson.id, artifact, scope.join(","), Date.now(),
+              options?.questionCount ?? null, options?.difficulty ?? null, options?.format ?? null, options?.instruction ?? null) :
+              writeQuiz.run(lesson.courseId, lesson.id, artifact)).changes > 0;
         }
         db.exec("COMMIT");
         return written;

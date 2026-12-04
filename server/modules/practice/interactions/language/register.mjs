@@ -69,7 +69,10 @@ function mountRegister({ intent, contexts, labels, language, exampleLang }) {
         prompt: [intent, context.person, context.relationship, context.cue].join(" · "), answer,
         rubric: labels.rubric, writing: { focus: "short", language, draftLanguage: exampleLang },
       });
-      if (answer === note.draft.trim()) note.feedback = response.feedback || labels.retry;
+      if (answer === note.draft.trim()) {
+        note.feedback = response.feedback || labels.retry;
+        if (response.feedback?.trim()) window.any.complete?.({ outcome: "reviewed" });
+      }
     } catch {
       if (answer === note.draft.trim()) note.feedback = labels.retry;
     } finally {

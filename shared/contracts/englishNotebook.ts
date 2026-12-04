@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { detectSubjectModule } from "../subjectModules/registry.ts";
+import { profileStudyLanguage } from "../subjectModules/studyLanguage.ts";
+export { studyLanguageName } from "../subjectModules/studyLanguage.ts";
 
 export const englishNotebookKinds = ["word", "phrase", "sentence", "pattern"] as const;
 export type EnglishNotebookKind = typeof englishNotebookKinds[number];
 
-const notebookText = z.string().trim().min(1).max(280).refine(text => /[a-z]/i.test(text));
+const notebookText = z.string().trim().min(1).max(280).refine(text => /\p{L}/u.test(text));
 const entry = z.object({ text: notebookText, kind: z.enum(englishNotebookKinds).optional(),
   blockId: z.string().max(100).optional() });
 const lessonId = z.string().min(1).max(200);
@@ -24,8 +26,8 @@ export type EnglishNotebookEntry = {
 
 const word = /^[\p{L}\p{M}]+(?:['\p{Pd}][\p{L}\p{M}]+)*$/u;
 
-export function normalizeEnglishNotebookText(text: string) {
-  return text.normalize("NFKC").replace(/[‘’]/g, "'").replace(/[‐‑]/g, "-").replace(/\s+/gu, " ").trim().toLowerCase();
+export function normalizeEnglishNotebookText(text: string, language = "en") {
+  return text.normalize("NFKC").replace(/[‘’]/g, "'").replace(/[‐‑]/g, "-").replace(/\s+/gu, " ").trim().toLocaleLowerCase(language);
 }
 
 export function inferEnglishNotebookKind(text: string): EnglishNotebookKind {
@@ -34,18 +36,33 @@ export function inferEnglishNotebookKind(text: string): EnglishNotebookKind {
   return /[.?!]["')\]]*$/u.test(clean) ? "sentence" : "phrase";
 }
 
-export function englishNotebookTextPresent(source: string, text: string) {
-  const normalized = normalizeEnglishNotebookText(source).replace(/[*_`~]/g, "");
-  const target = normalizeEnglishNotebookText(text).replace(/[*_`~]/g, "");
+const segmentationLanguages = new Set(["ja", "zh", "yue", "th", "lo", "km", "my"]);
+
+export function englishNotebookTextPresent(source: string, text: string, language = "en") {
+  const normalized = normalizeEnglishNotebookText(source, language).replace(/[*_`~]/g, "");
+  const target = normalizeEnglishNotebookText(text, language).replace(/[*_`~]/g, "");
   if (!target) return false;
+  if (segmentationLanguages.has(language)) return normalized.includes(target);
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const letter = "[\\p{L}\\p{M}\\p{N}]";
   return new RegExp(`(?<!${letter})(?<!${letter}['-])${escaped}(?!['-]?${letter})`, "u").test(normalized);
 }
 
-export function isEnglishNotebookCourse(course: { subject?: string | null; subjectModule?: { id: string } | null; title?: string; goal?: string } | null | undefined) {
-  if (course?.subjectModule) return course.subjectModule.id === "english";
+type StudyCourse = {
+  subject?: string | null;
+  subjectModule?: { id: string; targetLanguage?: string } | null;
+  title?: string;
+  goal?: string;
+};
+
+export function studyLanguageForCourse(course: StudyCourse | null | undefined) {
+  if (course?.subjectModule) return course.subjectModule.id === "english" ? profileStudyLanguage(course.subjectModule) : null;
   const topic = `${course?.title ?? ""} ${course?.goal ?? ""}`;
-  return course?.subject === "language" && /\b(?:english|ielts|toefl|esl|efl)\b|انگلیسی|آیلتس|ایلتس/iu.test(topic) &&
-    (detectSubjectModule(topic)?.id === "english" || /\b(?:toefl|esl|efl)\b/i.test(topic));
+  if (course?.subject !== "language") return null;
+  const detected = detectSubjectModule(topic);
+  return detected ? profileStudyLanguage(detected) : /\b(?:toefl|esl|efl)\b/iu.test(topic) ? "en" : null;
+}
+
+export function isEnglishNotebookCourse(course: StudyCourse | null | undefined) {
+  return studyLanguageForCourse(course) !== null;
 }

@@ -1,15 +1,17 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, CircleAlert } from "lucide-react";
-import { reviewLabel } from "../../../shared/practice/reviewControl";
+import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/reviewControl";
 import { lessonAnswerNumber, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
 import { OutputMuted } from "../../ui/WorkspaceSound";
+import { InteractionActions, InteractionCard, InteractionHeader } from "../practice/InteractionCard";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-type Work = { draft: string; turns?: unknown[]; checked?: boolean; firstReviewedDraft?: string };
+type Work = { draft: string; turns?: unknown[]; checked?: boolean; firstReviewedDraft?: string;
+  review?: { draft: string; answer: string } };
 type CaseResult = Pick<LessonCodeCase, "name" | "expected"> & { actual: string; passed: boolean };
 function readWork(key: string, starter: string, previousKey?: string): Work {
   try {
@@ -97,7 +99,10 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   </form>;
 }
 
-export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }: { onReview?: (prompt: string, draft: string, output: string) => Promise<void>; task: LessonTask; lessonId: string; slot: string; previousSlot?: string }) {
+export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false }: {
+  onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
+  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean;
+}) {
   const key = "lesson-work/" + lessonId + "/" + slot;
   const promptId = useId();
   const feedbackId = useId();
@@ -126,6 +131,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
   const enteredNumber = lessonAnswerNumber(work.draft);
   const correct = numeric && work.checked === true && enteredNumber === task.answer;
   const showReview = Boolean(onReview && !numeric && !task.choice && !task.cases);
+  const reviewed = inlineFeedback && work.review?.draft === work.draft && work.review.answer;
   const passed = caseResults.length > 0 && caseResults.every(result => result.passed);
   async function review() {
     if (!onReview || busy) return;
@@ -134,8 +140,11 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
     try {
       const results = output || caseResults.map(({ name, expected, actual }) =>
         name + " · expected " + expected + " · got " + actual).join("\n");
-      await onReview(task.prompt, work.draft, results);
-      if (rewrite) setWork(previous => ({ ...previous, firstReviewedDraft: previous.firstReviewedDraft ?? work.draft }));
+      const answer = await onReview(task.prompt, work.draft, results);
+      if (rewrite || inlineFeedback && answer) setWork(previous => ({ ...previous,
+        ...(rewrite && { firstReviewedDraft: previous.firstReviewedDraft ?? work.draft }),
+        ...(inlineFeedback && answer && { review: { draft: work.draft, answer } }),
+      }));
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
   }
@@ -172,17 +181,21 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
     setCaseResults([]);
     setError("");
   }
-  const textarea = <label><span className={rewrite ? "lesson-rewrite-label" : "scene-accessible-heading"}>{label}</span><textarea
+  const textarea = <label><span className={rewrite || inlineFeedback ? "lesson-rewrite-label" : "scene-accessible-heading"}>{label}</span><textarea
     aria-describedby={rewrite ? `${promptId} ${sourceId}${rewrite.pattern ? ` ${patternId}` : ""}` : undefined}
     dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
     spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
-  return <div className="lesson-task" dir="ltr" data-task-kind={task.kind}>
+  const title = numeric ? "Calculate the answer" : code ? "Code practice" : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
+    task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
+  return <InteractionCard variant={inlineFeedback ? "language" : "general"} className="lesson-task" dir="ltr" data-task-kind={task.kind}>
+    <InteractionHeader title={title}
+      status={reviewed ? <span className="english-activity-status" data-status="complete">Reviewed</span> : undefined} />
     <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction="ltr" /></div>
     {rewrite && <div className="lesson-rewrite-source">
       <blockquote id={sourceId} lang="en" dir="auto">{rewrite.source}</blockquote>
       {rewrite.pattern && <p id={patternId}><span>Pattern</span> <bdi lang="en">{rewrite.pattern}</bdi></p>}
     </div>}
-    {speaking && <VoiceAttempt />}
+    {speaking && !inlineFeedback && <VoiceAttempt />}
     {task.choice ? <LessonChoiceForm choice={task.choice} promptId={promptId} feedbackId={feedbackId}
       work={work} onSelect={changeDraft} onCheck={() => setWork(previous => ({ ...previous, checked: true }))} />
     : numeric ? <form className="lesson-number-task" onSubmit={event => {
@@ -208,14 +221,16 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
     {rewrite && firstVersion && <details className="lesson-rewrite-history">
       <summary>First reviewed version</summary><p dir="auto">{firstVersion}</p>
     </details>}
-    {(runnable && !passed || showReview) && <div className="lesson-task-actions">
+    {(runnable && !passed || showReview && !reviewed) && <InteractionActions>
       {runnable && !task.cases && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
         {running === "code" ? ("Running…") : ("Run code")}</button>}
       {task.cases && !passed && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
         {running === "cases" ? ("Testing…") : ("Run test cases")}</button>}
-      {showReview && <button type="button" data-ai-review disabled={!work.draft.trim() || busy}
-        onClick={() => void review()}>{busy ? "Reviewing…" : reviewLabel}</button>}
-    </div>}
+      {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
+        disabled={!work.draft.trim() || busy}
+        onClick={() => void review()}>{busy ? "Reviewing…" : inlineFeedback ? focusedReviewLabel : reviewLabel}</button>}
+    </InteractionActions>}
+    {reviewed && <div className="lesson-task-review" role="status"><LessonMarkdown body={reviewed} direction="ltr" /></div>}
     {output && <div className="task-output" role="status"><span>Output</span><pre dir="auto">{output}</pre></div>}
     {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
       {`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`}</strong>
@@ -227,5 +242,5 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview }
     </div>}
     {error && <p role="alert">{error}</p>}
     {storageError && <p role="status">Your browser could not save this draft.</p>}
-  </div>;
+  </InteractionCard>;
 }

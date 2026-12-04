@@ -27,17 +27,19 @@ function mountWord(examples) {
     buttons[current].setAttribute("aria-pressed", "true");
     figure.dataset.example = String(current);
     showMeaning();
-    if (animate && !motion.matches) panels[current].animate([
+    if (animate && !motion.matches && document.documentElement.dataset.practiceMotion !== "reduced") panels[current].animate([
       { opacity: 0.65, transform: "translateY(3px)" }, { opacity: 1, transform: "none" },
     ], { duration: 140, easing: "ease-out" });
   }
   buttons.forEach((button, index) => button.addEventListener("click", (event) => {
+    if (current !== index) window.any.complete?.({ outcome: "finished" });
     show(index, event.detail > 0);
     save();
   }));
   reveal.addEventListener("click", () => {
     revealed[current] = !revealed[current];
     showMeaning();
+    if (revealed[current]) window.any.complete?.({ outcome: "finished" });
     save();
   });
   if (saved?.current === 1 || saved === 1) show(1);
@@ -53,7 +55,7 @@ function highlight(line, term) {
 
 export function word({ lang, term, exampleLang, examples }) {
 
-  const direction = /^(?:ar|he|ur|ps|ckb)(?:-|$)/.test(exampleLang) ? "rtl" : "ltr";
+  const direction = /^(?:ar|fa|he|ur|ps|ckb)(?:-|$)/.test(exampleLang) ? "rtl" : "ltr";
   const check = (index) => ({ action: "click", control: "word-choice-" + index, verify: [
     { target: "word-examples", attribute: "data-example", expected: String(index) },
     { target: "word-reveal", attribute: "aria-expanded", expected: "false" },

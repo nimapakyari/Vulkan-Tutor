@@ -1,6 +1,7 @@
 import { exploreAffordanceFields, missingSceneAffordances, sceneAffordanceAuthoringDirections } from "../../../../shared/contracts/sceneAffordances.ts";
 import { sceneSpecSchema } from "../../../../shared/contracts/sceneSpec.ts";
 import { sceneAssetCatalog } from "../../../../shared/contracts/sceneAssets.ts";
+import { activityDesignGuidance } from "../../../../shared/practice/activityDesign.ts";
 import { compileSceneArtifact } from "./artifact.mjs";
 
 const maxSpecLength = 54_000;
@@ -177,6 +178,7 @@ Requested mode: ${intent.mode}. Experience: ${intent.experience}.
 Visual medium: ${intent.medium ?? "choose the clearest visual"}. Subject: ${JSON.stringify(intent.subject ?? lesson.title)}.
 ${intent.affordances ? `Required learner actions: ${JSON.stringify(intent.affordances)}. Implement every listed action.` : ""}
 Use the lesson objective and teaching context to choose the starting state, vocabulary and number of choices. Build around the planned action and its observable effect. For a first encounter make the important relationship obvious. For guided work expose the meaningful decision. For transfer let the learner test a deeper case or boundary where it belongs. Use prerequisites as known skills.
+${activityDesignGuidance}
 Build an exhibit around the specific concept. Combine primitives, paths, surfaces, symbols, and assets into a newly composed visual when the subject calls for it. Use recognizable form, useful labels, and meaningful scale, geometry, axes or motion. For a real artifact, preserve supported part placement, relative scale, and labels from the catalog or supplied sources. Label schematic or illustrative approximations in the description. Claim measured dimensions, exact values, or branded parts only when the evidence supports them. Show only the physical behavior provided by a stated model or source. An animation can illustrate a process. A correctness check for a real system needs a trusted behavior or known reference result. Use the approved asset IDs only where they depict the subject and omit unused assets.
 For measured, sample or category data, prefer data-chart. Give numeric positions and values, series names, units and optional category labels. The engine draws axes, marks and the legend. Use graph when an equation defines the curve. On a numeric point or line data-chart, use series.mark for observed points and a fitted line on the same axes. Use a named parameter in data values only if changing it represents an explicitly modeled scenario. Keep time and value axes consistent across compared series.
 For global geography, use a globe node in 3D. The renderer draws Earth's coastlines from Natural Earth. Provide meaningful places as parts with decimal latitude, longitude and an observation about each place. Use orbit when comparing different sides. Treat the world map as overview geometry. Leave the grid off unless coordinates are the subject.

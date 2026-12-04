@@ -4,6 +4,7 @@ import { buildLessonQuestionPrompt, readLessonAnswer } from "./tutorPrompts.mjs"
 import { findLessonTask } from "../../../shared/practice/lessonTasks.ts";
 import { hasLocalVoice, speech } from "../../voice.mjs";
 import { englishNotebookAvailable } from "../saved/routes.mjs";
+import { focusedEnglishStudy, subjectVocabulary } from "../subjects/index.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
 
@@ -51,6 +52,8 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       const recent = store.recentDiscussion(lesson.id);
       const topic = savedMaterial ? `${savedMaterial.heading} ${question}` : task?.prompt ?? question;
       const context = store.context(lesson.courseId, topic.slice(0, 1600), lesson.id);
+      const englishProfile = context?.course?.subjectModule;
+      const englishHistory = focusedEnglishStudy(englishProfile) ? subjectVocabulary(englishProfile, store, topic.slice(0, 1600)).practice : undefined;
       const attempt = exercise ? {
         intent: review ? "review" : "ask", type: task?.kind, codeLanguage: task?.language, task: task?.prompt ?? exercise.prompt,
         approvedCases: task?.cases,
@@ -61,7 +64,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
         })) : [],
       } : null;
       const latest = store.builds.latest(lesson.courseId);
-      const prompt = buildLessonQuestionPrompt(lesson, recent, question.trim(), context, store.courseOutline(lesson.courseId), attempt, savedMaterial);
+      const prompt = buildLessonQuestionPrompt(lesson, recent, question.trim(), context, store.courseOutline(lesson.courseId), attempt, savedMaterial, englishHistory);
       let lastUpdate = 0;
       const selection = registry.selectionFor(latest?.options, provider ?? latest?.provider);
       const raw = await registry.generate(selection, lane, prompt, (raw) => {

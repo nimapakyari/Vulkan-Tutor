@@ -86,21 +86,21 @@ function groupItems<Key>(items: SavedItem[], keyFor: (item: SavedItem) => Key) {
   return groups;
 }
 
-export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSource, onAsk, lang = "en" }: {
+export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSource, onAsk, language, lang = "en" }: {
   courseId: string; lessons: LessonSummary[]; onOpenLesson: (item: SavedItem) => void;
   onOpenEnglishSource?: (source: EnglishNotebookSource) => void;
+  language?: string;
   onAsk: (item: SavedItem) => void; lang?: Language;
 }) {
   const query = useQueryClient();
   const search = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState<Category | "all">("all");
+  const [filter, setFilter] = useState<Category | "all" | "notebook">(language ? "notebook" : "all");
   const [term, setTerm] = useState("");
   const [editing, setEditing] = useState<string>();
   const [archivedId, setArchivedId] = useState<string>();
   const entries = useQuery({
     queryKey: savedItemsKey(courseId), queryFn: ({ signal }) => readSavedItems(courseId, signal),
   });
-  const english = entries.data?.englishNotebook === true;
   const archive = useQuery({
     queryKey: ["saved-activity", courseId, archivedId],
     queryFn: ({ signal }) => json<{item: SavedItem; activity: Activity | null}>(path(courseId) + "/" + archivedId, { signal }),
@@ -131,7 +131,7 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
         onRepair={() => {}} />
     </Suspense>}
   </div>;
-  return <div className="notebook" lang={lang} dir="ltr">
+  return <div className="notebook" data-language-notebook={language || undefined} lang={lang} dir="ltr">
     <div className="notebook-tools">
       <div className="library-search notebook-search">
         <Search size={17} aria-hidden="true" /><input ref={search} type="search" dir="auto" aria-label={labels.search}
@@ -141,17 +141,19 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
         }}><X size={15} /></button>}
       </div>
       <div className="notebook-filter" role="group" aria-label="Saved items filter">
-        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{labels.all}</button>
+        {language ? <button type="button" aria-pressed={filter === "notebook"} onClick={() => setFilter("notebook")}>Vocabulary</button> :
+          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{labels.all}</button>}
         {categories.map((category) => <button key={category} type="button" aria-pressed={filter === category}
           onClick={() => setFilter(category)}>{labels.categories[category]}</button>)}
       </div>
     </div>
-    {entries.isPending && <p role="status">{labels.loading}</p>}
-    {entries.error && <p className="error-text" role="alert">{entries.error.message}</p>}
+    {entries.isPending && filter !== "notebook" && <p role="status">{labels.loading}</p>}
+    {entries.error && filter !== "notebook" && <p className="error-text" role="alert">{entries.error.message}</p>}
     {change.error && !editing && <p className="error-text" role="alert">{change.error.message}</p>}
-    {english && filter === "all" && <EnglishNotebook courseId={courseId} term={normalized} onOpen={onOpenEnglishSource} />}
-    {entries.data && !visible.length && (!english || filter !== "all") && <p className="notebook-empty" role="status"><Bookmark size={21} aria-hidden="true" />{entries.data.items.length ? labels.noMatch : labels.empty}</p>}
-    {[...grouped].map(([chapterId, chapterItems]) => <section key={chapterId ?? "lessons"} className="notebook-chapter">
+    {language && filter === "notebook" && <EnglishNotebook key={normalized} courseId={courseId} language={language} term={normalized}
+      onOpen={onOpenEnglishSource} restoreFocus={() => search.current?.focus({ preventScroll: true })} />}
+    {entries.data && !visible.length && filter !== "notebook" && <p className="notebook-empty" role="status"><Bookmark size={21} aria-hidden="true" />{entries.data.items.length ? labels.noMatch : labels.empty}</p>}
+    {filter !== "notebook" && [...grouped].map(([chapterId, chapterItems]) => <section key={chapterId ?? "lessons"} className="notebook-chapter">
       {showChapters && <h3 dir="auto"><BidiText text={lessonById.get(chapterItems[0].lessonId)?.chapter?.title ?? "Earlier lessons"} /></h3>}
       {[...groupItems(chapterItems, item => item.lessonId)].map(([lessonId, items]) => <section key={lessonId} className="notebook-lesson">
         <h4 dir="auto">{lessonById.has(lessonId) && <span>{lessonById.get(lessonId)?.number}</span>}

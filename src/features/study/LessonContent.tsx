@@ -44,14 +44,17 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references }: {
+  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
-  onReview?: (prompt: string, draft: string, output: string) => Promise<void>;
+  onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
   visualPractice?: readonly boolean[]; openingPractice?: number; references?: readonly Reference[];
+  renderFocusedLayout?: (reading: ReactNode, exercises: ReactNode[]) => ReactNode;
 }) {
+
+  const focusedIntro = Boolean(renderFocusedLayout);
 
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -63,7 +66,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         if (!isIntersecting || intersectionRatio < .6 || !(target instanceof HTMLElement)) continue;
         observer.unobserve(target);
         const { englishTarget: text, englishKind: kind } = target.dataset;
-        if (text && /[a-z]/i.test(text) && englishNotebookKinds.includes(kind as EnglishNotebookKind)) {
+        if (text && /\p{L}/u.test(text) && englishNotebookKinds.includes(kind as EnglishNotebookKind)) {
           entries.push({ text, kind: kind as EnglishNotebookKind,
             blockId: target.closest<HTMLElement>("[data-lesson-section]")?.dataset.lessonSection });
         }
@@ -95,8 +98,12 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       opening.splice(0, 1, { body: lead.body.slice(0, at) }, { practiceIndex: openingPractice },
         ...(remaining ? [{ body: remaining }] : []));
     }
-    const legacy = olderLessonTask(markdown, section.title || title);
-    return { ...section, layout, legacy };
+    const parts = focusedIntro ? layout.flatMap(part => part.columns?.flat() ?? part.flow ?? []) : [];
+    const usesActivityColumn = parts.some(part => "practiceIndex" in part);
+    const activityOnly = usesActivityColumn && parts.every(part => !("body" in part) ||
+      Boolean(section.title && /^#{2,3}[ \t]+[^\n]+$/.test(part.body.trim())));
+    const legacy = usesActivityColumn ? undefined : olderLessonTask(markdown, section.title || title);
+    return { ...section, layout, legacy, activityOnly };
   });
   const anchors = sections.flatMap(({ layout }) => layout.flatMap((part) =>
     part.columns?.flat() ?? part.flow ?? [])).filter((part) => "practiceIndex" in part);
@@ -140,6 +147,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   }) ?? [];
 
   const seenPrompts = new Map<string, number>();
+  const supplemental: ReactNode[] = [];
   const photo = references?.flatMap(reference => {
     const item = courseReferenceSchema.safeParse(reference);
     return item.success && item.data.image ? [item.data] : [];
@@ -150,9 +158,13 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
       if ("body" in part) {
-        lessonTaskParts(part.body).forEach((piece, n) => {
+        const fragments = lessonTaskParts(part.body);
+        const hasSupplemental = focusedIntro && fragments.some(fragment => "kind" in fragment);
+        fragments.forEach((piece, n) => {
           const slot = scope + "/" + index + "/" + n;
           if ("body" in piece) {
+            if (hasSupplemental &&
+                /^#{2,3}\s+(?:exercise|practice|your turn)\s*$/iu.test(piece.body.trim())) return;
             englishLessonParts(piece.body).forEach((part, blockIndex) => {
               const key = `${slot}/${blockIndex}`;
               if (!("body" in part)) {
@@ -168,7 +180,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
                   <ReferenceImage key={photo.url} reference={photo} />
                   <LessonMarkdown body={part.body.slice(marker.index + marker[0].length)} direction={direction} />
                 </Fragment>);
-              } else items.push(<LessonMarkdown key={key} body={part.body} direction={direction} />);
+              } else if (part.body.trim()) items.push(<LessonMarkdown key={key} body={part.body} direction={direction} />);
             });
             return;
           }
@@ -179,7 +191,9 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
           const occurrence = seenPrompts.get(signature) ?? 0;
           seenPrompts.set(signature, occurrence + 1);
           const stable = signature + "/" + occurrence;
-          items.push(<LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable} previousSlot={slot} task={piece} />);
+          const panel = <LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
+            previousSlot={slot} task={piece} inlineFeedback={focusedIntro} />;
+          (focusedIntro ? supplemental : items).push(panel);
         });
         continue;
       }
@@ -198,15 +212,15 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return items;
   }
 
-  return <LessonReferences value={references?.map(({ url }) => url) ?? []}><article className="lesson-copy lesson-layout"
-    data-two-column={primaryVisuals.size > 0 || undefined} dir={direction} ref={article}>
-    <LessonTarget key={`target:${lessonId}`} target={target} />
-    {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
-      {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">
-        <BidiText text={section.title} />
-      </a>)}
-    </nav>}
-    {sections.map((section, sectionIndex) => <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
+  const content = sections.map((section, sectionIndex) => {
+    if (section.activityOnly) return null;
+    const legacy = section.legacy && <details className="section-practice" key={section.id + "/practice"}>
+      <summary>Practise this section</summary>
+      <LessonTaskPanel onReview={onReview} lessonId={lessonId} slot={section.id + "/practice"} task={section.legacy}
+        inlineFeedback={focusedIntro} />
+    </details>;
+    if (focusedIntro && legacy) supplemental.push(legacy);
+    return <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
       <LessonGlossary value={onEnglishSave ? { englishNotebook: true,
         save: (text, _category, kind, note) => onEnglishSave({ lessonId, text, kind, note, blockId: section.id }) } :
         onQuickSave && { save: (excerpt) => onQuickSave({ lessonId, kind: "quote", excerpt, category: "note",
@@ -215,14 +229,25 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         <div key={partIndex} className="lesson-columns">
           {part.columns.map((column, index) => <div className="lesson-column" key={index}>{renderFlow(column, section.id + "/" + partIndex + "/" + index, section.id)}</div>)}
         </div> : <Fragment key={partIndex}>{renderFlow(part.flow, section.id + "/" + partIndex, section.id)}</Fragment>)}
-      {section.legacy && <details className="section-practice"><summary>Practise this section</summary>
-        <LessonTaskPanel onReview={onReview} key={lessonId + section.id} lessonId={lessonId} slot={section.id + "/practice"}
-          task={section.legacy} /></details>}
+      {!focusedIntro && legacy}
       </LessonGlossary>
       {!anchors.length && sectionIndex === 0 && renderPractice(null)}
-    </section>)}
+    </section>;
+  });
+  const articleNode = <article className="lesson-copy lesson-layout"
+    data-two-column={primaryVisuals.size > 0 || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
+    <LessonTarget key={`target:${lessonId}`} target={target} />
+    {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
+      {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">
+        <BidiText text={section.title} />
+      </a>)}
+    </nav>}
+    {content}
     {renderPractice(null, true)}
     {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave}
       onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
-  </article></LessonReferences>;
+  </article>;
+  return <LessonReferences value={references?.map(({ url }) => url) ?? []}>
+    {renderFocusedLayout ? renderFocusedLayout(articleNode, supplemental) : articleNode}
+  </LessonReferences>;
 }

@@ -1,0 +1,37 @@
+import { isActivityLibrary } from "./libraries.ts";
+
+export const activityDesign = {
+  version: 1,
+  slots: [
+    { field: "figure", region: "content", tag: "figure", marker: "data-any-figure" },
+    { field: "controls", region: "actions", tag: "div", marker: "data-any-controls" },
+    { field: "result", region: "feedback", tag: "output", marker: "data-any-result" },
+  ],
+} as const;
+
+export const activityDesignGuidance = [
+  "Vulkan owns the activity header, spacing, type, fields, buttons, and feedback regions. Use the activity title once. Keep heading text, labels and instructions short and specific, and put the explanation in the lesson.",
+  "Provide one main learner action with a visible result when the objective benefits from interaction. Keep only the controls needed to observe, practice or check that action. Use native recipe options for fields, feedback and keyboard behavior. Omit optional actions that add no value.",
+  "Use the diagram or scene palette to encode meaningful differences and preserve source colors. Supply no custom interface colors, card layout, markup, styles, or package names. Use only the capabilities listed for the chosen renderer.",
+].join(" ");
+
+type ActivityStage = Record<typeof activityDesign.slots[number]["field"], unknown> & { libraries?: unknown };
+
+// Renderer fragments supply content. The compiler supplies the one shared shell.
+const shellMarkup = /<\/?(?:html|head|body|main|style|script)\b|<[a-z][^<>]*\s(?:data-any-(?:scene|figure|controls|result)|data-activity-(?:design|region))(?=[\s=>/])/i;
+
+export function assertActivityDesignSlots(stage: ActivityStage, kind: string) {
+  for (const { field, region } of activityDesign.slots) {
+    const markup = stage[field];
+    if (typeof markup !== "string" || (field === "figure" && !markup.trim())) {
+      throw new Error(`The ${kind} renderer must supply a ${region} slot as markup.`);
+    }
+    if (shellMarkup.test(markup)) {
+      throw new Error(`The ${kind} renderer must keep the ${region} markup inside Vulkan's activity shell.`);
+    }
+  }
+  if (stage.libraries !== undefined &&
+      (!Array.isArray(stage.libraries) || !stage.libraries.every(isActivityLibrary))) {
+    throw new Error(`The ${kind} renderer must use registered activity libraries.`);
+  }
+}

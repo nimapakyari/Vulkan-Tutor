@@ -5,9 +5,11 @@ function mountMatch({ pairs }) {
   const board = get("match-board");
   const links = get("match-links");
   const controls = [...board.querySelectorAll("button")];
-  const done = new Set();
+  const saved = window.any.initialState;
+  const done = new Set(Array.isArray(saved?.done) ? saved.done.filter(index => Number.isInteger(index) && pairs[index]) : []);
   let selected = null;
   const result = text => { get("match-feedback").textContent = text; };
+  const save = () => window.any.saveState({ done: [...done], completed: done.size === pairs.length });
   function draw() {
     const box = board.getBoundingClientRect();
     links.setAttribute("viewBox", "0 0 " + box.width + " " + box.height);
@@ -44,16 +46,22 @@ function mountMatch({ pairs }) {
       result("");
     } else if (selected.dataset.index === button.dataset.index) {
       const index = Number(button.dataset.index);
+      window.any.check({ question: pairs[index].left, answer: pairs[index].right, expected: pairs[index].right });
       done.add(index);
+      if (done.size === pairs.length) window.any.complete?.({ outcome: "correct" });
       selected = null;
       status.dataset.tone = "success";
       result(pairs[index].reason);
       focus = controls.find(candidate => !done.has(Number(candidate.dataset.index))) ?? get("match-reset");
     } else {
+      const left = Number((selected.dataset.side === "left" ? selected : button).dataset.index);
+      const right = Number((selected.dataset.side === "right" ? selected : button).dataset.index);
+      window.any.check({ question: pairs[left].left, answer: pairs[right].right, expected: pairs[left].right });
       status.dataset.tone = "hint";
       result("Try a different match for " + selected.textContent.trim() + ".");
     }
     render();
+    save();
     focus?.focus({ preventScroll: true });
   }
   controls.forEach(button => { button.onclick = () => choose(button); });
@@ -63,18 +71,20 @@ function mountMatch({ pairs }) {
     result("");
     get("scene-result").removeAttribute("data-tone");
     render();
+    save();
     controls[0].focus();
   };
   new ResizeObserver(draw).observe(board);
   render();
 }
 
-export function matchLab({ prompt, pairs }) {
+export function matchLab({ prompt, pairs, exampleLang }) {
   const positions = pairs.map((_, index) => index);
   const right = positions.toReversed();
   if (right.length % 2) [right[0], right[(right.length - 1) / 2]] = [right[(right.length - 1) / 2], right[0]];
   const column = (side, order) => `<div class="match-column" role="group" aria-label="${side === "left" ? "Left items" : "Right items"}">${order.map(index =>
-    `<button id="match-${side}-${index}" type="button" aria-pressed="false" data-side="${side}" data-index="${index}">${html(pairs[index][side])}</button>`).join("")}</div>`;
+    `<button id="match-${side}-${index}" type="button" dir="auto"${side === "left" && exampleLang ? ' lang="' + html(exampleLang) + '"' : ""}
+      aria-pressed="false" data-side="${side}" data-index="${index}">${html(pairs[index][side])}</button>`).join("")}</div>`;
   return {
     figure: `<figcaption>${html(prompt)}</figcaption><div id="match-board" data-any-object>
       <svg id="match-links" aria-hidden="true"></svg>${column("left", positions)}${column("right", right)}
@@ -93,9 +103,9 @@ export function matchLab({ prompt, pairs }) {
   };
 }
 
-function mountGap({ rounds }) {
+function mountGap({ rounds, exampleLang }) {
   const get = id => document.getElementById(id);
-  const normalize = value => value.normalize("NFKC").trim().toLowerCase().replace(/[‘’]/gu, "'").replace(/\s+/gu, " ");
+  const normalize = value => value.normalize("NFKC").trim().toLocaleLowerCase(exampleLang).replace(/[‘’]/gu, "'").replace(/\s+/gu, " ");
   const field = get("gap-answer");
   const bank = get("gap-bank");
   const output = get("scene-result");
@@ -105,27 +115,49 @@ function mountGap({ rounds }) {
   const listen = get("gap-listen");
   const transcriptToggle = get("gap-transcript-toggle");
   const transcript = get("gap-transcript");
-  let index = 0;
+  const saved = window.any.initialState;
+  const entries = rounds.map((_, slot) => ({
+    answer: typeof saved?.entries?.[slot]?.answer === "string" ? saved.entries[slot].answer.slice(0, 100) : "",
+    checked: saved?.entries?.[slot]?.checked === true,
+    helped: saved?.entries?.[slot]?.helped === true,
+  }));
+  let index = Number.isInteger(saved?.index) && entries[saved.index] ? saved.index : 0;
+  const correctAt = (slot) => rounds[slot].accept.some(answer => normalize(answer) === normalize(entries[slot].answer));
+  const save = () => window.any.saveState({ index, entries, completed: entries.every((entry, slot) => entry.checked && correctAt(slot)) });
+  function feedback() {
+    const round = rounds[index];
+    const checked = entries[index].checked;
+    const correct = checked && correctAt(index);
+    if (checked) {
+      output.dataset.tone = correct ? "success" : "hint";
+      get("gap-feedback").textContent = correct ? round.reason : round.hint;
+      field.setAttribute("aria-invalid", String(!correct));
+    } else {
+      output.removeAttribute("data-tone");
+      get("gap-feedback").textContent = "";
+      field.removeAttribute("aria-invalid");
+    }
+    next.hidden = !correct || index + 1 === rounds.length;
+    restart.hidden = !correct || index + 1 !== rounds.length;
+    checkButton.hidden = correct;
+  }
   function render() {
     const round = rounds[index];
     get("gap-before").textContent = round.before ?? "";
     get("gap-after").textContent = round.after ?? "";
     get("gap-progress").textContent = (index + 1) + " / " + rounds.length;
-    field.value = "";
-    field.removeAttribute("aria-invalid");
+    get("gap-progress").hidden = rounds.length === 1;
+    field.value = entries[index].answer;
     listen.hidden = !round.audio;
     transcriptToggle.hidden = !round.audio;
     transcriptToggle.setAttribute("aria-expanded", "false");
     transcript.hidden = true;
     transcript.textContent = round.audio ?? "";
-    next.hidden = true;
-    restart.hidden = true;
-    checkButton.hidden = false;
-    output.removeAttribute("data-tone");
-    get("gap-feedback").textContent = "";
+    feedback();
     bank.replaceChildren(...(round.choices ?? []).map(choice => {
       const button = document.createElement("button");
       button.type = "button";
+      button.dir = "auto";
       button.textContent = choice;
       button.onclick = () => { field.value = choice; field.dispatchEvent(new Event("input")); field.focus(); };
       return button;
@@ -133,14 +165,21 @@ function mountGap({ rounds }) {
   }
   function check() {
     if (!field.value.trim()) { field.focus(); return; }
+    const entry = entries[index];
+    if (entry.checked && correctAt(index)) return;
     const round = rounds[index];
-    const correct = round.accept.some(answer => normalize(answer) === normalize(field.value));
-    output.dataset.tone = correct ? "success" : "hint";
-    get("gap-feedback").textContent = correct ? round.reason : round.hint;
-    field.setAttribute("aria-invalid", String(!correct));
-    next.hidden = !correct || index + 1 === rounds.length;
-    restart.hidden = !correct || index + 1 !== rounds.length;
-    checkButton.hidden = correct;
+    entry.answer = field.value;
+    entry.checked = true;
+    const correct = correctAt(index);
+    if (entry.helped) window.any.markHelp("hint");
+    window.any.answer({ question: `${round.before ?? ""} ___ ${round.after ?? ""}`.trim(), answer: entry.answer,
+      expected: round.accept.join(" / "), correct });
+    if (!correct) entry.helped = true;
+    if (entries.every(value => value.checked)) {
+      window.any.complete?.({ outcome: entries.every((_, slot) => correctAt(slot)) ? "correct" : "incorrect" });
+    }
+    feedback();
+    save();
     if (correct) (next.hidden ? restart : next).focus({ preventScroll: true });
   }
   checkButton.onclick = check;
@@ -150,30 +189,35 @@ function mountGap({ rounds }) {
     check();
   });
   field.addEventListener("input", () => {
-    field.removeAttribute("aria-invalid");
-    output.removeAttribute("data-tone");
-    get("gap-feedback").textContent = "";
-    next.hidden = true;
-    restart.hidden = true;
-    checkButton.hidden = false;
+    entries[index].answer = field.value;
+    entries[index].checked = false;
+    feedback();
+    save();
   });
   listen.onclick = () => {
     if (window.any.soundMuted()) {
       get("gap-feedback").textContent = "Enable sound to hear the sentence.";
       return;
     }
-    window.any.speak(rounds[index].audio, "en");
+    window.any.speak(rounds[index].audio, exampleLang);
   };
   transcriptToggle.onclick = () => {
     transcript.hidden = !transcript.hidden;
     transcriptToggle.setAttribute("aria-expanded", String(!transcript.hidden));
+    if (!transcript.hidden) { entries[index].helped = true; save(); }
   };
-  next.onclick = () => { index++; render(); field.focus(); };
-  restart.onclick = () => { index = 0; render(); field.focus(); };
+  next.onclick = () => { if (!entries[index + 1]) return; index++; render(); save(); field.focus(); };
+  restart.onclick = () => {
+    entries.forEach(entry => Object.assign(entry, { answer: "", checked: false, helped: false }));
+    index = 0;
+    render();
+    save();
+    field.focus();
+  };
   render();
 }
 
-export function gapLab({ prompt, rounds }) {
+export function gapLab({ prompt, rounds, exampleLang = "en" }) {
   return {
     figure: `<figcaption>${html(prompt)}</figcaption>
       <div class="gap-stage" data-any-object><div class="gap-top"><span id="gap-progress"></span>
@@ -181,10 +225,10 @@ export function gapLab({ prompt, rounds }) {
           ${actionButton("gap-listen", "Listen to the sentence", "listen", { hidden: true, iconOnly: true })}
           ${actionButton("gap-transcript-toggle", "Transcript", "transcript", { hidden: true })}
         </div></div>
-        <p id="gap-transcript" hidden></p>
-        <div class="gap-line"><span id="gap-before"></span> <input id="gap-answer" aria-label="Missing words" type="text"
+        <p id="gap-transcript" lang="${html(exampleLang)}" dir="auto" hidden></p>
+        <div class="gap-line" lang="${html(exampleLang)}" dir="auto"><span id="gap-before"></span> <input id="gap-answer" aria-label="Missing words" dir="auto" type="text" maxlength="100"
           autocapitalize="off" autocomplete="off" spellcheck="false"> <span id="gap-after"></span></div>
-        <div id="gap-bank" aria-label="Word bank"></div>
+        <div id="gap-bank" lang="${html(exampleLang)}" aria-label="Word bank"></div>
       </div>`,
     controls: '<div class="scene-actions scene-actions--end">' + actionButton("gap-check", "Check answer", "check", { primary: true }) +
       actionButton("gap-next", "Next sentence", "next", { primary: true, hidden: true }) +
@@ -192,7 +236,7 @@ export function gapLab({ prompt, rounds }) {
     result: '<span id="gap-feedback"></span>',
     style: drillStyle,
     mount: mountGap,
-    data: { rounds },
+    data: { rounds, exampleLang },
     steps: [
       { action: "input", control: "gap-answer", value: rounds[0].accept[0],
         verify: [{ target: "gap-answer", attribute: "value", expected: rounds[0].accept[0] }] },
@@ -218,9 +262,10 @@ const drillStyle = `
   .recipe .match-toolbar { justify-content:space-between; inline-size:100% }
   .recipe .gap-stage { display:grid; gap:var(--space-3); padding:var(--space-3); background:var(--stage); border-radius:var(--radius-control); min-inline-size:0 }
   .recipe .gap-top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2) }
+  .recipe .gap-top:not(:has(#gap-progress:not([hidden]),button:not([hidden]))) { display:none }
   .recipe .gap-line { font-size:clamp(1.02rem,2cqw,1.22rem); line-height:1.95; overflow-wrap:anywhere }
   .recipe #gap-answer { display:inline-block; inline-size:min(100%,13rem); min-block-size:var(--control-size); padding:.3rem .6rem; color:var(--ink);
-    background:var(--paper); border:1px solid var(--soft-line); border-block-end:2px solid var(--accent-line); border-radius:var(--radius-control);
+    background:var(--answer-surface); border:1px solid var(--soft-line); border-block-end:2px solid var(--accent-line); border-radius:var(--radius-control);
     font:inherit; line-height:1.2; margin:.1rem 0 }
   .recipe #gap-answer[aria-invalid=true] { border-color:var(--notice-line) }
   .recipe #gap-answer[aria-invalid=false] { border-color:var(--success-line) }

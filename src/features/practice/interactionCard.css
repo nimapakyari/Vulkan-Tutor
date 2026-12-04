@@ -1,0 +1,61 @@
+.interaction-card,
+.interaction-card:is(.inline-practice, .lesson-task) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--interaction-section-gap);
+  padding: var(--interaction-padding);
+  min-inline-size: 0;
+  inline-size: 100%;
+  container-type: inline-size;
+  border: 1px solid var(--interaction-outline);
+  border-radius: var(--radius-surface);
+  background: var(--interaction-surface);
+  color: var(--interaction-ink);
+}
+.interaction-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--interaction-row-gap);
+  min-inline-size: 0;
+}
+.interaction-header .interaction-title {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--interaction-ink);
+  font: 730 var(--interaction-title-size)/1.35 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.interaction-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  color: var(--interaction-muted);
+  font-size: var(--interaction-label-size);
+}
+.interaction-header-meta .practice-bookmark {
+  inline-size: var(--interaction-control-size);
+  min-block-size: var(--interaction-control-size);
+  color: var(--interaction-accent);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--interaction-radius);
+}
+.interaction-header-meta .practice-bookmark[data-saved] { background: var(--interaction-selection); }
+.interaction-header-meta .practice-bookmark[aria-disabled=true] { cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .interaction-header-meta .practice-bookmark:hover:not([aria-disabled=true]) { background: var(--interaction-selection); }
+}
+.interaction-count { color: var(--interaction-muted); font-weight: 720; font-variant-numeric: tabular-nums; }
+.interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--interaction-row-gap); }
+.interaction-actions > button { min-block-size: var(--interaction-control-size); }
+.interaction-card .activity-loading {
+  border-color: var(--interaction-outline);
+  background: var(--interaction-field);
+  font-size: var(--interaction-label-size);
+}

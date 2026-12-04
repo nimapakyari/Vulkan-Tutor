@@ -1,24 +1,32 @@
 import { readBody, sendJson } from "../../http/transport.mjs";
 import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
-import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe } from "../practice/recipe.mjs";
+import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe, tracksEnglishProgress } from "../practice/recipe.mjs";
+import { englishProgressAttribute } from "../../../shared/subjectModules/english/study.ts";
 import { supportsCompactScene } from "../../../shared/practice/composedProjection.mjs";
+import { activityDesign } from "../../../shared/practice/activityDesign.ts";
 import { recordCompletedEnglishLesson } from "../saved/englishLessonEvidence.mjs";
+import { focusedEnglishStudy } from "../subjects/index.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
+const activityDesignMarker = `data-activity-design="${activityDesign.version}"`;
 
 function publicView(view) {
   const lesson = view?.lesson;
   if (!lesson) return view;
   const { count, recipe, recipes } = lesson.scenePlan ?? {};
+  const focused = focusedEnglishStudy(view.course?.subjectModule);
   const activities = lesson.activities.map((stored, index) => {
     const activity = isVisualRecipe(stored.recipe?.kind) && !stored.recipe.visual
       ? { ...stored, recipe: { ...stored.recipe, visual: true } } : stored;
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
-    if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
+    if (!activity.html.includes(activityDesignMarker) ||
+        (focused && tracksEnglishProgress(source.kind) && !activity.html.includes(englishProgressAttribute)) ||
+        (source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
         (source.kind === "compose" && !activity.html.includes('data-compose-layout="in-context"')) ||
-        (source.kind === "language-lab" && !activity.html.includes('data-lab-layout="in-context"')) ||
+        (source.kind === "language-lab" && !activity.html.includes('data-lab-layout="card-header"')) ||
+        (source.kind === "flashcards" && !activity.html.includes('data-deck-control-layout="review"')) ||
         (source.kind === "writing" && !activity.html.includes('data-writing-layout="in-context"')) ||
         (hasFigurePanel(source.kind) && !activity.html.includes(figurePanelAttribute)) ||
         (source.kind === "composed-scene" && (!activity.html.includes('data-composition-layout="adaptive-controls"') ||

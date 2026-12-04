@@ -47,7 +47,7 @@ function mountReading({ items, labels }) {
     back.disabled = index === 0;
     next.disabled = index === items.length - 1;
   }
-  function save() { window.any.saveState({ index, entries }); }
+  function save() { window.any.saveState({ index, entries, completed: entries.every(entry => entry.checked) }); }
   function edit() { entries[index].checked = false; render(); save(); }
   function move(offset) {
     if (!entries[index + offset]) return;
@@ -81,7 +81,19 @@ function mountReading({ items, labels }) {
   });
   check.addEventListener("click", () => {
     if (check.getAttribute("aria-disabled") === "true") return;
-    entries[index].checked = true;
+    const item = items[index];
+    const entry = entries[index];
+    const correct = entry.verdict === item.verdict && entry.marks.length === item.evidence.length &&
+      item.evidence.every(id => entry.marks.includes(id));
+    window.any.answer({ question: item.claim, answer: JSON.stringify({ verdict: entry.verdict, marks: [...entry.marks].sort((a, b) => a - b) }),
+      expected: labels.verdicts[item.verdict], correct });
+    entry.checked = true;
+    if (entries.every(value => value.checked)) {
+      const supported = items.every(({ verdict, evidence }, slot) => verdict === entries[slot].verdict &&
+        evidence.length === entries[slot].marks.length && evidence.every(id => entries[slot].marks.includes(id)));
+      window.any.complete?.({ outcome: supported ? "correct" : "incorrect" });
+    }
+    if (!correct) window.any.markHelp("hint");
     render();
     save();
     result.focus({ preventScroll: true });
@@ -149,7 +161,7 @@ export function readingEvidence({ lang, passageLang, passage, items }) {
     figure: '<div class="reading-claim-row"><p id="reading-claim" class="reading-claim" lang="' + passageLang +
       '" dir="auto" tabindex="-1">' + html(first.claim) + '</p><bdi class="reading-step" id="reading-step" dir="ltr">1 / ' + items.length +
       '</bdi></div><p class="reading-instructions">' + labels.read + '</p><div id="reading-passage" data-any-object class="reading-passage" lang="' +
-      passageLang + '" dir="' + (/^(ar|ur|he)(?:-|$)/i.test(passageLang) ? "rtl" : "ltr") + '">' + paragraphs + '</div>',
+      passageLang + '" dir="' + (/^(ar|fa|he|ur|ps|ckb)(?:-|$)/i.test(passageLang) ? "rtl" : "ltr") + '">' + paragraphs + '</div>',
     controls: '<div class="reading-verdicts" id="reading-verdicts" role="group" aria-label="' + labels.group + '">' +
       Object.entries(labels.verdicts).map(([id, label]) => button(id, label, 'data-verdict="' + id + '" aria-pressed="false"')).join("") +
       '</div>' + button("check", labels.check, "data-any-primary disabled") + '<span class="reading-nav">' +

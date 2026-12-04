@@ -24,6 +24,7 @@ const actionPaths = {
   next: "M4 12h15m-6-6 6 6-6 6",
   previous: "M20 12H5m6-6-6 6 6 6",
   bookmark: "M6 4h12v17l-6-4-6 4z",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   send: "m3 4 18 8-18 8 4-8-4-8Zm4 8h14",
   play: "M8 5v14l11-7z",
   info: "M12 10.5v5m0-8v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",

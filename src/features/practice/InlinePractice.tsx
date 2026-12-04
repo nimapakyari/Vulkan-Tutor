@@ -1,5 +1,5 @@
 import { offlinePreview } from "../../app/offlinePreview";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Bookmark, BookmarkCheck, RotateCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { SaveItemInput } from "../../../shared/contracts/study";
@@ -7,20 +7,31 @@ import { inferEnglishNotebookKind, normalizeEnglishNotebookText, type EnglishNot
   type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 import type { useWorkspace } from "../../app/useWorkspace";
 import type { Lesson } from "../../types";
-import { BidiText } from "../study/BidiText";
+import { InteractionCard, InteractionHeader } from "./InteractionCard";
 import { readSavedItems, savedItemsKey } from "../saved/SavedPanel";
-import { englishNotebookKey, readEnglishNotebook } from "../saved/EnglishNotebook";
+import { englishNotebookQueryKey, readEnglishNotebook } from "../saved/EnglishNotebook";
+import type { EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
 import { ActivityFrame } from "./ActivityFrame";
 import { ActivityLoading } from "./ActivityLoading";
 import { getRelativityExample, RelativityScene, relativityTitle } from "./RelativityScene";
 
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
 
-export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onEnglishSave, onEnglishEncounter, onSpeak }: {
+export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onEnglishSave, onEnglishEncounter, onSpeak,
+  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion }: {
   lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
+  onStateChange?: (state: unknown) => void;
+  onComplete?: (outcome: EnglishActivityOutcome) => void;
+  status?: ReactNode;
+  language?: string;
+  initialState?: unknown;
+  initialStateUpdatedAt?: number;
+  inlineReview?: boolean;
+  timedLanguagePractice?: boolean;
+  motion?: boolean;
 }) {
   const activity = lesson.activities[index];
   const container = useRef<HTMLElement>(null);
@@ -63,9 +74,9 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const term = current?.term ?? (word ? activity.recipe?.term ??
     (activity.html.toLowerCase().includes(`<mark>${activity.title.toLowerCase()}</mark>`) ? activity.title : undefined) : undefined);
   const blockId = `activity-${index}`;
-  const notebookTerm = term && /[a-z]/i.test(term) ? term : undefined;
+  const notebookTerm = term && /\p{L}/u.test(term) ? term : undefined;
   const known = useQuery({
-    queryKey: englishNotebookKey, queryFn: ({ signal }) => readEnglishNotebook(lesson.courseId, signal),
+    queryKey: englishNotebookQueryKey(language), queryFn: ({ signal }) => readEnglishNotebook(lesson.courseId, signal),
     enabled: Boolean(onEnglishSave && notebookTerm && mounted), staleTime: 45_000,
     select: ({ entries }) => entries.some(item => normalizeEnglishNotebookText(item.text) === normalizeEnglishNotebookText(notebookTerm ?? "")),
   });
@@ -95,8 +106,10 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const example = getRelativityExample(activity.html);
   const title = example ? relativityTitle[example] : activity.title;
   const saveTerm = onEnglishSave ? notebookTerm : term;
+  const canBookmark = (onQuickSave || onEnglishSave) && Boolean(saveTerm) && mounted;
+  const labTurns = inlineReview && lab ? bookmarks?.length ?? 0 : 0;
   const savedHere = (onEnglishSave ? known.data : saved.data) === true;
-  const bookmarkLabel = savedHere ? "Saved" : onEnglishSave ? "Save to English notebook" : "Save note";
+  const bookmarkLabel = saving ? "Saving…" : savedHere ? "Saved" : onEnglishSave ? "Save to notebook" : "Save note";
   async function bookmark(value: string) {
     setSaving(true);
     try {
@@ -106,6 +119,11 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
         blockId, heading: value, excerpt: value, note: current?.note });
     } finally { setSaving(false); }
   }
+  const bookmarkButton = canBookmark && saveTerm && <button className="practice-bookmark icon-button" type="button"
+    aria-label={bookmarkLabel} title={bookmarkLabel} aria-disabled={savedHere || saving} data-saved={savedHere || undefined}
+    onClick={() => { if (!savedHere && !saving) void bookmark(saveTerm); }}>
+    {savedHere ? <BookmarkCheck size={17} aria-hidden="true" /> : <Bookmark size={17} aria-hidden="true" />}
+  </button>;
   const headingId = `inline-practice-${lesson.id}-${index}`;
   if (activity.validation?.keyCheck === "scene-build-incomplete") {
     const retryLabel = "Rebuild this visual";
@@ -124,14 +142,19 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
       </button>}
     </aside>;
   }
-  return <aside className="inline-practice" id={`${lesson.id}-activity-${index}`} tabIndex={-1}
-    dir="ltr" aria-labelledby={headingId} ref={container}
-    data-activity-kind={activity.scene ? "scene-engine" : activity.recipe?.kind} data-compact={compact || undefined} data-deferred={!mounted || undefined}>
-    {word ? <div className="inline-practice-heading"><h2 id={headingId} dir="auto"><BidiText text={title} /></h2></div> :
-      <h2 id={headingId} className="scene-accessible-heading" dir="auto"><BidiText text={title} /></h2>}
+  const attributes = {
+    className: "inline-practice", id: `${lesson.id}-activity-${index}`, tabIndex: -1,
+    dir: "ltr", "aria-labelledby": headingId, ref: container,
+    "data-activity-kind": activity.scene ? "scene-engine" : activity.recipe?.kind,
+    "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
+  };
+  const content = <>
+    <InteractionHeader title={title} titleId={headingId}
+      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
       {"Open activity"}</button> : example ? <RelativityScene example={example} /> :
-      <ActivityFrame lesson={lesson} index={index}
+      <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
+      initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion}
       onState={lab || deck ? (state) => {
         const next = state && typeof state === "object" && "index" in state ? state.index : 0;
         setTurnIndex(typeof next === "number" && Number.isInteger(next) && next >= 0 && next < (bookmarks?.length ?? 0) ? next : 0);
@@ -143,14 +166,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
         if (!actions.practice.busy) void actions.buildPractice(lesson,
           "Rebuild the practice and address this error: " + error, target, index);
       }} />}
-    {(onQuickSave || onEnglishSave) && saveTerm && mounted && <div className="inline-practice-actions">
-      <button className="practice-bookmark subtle-button" type="button"
-        aria-label={bookmarkLabel} title={saveTerm} aria-disabled={savedHere || saving}
-        onClick={() => { if (!savedHere && !saving) void bookmark(saveTerm); }}>
-        {savedHere ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
-        <span>{bookmarkLabel}</span>
-      </button>
-    </div>}
     {activity.validation?.state === "fallback" && <p className="practice-fallback">Reading practice</p>}
-  </aside>;
+  </>;
+  return inlineReview ? <aside {...attributes}>{content}</aside> : <InteractionCard as="aside" {...attributes}>{content}</InteractionCard>;
 }

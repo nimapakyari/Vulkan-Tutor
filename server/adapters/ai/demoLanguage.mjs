@@ -165,3 +165,52 @@ export function demoIeltsProduction(kind, lang) {
     ],
   };
 }
+const presentSimple = [
+  ["Describe a routine", "Use the present simple for a habit. *I take the train at seven* describes my usual day.",
+    "We", "dinner at seven on weekdays.", "eat", ["are eating", "eats"], "Use the base form with *we* to describe a routine."],
+  ["Add an ending for she", "With **he**, **she**, or **it**, an ordinary present-simple verb usually takes **-s**.",
+    "Nora", "her bike to work most mornings.", "rides", ["ride", "is ride"], "One named person takes *rides*."],
+  ["Use -es and -ies", "The spelling changes after some endings. *Watch* becomes *watches*. A consonant before **y** makes *study* become *studies*.",
+    "Her brother", "architecture every Tuesday.", "studies", ["studys", "study"], "Change the consonant plus *y* to *-ies*."],
+  ["Make a negative", "To say a routine does not happen, use **don't** or **doesn't** and then the base verb.",
+    "The café", "serve breakfast on Sundays.", "doesn't", ["don't", "isn't"], "The café is singular. *Doesn't* carries the present tense."],
+  ["Ask a yes-or-no question", "Start with **Do** or **Does**. Give the main verb its base form.",
+    "Does Ana", "the first train every day?", "take", ["takes", "taking"], "After *does*, the main verb is *take*."],
+  ["Ask for a detail", "Put the question word first: **where + does + subject + base verb**.",
+    "Where", "the airport bus leave from?", "does", ["do", "is"], "Use *does* for the singular subject *the airport bus*."],
+  ["Place a frequency word", "In an ordinary statement, **usually** goes before the main verb: *I usually walk*. With *be*, say *I am usually early*.",
+    "I", "take my lunch to work.", "usually", ["now", "yesterday"], "*Usually* tells how often the routine happens."],
+  ["Use be without do", "*Be* forms its own questions. Move **am**, **is**, or **are** before the subject.",
+    "Are they", "at the office on Mondays?", "usually", ["do", "does"], "*Are* already makes this the question. *Usually* adds frequency."],
+  ["Read a timetable", "The present simple can tell you when a scheduled event happens, including a future departure.",
+    "The bus", "at 8:20 tomorrow morning, according to the timetable.", "departs", ["depart", "is depart"], "The fixed schedule licenses *departs* for tomorrow."],
+  ["Check a new routine", "An interview answer can combine a routine and a follow-up question. Listen for which word carries the present tense.",
+    "What time does your shift", "on Fridays?", "start", ["starts", "starting"], "*Does* marks the question, so use the base form *start*."],
+];
+
+export function demoPresentSimple(index) {
+  const [name, explanation, before, after, key, wrong, reason] = presentSimple[index % presentSimple.length];
+  const title = index < presentSimple.length ? name : `${name} in a recap ${index + 1}`;
+  const choices = [...wrong];
+  choices.splice(index % 3, 0, key);
+  return { title, explanation, recipe: { v: 1, lang: "en", kind: "gap-lab", title,
+    prompt: "Complete the sentence in natural English.", rounds: [{ before, after, choices, accept: [key], reason,
+      hint: "Check the subject, the auxiliary, and what the sentence describes." }] } };
+}
+
+export function demoListening(index) {
+  const place = ["community garden", "repair café", "book exchange"][index % 3];
+  const [day, number, item] = [["Thursday", "six", "gloves"], ["Monday", "eight", "labels"],
+    ["Saturday", "five", "bags"]][index % 3];
+  const title = `Listen for the details at the ${place}`;
+  const script = `Thanks for signing up for the ${place}. We had planned to meet on Tuesday, but the first session is on ${day} instead. The bus drops you across the street. Meet at gate ${number}, and bring your own ${item}. You can leave coats inside the office.`;
+  return { v: 1, lang: "en", kind: "listening-set", title, context: `Listen to a volunteer coordinator explain changes to the first ${place} session.`,
+    audioLanguage: "en-GB", script, questions: [
+      { prompt: "What day is the first session?", choices: ["Tuesday", day, "Friday"], accept: [day],
+        evidence: `the first session is on ${day} instead.`, reason: "The coordinator replaces the original day." },
+      { prompt: "Which gate is the meeting point?", accept: [number, String([6, 8, 5][index % 3])],
+        evidence: `Meet at gate ${number}`, reason: "The gate number follows the instruction to meet." },
+      { prompt: "What should volunteers bring?", accept: [item], evidence: `bring your own ${item}.`,
+        reason: "Coats can stay in the office, but this item is requested." },
+    ] };
+}

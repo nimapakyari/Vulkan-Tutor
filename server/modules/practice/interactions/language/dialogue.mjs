@@ -11,13 +11,14 @@ function mountDialogue({ states }) {
     get("scene-line").textContent = state.line;
     const reply = get("scene-reply");
     reply.textContent = state.reply;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.practiceMotion !== "reduced") {
       replyAnimation?.cancel();
       replyAnimation = reply.animate([{ opacity: 0.55, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
         { duration: 150, easing: "ease-out" });
     }
     get("scene-result").textContent = state.note;
     current = index;
+    window.any.complete?.({ outcome: "finished" });
   }));
 }
 

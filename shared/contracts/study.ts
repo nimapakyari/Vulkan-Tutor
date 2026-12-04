@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { languageTagSchema } from "./language.ts";
 
 export const learnerNoteSchema = z.object({
   kind: z.enum(["goal", "preference", "difficulty"]),
@@ -42,7 +43,7 @@ export const maxCoachingAnswer = 5000;
 const writingFeedbackRequestSchema = z.object({
   focus: z.enum(["task1", "task2", "grammar", "short"]),
   language: z.literal("en"),
-  draftLanguage: z.literal("en"),
+  draftLanguage: languageTagSchema,
 });
 export const coachMessageSchema = z.object({
   prompt: z.string().trim().min(1).max(1200),

@@ -6,6 +6,8 @@ import { courseQuizRequestSchema, englishQuizCount, fullReadingPractice } from "
 import { buildCoachPrompt, readCoaching } from "./coach.mjs";
 import { quizOpenResponse, refreshCourseQuiz } from "./recipeCourseQuiz.mjs";
 import { compactStudyContext } from "../../../shared/model/learningContext.mjs";
+import { englishQuizPurpose } from "../../../shared/subjectModules/english/study.ts";
+import { focusedEnglishStudy, subjectVocabulary } from "../subjects/index.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
 const ordinal = (value) => typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
@@ -34,18 +36,30 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     if (!course) return sendJson(response, 404, { error: "This course is unavailable." });
     const input = method === "POST" ? await readBody(request) : {
       startLesson: url.searchParams.get("startLesson"), endLesson: url.searchParams.get("endLesson"),
-      lessonNumbers: url.searchParams.get("lessonNumbers"),
+      lessonNumbers: url.searchParams.get("lessonNumbers"), studyPurpose: url.searchParams.get("studyPurpose"),
     };
     const { replace, startLesson, endLesson, lessonNumbers } = input;
     const requested = lessonNumbers == null ? quizRange(startLesson, endLesson, course.lessonCount) : quizSelection(lessonNumbers, course.lessonCount);
     if (requested === null) return sendJson(response, 400, { error: "Choose at least one ready lesson." });
-    const saved = store.quiz(course.id, requested);
+    const purpose = input.studyPurpose == null ? undefined : englishQuizPurpose.safeParse(input.studyPurpose);
+    if (purpose && !focusedEnglishStudy(course.subjectModule)) return sendJson(response, 404, { error: "English study is unavailable for this course." });
+    if (purpose && (!purpose.success || !requested)) {
+      return sendJson(response, 400, { error: "Choose a lesson scope for English practice or a quiz." });
+    }
+    const view = method === "POST" || purpose ? store.courseView(course.id) : undefined;
+    const ordered = view?.lessons.toReversed() ?? [];
+    if (purpose && requested.some(number => !ordered[number - 1])) return sendJson(response, 400, { error: "Choose ready lessons for this quiz." });
+    const saved = purpose?.success ? store.englishStudy.quiz(course.id, requested.map(number => ordered[number - 1].id), purpose.data) :
+      store.quiz(course.id, requested);
     const existing = saved && { ...saved, activity: refreshCourseQuiz(saved.activity) };
     if (method === "GET") return sendJson(response, 200, { quiz: existing });
     const options = courseQuizRequestSchema.parse(input);
+    if (purpose?.success) options.englishStudyPurpose = purpose.data;
     const subject = course.subjectModule;
     if (subject?.id === "english" && !options.english) {
-      options.english = { skill: subject.skills?.[0] ?? (subject.track === "ielts-academic" ? "reading" : "mixed"), mode: "guided" };
+      const skill = subject.skills?.find(item => item !== "listening");
+      if (!skill && subject.skills?.includes("listening")) return sendJson(response, 409, { error: "Use the Listening exercises inside these lessons." });
+      options.english = { skill: skill ?? (subject.track === "ielts-academic" ? "reading" : "mixed"), mode: "guided" };
     }
     const savedSession = existing?.activity.quizSession;
     const session = options.english;
@@ -65,23 +79,26 @@ export async function practiceRoutes({ request, response, url, store, registry, 
       if (registry.selectionFor(latest?.options, latest?.provider).provider === "demo") {
         return sendJson(response, 409, { error: "Full Reading practice requires a connected model. Try shorter Reading practice in Demo." });
       }
+    } else if (session?.fullWriting) {
+      if (!focusedEnglishStudy(subject) || session.fullReading || subject.track !== "ielts-academic" || session.mode !== "timed" || session.skill !== "writing" || options.questionCount !== 2) {
+        return sendJson(response, 400, { error: "Full Academic Writing uses Task 1 and Task 2 in one 60-minute session." });
+      }
     } else if (session && (options.questionCount < englishQuizCount.min || options.questionCount > englishQuizCount.max)) {
       return sendJson(response, 400, { error: "Choose 3 to 10 questions for an English practice set." });
     }
     const sameSession = savedSession ? session?.skill === savedSession.skill && session.mode === savedSession.mode &&
-      session.fullReading === savedSession.fullReading && subject?.track === savedSession.track : !session;
+      session.fullReading === savedSession.fullReading && session.fullWriting === savedSession.fullWriting && subject?.track === savedSession.track : !session;
     const specified = ["questionCount", "difficulty", "format", "instruction", "english"].some((key) => input[key] !== undefined);
     if (existing && sameSession && replace !== true && (!specified ||
         (existing.questionCount === options.questionCount && existing.difficulty === options.difficulty &&
           (existing.format ?? defaultQuizOptions.format) === options.format && (existing.instruction || "") === (options.instruction || "")))) {
       return sendJson(response, 200, { quiz: existing });
     }
-    const view = store.courseView(course.id);
-    if (!view.lesson) return sendJson(response, 409, { error: "Finish a lesson before creating a course quiz." });
+    if (!view?.lesson) return sendJson(response, 409, { error: "Finish a lesson before creating a course quiz." });
     try {
-      const ordered = view.lessons.toReversed();
       const scope = requested ?? ordered.map((_, index) => index + 1);
       const selected = scope.map(number => ordered[number - 1]);
+      if (selected.some(item => !item)) return sendJson(response, 400, { error: "Choose ready lessons for this quiz." });
       const excerptLength = Math.min(3200, Math.floor(18_000 / selected.length));
       const lessons = selected.map(({ id, title, objective }, index) => ({
         number: scope[index], title, objective, excerpt: store.read(id)?.body.slice(0, excerptLength),
@@ -130,6 +147,9 @@ export async function practiceRoutes({ request, response, url, store, registry, 
       return sendJson(response, 400, { error: "Unable to save this answer." });
     }
     store.attempt(lessonId, found.courseId, found.activity.skill, { question, answer, expected, correct, help, misconception, activityId });
+    if (focusedEnglishStudy(store.course?.(found.courseId)?.subjectModule)) {
+      store.englishStudy.recordEvidence(store.read(lessonId), found.activity, { question, answer, correct, help, misconception });
+    }
     return sendJson(response, 200, { memory: store.memory(found.courseId), courseId: found.courseId });
   }
   if (method === "POST" && pathname === "/api/coach") {
@@ -154,6 +174,11 @@ export async function practiceRoutes({ request, response, url, store, registry, 
       const latest = store.builds.latest(found.courseId);
       const context = store.context(found.courseId, exercise, lessonId, activityIndex);
       const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId), exercise);
+      const englishProfile = store.course?.(found.courseId)?.subjectModule;
+      if (focusedEnglishStudy(englishProfile)) {
+        const learner = subjectVocabulary(englishProfile, store, exercise.slice(0, 1600));
+        if (learner.practice?.length) study.earlierEnglishAttempts = learner.practice;
+      }
       study.recentDiscussion = store.recentDiscussion(lessonId);
       const selection = registry.selectionFor(latest?.options, writing ? latest?.provider : provider ?? latest?.provider);
       const assessment = quizTask ? { ...quizTask, answer } : task1
@@ -172,6 +197,9 @@ export async function practiceRoutes({ request, response, url, store, registry, 
         skill: found.activity.skill, question: prompt.slice(0, 500), answer: answer.slice(0, 500),
         expected: rubric.slice(0, 500), correct: result.verdict === "met", activityId: found.activity.id,
       } : undefined);
+      if (focusedEnglishStudy(englishProfile)) {
+        store.englishStudy.recordEvidence(store.read(lessonId), found.activity, { question: exercise, answer, outcome: "reviewed", note: result.hint || result.feedback });
+      }
       return sendJson(response, 200, { result, turn, memory: store.memory(found.courseId), courseId: found.courseId });
     } catch (cause) {
       if (!signal.aborted) console.error("[Vulkan] coaching:", cause instanceof Error ? cause.name : "Error");

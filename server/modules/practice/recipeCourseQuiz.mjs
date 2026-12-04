@@ -1,4 +1,5 @@
 import { courseQuizSetSchema, fullReadingPractice, withinReadingLimit } from "../../../shared/contracts/courseQuiz.ts";
+import { profileStudyLanguage, studyLanguageName } from "../../../shared/subjectModules/studyLanguage.ts";
 import { chartVisual, html } from "./recipeVisuals.mjs";
 import { resolveQuizCalculations } from "./quizCalculations.mjs";
 
@@ -34,6 +35,8 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
   const draftingLimit = question => question.response ? extendedDraftLimit : draftLimit;
   const openResponse = question => question.response?.kind;
   const isTimed = session?.mode === "timed";
+  const editableReading = isTimed && session.skill === "reading";
+  const fullWriting = isTimed && session.fullWriting === true;
   const deferredResults = isTimed && (session.skill === "reading" || session.skill === "mixed");
   const clocks = Array.isArray(saved?.clocks) ? saved.clocks.slice(0, questions.length + 1).map(time =>
     Number.isSafeInteger(time) && time > 0 && time <= Date.now() ? time : null) : [];
@@ -53,7 +56,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     return key.map(position => question.options[position]).join(question.type === "order" ? " → " : " · ");
   };
   const normalize = (text) => text.normalize("NFKC").replace(/’/g, "'");
-  const initial = () => questions.map(() => ({ answer: "", picks: [], pairs: [], correct: null, reviewed: false }));
+  const initial = () => questions.map(() => ({ answer: "", picks: [], pairs: [], correct: null, reviewed: false, recorded: false }));
   let entries = questions.map((question, position) => {
     const value = saved?.entries?.[position];
     const answer = typeof value?.answer === "string" ? value.answer.slice(0, question.type === "explain" ? draftingLimit(question) : 120) : "";
@@ -63,21 +66,25 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       const match = value?.pairs?.[index];
       return Number.isInteger(match) && match >= 0 && match < question.pairs.length ? match : null;
     });
+    const finished = saved?.index === questions.length;
     return { answer: question.type === "choice" && !question.options.includes(answer) ? "" : answer,
-      picks, pairs, correct: question.type !== "explain" && typeof value?.correct === "boolean" ? value.correct : null,
+      picks, pairs, correct: (!editableReading || finished) && question.type !== "explain" && typeof value?.correct === "boolean" ? value.correct : null,
+      recorded: value?.recorded === true || (editableReading && typeof value?.correct === "boolean"),
       reviewed: question.type === "explain" && value?.reviewed === true && Boolean(answer.trim()) };
   });
   let index = Number.isInteger(saved?.index) && saved.index >= 0 && saved.index <= questions.length ? saved.index : 0;
   let reviewInFlight = false;
 
   function save() {
-    const summary = index === questions.length ? { correct: entries.filter(entry => entry.correct).length, total: gradable } : undefined;
-    const savedEntries = entries.map((entry, position) => position < index && questions[position].response ?
+    const summary = index === questions.length ? { correct: entries.filter(entry => entry.correct).length, total: gradable,
+      attempted: entries.filter(entry => entry.correct !== null || entry.reviewed).length } : undefined;
+    const savedEntries = entries.map((entry, position) => !fullWriting && position < index && questions[position].response ?
       { ...entry, answer: entry.answer.slice(0, 320) } : entry);
     window.any.saveState({ index, entries: savedEntries, clocks, summary });
   }
   function timing(question) {
     if (!isTimed || !question) return;
+    if (fullWriting) return { slot: 0, seconds: 3600, label: "Time left" };
     if (deferredResults) return { slot: 0,
       seconds: session.fullReading ? fullSeconds : questions.length * (session.skill === "reading" ? 90 : 60), label: "Time left" };
     const kind = openResponse(question);
@@ -92,9 +99,9 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     const finished = entries[index]?.correct !== null || entries[index]?.reviewed;
     const elapsed = rule && clocks[rule.slot] ? Math.floor((Date.now() - clocks[rule.slot]) / 1000) : 0;
     const remaining = rule ? Math.max(0, rule.seconds - elapsed) : 0;
-    timeEnded = Boolean(rule && clocks[rule.slot] && remaining === 0 && !rule.prep && (deferredResults || !finished));
+    timeEnded = Boolean(rule && clocks[rule.slot] && remaining === 0 && !rule.prep && (deferredResults || fullWriting || !finished));
     locked = Boolean(rule && !finished && (timeEnded || (!rule.prep && !clocks[rule.slot])));
-    timer.hidden = !rule || (finished && !deferredResults) || !clocks[rule.slot];
+    timer.hidden = !rule || (finished && !deferredResults && !fullWriting) || !clocks[rule.slot];
     start.hidden = !rule || Boolean(clocks[rule.slot]) || finished;
     start.textContent = rule?.prep ? "Start one-minute preparation" : "Start timer";
     const status = timeEnded ? "Time is up." : rule?.prep && clocks[rule.slot] && remaining === 0 ?
@@ -107,16 +114,16 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     if ((priorLock !== locked || priorEnd !== timeEnded) && entries[index]) {
       syncAnswers();
       if (timeEnded) {
-        next.textContent = deferredResults ? "Finish timed practice" : index === questions.length - 1 ? labels.finish : labels.next;
+        next.textContent = deferredResults || fullWriting ? "Finish timed practice" : index === questions.length - 1 ? labels.finish : labels.next;
         next.hidden = false;
       }
       updateNavigation();
     }
   }
   function updateNavigation() {
-    const running = Boolean(session?.fullReading && clocks[0] && !timeEnded && index < questions.length);
+    const running = Boolean((editableReading || fullWriting) && clocks[0] && !timeEnded && index < questions.length);
     back.hidden = !running || index <= 0;
-    skip.hidden = !running || entries[index].correct !== null;
+    skip.hidden = !running || entries[index].recorded || entries[index].reviewed;
     skip.textContent = index === questions.length - 1 ? "Finish with unanswered questions" : "Skip question";
   }
   start.addEventListener("click", () => {
@@ -132,6 +139,8 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     if (!reading) return "";
     if (reading.kind === "facts") return "Use evidence from the passage to decide whether the statement is true, false or not given.";
     if (reading.kind === "claims") return "Decide whether the statement agrees with the writer’s position.";
+    if (reading.kind === "matching-headings") return "Match the heading to the main idea. Use each heading once in this passage.";
+    if (reading.kind === "matching-information") return "Find the paragraph containing this detail. You may use a paragraph more than once.";
     if (reading.kind !== "completion") return "Choose one answer based on the passage.";
     return "Use no more than " + numerals.format(reading.words) + (reading.words === 1 ? " word" : " words") +
       (reading.number ? " and/or a number" : "") + " from the passage.";
@@ -141,7 +150,11 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     for (const [position, passage] of passages.entries()) passage.hidden = activePassage !== position + 1;
     stage.toggleAttribute("data-has-passage", Boolean(activePassage));
     get("passages").hidden = !activePassage;
-    for (const paragraph of evidenceParagraphs) paragraph.removeAttribute("data-quiz-evidence");
+    for (const paragraph of evidenceParagraphs) {
+      paragraph.removeAttribute("data-quiz-evidence");
+      paragraph.toggleAttribute("data-quiz-target", question?.reading?.kind === "matching-headings" &&
+        paragraph.dataset.passageParagraph === question.reading.paragraph && !paragraph.closest("[data-passage]")?.hidden);
+    }
     taskChart.hidden = openResponse(question ?? {}) !== "task1";
     const template = !taskChart.hidden && get("chart-" + index);
     taskChart.replaceChildren(...(template ? [template.content.cloneNode(true)] : []));
@@ -157,11 +170,15 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
   function syncAnswers() {
     const question = questions[index];
     const { answer, picks, correct, reviewed } = entries[index];
+    const headings = question.reading?.kind === "matching-headings";
+    const information = question.reading?.kind === "matching-information";
     answers.forEach((button, position) => {
       const value = question.options?.[position];
       button.hidden = value === undefined;
       if (value === undefined) return;
-      button.querySelector("bdi").textContent = value;
+      button.querySelector("span").textContent = headings ? ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"][position] :
+        information ? value : String.fromCharCode(65 + position);
+      button.querySelector("bdi").textContent = information ? "Paragraph " + value : value;
       button.setAttribute("aria-pressed", String(question.type === "choice" ? value === answer : picks.includes(position)));
       button.setAttribute("aria-disabled", String(correct !== null || locked));
       button.toggleAttribute("data-key", !deferredResults && correct !== null && (question.answer === position || question.answers?.includes(position)));
@@ -211,7 +228,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       paragraph.dataset.passageParagraph === question.reading?.paragraph && !paragraph.closest("[data-passage]")?.hidden);
     feedback.hidden = false;
     next.hidden = false;
-    ask.hidden = !explanation;
+    ask.hidden = !explanation || fullWriting;
   }
   function render() {
     const done = index === questions.length;
@@ -231,7 +248,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     if (done) {
       const correct = entries.filter((entry) => entry.correct).length;
       const reviewed = entries.filter((entry) => entry.reviewed).length;
-      const responseSummary = numerals.format(reviewed) + (reviewed === 1 ? " response reviewed" : " responses reviewed");
+      const responseSummary = numerals.format(reviewed) + (fullWriting ? " of 2 drafts submitted" : reviewed === 1 ? " response reviewed" : " responses reviewed");
       const unanswered = questions.filter((question, index) => question.type !== "explain" && entries[index].correct === null).length;
       get("score").textContent = gradable ? numerals.format(correct) + " / " + numerals.format(gradable) : responseSummary;
       get("reviewed").textContent = [gradable && reviewed ? responseSummary : "",
@@ -248,6 +265,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
         list.append(item);
       });
       get("missed-block").hidden = !list.childElementCount;
+      if (fullWriting) renderWritingReview();
       return;
     }
     const question = questions[index];
@@ -265,6 +283,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       match: "Choose one match for each item.",
     })[question.type] ?? "");
     get("choices").hidden = !question.options;
+    get("choices").dataset.readingFamily = question.reading?.kind ?? "";
     const numeric = question.type === "numeric";
     const short = question.type === "fill" || numeric;
     const explain = question.type === "explain";
@@ -286,26 +305,82 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     draft.placeholder = question.response ? "Write your response" : "Explain how you reached your answer.";
     get("length").hidden = !["task1", "task2"].includes(openResponse(question));
     updateLength();
-    check.textContent = question.type === "explain" ? "Review response" : deferredResults ? "Record answer" : labels.check;
+    check.textContent = fullWriting ? "Record draft" : question.type === "explain" ? "Review response" : deferredResults ? "Record answer" : labels.check;
     next.textContent = index === questions.length - 1 ? labels.finish : labels.next;
     syncAnswers();
     renderPairs(question, entry);
-    if (entry.correct !== null || entry.reviewed) showFeedback(question, entry);
+    if (entry.correct !== null || (entry.reviewed && !fullWriting)) showFeedback(question, entry);
+    if ((editableReading || fullWriting) && entry.recorded) showRecorded();
     if (timeEnded) {
       next.hidden = false;
-      if (deferredResults) next.textContent = "Finish timed practice";
+      if (deferredResults || fullWriting) next.textContent = "Finish timed practice";
     }
+  }
+  function renderWritingReview() {
+    const root = get("writing-review");
+    root.replaceChildren();
+    for (const [position, entry] of entries.entries()) {
+      const answer = entry.answer.trim();
+      if (!answer) continue;
+      const question = questions[position];
+      const task = "Task " + (position + 1);
+      const block = document.createElement("section");
+      const heading = document.createElement("h3");
+      heading.textContent = task;
+      const draftCopy = document.createElement("p");
+      draftCopy.textContent = answer;
+      const response = document.createElement("p");
+      response.setAttribute("role", "status");
+      const review = document.createElement("button");
+      review.type = "button";
+      review.dataset.aiReview = "";
+      review.textContent = "Review " + task;
+      review.addEventListener("click", async () => {
+        if (reviewInFlight) return;
+        reviewInFlight = true;
+        review.disabled = true;
+        response.textContent = "Reviewing this draft…";
+        try {
+          const result = await window.any.coach({ prompt: question.prompt, answer, rubric: question.criteria });
+          response.textContent = [result.feedback, result.hint, ...(result.edits ?? []).map(edit =>
+            edit.original + " → " + edit.revision + ". " + edit.reason)].filter(Boolean).join("\n\n");
+        } catch {
+          response.textContent = "Feedback is unavailable. Try again.";
+          review.disabled = false;
+        } finally { reviewInFlight = false; }
+      });
+      block.append(heading, draftCopy, review, response);
+      root.append(block);
+    }
+  }
+  function showRecorded() {
+    feedback.dataset.result = "reviewed";
+    get("outcome").textContent = fullWriting ? "Draft saved" : "Answer saved";
+    for (const id of ["key", "reason", "evidence"]) get(id).textContent = "";
+    get("evidence").hidden = true;
+    ask.hidden = true;
+    feedback.hidden = false;
+    next.hidden = false;
+  }
+  function reopenRecorded(entry) {
+    if ((!editableReading && !fullWriting) || !entry.recorded) return;
+    entry.recorded = false;
+    feedback.hidden = true;
+    next.hidden = true;
+    updateNavigation();
   }
   answers.forEach((button, position) => button.addEventListener("click", () => {
     const entry = entries[index];
     const question = questions[index];
     if (!entry || locked || entry.correct !== null || !question.options?.[position]) return;
+    reopenRecorded(entry);
     if (question.type === "choice") entry.answer = question.options[position];
     else entry.picks = entry.picks.includes(position) ? entry.picks.filter(value => value !== position) : [...entry.picks, position];
     syncAnswers();
     save();
   }));
   field.addEventListener("input", () => {
+    reopenRecorded(entries[index]);
     entries[index].answer = field.value;
     field.removeAttribute("aria-invalid");
     save();
@@ -315,6 +390,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     get("length").textContent = numerals.format(count) + (count === 1 ? " word" : " words");
   }
   draft.addEventListener("input", () => {
+    reopenRecorded(entries[index]);
     entries[index].answer = draft.value;
     draft.removeAttribute("aria-invalid");
     coachFeedback.textContent = "";
@@ -365,6 +441,14 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
         question.type === "fill" || question.type === "numeric" ? field : null);
       return;
     }
+    if (editableReading || fullWriting) {
+      entry.recorded = true;
+      showRecorded();
+      next.focus({ preventScroll: true });
+      updateNavigation();
+      save();
+      return;
+    }
     if (question.type === "explain") {
       entry.reviewed = true;
       draft.removeAttribute("aria-invalid");
@@ -413,12 +497,24 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     save();
   });
   function goTo(position) {
+    if (position === questions.length && editableReading) {
+      const exact = text => normalize(text).trim().toLowerCase().replace(/\s+/gu, " ");
+      entries.forEach((entry, i) => {
+        if (!entry.answer.trim()) return;
+        const question = questions[i];
+        entry.correct = (question.type !== "fill" || fitsReadingLimit(entry.answer, question.reading)) &&
+          (question.accepted ?? [accepted(question)]).some(value => exact(value) === exact(entry.answer));
+      });
+    }
+    if (position === questions.length && fullWriting) {
+      for (const entry of entries) entry.reviewed = Boolean(entry.answer.trim());
+    }
     index = position;
     render();
     (index === questions.length ? get("score") : prompt).focus({ preventScroll: true });
     save();
   }
-  next.addEventListener("click", () => goTo(timeEnded && deferredResults ? questions.length : index + 1));
+  next.addEventListener("click", () => goTo(timeEnded && (deferredResults || fullWriting) ? questions.length : index + 1));
   back.addEventListener("click", () => { if (!back.hidden) goTo(index - 1); });
   skip.addEventListener("click", () => { if (!skip.hidden) goTo(index + 1); });
   get("restart").addEventListener("click", () => {
@@ -489,6 +585,9 @@ const style = `
     flex:none; min-inline-size:1.65rem; text-align:center; border-radius:var(--radius-small); padding:var(--space-1);
     color:var(--muted); background:var(--disabled-fill); font-size:.75rem;
   }
+  .quiz-run #quiz-body .quiz-choice-bank[data-reading-family=matching-headings] { grid-template-columns:minmax(0,1fr); }
+  .quiz-run #quiz-body .quiz-choice-bank[data-reading-family=matching-information] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .quiz-run .quiz-passage [data-quiz-target] strong { color:var(--primary); background:var(--accent); border-radius:var(--radius-small); padding-inline:var(--space-1); }
   .quiz-run .quiz-choice-bank button[aria-pressed=true] { border-color:var(--accent-line); background:var(--accent); color:var(--on-accent); }
   .quiz-run .quiz-choice-bank button[data-key] { border-color:var(--success-line); background:var(--success-fill); color:var(--success-ink); }
   .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) { border-color:var(--notice-line); }
@@ -526,9 +625,9 @@ const style = `
 
 export function compileCourseQuiz({ questions: authored, lang, passage, passages, session }) {
   const questions = resolveQuizCalculations(authored);
-  const track = session?.track === "ielts-academic" ? "IELTS" : "English";
+  const track = session?.track === "ielts-academic" ? "IELTS" : studyLanguageName(profileStudyLanguage(session));
   const title = session?.fullReading ? "Full Academic Reading practice" : session ? {
-    reading: track + " reading practice", writing: track + " writing practice", speaking: "Typed speaking practice", mixed: "English practice",
+    reading: track + " reading practice", writing: track + " writing practice", speaking: "Typed speaking practice", mixed: track + " practice",
   }[session.skill] : "Course quiz";
   const labels = {
     title, position: "Question {n} of {total}", check: "Check answer", next: "Next question", finish: "See results", complete: "Quiz complete",
@@ -553,7 +652,8 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   const start = timedStart ? [{ action: "click", control: "quiz-start", verify: [verify("timer", "active", "data-status")] }] : [];
   const steps = [...start, ...choose, { action: "click", control: "quiz-check", verify: [verify("feedback", result, "data-result")] },
     { action: "click", control: "quiz-next", verify: [questions.length > 1 ? verify("question", questions[1].prompt) : verify("position", labels.complete)] }];
-  const options = Array.from({ length: 5 }, (_, index) => `<button type="button" id="quiz-choice-${index}" aria-pressed="false"><span aria-hidden="true">${"ABCDE"[index]}</span><bdi></bdi></button>`).join("");
+  const choiceCount = Math.max(5, ...questions.map(question => question.options?.length ?? 0));
+  const options = Array.from({ length: choiceCount }, (_, index) => `<button type="button" id="quiz-choice-${index}" aria-pressed="false" hidden><span aria-hidden="true"></span><bdi></bdi></button>`).join("");
   const data = JSON.stringify({ questions, labels, lang, draftLimit, extendedDraftLimit, session, fullSeconds: fullReadingPractice.seconds }).replaceAll("<", "\\u003c");
   const readingHtml = (passages ?? (passage ? [passage] : [])).map((text, index) => {
     const label = `quiz-passage-title-${index}`;
@@ -567,7 +667,7 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   const quizRubrics = session ? authored.filter(question => question.type === "explain")
     .map(({ prompt, criteria, response }) => ({ prompt, criteria, response })) : undefined;
   return { title: labels.title, skill: labels.title, recipe: { kind: "quiz", version: 1 }, interaction: { steps }, ...(session && { quizSession: session, quizRubrics }),
-    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" data-vulkan-quiz="4" lang="${lang}" dir="ltr"><style>${style}</style>
+    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" data-vulkan-quiz="5" lang="${lang}" dir="ltr"><style>${style}</style>
 <form class="quiz-run" id="quiz-form"><div class="quiz-top"><p id="quiz-position" aria-live="polite"></p>
 <div class="quiz-timing"><span id="quiz-timer" role="timer" hidden></span><button type="button" id="quiz-start" hidden>Start timer</button></div></div>
 <div id="quiz-progress" aria-hidden="true"></div><p id="quiz-timer-notice" role="status"></p>
@@ -580,7 +680,7 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   dir="auto" maxlength="120" placeholder="${labels.fill}" autocomplete="off"><span id="quiz-unit"></span></div>
 <div id="quiz-explain" hidden><textarea id="quiz-draft" dir="auto" rows="3" maxlength="${draftLimit}" placeholder="Explain how you reached your answer."></textarea><p id="quiz-length" hidden></p></div></div></div>
 <output id="quiz-feedback" tabindex="-1" aria-live="polite" hidden><span id="quiz-outcome"></span><strong id="quiz-key" dir="auto"></strong><p id="quiz-reason"></p><p id="quiz-evidence" hidden></p><p id="quiz-coach-feedback"></p></output>
-<div id="quiz-summary" hidden><strong id="quiz-score" tabindex="-1" dir="ltr"></strong><p id="quiz-reviewed"></p><div id="quiz-missed-block"><p>${labels.missed}</p><ul id="quiz-missed"></ul></div>
+<div id="quiz-summary" hidden><strong id="quiz-score" tabindex="-1" dir="ltr"></strong><p id="quiz-reviewed"></p><div id="quiz-missed-block"><p>${labels.missed}</p><ul id="quiz-missed"></ul></div><div id="quiz-writing-review"></div>
 <button id="quiz-restart" type="button">${labels.restart}</button></div>
 <div class="quiz-run-actions"><button type="button" id="quiz-back" hidden>Previous question</button><button type="submit" id="quiz-check" class="quiz-primary">${labels.check}</button><button type="button" id="quiz-next" class="quiz-primary" hidden>${labels.next}</button><button type="button" id="quiz-skip" hidden>Skip question</button><button type="button" id="quiz-ask" hidden>Ask Vulcan for feedback</button></div>
 </form><script>(${mountQuiz.toString()})(${data},${fitsReadingLimitSource()});</script></main>`,
@@ -594,13 +694,21 @@ export function quizOpenResponse(activity, prompt) {
   if (!question) return;
   if (question.response?.kind === "typed-speaking") return { prompt, rubric: question.criteria, typedSpeaking: question.response };
   const focus = ["task1", "task2"].includes(question.response?.kind) ? question.response.kind : "short";
-  return { prompt, rubric: question.criteria, writing: { focus, language: "en", draftLanguage: "en" },
+  return { prompt, rubric: question.criteria, writing: { focus, language: "en", draftLanguage: profileStudyLanguage(activity.quizSession) },
     ...(question.response?.chart && { chart: question.response.chart }) };
 }
 
 export function refreshCourseQuiz(activity) {
   const source = activity?.html;
-  if (typeof source !== "string" || !source.includes('data-scene-kind="course-quiz"') || /data-vulkan-quiz="[34]"/.test(source)) return activity;
+  if (typeof source !== "string" || !source.includes('data-scene-kind="course-quiz"') || /data-vulkan-quiz="[35]"/.test(source)) return activity;
+  if (source.includes('data-vulkan-quiz="4"')) {
+    if (activity.quizSession?.skill !== "reading" || activity.quizSession.mode !== "timed") return activity;
+    const script = source.lastIndexOf("</form><script>");
+    const data = /\n\}\)\((\{[^\n]*\}),function withinReadingLimit[\s\S]*?\);<\/script>\s*<\/main>\s*$/.exec(source)?.[1];
+    if (!data || script < 0) return activity;
+    return { ...activity, html: source.slice(0, script).replace('data-vulkan-quiz="4"', 'data-vulkan-quiz="5"') +
+      `</form><script>(${mountQuiz.toString()})(${data},${fitsReadingLimitSource()});</script></main>` };
+  }
   const payload = /\n\}\)\((\{[^\n]*\})\);<\/script>\s*<\/main>\s*$/.exec(source)?.[1];
   if (!payload) return activity;
   try {

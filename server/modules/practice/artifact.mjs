@@ -2,6 +2,7 @@ import { learningInteractionSchema, practiceVerificationSchema } from "../../../
 import { parseFragment } from "parse5";
 import { parse } from "acorn";
 import { isActivityLibrary } from "../../../shared/practice/libraries.ts";
+import { activityDesign } from "../../../shared/practice/activityDesign.ts";
 import { getLessonMedia } from "../../../shared/contracts/lessonMedia.ts";
 
 const activityMarker = /^:::activity[ \t]+([^\n]+)\n/gm;
@@ -69,12 +70,16 @@ export function checkTeachingScene(activity) {
   collectRoots(parseFragment(activity.html));
   if (roots.length !== 1 || roots[0].tagName !== "main") throw new Error("Use one main element marked data-any-scene.");
   const root = roots[0];
-  const role = (name) => root.childNodes.filter((node) => node.attrs?.some((attribute) => attribute.name === name));
-  const figures = role("data-any-figure");
-  const controls = role("data-any-controls");
-  const results = role("data-any-result");
-  if (figures.length !== 1 || figures[0].tagName !== "figure" || controls.length !== 1 ||
-      results.length !== 1 || results[0].tagName !== "output") {
+  const slots = activityDesign.slots.map(({ marker }) => root.childNodes
+    .filter((node) => node.attrs?.some((attribute) => attribute.name === marker)));
+  const [figures, controls, results] = slots;
+  const ownShell = root.attrs.some(({ name, value }) => name === "data-activity-design" && value === String(activityDesign.version));
+  const invalidSlot = ({ tag, region }, index) => {
+    const [node] = slots[index];
+    return slots[index].length !== 1 || ((ownShell || region !== "actions") && node.tagName !== tag) ||
+      (ownShell && !node.attrs?.some(({ name, value }) => name === "data-activity-region" && value === region));
+  };
+  if (activityDesign.slots.some(invalidSlot)) {
     throw new Error("Use one figure, controls group and output directly inside the teaching scene.");
   }
   const visualNodes = new Set();

@@ -112,10 +112,11 @@ function mountFretboard({ positions, start, labels, locale }, createPlayer) {
 
 const style = `
   .recipe[data-scene-kind=fretboard] {
-    --guitar-ref:#ffce8c; --guitar-now:#b5ead8; --guitar-rule:#526471; gap:.62rem;
+    --guitar-ref:#ffce8c; --guitar-now:#b5ead8; --guitar-rule:#526471;
+    gap:var(--interaction-row-gap,var(--space-3));
   }
-  .recipe[data-scene-kind=fretboard] > [data-any-figure] { background:transparent; color:#e4eef0; border:0; padding:.15rem 0; }
-  .recipe .guitar-prompt { margin:0 0 .6rem; font-weight:730; font-size:.98rem; }
+  .recipe[data-scene-kind=fretboard] > [data-any-figure] { background:transparent; color:var(--interaction-ink,var(--ink)); border:0; padding:0; }
+  .recipe .guitar-prompt { margin:0 0 var(--space-3); font-weight:680; font-size:var(--interaction-body-size,1rem); }
   .recipe .guitar-model { display:block; margin:0 auto; width:min(100%,44rem); }
   .recipe .guitar-board {
     width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums;
@@ -126,7 +127,7 @@ const style = `
   }
   .recipe .guitar-board th { text-align:center; padding:0 .15rem; font-size:.75rem; font-weight:720; color:#d1d8dc; }
   .recipe .guitar-board thead th { padding-block:.21rem .36rem; }
-  .recipe .guitar-board :is(thead th:first-child,tbody th) { width:clamp(1.9rem,8vw,3.9rem); }
+  .recipe .guitar-board :is(thead th:first-child,tbody th) { width:clamp(2.5rem,8vw,3.9rem); }
   .recipe .guitar-board tbody th { color:#dfd6c9; font-size:.72rem; padding-inline-end:.2rem; }
   .recipe .guitar-board tbody th small { display:block; color:#abbcc4; font-size:.69rem; }
   .recipe .guitar-board td { position:relative; padding:0; background:#423132; }
@@ -175,8 +176,7 @@ const style = `
   .recipe .guitar-readout { display:grid; gap:.19rem; border-inline-start:2px solid var(--guitar-ref); padding-inline-start:.6rem; min-width:0; }
   .recipe .guitar-readout:last-child { border-inline-start-color:var(--guitar-now); }
   .recipe .guitar-readout bdi { font-size:1.1rem; font-weight:800; }
-  .recipe .guitar-readout small { color:#b7c7cc; font-size:.74rem; }
-  .recipe .guitar-readout span { color:#d2e0e5; font-size:.78rem; }
+  .recipe .guitar-readout :is(small,span) { color:var(--interaction-muted,var(--muted)); font-size:var(--interaction-label-size,.875rem); }
   .recipe #guitar-relationship:not(:empty) { display:block; margin-block-start:.55rem; font-size:.87rem; color:#d9e5e8; }
   .recipe #guitar-relationship[data-comparison=unison] { color:#bbebd6; }
 `;

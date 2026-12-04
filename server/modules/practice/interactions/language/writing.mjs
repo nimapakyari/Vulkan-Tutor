@@ -10,6 +10,12 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   const revise = get("writing-revise");
   const checklist = get("writing-checklist");
   const count = get("writing-count");
+  const focused = document.documentElement.hasAttribute("data-language-practice");
+  if (focused && get("writing-checklist")) get("writing-checklist").hidden = true;
+  const dataSummary = document.querySelector(".writing-evidence .chart-data summary");
+  if (focused && dataSummary) dataSummary.textContent = "Data table";
+  const patternPractice = get("writing-drills-toggle")?.parentElement;
+  if (focused && patternPractice) get("writing-comparison").parentElement.after(patternPractice);
   const segmenter = count && Intl.Segmenter && new Intl.Segmenter(draft.lang.split("-")[0], { granularity: "word" });
   const checks = checklist ? [...checklist.querySelectorAll("input")] : [];
   const saved = window.any.initialState;
@@ -30,10 +36,11 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     revise.hidden = !original;
     firstText.textContent = original ?? "";
     trigger.setAttribute("aria-expanded", String(shown));
-    trigger.textContent = shown ? hide : reveal;
+    trigger.textContent = shown ? hide : focused ? "Sample" : reveal;
   }
   function updateDraft() {
     const value = draft.value.trim();
+    if (focused) trigger.hidden = !shown && !value;
     trigger.disabled = Boolean(count || drills.length) && !shown && !value;
     if (!count) return;
     const words = segmenter ? [...segmenter.segment(value)].filter(({ isWordLike }) => isWordLike).length :
@@ -76,6 +83,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       updateDrillFeedback();
       get("writing-drill-feedback").focus({ preventScroll: true });
       save();
+      if (attempts.every(attempt => attempt.compared && attempt.text.trim().length >= 5)) window.any.complete?.({ outcome: "finished" });
     });
     previous.addEventListener("click", () => move(-1));
     next.addEventListener("click", () => move(1));
@@ -94,6 +102,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     render();
     updateDraft();
     save();
+    if (shown && draft.value.trim().length >= 5) window.any.complete?.({ outcome: "finished" });
   });
   render();
   updateDraft();
@@ -166,7 +175,7 @@ const style = `
   html[data-any-embedded] .recipe .writing-editor textarea:focus-visible { outline-color:var(--brand-ice); }
 `;
 
-const rightToLeft = /^(?:ar|ckb|dv|he|ps|sd|ug|ur|yi)(?:-|$)/i;
+const rightToLeft = /^(?:ar|ckb|dv|fa|he|ps|sd|ug|ur|yi)(?:-|$)/i;
 
 export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, drills = [] }) {
 
@@ -199,10 +208,11 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
     style,
     figure: (visual ? '<div class="writing-evidence">' + visual + '</div>' : "") +
       '<div class="writing-workbench" data-writing-layout="in-context">' + drillsMarkup + '<div data-any-object class="scene-editor writing-editor"><label for="scene-draft">' + html(prompt) + '</label>' +
+      '<span class="writing-tip" id="writing-tip">' + html(tip) + '</span>' +
       '<textarea id="scene-draft" rows="' + (task1 ? 6 : paragraph ? 4 : 2) + '" maxlength="' + (task1 ? 2800 : 1200) +
       '" aria-describedby="writing-tip' + (task1 ? ' writing-count' : '') + '" ' + language + '></textarea>' +
       (task1 ? '<bdi class="writing-count" id="writing-count" dir="ltr"></bdi>' : '') +
-      '<span class="writing-tip" id="writing-tip">' + html(tip) + '</span></div>' + checklist + '</div>',
+      '</div>' + checklist + '</div>',
     controls: '<button type="button" id="scene-reveal" data-any-primary aria-expanded="false" aria-controls="writing-comparison">' + html(reveal) + '</button>',
     result: '<span class="writing-comparison" id="writing-comparison" hidden><span class="writing-pair">' +
       '<span class="writing-version writing-first-panel" id="writing-first-panel" hidden><strong>' + labels.first +

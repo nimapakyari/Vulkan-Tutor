@@ -101,7 +101,7 @@ export type Attempt = {
 };
 
 export type CoachingRequest = { prompt: string; answer: string; rubric: string;
-  writing?: { focus: "task1" | "task2" | "grammar" | "short"; language: "en"; draftLanguage: "en" } };
+  writing?: { focus: "task1" | "task2" | "grammar" | "short"; language: "en"; draftLanguage: string } };
 type CoachingEdit = { original: string; revision: string; reason: string };
 export type CoachingResult = { verdict: "met" | "needs_work" | "unscored"; feedback: string; hint: string; edits?: CoachingEdit[] };
 

@@ -2,7 +2,8 @@ import { demoEnglishQuizSet, demoEnglishQuizSettings } from "./demoEnglishQuiz.m
 import { demoSceneInteraction, demoSceneMarkup, demoSceneScript, demoSceneStyle, demoTeachingGrowth } from "./demoScene.mjs";
 import { demoArtScene } from "./demoArtScene.mjs";
 import { demoRecipe, demoRecipeLesson } from "./demoRecipes.mjs";
-import { demoGroupedLanguage, demoLanguageGroups } from "./demoLanguage.mjs";
+import { demoGroupedLanguage, demoLanguageGroups, demoListening, demoPresentSimple } from "./demoLanguage.mjs";
+import { demoMultilingualCode, demoMultilingualLesson, demoMultilingualPlan, demoMultilingualRecipe } from "./demoMultilingual.mjs";
 import { demoWordLesson, demoWords } from "./demoWords.mjs";
 import { demoEditorialLesson, editorialScenePlan } from "./demoEditorial.mjs";
 import { demoStudioLesson, demoStudioPlan } from "./demoStudio.mjs";
@@ -42,6 +43,7 @@ function topicFor(question) {
   if (/matching headings|(?:pick|match|select|choose) (?:a |the )?(?:heading|headings)\b/iu.test(question)) return "reading-headings";
   if (/ielts[\s\S]{0,45}reading|\btrue\s*\/\s*false\s*\/\s*not given\b/iu.test(question)) return "reading-evidence";
   if (/ielts.{0,30}speaking|speaking.{0,25}ielts/iu.test(question)) return "ielts-speaking";
+  if (/(?:ielts|آیلتس|ایلتس).{0,35}(?:listening|لیسنینگ)|(?:listening|لیسنینگ).{0,35}(?:ielts|آیلتس|ایلتس)/iu.test(question)) return "ielts-listening";
   if (/\btask\s*1\b/iu.test(question) && /full|150/iu.test(question)) return "ielts-task1";
   if (/\b(?:ielts.{0,35})?task\s*2\b/iu.test(question)) return "ielts-task2";
   if (/(?:\b20\b).{0,26}(?:structures|phrases|patterns)/iu.test(question)) return "language-pack";
@@ -63,6 +65,7 @@ function topicFor(question) {
   if (/\blinear equations?\b/iu.test(question)) return "worked";
   if (/\b(?:ten|10)\s+(?:\w+\s+){0,3}(?:words|vocabulary)\b/iu.test(question)) return "vocabulary";
   if (/\b(?:full|complete|all|comprehensive|entire)\b[^.\r\n]*\bgrammar\b|\bgrammar\b.{0,32}\b(?:full|complete|all|comprehensive|entire)\b/iu.test(question)) return "grammar";
+  if (/\b(?:present simple|simple present)\b/iu.test(question)) return "present-simple";
   if (/\b(?:van gogh|the bedroom|painting|color theory|color contrast|palette)\b/iu.test(question)) return "art";
   return /ielts|chart/i.test(question) ? "ielts" : "rust";
 }
@@ -102,7 +105,27 @@ function planFor(prompt) {
     }
     return plan;
   }
+  const studyCode = demoMultilingualCode(prompt);
+  if (studyCode && studyCode !== "en") {
+    const sample = demoMultilingualPlan(studyCode, count);
+    if (!sample) throw new Error("The demo has French, German and Spanish lessons. Select a connected model for other languages.");
+    return sample;
+  }
   if (topic === "studio") return demoStudioPlan(language, count);
+  if (topic === "present-simple") return { title: "Present Simple", goal: "Use the present simple to talk about routines, facts and schedules.",
+    lessons: Array.from({ length: count }, (_, index) => {
+      const { title } = demoPresentSimple(index);
+      return { title, objective: `${title} with the present simple in a new situation.`, topics: [title], minutes: 3,
+        scenePlan: { kind: "gap-lab", form: "assemble", action: "Complete the sentence in natural English.",
+          observation: "Check the form against the subject and the meaning." } };
+    }) };
+  if (topic === "ielts-listening") return { title: "IELTS Listening Practice", goal: "Follow changed plans and capture exact details in an IELTS-style excerpt.",
+    lessons: Array.from({ length: count }, (_, index) => ({
+      title: index < 3 ? demoListening(index).title : `Listening transfer ${index + 1}`,
+      objective: "Identify a changed plan and other specific details from the recording.", topics: ["Listening for specific details"], minutes: 5,
+      scenePlan: { kind: "listening-set", form: "inspect", action: "Listen and record the details before checking.",
+        observation: "Compare your answers with the exact words in the recording." },
+    })) };
   const [title, goal, topics] = {
     ielts: ["IELTS Writing Lab", "Write accurate comparisons and overviews.", ["Comparing figures", "Writing an overview", "Describing change"]],
     "reading-evidence": ["IELTS Reading with Evidence", "Check a claim against its passage.", ["What can you prove?"]],
@@ -196,6 +219,13 @@ const section = (i, topic, reference, plan, question, preferred, actualPosition)
       scenes.map((scene, index) => ":::scene " + (index + 1) + " " + JSON.stringify(scene)).join("\n") + "\n:::end\n";
   }
   if (topic === "editorial") return demoEditorialLesson(i, plan?.scenePlan);
+  if (topic === "present-simple" || topic === "ielts-listening") {
+    const { explanation, recipe } = topic === "present-simple" ? demoPresentSimple(i - 1) : {
+      explanation: "Listen once for the overall situation. Then listen for when the speaker changes a plan, location or requirement.",
+      recipe: demoListening(i - 1),
+    };
+    return `:::lesson ${i}\n${explanation}\n\n<!-- any:practice -->\n\n:::scene ${JSON.stringify(recipe)}\n:::end\n`;
+  }
   const recipe = demoRecipe(topic, question, language);
   if (recipe) {
     const [setup, explanation] = demoRecipeLesson(recipe);
@@ -312,12 +342,17 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
   signal?.throwIfAborted();
   let result;
   const topic = topicFor(requestIn(prompt));
+  const studyCode = demoMultilingualCode(prompt);
   const reference = prompt.match(/"link":"(\/api\/course\/[\w%.-]+\/sources\/[\w-]+\?page=\d+&part=\d+)"/)?.[1];
   if (prompt.startsWith("Create one optional follow-up practice")) {
 
     const { question } = JSON.parse(prompt.split("\n").at(-1));
     if (/^(thanks|thank you)[.!?\s]*$/iu.test(question)) {
       result = ":::skip " + JSON.stringify({ reason: "This exchange does not need separate practice." });
+    } else if (studyCode && studyCode !== "en") {
+      const recipe = demoMultilingualRecipe(studyCode, "gap-lab");
+      result = recipe ? ":::scene " + JSON.stringify(recipe) :
+        ":::skip " + JSON.stringify({ reason: "Open the saved lesson for practice." });
     } else {
       const question = "The total rose from 30 to 46. What number goes after by?";
       const reason = ["16 is the increase: subtract 30 from 46.", "46 is the final value, so it follows to.", "30 is the starting value, before the increase."];
@@ -329,17 +364,20 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
     result = ":::plan " + JSON.stringify(planFor(prompt)) + "\n";
   } else if (prompt.includes("Plan the course and write only")) {
     const plan = planFor(prompt);
-    result = ":::plan " + JSON.stringify(plan) + "\n" + section(1, topic, reference, plan.lessons[0], requestIn(prompt), "en");
+    const lesson = demoMultilingualLesson(studyCode, 1, plan.lessons[0]) ?? section(1, topic, reference, plan.lessons[0], requestIn(prompt), "en");
+    result = ":::plan " + JSON.stringify(plan) + "\n" + lesson;
   } else if (prompt.includes("Write only lessons")) {
     const match = /Write only lessons (\d+) through (\d+)/.exec(prompt);
     const lessons = JSON.parse(prompt.match(/^Lessons to write: (.+)$/m)?.[1] ?? "[]");
     const actualPosition = Number(/Its actual course position is (\d+)\./.exec(prompt)?.[1]) || undefined;
     const revisionTopic = actualPosition && topicFor(/for the saved course "([^"]+)"/.exec(prompt)?.[1] ?? "");
     result = Array.from({ length: Number(match[2]) - Number(match[1]) + 1 }, (_, index) =>
+      demoMultilingualLesson(studyCode, Number(match[1]) + index, lessons[index]) ??
       section(Number(match[1]) + index, revisionTopic === "studio" ? "studio" : topic, reference, lessons[index], requestIn(prompt), "en", actualPosition)).join("\n");
   } else if (prompt.includes("Repair the lesson scene as data.")) {
     const lesson = JSON.parse(prompt.match(/^Lesson: (\{.+\})$/m)?.[1] ?? "{}");
-    const recipe = demoRecipe(lesson.scenePlan?.kind, lesson.body ?? "", lesson.scenePlan?.language);
+    const recipe = demoMultilingualRecipe(studyCode, lesson.scenePlan?.kind) ??
+      demoRecipe(lesson.scenePlan?.kind, lesson.body ?? "", lesson.scenePlan?.language);
     result = recipe ? ":::scene " + JSON.stringify(recipe) : "";
   } else if (prompt.includes("Return :::quiz")) {
     result = demoQuizSet(prompt);
@@ -353,8 +391,10 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
     const question = prompt.match(/^Learner asks: (.*)$/m)?.[1] ?? "";
     const passage = study.lesson?.body?.split(/\n\s*\n/).find(part =>
       part.length >= 30 && !/^\s*(?:#|<!--|```|\|)/.test(part));
-    const reply = /difference|increase|decrease/i.test(question) ? "A difference measures the amount of change. Test it on a fresh example." :
-      passage ? "From this lesson:\n\n" + passage.slice(0, 550) : "Try applying the lesson’s example with one value changed. What do you expect to happen?";
+    const firstSentence = passage?.match(/^[\s\S]+?[.!?](?=\s|$)/u)?.[0] ?? passage;
+    const reply = /difference|increase|decrease/i.test(question) ? "A difference measures how far apart two values are. Subtract the smaller value from the larger one to find the size of the gap." :
+      question && firstSentence ? firstSentence.slice(0, 440) :
+      passage ? passage.slice(0, 550) : "Try applying the lesson’s example with one value changed. What do you expect to happen?";
     result = reply + (reference ? "\n\n[Read the course source](" + reference + ")" : "");
   }
   if (process.env.ANY_DEMO_DELAY_MS) {

@@ -1,6 +1,6 @@
 import { saveItemSchema, savedEditSchema } from "../../../shared/contracts/study.ts";
 import { englishNotebookEncounterSchema, englishNotebookSaveSchema, englishNotebookTextPresent,
-  isEnglishNotebookCourse } from "../../../shared/contracts/englishNotebook.ts";
+  isEnglishNotebookCourse, studyLanguageForCourse } from "../../../shared/contracts/englishNotebook.ts";
 import { lessonSections } from "../../../shared/practice/lessonSections.ts";
 import { englishLessonParts } from "../../../shared/practice/englishLessonBlocks.ts";
 import { readBody, sendJson } from "../../http/transport.mjs";
@@ -48,11 +48,12 @@ export function savedRoutes({ request, response, url, store }) {
 
   async function handleNotebook(match) {
     const course = store.course(decodeURIComponent(match[1]));
-    if (!englishNotebookAvailable(course)) return sendJson(response, 404, { error: "The English notebook is unavailable for this course." });
+    if (!englishNotebookAvailable(course)) return sendJson(response, 404, { error: "The language notebook is unavailable for this course." });
+    const language = studyLanguageForCourse(course);
     const action = match[2] ? decodeURIComponent(match[2]) : null;
     const repo = store.saved.english;
-    if (request.method === "GET" && !action) return sendJson(response, 200, { entries: repo.list() });
-    if (request.method === "DELETE" && action) return sendJson(response, 200, { removed: repo.remove(action) });
+    if (request.method === "GET" && !action) return sendJson(response, 200, { language, entries: repo.list(language) });
+    if (request.method === "DELETE" && action) return sendJson(response, 200, { removed: repo.remove(action, language) });
     if (request.method !== "POST" || (action && action !== "encounter")) return false;
     const body = await readBody(request, 9000);
     const input = action === "encounter" ? englishNotebookEncounterSchema.parse(body) : englishNotebookSaveSchema.parse(body);
@@ -65,8 +66,8 @@ export function savedRoutes({ request, response, url, store }) {
         const recipe = activity ? lesson.activities[Number(activity[1])]?.recipe : null;
         const text = recipe ? [recipe.term, ...(recipe.bookmarks ?? []).map(bookmark => bookmark?.term)].join("\n") :
           sections.get(item.blockId) ?? lesson.body;
-        return englishNotebookTextPresent(text, item.text) || (item.kind === "pattern" && englishLessonParts(text)
-          .some(block => block.kind === "pattern" && englishNotebookTextPresent(block.pattern, item.text)));
+        return englishNotebookTextPresent(text, item.text, language) || (item.kind === "pattern" && englishLessonParts(text)
+          .some(block => block.kind === "pattern" && englishNotebookTextPresent(block.pattern, item.text, language)));
       });
       if (actual.length) repo.encounter(course, lesson, actual);
       response.writeHead(204, { "Cache-Control": "no-store" });

@@ -8,7 +8,8 @@ import { randomUUID } from "node:crypto";
 import { researchCourse } from "../sources/research.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
 import { predecessorContext } from "./context.mjs";
-import { applySubjectProfile, courseSubjectOptions, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
+import { applySubjectProfile, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
+import { authorEnglishChapter, englishChapterAuthoring, verifyEnglishReadingKeys } from "../subjects/english/chapterAuthoring.mjs";
 import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
   buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
@@ -187,6 +188,7 @@ export function startCourseWorker(store, registry, preparePractice) {
       context.subjectVocabulary = subjectVocabulary(outline.subjectModule, store, planned.objective);
       store.builds.progress(job, owner, `Revising lesson ${index + 1} of ${outline.lessons.length}`);
       const prompt = buildCourseSectionPrompt(job, outline, index + 1, index + 1, previous, context.sourcePassages, context) +
+        (focusedEnglishStudy(outline.subjectModule) ? "\n" + englishChapterAuthoring : "") +
         `\nRevision of a saved lesson. Keep links to untouched lessons. Its actual course position is ${position + 1}.
 Full course path: ${JSON.stringify(fullPath.map(({ title }) => title))}
 Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
@@ -217,7 +219,6 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     let planIssue;
     let firstPractice;
     const paced = Boolean(job.paced);
-    const legacyFirstPractice = Boolean(!paced && preparePractice && job.id === job.courseId);
     try {
       const selected = registry.selectionFor(job.options, job.provider);
       const selection = selected.provider ? selected : { ...selected, provider: job.provider };
@@ -233,6 +234,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const predecessor = predecessorContext(store, currentCourse?.parentCourseId);
       const subjectOptions = courseSubjectOptions(job.question, job.options, currentCourse?.subjectModule);
       const profile = subjectOptions.subjectModule;
+      const focusedEnglish = focusedEnglishStudy(profile);
+      const legacyFirstPractice = Boolean(!focusedEnglish && !paced && preparePractice && job.id === job.courseId);
       const research = {};
       const researched = !outline && selection.provider !== "demo" ?
         await researchCourse(job.question, { signal: abort.signal, metrics: research, discover: job.options?.research !== false }) : [];
@@ -256,15 +259,42 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         }
         if (!abort.signal.aborted) store.builds.settlePractice(job.id, owner, ready);
       }
+      async function publishLesson(block, verifyBeforeSaving = false) {
+        const planned = outline.lessons[ready];
+        let lesson = authoredLesson({ ...job, outline }, planned, block, ready ? randomUUID() : job.id);
+        if (targetChapter) {
+          const { afterLessonId, count, ...chapter } = targetChapter;
+          lesson.chapter = { ...chapter, count: count + 1, position: count + 1 };
+          lesson.insertAfterLessonId = afterLessonId;
+        } else lesson.chapter = lessonChapter(outline, job.id, ready);
+        if (selection.provider !== "demo") lesson = await reviewLesson(lesson, planned, selection, abort.signal);
+        if (verifyBeforeSaving && (lesson.scenePlan || lesson.practiceBrief)) {
+          store.builds.progress(job, owner, `Checking the activity for ${lesson.title}`);
+          if (preparePractice) lesson.activities = await preparePractice(lesson, { selection, signal: abort.signal,
+            requireVerified: true, revisionId: `english-chapter:${job.id}` });
+          // A repair may replace the recipe. Check the key that will actually be published.
+          await verifyEnglishReadingKeys(lesson, registry, selection, abort.signal);
+        }
+        abort.signal.throwIfAborted();
+        const last = ready + 1 === outline.lessons.length;
+        store.saveLesson(lesson, {
+          notes: ready === 0 ? outline.memory : [],
+          build: { id: job.id, owner, index: ready, finished: last && !paced && !legacyFirstPractice,
+            message: last && legacyFirstPractice ? "Preparing the first practice" : undefined },
+        });
+        ready++;
+        if (ready === 1) prepareFirstLesson();
+        if (paced) await settleLesson(lesson);
+      }
       if (ready) prepareFirstLesson();
       if (paced && job.practiceReady < ready) {
         const lastId = store.course(job.courseId)?.latestLessonId;
         await settleLesson(lastId && store.read(lastId));
       }
       const { min, max } = courseLength(subjectOptions);
-      if (!outline && job.options.chapterSteps) {
+      if (!outline && (job.options.chapterSteps || focusedEnglish)) {
         const context = store.context(job.courseId, job.question);
-        const prompt = buildCoursePlanPrompt(job.question, { ...context, course: null,
+        const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null,
           subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
           undefined, undefined, openingReferences, predecessor);
         for (let attempt = 0; attempt < 2 && !outline; attempt++) {
@@ -299,13 +329,29 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const through = outline ? Math.min(ready + (!paced || batch ? 2 : 1), limit, target) : 1;
         const previousId = targetChapter?.afterLessonId ?? store.course(job.courseId)?.latestLessonId;
         const previous = previousId ? store.read(previousId) : null;
-        const objectives = outline?.lessons.slice(ready, through).map(step => step.objective).join(" ");
+        const objectives = outline?.lessons.slice(ready, focusedEnglish && chapter ? chapter.end : through).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
         if (!previousId) context.course = null;
-        const prompt = outline ? buildCourseSectionPrompt(job, outline, ready + 1, through, previous && {
+        const buildSection = (from, end) => buildCourseSectionPrompt(job, outline, from, end, previous && {
           title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
-        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(openingRequest, context, subjectOptions, openingReferences, predecessor);
+        }, context.sourcePassages, context, predecessor);
+        if (focusedEnglish && chapter) {
+          const draft = await authorEnglishChapter({ job, owner, outline, chapter, ready, directions: chapterDirections(job, chapter),
+            selection, signal: abort.signal, store, registry, buildPrompt: buildSection, readBlocks: readCourseLessonBlocks });
+          while (ready < Math.min(limit, target)) {
+            abort.signal.throwIfAborted();
+            const number = ready + 1;
+            try { await publishLesson(draft.blocks.get(number), true); }
+            catch (error) {
+              if (!abort.signal.aborted && !storageFull(error) && ready + 1 === number) draft.invalidate(number);
+              throw error;
+            }
+          }
+          continue;
+        }
+        const prompt = outline ? buildSection(ready + 1, through) :
+          buildCourseOpeningPrompt(openingRequest, context, subjectOptions, openingReferences, predecessor);
         const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(outline ? 130_000 : coursePlanTimeout(job.options) + 30_000)]);
         let updateAt = 0;
         let callbackError;
@@ -354,24 +400,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         if (outline) {
           const blocks = readCourseLessonBlocks(raw);
           while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
-            const planned = outline.lessons[ready];
-            let lesson = authoredLesson({ ...job, outline }, planned, blocks.get(ready + 1), ready ? randomUUID() : job.id);
-            if (targetChapter) {
-              const { afterLessonId, count, ...chapter } = targetChapter;
-              lesson.chapter = { ...chapter, count: count + 1, position: count + 1 };
-              lesson.insertAfterLessonId = afterLessonId;
-            } else lesson.chapter = lessonChapter(outline, job.id, ready);
-            if (selection.provider !== "demo") lesson = await reviewLesson(lesson, planned, selection, abort.signal);
-            abort.signal.throwIfAborted();
-            const last = ready + 1 === outline.lessons.length;
-            store.saveLesson(lesson, {
-              notes: ready === 0 ? outline.memory : [],
-              build: { id: job.id, owner, index: ready, finished: last && !paced && !legacyFirstPractice,
-                message: last && legacyFirstPractice ? "Preparing the first practice" : undefined },
-            });
-            ready++;
-            if (ready === 1) prepareFirstLesson();
-            if (paced) await settleLesson(lesson);
+            await publishLesson(blocks.get(ready + 1));
             if (abort.signal.aborted) return;
           }
         }

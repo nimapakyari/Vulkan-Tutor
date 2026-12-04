@@ -1,0 +1,31 @@
+.app-shell[data-language-workspace] :is(.tutor-launch, .tutor-panel) {
+  --orb-depth-top: #20523b;
+  --orb-depth-mid: #12392c;
+  --orb-depth-base: #081e16;
+  --orb-cyan: #62d99b;
+  --orb-sky: #98efb3;
+  --orb-sea: #2dae78;
+  --orb-blue: #1b885c;
+  --orb-indigo: #15583d;
+}
+
+.app-shell[data-language-workspace] .tutor-launch {
+  --focus: var(--success-ink);
+}
+
+.app-shell[data-language-workspace] .tutor-panel {
+  --ink: #f0faf3;
+  --body-ink: #dceee3;
+  --muted: #b6cfc0;
+  --line: #719784;
+  --soft-line: #426b56;
+  --divider: #365b48;
+  --on-accent: #ebf8ef;
+  --accent-line: #88b99e;
+  --disabled-fill: #254839;
+  --disabled-ink: #aec8ba;
+  --success-fill: #1a4334;
+  --tutor-control-line: #6b947f;
+  --glass-action: var(--primary);
+  --glass-action-ink: var(--on-primary);
+}

@@ -1,30 +1,35 @@
 /* Shared by the lesson frame and the offline verifier. */
 export const teachingStage = `
-  :root { --scene-control-gap:var(--space-3); --scene-control-row-gap:var(--space-2); }
+  :root { --scene-control-gap:var(--interaction-row-gap,var(--space-3)); --scene-control-row-gap:var(--space-2); }
   [data-any-scene] {
-    --scene-active:var(--primary); --scene-compare:var(--notice-ink); --scene-quiet:var(--muted);
-    --scene-gap:var(--space-3);
-    display:grid; gap:var(--scene-gap); min-inline-size:0; max-inline-size:100%; color:var(--ink); line-height:1.4;
+    --scene-active:var(--interaction-accent,var(--primary)); --scene-compare:var(--notice-ink); --scene-quiet:var(--interaction-muted,var(--muted));
+    --scene-gap:var(--interaction-section-gap,var(--space-4));
+    display:grid; gap:var(--scene-gap); min-inline-size:0; max-inline-size:100%;
+    color:var(--interaction-ink,var(--ink)); font-size:var(--interaction-body-size,1rem); line-height:1.5;
   }
-  [data-any-scene] > p { margin:0; color:var(--body-ink); font-size:.875rem; }
+  [data-any-scene] > p { margin:0; color:var(--body-ink); overflow-wrap:anywhere; }
   [data-any-scene] > [data-any-figure] {
-    margin:0; min-inline-size:0; max-inline-size:100%; padding:clamp(.55rem, 2.7vw, 1.15rem);
-    border-radius:14px; background:var(--stage); overflow:hidden;
+    margin:0; min-inline-size:0; max-inline-size:100%; padding:var(--interaction-padding,var(--space-3));
+    border-radius:var(--interaction-radius,var(--radius-control)); background:var(--interaction-surface,var(--stage)); overflow:hidden;
   }
   [data-any-scene] > [data-any-figure] > :is(svg,canvas,img,video) {
     display:block; max-inline-size:100%; block-size:auto; margin-inline:0;
   }
-  [data-any-scene] > [data-any-figure] figcaption { color:var(--muted); font-size:.8rem; margin-block-start:.4rem; }
+  [data-any-scene] > [data-any-figure] figcaption {
+    color:var(--interaction-muted,var(--muted)); font-size:var(--interaction-label-size,.875rem);
+    margin-block-start:var(--space-2); line-height:1.45; overflow-wrap:anywhere;
+  }
+  [data-any-scene] > [data-any-figure] > figcaption:first-child { margin-block:0 var(--space-2); }
   [data-any-scene] > [data-any-controls] {
     display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
-    border-radius:var(--practice-control-radius); min-block-size:var(--control-size); max-inline-size:100%; box-shadow:none;
-    overflow-wrap:anywhere;
+    border-radius:var(--interaction-radius,var(--radius-control)); min-block-size:var(--interaction-control-size,var(--control-size));
+    min-inline-size:0; max-inline-size:100%; box-shadow:none; overflow-wrap:anywhere;
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button])[aria-pressed="true"],
   [data-any-scene] > [data-any-controls] [data-any-primary] {
-    background:var(--accent); border-color:var(--accent-line); color:var(--on-accent);
+    background:var(--interaction-selection,var(--accent)); border-color:var(--accent-line); color:var(--on-accent);
   }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select):focus-visible {
     outline:2px solid var(--focus); outline-offset:-2px;
@@ -36,15 +41,17 @@ export const teachingStage = `
   [data-any-scene] > [data-any-result][data-tone=hint] { background:var(--notice-fill); color:var(--notice-ink); }
   [data-any-scene] > [data-any-result][data-tone=error] { background:var(--error-fill); color:var(--error-ink); }
   [data-any-scene] > [data-any-controls] input[type=range] {
-    flex:1 0 min(10rem,100%); min-inline-size:0; accent-color:var(--focus); min-block-size:44px;
+    flex:1 0 min(10rem,100%); min-inline-size:0; accent-color:var(--focus); min-block-size:var(--interaction-control-size,var(--control-size));
   }
   [data-any-scene] > [data-any-result] {
-    display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .6rem; min-inline-size:0; min-block-size:2.25rem; margin:0;
-    padding:.35rem .6rem; border:0; border-radius:8px;
-    background:var(--stage); color:var(--ink); font-variant-numeric:tabular-nums;
+    display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) var(--space-2); min-inline-size:0; margin:0;
+    padding:var(--space-2) var(--space-3); border:0; border-radius:var(--interaction-radius,var(--radius-control));
+    background:var(--interaction-surface,var(--stage)); color:var(--interaction-ink,var(--ink));
+    font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
   }
+  [data-any-scene] > [data-any-result]:empty { min-block-size:0; padding:0; border:0; }
   [data-any-scene]:not(.recipe) > p,
-  [data-any-scene]:not(.recipe) > [data-any-figure] figcaption { font-size:.875rem; line-height:1.45; }
+  [data-any-scene]:not(.recipe) > [data-any-figure] figcaption { font-size:var(--interaction-label-size,.875rem); line-height:1.45; }
 `;
 
 export const embeddedTeachingStage = `

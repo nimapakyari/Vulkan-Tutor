@@ -55,8 +55,8 @@
 .resume-steps::-webkit-progress-value { background: var(--progress-fill, var(--primary)); border-radius: var(--radius-small); }
 .resume-steps::-moz-progress-bar { background: var(--progress-fill, var(--primary)); border-radius: var(--radius-small); }
 .library-shelf-title { font-size: 20px; letter-spacing: -.03em; margin-block-end: var(--space-3); }
-.library-search { display: flex; align-items: center; gap: var(--space-2); min-block-size: 44px; max-inline-size: 100%; inline-size: 15rem; padding-inline: var(--space-3) var(--space-1); border: 1px solid var(--soft-line); border-radius:var(--radius-control); background: var(--paper); color: var(--muted); }
-.library-search:focus-within { border-color: var(--focus); }
+.library-search { display: flex; align-items: center; gap: var(--space-2); min-block-size: 44px; max-inline-size: 100%; inline-size: 15rem; padding-inline: var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius:var(--radius-control); background: var(--paper); color: var(--muted); }
+.library-search:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; border-color: var(--focus); }
 .library-search input { flex: 1; min-inline-size: 0; padding: var(--space-2) var(--space-1); border: 0; outline: 0; font: inherit; font-size: .875rem; background: transparent; color: var(--ink); }
 .library-search input::placeholder { color: var(--muted); }
 .library-search input::-webkit-search-cancel-button { display: none; }
@@ -99,9 +99,6 @@
 .library-row .course-icon[data-tone="1"] { background: var(--violet-fill); color: var(--violet-ink); }
 .library-row .course-icon[data-tone="2"] { background: var(--notice-fill); color: var(--canvas-copper); }
 .library-row .course-icon[data-tone="3"] { background: var(--success-fill); color: var(--canvas-teal); }
-@media (hover: hover) {
-  .library-shelf .library-row:has(.library-course:enabled):hover { border-color: var(--accent-line); background: var(--cool-paper); }
-}
 .library-empty { border-color: var(--glass-rim); border-radius:var(--radius-panel); background: var(--glass-fill); }
 
 .app-shell[data-page="study"] {
@@ -177,7 +174,7 @@ button:active:not(:disabled), .dashboard-back:active {
   background: var(--glass-action);
   border-color: transparent;
 }
-.send-button:hover:not(:disabled) { color: var(--glass-action-ink); background: var(--primary-hover); }
+.send-button:hover:not(:disabled) { color: var(--on-primary); background: var(--primary-hover); }
 .send-button:disabled { background: var(--disabled-fill); border-color: var(--soft-line); color: var(--disabled-ink); }
 .glass-definitions { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .lesson-question-status {
@@ -224,7 +221,6 @@ button:active:not(:disabled), .dashboard-back:active {
 @keyframes glass-arrive { from { opacity: .38; translate: 0 7px; scale: .992; } to { opacity: 1; translate: 0 0; scale: 1; } }
 
 .dialog {
-  --glass-fill: color-mix(in srgb, var(--surface-bright) 78%, transparent);
   --glass-blur: 27px;
   --dialog-enter: translate3d(0, 7px, 0) scale(.984);
   border-radius: 24px;
@@ -234,7 +230,7 @@ button:active:not(:disabled), .dashboard-back:active {
 .dialog::backdrop { background: color-mix(in srgb, var(--ink) 20%, transparent); opacity: 1; transition: opacity var(--press-duration) var(--ease-out); }
 .dialog[data-closing] { opacity: 0; transform: var(--dialog-enter); pointer-events: none; }
 .dialog[data-closing]::backdrop { opacity: 0; }
-.dialog-header .icon-button { background: color-mix(in srgb, var(--brand-iris) 11%, transparent); }
+.dialog-header .icon-button { background: var(--stage); }
 @starting-style {
   .dialog[open] { opacity: 0; transform: var(--dialog-enter); }
   .dialog[open]::backdrop { opacity: 0; }

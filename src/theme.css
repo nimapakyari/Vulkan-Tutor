@@ -3,26 +3,27 @@
   --page: #f7f1e7;
   --paper: #fffaf2;
   --lesson-surface: #fbf6ed;
-  --dashboard-surface: #f8f7f3;
-  --rail: #f1eee8;
-  --stage: #f0eee9;
-  --ink: #202b3c;
-  --body-ink: #37465b;
-  --muted: #526279;
-  --line: #798a9f;
-  --soft-line: #dce1e8;
-  --divider: #e5e8ed;
-  --accent: #e5f1fc;
-  --on-accent: #244774;
-  --accent-hover: #d8ebfb;
-  --accent-line: #6684a6;
-  --focus: #31628f;
-  --primary: #285889;
-  --primary-hover: #214c78;
-  --primary-pressed: #1a3e65;
+  --answer-surface: #f3ebdf;
+  --dashboard-surface: #f8f4ec;
+  --rail: #eee7dc;
+  --stage: #f2ebe1;
+  --ink: #242b34;
+  --body-ink: #39434e;
+  --muted: #525c68;
+  --line: #857763;
+  --soft-line: #dacfc0;
+  --divider: #e6ddd1;
+  --accent: #eae2d4;
+  --on-accent: #233b53;
+  --accent-hover: #e2d7c7;
+  --accent-line: #65768c;
+  --focus: #254f78;
+  --primary: #204463;
+  --primary-hover: #173652;
+  --primary-pressed: #102a40;
   --on-primary: #fff;
-  --disabled-fill: #edf1f6;
-  --disabled-ink: #5c6981;
+  --disabled-fill: #eee8df;
+  --disabled-ink: #685f55;
   --success-fill: #e1f4eb;
   --success-ink: #185a52;
   --success-line: #6a9f99;
@@ -33,16 +34,22 @@
   --error-line: #c77d8b;
   --activity-surface: #f7f1e8;
   --activity-control: #fffbf4;
-  --activity-accent: #e6eff9;
-  --activity-line: #b4c6db;
+  --activity-accent: #ece3d5;
+  --activity-line: #c9bcaa;
+
+  --language-ink: #34493e;
+  --language-line: #697e70;
+  --language-tint: #e3e9df;
+  --language-card: #f1f3eb;
+  --language-paper: #fafbf7;
 
   --glass-blur-default: 16px;
   --navbar-glass-blur: 30px;
   --glass-fill: rgb(255 252 245 / 82%);
-  --glass-rim: rgb(97 125 169 / 24%);
+  --glass-rim: rgb(120 101 77 / 24%);
   --glass-glint: #fff;
-  --glass-shadow: 0 1px 2px rgb(44 73 125 / 5%), 0 10px 30px rgb(66 91 146 / 10%);
-  --glass-hover: rgb(56 90 163 / 9%);
+  --glass-shadow: 0 1px 2px rgb(53 42 29 / 5%), 0 10px 30px rgb(53 42 29 / 10%);
+  --glass-hover: rgb(120 101 77 / 9%);
   --glass-action: var(--primary);
   --glass-action-ink: var(--on-primary);
   --ease-out: cubic-bezier(.23, 1, .32, 1);
@@ -52,9 +59,9 @@
   --glass-spring: var(--ease-spring);
   --surface-grain: url("/surface-grain.png");
 
-  --workspace-line: #d9dfe9;
+  --workspace-line: var(--soft-line);
   --workspace-panel: rgb(255 250 242 / .84);
-  --workspace-elevation: 0 12px 29px rgb(40 55 82 / .13), 0 2px 6px rgb(40 55 82 / .05);
+  --workspace-elevation: 0 12px 29px rgb(53 42 29 / 11%), 0 2px 6px rgb(53 42 29 / 5%);
 
   --study-action-size: var(--control-size);
   --study-panel-radius: var(--radius-surface);
@@ -65,15 +72,18 @@
   --font-script: system-ui, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
   --font-ui: "Manrope Variable", var(--font-script);
   --font-heading: "Rethink Sans Variable", var(--font-script);
+  --font-language-heading: var(--font-ui);
   --text-control: .875rem;
   --weight-control: 700;
   --text-caption: .75rem;
   --text-hero: clamp(2.4rem, 5.5vw, 5.25rem);
   --text-wordmark: clamp(1.05rem, 1.35vw, 1.25rem);
-  --brand-iris: #769fc9;
   --brand-mist: #a5c5e7;
-  --brand-lilac: #b7d2ef;
   --brand-ice: #b8e2e3;
+  --brand-glass-slate: #71879b;
+  --brand-glass-pearl: #a8afb4;
+  --brand-glass-sand: #c7b9a6;
+  --brand-glass-ivory: #ded5c7;
   --brand-transparent: #00000000;
   --canvas-blue: #3668aa;
   --canvas-copper: #a64e2c;
@@ -114,7 +124,7 @@
   --action-padding: var(--space-4);
   --menu-row-size: var(--control-size);
   --menu-radius: var(--radius-surface);
-  --menu-hover: var(--accent);
+  --menu-hover: var(--stage);
   --study-measure: 1160px;
   --study-gutter: clamp(18px, 3.1vw, 52px);
   --study-gutter-compact: clamp(15px, 4vw, 36px);
@@ -131,10 +141,26 @@
   --practice-stage-min: 10.5rem;
   --practice-stage-max: 22rem;
   --practice-plot-max: 30rem;
-  --practice-type: .9375rem;
-  --practice-label-type: .8125rem;
+  --practice-type: var(--interaction-body-size);
+  --practice-label-type: var(--interaction-label-size);
   --practice-square-measure: 31rem;
-  --practice-control-radius: var(--radius-surface);
+  --practice-control-radius: var(--interaction-radius);
+  --interaction-surface: var(--lesson-surface);
+  --interaction-field: var(--paper);
+  --interaction-selection: var(--accent);
+  --interaction-ink: var(--ink);
+  --interaction-muted: var(--muted);
+  --interaction-border: var(--line);
+  --interaction-accent: var(--primary);
+  --interaction-outline: var(--soft-line);
+  --interaction-body-size: 1rem;
+  --interaction-label-size: .875rem;
+  --interaction-title-size: 1.125rem;
+  --interaction-row-gap: var(--space-3);
+  --interaction-section-gap: var(--space-4);
+  --interaction-padding: clamp(var(--space-4), 2.4cqi, var(--space-5));
+  --interaction-control-size: var(--control-size);
+  --interaction-radius: var(--radius-control);
   --slider-track: var(--soft-line);
   --slider-thumb: var(--primary);
   --orb-depth-top: #1a3379;
@@ -175,6 +201,15 @@
   --panel-inset: clamp(12px, 1.5vw, 22px);
   --panel-shadow: 0 10px 36px color-mix(in srgb, var(--ink) 10%, transparent);
   --control-shadow: inset 0 1px var(--surface-bright), 0 2px 6px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+[data-interaction-variant="language"], html[data-language-theme] {
+  --interaction-surface: var(--language-card);
+  --interaction-field: var(--language-paper);
+  --interaction-selection: var(--language-tint);
+  --interaction-border: var(--language-line);
+  --interaction-accent: var(--language-ink);
+  --interaction-outline: color-mix(in srgb, var(--language-line) 32%, var(--language-card));
 }
 
 /* Ask Vulcan uses the orb palette within the panel. */

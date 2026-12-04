@@ -12,7 +12,7 @@ export function BrandGlass({ phase }: { phase: "still" | "idle" | "engaged" | "w
   const [themeValues] = useState(() => {
     const theme = getComputedStyle(document.documentElement);
     const color = (name: string) => theme.getPropertyValue("--" + name).trim();
-    return { colors: ["brand-iris", "brand-mist", "brand-lilac", "brand-ice", "lesson-surface"].map(color),
+    return { colors: ["brand-glass-slate", "brand-glass-pearl", "brand-glass-sand", "brand-glass-ivory", "lesson-surface"].map(color),
       inner: color("brand-inner-glow"), back: color("brand-transparent"),
       speeds: { still: 0, idle: Number(color("brand-speed-idle")), engaged: Number(color("brand-speed-engaged")), working: Number(color("brand-speed-working")) } };
   });

@@ -1,6 +1,6 @@
 import { html } from "../../recipeVisuals.mjs";
 
-function mountLab({ turns, labels, exampleLang, task2 }) {
+function mountLab({ turns, labels, exampleLang, task2, exam }) {
   const get = (part) => document.getElementById("lab-" + part);
   const heading = get("target");
   const cue = get("cue");
@@ -15,16 +15,26 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
   const checkStatus = get("check-status");
   const hint = get("hint");
   const audio = get("listen");
+  const prompt = get("prompt");
+  const progress = get("progress");
   const clock = get("clock");
   const clockGuide = get("clock-guide");
   const clockButton = get("clock-button");
   const prepButton = get("prep-button");
   const count = get("words");
+  const focused = document.documentElement.hasAttribute("data-language-practice");
+  const task = get("task");
+  if (focused) {
+    task.tabIndex = -1;
+    document.querySelector(".lab-response-actions")?.prepend(hint);
+  }
   const saved = window.any.initialState;
   const entries = turns.map((turn, index) => ({
     draft: typeof saved?.entries?.[index]?.draft === "string" ? saved.entries[index].draft.slice(0, turn.mode === "essay" ? 3600 : 1250) : "",
     model: saved?.entries?.[index]?.model === true, cue: saved?.entries?.[index]?.cue === true,
     checked: saved?.entries?.[index]?.checked === true, sent: saved?.entries?.[index]?.sent === true,
+    reviewed: saved?.entries?.[index]?.reviewed === true,
+    compared: saved?.entries?.[index]?.compared === true,
   }));
   const segmenter = Intl.Segmenter && new Intl.Segmenter(exampleLang.split("-")[0], { granularity: "word" });
   let index = Number.isInteger(saved?.index) && entries[saved.index] ? saved.index : 0;
@@ -36,14 +46,31 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     .trim().replace(/[.!?。！]+$/u, "").replace(/\s+/gu, " ").trim();
   const recallMatch = (turn, value) => turn.accept.some((answer) => normalize(answer) === normalize(value));
   const conversation = (turn) => turn.mode === "write" && Boolean(turn.reply);
+  function reportCompletion() {
+    if (!entries.every((entry, slot) => entry.checked || entry.sent || entry.reviewed ||
+      entry.compared && turns[slot].mode !== "retrieve")) return;
+    const outcome = turns.some((turn, slot) => turn.mode === "retrieve" && !recallMatch(turn, entries[slot].draft))
+      ? "incorrect" : entries.some(entry => entry.reviewed) ? "reviewed" :
+        turns.every(turn => turn.mode === "retrieve") ? "correct" : "finished";
+    window.any.complete?.({ outcome });
+  }
 
   function tick() {
-    const seconds = end ? Math.max(0, Math.ceil((end - performance.now()) / 1000)) : turns[index].seconds ?? 45;
+    const turn = turns[index];
+    const seconds = end ? Math.max(0, Math.ceil((end - performance.now()) / 1000)) : (focused && turn.prepare ? turn.prepare : turn.seconds ?? 45);
     clock.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    if (!seconds && focused && preparing && ticker) { startClock(false); return; }
     if (!seconds) { clearInterval(ticker); ticker = undefined; }
-    clockGuide.textContent = ticker && preparing ? labels.prepGuide : labels.speak;
-    clockButton.textContent = ticker && !preparing ? labels.stop : labels.start;
-    prepButton.textContent = ticker && preparing ? labels.stop : labels.prepare;
+    clockGuide.textContent = focused ? (preparing ? "Preparation" : "Response time") : ticker && preparing ? labels.prepGuide : labels.speak;
+    setTimerButton(clockButton, Boolean(ticker && (!preparing || focused)), labels.start);
+    setTimerButton(prepButton, Boolean(ticker && preparing), labels.prepare);
+  }
+  function setTimerButton(button, active, idleLabel) {
+    const label = active ? labels.stop : idleLabel;
+    if (button.getAttribute("aria-label") === label && button.hasAttribute("aria-pressed")) return;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.setAttribute("aria-pressed", String(active));
   }
   function stopClock() { clearInterval(ticker); ticker = undefined; end = 0; }
   function countWords() {
@@ -65,10 +92,11 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     checkStatus.textContent = recalling && state.checked ? matched ? labels.matched : labels.tryAgain : "";
     checkStatus.toggleAttribute("data-matched", matched);
     get("tip").hidden = !state.cue;
+    draft.setAttribute("aria-describedby", state.cue ? "lab-task lab-tip" : "lab-task");
     hint.setAttribute("aria-expanded", String(state.cue));
     reveal.setAttribute("aria-expanded", String(state.model));
-    reveal.disabled = !state.model && turn.mode !== "speak" && !draft.value.trim();
-    reveal.textContent = state.model ? labels.hide : labels.compare;
+    reveal.hidden = !state.model && turn.mode !== "speak" && !draft.value.trim();
+    reveal.textContent = state.model ? labels.hide : focused ? labels.sample : labels.compare;
     example.hidden = !state.model;
     send.hidden = !conversation(turn);
     send.disabled = !state.draft.trim();
@@ -82,9 +110,9 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     stopClock();
     heading.textContent = turn.mode === "retrieve" ? labels.recall : turn.target;
     cue.textContent = turn.cue ?? "";
-    cue.hidden = !turn.cue;
+    prompt.hidden = !turn.cue;
     audio.hidden = !turn.cue || conversation(turn);
-    get("task").textContent = turn.task;
+    task.textContent = turn.task;
     const patterns = get("patterns");
     patterns.replaceChildren(...(turn.patterns ?? []).map((pattern) => {
       const item = document.createElement("li");
@@ -100,14 +128,16 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     draft.toggleAttribute("data-task2", task2 && turn.mode === "essay");
     draft.rows = turn.mode === "essay" ? 6 : 2;
     draft.value = entries[index].draft;
-    get("draft-label").textContent = turn.mode === "speak" ? labels.typed : labels.draft;
-    get("clock-row").hidden = turn.mode !== "speak";
-    prepButton.hidden = !turn.prepare;
+    get("draft-label").textContent = turn.mode === "speak" && !focused ? labels.typed : labels.draft;
+    get("clock-row").hidden = turn.mode !== "speak" || focused && !exam &&
+      !document.documentElement.hasAttribute("data-language-exam") && !(turn.prepare >= 60 && turn.seconds >= 60);
+    prepButton.hidden = focused || !turn.prepare;
     count.hidden = turn.mode !== "essay";
     countWords();
     tick();
-    get("progress").textContent = (index + 1) + " / " + turns.length;
-    get("progress").setAttribute("aria-valuenow", String(index + 1));
+    progress.textContent = (index + 1) + " / " + turns.length;
+    progress.setAttribute("aria-valuenow", String(index + 1));
+    progress.setAttribute("aria-valuetext", (index + 1) + " of " + turns.length);
     get("sample").textContent = turn.sample;
     get("reply").textContent = turn.reply ?? "";
     get("follow-up-text").textContent = turn.reply ?? "";
@@ -115,20 +145,22 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     back.hidden = index === 0;
     next.hidden = index === turns.length - 1;
     get("navigation").hidden = turns.length === 1;
-    get("progress").hidden = turns.length === 1;
+    progress.hidden = turns.length === 1;
     showSupport();
   }
   function move(offset) {
     if (!turns[index + offset]) return;
     index += offset;
     showTurn();
-    heading.focus({ preventScroll: true });
+    (focused ? task : heading).focus({ preventScroll: true });
     save();
   }
   draft.addEventListener("input", () => {
     entries[index].draft = draft.value;
     entries[index].checked = false;
     entries[index].sent = false;
+    entries[index].reviewed = false;
+    entries[index].compared = false;
     if (!count.hidden) countWords();
     showSupport();
     save();
@@ -142,6 +174,7 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     showSupport();
     window.any.answer({ question: turn.task, answer: answer.slice(0, 500), expected: turn.accept.join(" / "), correct: recallMatch(turn, answer) });
     save();
+    reportCompletion();
   });
   hint.addEventListener("click", () => {
     entries[index].cue = !entries[index].cue;
@@ -150,10 +183,15 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     save();
   });
   reveal.addEventListener("click", () => {
-    entries[index].model = !entries[index].model;
-    if (entries[index].model) window.any.markHelp("solution");
+    const entry = entries[index];
+    entry.model = !entry.model;
+    if (entry.model) {
+      window.any.markHelp("solution");
+      if (entry.draft.trim().length >= 5) entry.compared = true;
+    }
     showSupport();
     save();
+    reportCompletion();
   });
   send.addEventListener("click", () => {
     const state = entries[index];
@@ -161,6 +199,15 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     state.sent = true;
     showSupport();
     save();
+    reportCompletion();
+  });
+  draft.addEventListener("language-review", (event) => {
+    const slot = Number(event.detail?.step) - 1;
+    const entry = entries[slot];
+    if (!entry || entry.draft.trim() !== event.detail.answer) return;
+    entry.reviewed = true;
+    save();
+    reportCompletion();
   });
   audio.addEventListener("click", () => window.any.speak(turns[index].cue, exampleLang));
   function startClock(isPrep) {
@@ -173,7 +220,10 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
     tick();
   }
   prepButton.addEventListener("click", () => startClock(true));
-  clockButton.addEventListener("click", () => startClock(false));
+  clockButton.addEventListener("click", () => {
+    if (focused && ticker) { stopClock(); tick(); return; }
+    startClock(focused && Boolean(turns[index].prepare));
+  });
   back.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
   window.addEventListener("pagehide", stopClock);
@@ -181,27 +231,40 @@ function mountLab({ turns, labels, exampleLang, task2 }) {
 }
 
 const style = `
-  .recipe[data-scene-kind=language-lab] { gap:.58rem; }
+  .recipe[data-scene-kind=language-lab] { gap:var(--space-2); }
   .recipe[data-scene-kind=language-lab] > [data-any-figure] {
-    display:grid; gap:.52rem; padding:0; border-radius:0; background:transparent; color:var(--ink);
+    display:grid; gap:var(--space-4); padding:0; border-radius:0; background:transparent; color:var(--ink);
   }
-  .recipe .lab-header { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
-  .recipe .lab-header span { color:var(--muted); font-size:.79rem; text-wrap:nowrap; font-variant-numeric:tabular-nums; }
-  .recipe .lab-situation { margin:0; font-size:.84rem; color:var(--muted); }
-  .recipe .lab-task,.recipe .lab-target { margin:0; font-size:1rem; font-weight:750; }
-  .recipe .lab-target { color:var(--primary); }
-  .recipe .lab-cue { margin:0; display:block; justify-self:stretch; padding:.58rem .7rem; font-size:.94rem; line-height:1.55;
-    border-inline-start:2px solid var(--accent-line); background:var(--stage); border-radius:var(--radius-control); overflow-wrap:anywhere; }
-  .recipe .lab-editor { display:grid; min-width:0; gap:.28rem; }
-  .recipe .lab-editor label,.recipe .lab-timer span { font-size:.82rem; color:var(--muted); }
-  .recipe .lab-patterns { display:flex; flex-wrap:wrap; gap:.35rem; padding:0; margin:0; list-style:none; }
-  .recipe .lab-patterns li { color:var(--on-accent); background:var(--accent); border-radius:7px; padding:.2rem .49rem; font-size:.82rem; }
-  .recipe .lab-editor textarea { min-block-size:4.1rem; font-size:1rem; background:var(--paper); color:var(--ink); border-color:var(--line); text-align:start; }
-  .recipe .lab-tip { color:var(--notice-ink); font-size:.82rem; margin:0; }
-  .recipe .lab-timer { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; }
-  .recipe .lab-timer:has(#lab-prep-button:not([hidden])) > span { flex-basis:100%; }
-  .recipe .lab-timer bdi { font-size:.86rem; font-variant-numeric:tabular-nums; color:var(--primary); }
-  .recipe .lab-timer button { min-block-size:44px; padding:.25rem .55rem; }
+  .recipe .lab-header, .recipe .lab-editor-heading { display:flex; justify-content:space-between; align-items:center; gap:var(--space-2); }
+  .recipe .lab-header span { padding:.18rem .48rem; border-radius:var(--radius-small); background:var(--stage); color:var(--body-ink);
+    font-size:.81rem; font-weight:740; text-wrap:nowrap; font-variant-numeric:tabular-nums; }
+  .recipe .lab-context,.recipe .lab-instructions { display:grid; gap:var(--space-2); min-inline-size:0; }
+  .recipe .lab-situation { margin:0; font-size:.87rem; font-weight:500; color:var(--muted); }
+  .recipe .lab-task-card { display:grid; gap:var(--space-1); min-inline-size:0; padding:var(--space-3);
+    border:1px solid var(--soft-line); border-radius:var(--radius-control); background:var(--accent); }
+  .recipe .lab-task { margin:0; font:740 1.03rem/1.45 var(--activity-heading-font); color:var(--ink); }
+  .recipe .lab-target { margin:0; font:780 1.25rem/1.26 var(--activity-heading-font); color:var(--ink); overflow-wrap:anywhere; }
+  .recipe .lab-prompt { display:flex; min-inline-size:0; align-items:center; gap:var(--space-2); padding-inline:var(--space-3) var(--space-1);
+    border-inline-start:2px solid var(--accent-line); background:var(--stage); border-radius:var(--radius-control); }
+  .recipe .lab-cue { flex:1; margin:0; padding-block:var(--space-2); font-size:.94rem; line-height:1.5; overflow-wrap:anywhere; }
+  .recipe .lab-editor { display:grid; min-inline-size:0; gap:var(--space-1); }
+  .recipe .lab-editor label { font-size:.86rem; font-weight:680; color:var(--body-ink); }
+  .recipe .lab-patterns { display:flex; flex-wrap:wrap; gap:var(--space-1); padding:0; margin:0; list-style:none; }
+  .recipe .lab-patterns li { padding:.15rem .43rem; border-radius:var(--radius-small); background:color-mix(in srgb,var(--paper) 64%,var(--accent));
+    color:var(--on-accent); font-size:.85rem; font-weight:580; overflow-wrap:anywhere; }
+  html .recipe .lab-editor textarea { min-block-size:4.75rem; font-size:1rem; text-align:start; }
+  html .recipe .lab-editor textarea[data-mode=essay] { min-block-size:8rem; }
+  .recipe .lab-tip { color:var(--notice-ink); font-size:.84rem; margin:0; padding-inline-start:var(--space-2); border-inline-start:2px solid var(--notice-line); }
+  .recipe .lab-timer { display:flex; gap:var(--space-1) var(--space-2); align-items:center; flex-wrap:wrap; }
+  .recipe .lab-timer > span { flex:1 1 9rem; min-inline-size:0; font-size:.84rem; color:var(--muted); }
+  .recipe .lab-clock-tools { display:flex; align-items:center; margin-inline-start:auto; }
+  .recipe .lab-timer bdi { margin-inline-end:var(--space-1); font-size:.87rem; font-weight:740; font-variant-numeric:tabular-nums; color:var(--body-ink); }
+  html .recipe button.lab-icon { display:inline-grid; place-items:center; box-sizing:border-box; inline-size:var(--control-size); min-block-size:var(--control-size);
+    padding:0; border:1px solid transparent; border-radius:var(--radius-control); color:var(--body-ink); background:transparent; box-shadow:none; }
+  html .recipe button.lab-icon:not([hidden]):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]) { color:var(--primary); background:var(--accent); }
+  .recipe .lab-icon svg { inline-size:17px; block-size:17px; pointer-events:none; }
+  .recipe .lab-icon[aria-pressed=true] svg:first-child, .recipe .lab-icon:not([aria-pressed=true]) svg:nth-child(2) { display:none; }
+  .recipe .lab-navigation:dir(rtl) svg { scale:-1 1; }
   .recipe .lab-words { justify-self:end; color:var(--muted); font-size:.78rem; font-variant-numeric:tabular-nums; }
   .recipe[data-scene-kind=language-lab] > [data-any-result] { padding:0; background:transparent; min-block-size:0; }
   .recipe .lab-example { display:grid; width:100%; gap:.34rem; padding:.48rem 0 .55rem .65rem; padding-inline:.65rem .12rem;
@@ -217,16 +280,34 @@ const style = `
     border-inline-start:2px solid var(--accent-line); background:var(--accent); color:var(--on-accent);
     border-radius:var(--radius-control); overflow-wrap:anywhere; }
   .recipe #lab-follow-up strong { font-size:.78rem; }
-  html .recipe #lab-send:not(:disabled,[aria-disabled=true]) { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
-  .recipe .lab-navigation { display:flex; flex-wrap:wrap; gap:.4rem; margin-inline-start:auto; }
+  html .recipe .lab-response-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); }
+  html .recipe .lab-response-actions:not(:has(button:not([hidden]))) { display:none; }
+  html .recipe[data-scene-kind=language-lab] > [data-any-controls]:not(:has(button:not([hidden]))) { display:none; }
+  html .recipe .lab-response-actions button { min-block-size:var(--control-size); }
+  html .recipe .lab-response-actions :is(#lab-send,#lab-check):not(:disabled,[aria-disabled=true]) { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
+  html .recipe #lab-reveal { padding-inline:var(--space-1); font-size:.83rem; font-weight:720;
+    background:transparent; border-color:transparent; color:var(--primary); box-shadow:none; }
+  html .recipe #lab-reveal:hover, html .recipe #lab-reveal[aria-expanded=true] { background:var(--accent); }
 `;
+
+const icon = (shape) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + shape + '</svg>';
+const play = icon('<path d="m9 6 10 6-10 6Z"/>');
+const stop = icon('<rect x="7" y="7" width="10" height="10" rx="1"/>');
+const prep = icon('<path d="M10 2h4m-2 8v4m6-7 2-2"/><circle cx="12" cy="14" r="8"/>');
+const listen = icon('<path d="M11 5 6 9H3v6h3l5 4zm4 4a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>');
+const hint = icon('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01"/>');
+const arrow = (back) => icon(back ? '<path d="m14 7-5 5 5 5"/>' : '<path d="m10 7 5 5-5 5"/>');
+
+function iconButton(id, label, content, attributes = "") {
+  return `<button type="button" class="lab-icon" id="lab-${id}" aria-label="${label}" title="${label}" ${attributes}>${content}</button>`;
+}
 
 export function languageLab({ lang, exampleLang, situation, turns, format }) {
 
   const labels = {
     draft: "Your response", typed: "Your typed response (optional)", speak: "Answer aloud or type your response.", prepGuide: "Plan your response.",
     start: "Start timer", prepare: "Time preparation", stop: "Stop timer", words: "words",
-    compare: "See a sample", hide: "Hide sample", example: "One possible response", back: "Previous", next: "Next",
+    compare: "See a sample", sample: "Sample", hide: "Hide sample", example: "One possible response", back: "Previous turn", next: "Next turn",
     hint: "Get a hint", listen: "Hear the line", progress: "Practice turn", recall: "Recall the phrase", check: "Check phrase", checked: "Checked",
     matched: "That works.", tryAgain: "That phrase doesn’t match this exercise. Try again or compare with the sample.",
     send: "Send reply", sent: "Reply sent", followUp: "Possible reply",
@@ -238,26 +319,25 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
   const verifyReveal = first.sample.length <= 220 ? click("lab-reveal", "lab-sample", first.sample) :
     click("lab-reveal", "lab-reveal", "true", "aria-expanded");
   return {
-    figure: '<div class="lab-header" data-lab-layout="in-context"><p class="lab-target" id="lab-target" tabindex="-1" dir="auto" data-any-object>' + html(first.mode === "retrieve" ? labels.recall : first.target) +
-      '</p><span role="progressbar" id="lab-progress" aria-label="' + labels.progress + '" aria-valuemin="1" aria-valuemax="' +
+    figure: '<div class="lab-context" data-lab-layout="card-header"><div class="lab-header"><h2 class="lab-target" id="lab-target" tabindex="-1" dir="auto" data-any-object>' + html(first.mode === "retrieve" ? labels.recall : first.target) +
+      '</h2><span role="progressbar" id="lab-progress" aria-label="' + labels.progress + '" aria-valuemin="1" aria-valuemax="' +
       turns.length + '" aria-valuenow="1" dir="ltr">1 / ' + turns.length + '</span></div>' +
-      '<p class="lab-situation">' + html(situation) + '</p><p id="lab-cue" class="lab-cue" dir="auto" lang="' + exampleLang + '"></p>' +
-      '<p class="lab-task" id="lab-task">' + html(first.task) + '</p><p class="lab-tip" id="lab-tip" hidden></p>' +
-      '<ul class="lab-patterns" id="lab-patterns" lang="' + exampleLang + '" hidden></ul>' +
-      '<div class="lab-timer" id="lab-clock-row" hidden><span id="lab-clock-guide">' + labels.speak + '</span><bdi id="lab-clock" dir="ltr"></bdi>' +
-      '<button type="button" id="lab-prep-button" hidden>' + labels.prepare + '</button>' +
-      '<button type="button" id="lab-clock-button">' + labels.start + '</button></div>' +
-      '<div class="lab-editor"><label id="lab-draft-label" for="lab-draft">' + labels.draft + '</label>' +
+      '<p class="lab-situation">' + html(situation) + '</p><div id="lab-prompt" class="lab-prompt" hidden><p id="lab-cue" class="lab-cue" dir="auto" lang="' + exampleLang + '"></p>' +
+      iconButton("listen", labels.listen, listen, "hidden") + '</div></div>' +
+      '<div class="lab-instructions"><div class="lab-task-card"><p class="lab-task" id="lab-task">' + html(first.task) + '</p>' +
+      '<ul class="lab-patterns" id="lab-patterns" lang="' + exampleLang + '" hidden></ul></div>' +
+      '<div class="lab-timer" id="lab-clock-row" hidden><span id="lab-clock-guide">' + labels.speak + '</span><div class="lab-clock-tools"><bdi id="lab-clock" dir="ltr"></bdi>' +
+      iconButton("prep-button", labels.prepare, prep + stop, "hidden") + iconButton("clock-button", labels.start, play + stop) + '</div></div></div>' +
+      '<div class="lab-editor"><div class="lab-editor-heading"><label id="lab-draft-label" for="lab-draft">' + labels.draft + '</label>' +
+      iconButton("hint", labels.hint, hint, 'aria-controls="lab-tip" hidden') + '</div><p class="lab-tip" id="lab-tip" hidden></p>' +
       '<textarea id="lab-draft" aria-describedby="lab-task" lang="' + exampleLang + '" dir="auto" rows="2" maxlength="1250"></textarea>' +
       '<span class="lab-words" id="lab-words" hidden></span></div>' +
       '<div id="lab-follow-up" role="status" hidden><strong>' + labels.followUp + '</strong><span id="lab-follow-up-text" lang="' + exampleLang + '" dir="auto"></span></div>',
-    controls: '<button type="button" id="lab-listen" hidden>' + labels.listen + '</button>' +
-      '<button type="button" id="lab-hint" aria-controls="lab-tip" hidden>' + labels.hint + '</button>' +
-      '<button type="button" id="lab-check" hidden>' + labels.check + '</button>' +
+    controls: '<div class="lab-response-actions"><button type="button" id="lab-check" hidden>' + labels.check + '</button>' +
       '<button type="button" id="lab-send" aria-controls="lab-follow-up" hidden>' + labels.send + '</button>' +
-      '<button type="button" id="lab-reveal" data-any-primary aria-controls="lab-example">' + labels.compare + '</button>' +
-      '<span class="lab-navigation" id="lab-navigation"><button type="button" id="lab-back">' + labels.back + '</button>' +
-      '<button type="button" id="lab-next">' + labels.next + '</button></span>',
+      '<button type="button" id="lab-reveal" aria-controls="lab-example">' + labels.compare + '</button></div>' +
+      '<div class="lab-navigation" id="lab-navigation">' + iconButton("back", labels.back, arrow(true)) +
+      iconButton("next", labels.next, '<span class="lab-next-label">Next</span>' + arrow(false)) + '</div>',
     result: '<span class="lab-check-status" id="lab-check-status"></span><span class="lab-example" id="lab-example" hidden><strong>' + labels.example +
       '</strong><span id="lab-sample" dir="auto" lang="' + exampleLang + '"></span><span id="lab-reply" dir="auto" lang="' + exampleLang +
       '" hidden></span><span id="lab-reason" dir="auto"></span></span>',
@@ -266,6 +346,6 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       ...(first.mode === "write" && first.reply ? [click("lab-send", "lab-follow-up-text", first.reply)] : []), verifyReveal,
       ...(turns.length > 1 ? [click("lab-next", "lab-target", turns[1].mode === "retrieve" ? labels.recall : turns[1].target),
         click("lab-back", "lab-draft", first.mode === "retrieve" ? first.accept[0] : "✎", "value")] : [])],
-    mount: mountLab, data: { turns, labels, exampleLang, task2 }, style, sharedStyle: false,
+    mount: mountLab, data: { turns, labels, exampleLang, task2, exam: Boolean(format) }, style, sharedStyle: false,
   };
 }

@@ -12,8 +12,8 @@ export function EnglishLessonBlock({ block, onSave }: {
     <div lang="en" dir="ltr">{block.passages.map((passage, index) => <p key={index}>{passage}</p>)}</div>
   </section>;
 
-  const savable = Boolean(onSave && /[a-z]/i.test(block.pattern));
-  const label = state === "saved" ? "Pattern saved" : state === "saving" ? "Saving pattern…" : "Save pattern to English notebook";
+  const savable = Boolean(onSave && /\p{L}/u.test(block.pattern));
+  const label = state === "saved" ? "Pattern saved" : state === "saving" ? "Saving pattern…" : "Save pattern to notebook";
   async function save(pattern: string, note?: string) {
     if (!onSave || state === "saving" || state === "saved") return;
     setState("saving");
