@@ -63,13 +63,13 @@ Providers can stream plain text. Vulkan parses the plan and scene descriptions, 
 
 ## Inside a lesson
 
-Use the speaker beside a paragraph, section, or tutor reply to read it aloud. The lesson-level speaker reads the lesson in order, and activating the playing speaker stops it. Newly authored lessons can include hidden spoken alternatives for formulas and technical terms. Existing lessons use their visible text. The voice comes from **Settings → Voice services**.
+Select a paragraph to reveal its speaker, or reach the speaker with the keyboard. Use the speaker beside a section or tutor reply to read it aloud. The lesson-level speaker reads the lesson in order, and activating the playing speaker stops it. Newly authored lessons can include hidden spoken alternatives for formulas and technical terms. Existing lessons use their visible text. The voice comes from **Settings → Voice services**.
 
 Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
 <p>
-  <img src="docs/showcase/lesson.png" width="560" alt="A system-design lesson with movable blocks and data routes">
-  <img src="docs/showcase/mobile.png" width="268" alt="An interactive gravity lesson framed in a phone mockup">
+  <img src="docs/showcase/lesson.png" width="560" alt="An array lesson with a JavaScript editor and passing tests">
+  <img src="docs/showcase/mobile.png" width="268" alt="An English ticket-window exercise on a phone">
 </p>
 
 <p>
@@ -95,7 +95,12 @@ Use **Saved** to open your course notebook. Notes and excerpts are grouped by ch
 
 Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
-Explore the sample courses in the same dashboard and lesson reader as the full app. **Explore interactive models** includes a 3D comparison, a circuit, a hinge model, an editable graph, and an annotated artwork. The preview runs in the browser without an AI account, API key, or database. Course creation, quizzes, and saved items are disabled. Ask Vulcan gives a demo reply with a link to the source. Progress and tutor messages reset when you refresh.
+The preview comes with two courses in the same dashboard and lesson reader as the full app.
+
+- **English for a Train Journey** has four lessons. Ask for a return ticket, read a platform change, and confirm the departure details. The focused language workspace checks answers and keeps activity drafts while you move between exercises.
+- **Arrays and operation costs** has 16 short lessons with guided and independent exercises. Open **Read a value** to edit JavaScript, find text in the editor, and run three test cases in the browser.
+
+The preview runs without an AI account, API key, or database. Progress, drafts, and tutor messages last until you refresh. Ask Vulcan shows a sample reply. Connecting a provider unlocks course creation, live tutoring, saved items, and chapter assessments in the full app.
 
 To run the preview locally, install the project dependencies with `npm ci`, then run:
 

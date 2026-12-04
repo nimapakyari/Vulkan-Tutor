@@ -45,7 +45,7 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage }: {
+  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
@@ -55,6 +55,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   renderFocusedLayout?: (reading: ReactNode, exercises: ReactNode[]) => ReactNode;
   teachingLanguage?: "en" | "fa";
   studyLanguage?: string;
+  programming?: boolean;
 }) {
 
   const focusedIntro = Boolean(renderFocusedLayout);
@@ -119,9 +120,13 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const practiceOrder = new Set([...anchoredOrder, ...practiceIndices]);
   const primaryVisuals = new Set([...practiceOrder].filter(index => practice?.[index] && visualPractice?.[index]).slice(0, 2));
   const primaryVisualOrder = [...primaryVisuals].join(",");
+  const isCode = (kind: string) => kind === "javascript" || kind === "python" || kind === "code";
+  const codeColumn = programming && primaryVisuals.size === 0 && sections.some(({ layout }) => layout.some(part =>
+    (part.columns?.flat() ?? part.flow ?? []).some(piece => "body" in piece &&
+      lessonTaskParts(piece.body).some(task => "kind" in task && isCode(task.kind)))));
   useLayoutEffect(() => {
     const layout = article.current;
-    if (!layout || !primaryVisualOrder) return;
+    if (!layout || (!primaryVisualOrder && !codeColumn)) return;
     const slots = [...layout.querySelectorAll<HTMLElement>("[data-primary-visual]")];
     const stackVisuals = () => {
       const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap")) || 0;
@@ -141,7 +146,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       layout.style.removeProperty("--lesson-visual-height");
       slots.forEach(slot => slot.style.removeProperty("--lesson-visual-offset"));
     };
-  }, [body, lessonId, primaryVisualOrder]);
+  }, [body, lessonId, primaryVisualOrder, codeColumn]);
   const jumpSections = (practice?.length ?? 0) >= 8 ? sections.filter(({ title }) => title) : [];
   const shown = new Set<number>();
   const renderPractice = (requested: number | null, remaining = false, compact = false) => practice?.flatMap((activity, index) => {
@@ -158,6 +163,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return item.success && item.data.image ? [item.data] : [];
   })[0];
   let photoShown = false;
+  let codePlaced = false;
   function renderFlow(parts: LessonPracticePart[], scope: string, blockId: string) {
     const items: ReactNode[] = [];
     for (let index = 0; index < parts.length; index++) {
@@ -198,7 +204,10 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
           const stable = signature + "/" + occurrence;
           const panel = <LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
             previousSlot={slot} task={piece} inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />;
-          (focusedIntro ? supplemental : items).push(panel);
+          if (codeColumn && !codePlaced && isCode(piece.kind)) {
+            codePlaced = true;
+            items.push(<div key={stable} className="lesson-inline-slot" data-primary-visual>{panel}</div>);
+          } else (focusedIntro ? supplemental : items).push(panel);
         });
         continue;
       }
@@ -240,7 +249,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     </section>;
   });
   const articleNode = <article className="lesson-copy lesson-layout"
-    data-two-column={primaryVisuals.size > 0 || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
+    data-two-column={primaryVisuals.size > 0 || codeColumn || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
     <LessonTarget key={`target:${lessonId}`} target={target} />
     <div className="lesson-narration-header"><NarrationButton label={teachingLanguage === "fa" ? "خواندن کل درس" : "Read entire lesson"}
       content={() => {

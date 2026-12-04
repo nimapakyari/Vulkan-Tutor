@@ -24,7 +24,7 @@ const domainTools = [
 ];
 
 const authoring = {
-  path: "Group micro-lessons around a practical chapter outcome. Keep each page focused on one decision. Progress from observing state to making predictions, applying the skill, and checking it on an unfamiliar case. Choose the simplest available tool that gives evidence of understanding. A chapter can use several formats as the decisions change. Reuse an effective interaction when fresh inputs test the same skill.",
+  path: "Group micro-lessons around a practical chapter outcome. Give each lesson one observable decision or operation. Plan separate lessons for prerequisites or operations the learner needs to practise independently, within the requested chapter and course sizes. Progress from observing state to making predictions, applying the skill, and checking it on an unfamiliar case. Choose the simplest available tool that gives evidence of understanding. Reuse an effective interaction when fresh inputs test the same skill.",
   activities: [
     "Start with what the learner will do and what result they can inspect. Use a short check for one output, an editable code task for implementation, a trace for changing execution state, a chart for comparing measurements, or a canvas for changing relationships. Use numbered spots for two distinct activities when the learner benefits from both. The guided and independent cases need distinct inputs and a meaningful prediction or action.",
     "For arrays, array-lab covers indexed access, traversal, search, shifts and growth. Use algorithm-sort or binary-search when the learner should step through and inspect which elements moved or which search interval remains. Compare operation counts under a named workload and unit.",
@@ -38,7 +38,7 @@ const authoring = {
     "For spatial evidence use a general 3D scene or composed-scene when depth, layering, orientation, occlusion, or a slice changes what the learner can infer. Use a labeled approximation for abstract models, start in a useful view, and connect motion or layer changes to measured evidence. Example uses include access across tensor axes, modeled cache tiles, and layered network topology. A flat trace or graph is suitable when the same evidence is fully visible in two dimensions.",
     "Choose computing-workbench by the decision in the lesson: shortest-path for choosing a route, decision-path for following a threshold tree, a state machine for testing reactions to events, a trace model for predicting the next state or following a pipeline, and a grid model for computing bits or a matrix entry. Use a demonstration when the learner should follow it, and an exercise when they should submit an answer. Keep the model and evidence consistent across the lesson and activity.",
   ].join("\n"),
-  layout: "Use a tight explanation with one concrete worked input and short exercise instructions. Put cues beside the relevant controls. Let the independent attempt ask for a decision before revealing its result. For a large design problem, divide the work across lessons by decision or measurement.",
+  layout: "Aim for 60–110 words of teaching prose per micro-lesson, excluding code, data, and exercise instructions. Use one concrete worked input and a short takeaway. Put cues beside the relevant controls. Ask for a decision on a fresh input before revealing the independent attempt's result. For a large design problem, divide the work across lessons by decision or measurement.",
 };
 
 export const programmingSubject = {

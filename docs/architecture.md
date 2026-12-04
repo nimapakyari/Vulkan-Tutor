@@ -37,7 +37,7 @@ Run the four build commands independently. The three Node builds write importabl
 
 ## Offline web preview
 
-Vite builds the same React entry point with the offline transport in [previews/offline](../previews/offline). The scene compiler turns the synthetic sample course recipes into the usual lesson activity payloads at build time. The preview serves static files from `dist-preview/`. A page-local transport supplies the course and lesson data, accepts temporary completion and returns a fixed tutor reply. The connected app uses the HTTP transport and `dist/`.
+Vite builds the same React entry point with the offline transport in [previews/offline](../previews/offline). The scene compiler prepares the English train-journey activities and the shared array reference chapter at build time. The preview serves static files from `dist-preview/`. Its in-memory transport supplies lessons, English activity drafts, session progress, and a sample tutor reply. The array course uses the normal workshop and runs JavaScript in the browser worker. Refreshing starts a new session. The connected app uses the HTTP transport and `dist/`.
 
 The public Storybook galleries and their fixtures live in [previews/storybook](../previews/storybook). Local preview data and outputs live in the ignored `.demo-state/` directory. See [the workspace rules](../AGENTS.md) for data and storage boundaries.
 

@@ -36,9 +36,13 @@ jobs:
         if: matrix.browser == 'chromium'
       - run: npm run build:preview
         if: matrix.browser == 'chromium'
+      - run: npm run test:offline
+        if: matrix.browser == 'chromium'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: browser-test-results-${{ matrix.browser }}
-          path: .demo-state/e2e/results
+          path: |
+            .demo-state/e2e/results
+            .demo-state/e2e/offline-results
           include-hidden-files: true

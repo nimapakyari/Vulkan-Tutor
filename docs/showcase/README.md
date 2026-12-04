@@ -3,8 +3,8 @@
 The dashboard, lesson, and mobile screenshots show sample courses in the static web preview. The isolated interaction PNGs have transparent backgrounds for reuse.
 
 - [Dashboard](dashboard.png)
-- [Teaching screen with a system-design canvas](lesson.png)
-- [Mobile lesson in a phone mockup](mobile.png)
+- [Array lesson with a JavaScript exercise](lesson.png)
+- [English ticket-window exercise on a phone](mobile.png)
 
 | Interaction | What you can do in the app |
 | --- | --- |
@@ -19,4 +19,4 @@ The dashboard, lesson, and mobile screenshots show sample courses in the static 
 | [UX alignment canvas](isolated/layout-canvas.png) | Move content and action blocks and measure their alignment. |
 | [Language and audience](isolated/audience-and-tone.png) | Write the same request for two audiences and compare your draft with examples. |
 
-With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to capture the gallery in `.demo-state/showcase/`. Add `-- --docs-assets` when you intend to refresh the published screenshots. Add `--readme` after that flag to render only the three interaction previews used in the project README.
+With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to capture the gallery in `.demo-state/showcase/`. Run `npm run showcase:capture -- --docs-assets --app` to refresh the three published app screenshots. Use `-- --docs-assets --readme` for the standalone interaction previews used in the project README.

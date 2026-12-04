@@ -109,17 +109,16 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           </div>
           {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
             <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
-            <p>Explore six interactive courses and see how Vulkan helps you learn by doing.</p>
+            <p>Try a short English course or work through an interactive programming chapter.</p>
             <p className="offline-preview-source">
               <img src="/github-mark.svg" width="16" height="16" alt="" />
               <span><a href={sourceRepository}>Get the source on GitHub</a> and run Vulkan locally with your own AI provider.</span>
             </p>
           </div>}
           <Motion.div className="dashboard-launch" layout={position} layoutDependency={layout}>
-            <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
-              disabled={offlinePreview || loading || Boolean(error)} aria-describedby={offlinePreview ? "offline-preview-notice" : undefined}
-              aria-haspopup={offlinePreview ? undefined : "dialog"}
-              onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>
+            {!offlinePreview && <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
+              disabled={loading || Boolean(error)} aria-haspopup="dialog"
+              onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>}
             {!offlinePreview && <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
               aria-label="Settings" title="Settings" aria-haspopup="dialog"
               onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>}

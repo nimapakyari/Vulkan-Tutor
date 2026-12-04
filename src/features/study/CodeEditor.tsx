@@ -5,9 +5,9 @@ import { Compartment, EditorSelection, EditorState, type Extension } from "@code
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, toggleComment } from "@codemirror/commands";
 import { bracketMatching, HighlightStyle, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language";
-import { highlightSelectionMatches, openSearchPanel, searchKeymap } from "@codemirror/search";
+import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap, searchPanelOpen } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
-import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
+import { linter, type Diagnostic } from "@codemirror/lint";
 import "./codeWorkspace.css";
 
 const workspaceHighlight = HighlightStyle.define([
@@ -48,6 +48,7 @@ export default function CodeEditor({ label, language, value, starter, onChange, 
   const [mode] = useState(() => new Compartment());
   const [wrapping] = useState(() => new Compartment());
   const [wrap, setWrap] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const translate = (en: string, fa: string) => locale === "fa" ? fa : en;
   useEffect(() => { current.current = { onChange, onExecute }; }, [onChange, onExecute]);
@@ -66,7 +67,7 @@ export default function CodeEditor({ label, language, value, starter, onChange, 
     }, { delay: 500 });
     const view = new EditorView({ parent: element.current, state: EditorState.create({ doc: doc.current, extensions: [
       lineNumbers(), history(), drawSelection(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(), indentOnInput(),
-      foldGutter(), closeBrackets(), autocompletion(), highlightSelectionMatches(), syntaxDiagnostics, lintGutter(),
+      foldGutter(), closeBrackets(), autocompletion(), search({ top: true }), highlightSelectionMatches(), syntaxDiagnostics,
       syntaxHighlighting(workspaceHighlight), mode.of([]), wrapping.of([]),
       keymap.of([
         { key: "Mod-Enter", run: () => { if (!current.current.onExecute) return false; current.current.onExecute(); return true; } },
@@ -77,9 +78,12 @@ export default function CodeEditor({ label, language, value, starter, onChange, 
       EditorState.changeFilter.of(transaction => transaction.newDoc.length <= 20_000),
       EditorView.updateListener.of(update => {
         if (update.docChanged) current.current.onChange(update.state.doc.toString());
+        const open = searchPanelOpen(update.state);
+        if (open !== searchPanelOpen(update.startState)) setSearchOpen(open);
       }),
     ] }) });
     editor.current = view;
+    setSearchOpen(false);
     return () => {
       doc.current = view.state.doc.toString();
       editor.current = null;
@@ -129,8 +133,9 @@ export default function CodeEditor({ label, language, value, starter, onChange, 
       <span>{languageLabel ? <Braces size={16} aria-hidden="true" /> : <CodeXml size={16} aria-hidden="true" />}
         {languageLabel ? <span dir="ltr">{languageLabel}</span> : label}</span>
       <div className="code-workspace-tools" role="group" aria-label={translate("Editor tools", "ابزارهای ویرایشگر")}>
-        <button type="button" className="code-icon" aria-label={findLabel} title={findLabel} onClick={() => {
-          if (editor.current) openSearchPanel(editor.current);
+        <button type="button" className="code-icon" aria-label={findLabel} title={findLabel} aria-expanded={searchOpen} onClick={() => {
+          const view = editor.current;
+          if (view) (searchPanelOpen(view.state) ? closeSearchPanel : openSearchPanel)(view);
         }}><Search size={16} aria-hidden="true" /></button>
         <button type="button" className="code-icon" aria-label={wrapLabel} title={wrapLabel} aria-pressed={wrap}
           onClick={() => setWrap(current => !current)}><WrapText size={16} aria-hidden="true" /></button>

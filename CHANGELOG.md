@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- Try two offline courses. **English for a Train Journey** uses the focused language workspace over four lessons. **Arrays and operation costs** has 16 lessons, 32 interactive exercises, and a JavaScript challenge with browser-run tests.
+- Read lessons, individual sections, paragraphs, and tutor replies aloud. Select a paragraph to reveal its speaker. Voice settings include playback speed and Natural or Soft tone, with advanced options for custom text-to-speech and speech recognition services.
+- Build programming lessons with array traces, editable canvases, animated charts, and reusable experiments for RAG, grounding and evaluation, decision thresholds, training, and MCP.
+- Study one operation at a time in newly generated programming lessons. Exercises and code can sit beside the explanation on wide screens and stack below it on smaller screens.
+- Find and replace in the lesson editor. The search button toggles the panel, the close control has a larger hit area, and long code scrolls inside the editor. A compact line-number gutter leaves more room for code, with syntax feedback marked inline.
+- On phones, the focused language lesson centers Continue in the space beside the tutor launcher.
+- Queue bars, table rows, hints, and check feedback animate between states. An empty feedback area stays collapsed. Icon controls have tooltips, and exercise sections respect reduced motion.
+
 ## 0.5.1
 
 - The dashboard moves its title, controls and animated background between the welcome layout and the course library when you create the first course or delete the last. The welcome wordmark is centered independently of the version badge. Press Enter to build from the course prompt and Shift+Enter for a new line.

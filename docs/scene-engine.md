@@ -18,7 +18,7 @@ Each general scene receives its lesson's objective, learning phase, depth and pr
 
 An acceptance review checks readability and stage use on phone and desktop, whether controls change the intended visual, whether feedback matches the scene state, and whether an exercise has a reachable solution. Representative live courses should include charts, timelines, vocabulary or writing, an image with direct inspection, and spatial or procedural models. Scientific and historical claims need appropriate evidence for the subject. Visual polish and teaching fit also require direct review of the rendered exhibit.
 
-The course reader renders a scene in the same activity slot as existing exercises. In the offline preview, open **Explore interactive models** to inspect terrain, wire a breadboard, select parts of a hinge, edit a formula, examine a painting, or try a sensor calibration exercise.
+The course reader renders a scene in the same activity slot as existing exercises. The static preview shows the reader in two subject-specific courses. Run Storybook to browse individual interactions, or use connected generation to build a course with spatial and procedural exhibits.
 
 ## Run locally
 
@@ -28,13 +28,14 @@ npm run build:preview
 npm run preview:offline -- --port 4419 --strictPort
 ```
 
-Open [Explore interactive models](http://127.0.0.1:4419/?course=showcase-scene-engine).
+Open the [sample course library](http://127.0.0.1:4419/). To browse standalone interactions, run `npm run storybook` and open the gallery from the Storybook sidebar.
 
 For connected generation, build the connected app and use a separate state directory. Choose a configured provider in Settings and request an interactive diagram, mathematical model, staged demonstration, or 3D exhibit.
 
 ```sh
 npm run build
-vulkan_scene_state=$(mktemp -d)
+mkdir -p .demo-state
+vulkan_scene_state=$(mktemp -d .demo-state/scene-preview.XXXXXX)
 ANY_SCENE_ENGINE=1 ANY_STATE_DIR="$vulkan_scene_state" PORT=4420 npm start
 ```
 
@@ -90,4 +91,4 @@ npm run test:e2e -- --project=chromium tests/e2e/composed-scenes.spec.ts tests/e
 ANY_TEST_WEBKIT=1 npm run test:e2e -- --project=webkit tests/e2e/composed-scenes.spec.ts tests/e2e/scene-recipes.spec.ts
 ```
 
-Tests exercise the course HTTP route with a deterministic provider and load real scenes through the activity sandbox. The gallery fixtures in [scene-engine-fixtures.mjs](../previews/offline/scene-engine-fixtures.mjs) supply consistent assets and interactions for sandbox and visual checks. Production readiness still depends on a broader live-model quality panel and assets beyond the bundled catalog.
+Tests exercise the course HTTP route with a deterministic provider and load real scenes through the activity sandbox. [Storybook](../previews/storybook) and the [showcase fixtures](../previews/offline/showcase.mjs) supply reviewable examples for visual checks. Production readiness still depends on a broader live-model quality panel and assets beyond the bundled catalog.

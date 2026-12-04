@@ -13,6 +13,7 @@
 .narration-button:active:not([aria-disabled=true]) { scale:.94; }
 .narration-button[aria-disabled=true] { opacity:.5; cursor:default; }
 .narration-button[data-speech-phase=loading] svg { animation:narration-loading .9s linear infinite; }
+[data-narration-on-select]:not(:focus-within) > .narration-button:not([data-speech-phase]) { opacity:0; pointer-events:none; }
 @keyframes narration-loading { to { rotate:1turn; } }
 .lesson-narration-header { display:flex; justify-content:flex-start; margin-block-end:var(--space-2); }
 .narration-table-heading { display:flex; justify-content:flex-end; }

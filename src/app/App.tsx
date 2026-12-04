@@ -76,11 +76,11 @@ export function App() {
   const lessonDirection = teachingLanguage === "fa" ? "rtl" : readingDirection(lessonTitleText);
   const studyLanguage = studyLanguageForCourse(course) ?? undefined;
   const languageName = studyLanguage ? studyLanguageName(studyLanguage) : "";
-  const subjectModules = useQuery({ queryKey: ["subject-modules"], enabled: !offlinePreview && Boolean(studyLanguage),
+  const subjectModules = useQuery({ queryKey: ["subject-modules"], enabled: Boolean(studyLanguage),
     queryFn: ({ signal }) => json<{ modules: { id: string; capabilities?: { focusedStudy?: boolean } }[] }>("/api/subject-modules", { signal }), staleTime: 45_000 });
-  const focusedEnglish = !offlinePreview && course?.subjectModule?.id === "english" &&
+  const focusedEnglish = course?.subjectModule?.id === "english" &&
     Boolean(subjectModules.data?.modules.some(module => module.id === "english" && module.capabilities?.focusedStudy));
-  const englishCapabilityPending = !offlinePreview && course?.subjectModule?.id === "english" && subjectModules.isPending;
+  const englishCapabilityPending = course?.subjectModule?.id === "english" && subjectModules.isPending;
   const englishNotebook = !offlinePreview && Boolean(studyLanguage) && subjectModules.data?.modules.some(module => module.id === "english");
   const englishEncounter = useCallback((input: EnglishNotebookEncounter) => {
     if (englishNotebook && course) void recordEnglishNotebookEncounter(course.id, input).catch(() => {});
@@ -152,11 +152,12 @@ export function App() {
   const buildingActivity = Boolean(!revision && slot.busy && lesson?.scenePlan && !lesson.activities.length);
   const plannedScene = outlineBuildId === course?.id && outline?.lessons[lessonNumber - 1]?.scenePlan;
   const hasEnglishProfile = course?.subjectModule?.id === "english";
+  const programmingCourse = course?.subjectModule?.id === "programming";
   const usesEnglishVisual = (kind?: string) => hasEnglishProfile && (kind === "tense-timeline" || kind === "focus");
   const visualPractice = buildingActivity ? [Boolean(plannedScene &&
     (plannedScene.scene || plannedScene.sceneSlots?.length || usesEnglishVisual(plannedScene.kind)))] :
     readyLesson?.activities.map(activity => isVisualPractice(activity) || (activity.validation?.state !== "fallback" &&
-      (usesEnglishVisual(activity.recipe?.kind) || (hasEnglishProfile && Boolean(activity.recipe?.task1)))));
+      (programmingCourse || usesEnglishVisual(activity.recipe?.kind) || (hasEnglishProfile && Boolean(activity.recipe?.task1)))));
   // Match the roadmap to the same snapshot as the openable lessons during feed updates.
   const viewedBuild = slot.data?.build;
   const upcomingStart = outlineBuildId === course?.id ? lessons.length :
@@ -167,7 +168,6 @@ export function App() {
       lessonChapter(outline, outlineBuildId, upcomingStart + index) })) : [];
   const chapterIds = [...new Set([...lessons.toReversed(), ...upcoming].flatMap(step => step.chapter ? [step.chapter.id] : []))];
   const chapter = lesson?.chapter;
-  const programmingCourse = course?.subjectModule?.id === "programming";
   const arrayWorkshop = programmingCourse && readyLesson?.activities.length === 2 &&
     readyLesson.activities.every(activity => activity.recipe?.kind === "array-lab");
   const arrayChapterId = programmingCourse && course.referenceChapter === "arrays-v1" ? course.id + ":1" : undefined;
@@ -500,7 +500,7 @@ export function App() {
           chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
           onNext={!showEnding && !chapterOpening && !pendingChapter && !focusedLesson && !englishCapabilityPending ? next : undefined} nextLabel={canOpenNextChapter ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") : undefined}
           chapterPractice={focusedEnglish ? englishStudy.data?.chapters : undefined}
-          onProgress={focusedLesson ? () => setEnglishProgressOpen(true) : undefined}
+          onProgress={focusedLesson && !offlinePreview ? () => setEnglishProgressOpen(true) : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
           activityRevisions={activityRevisions} revisionBusy={work.practice.busy}
           onQuiz={canCreate && !arrayChapterId ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
@@ -508,15 +508,15 @@ export function App() {
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
         <div className="workspace-actions" inert={chatOpen} aria-hidden={chatOpen || undefined}>
           {course && <div className="workspace-lesson-actions">
-            {focusedLesson && <button type="button" className="icon-button glass-surface english-progress-trigger" data-control="glass" data-glass
+            {focusedLesson && !offlinePreview && <button type="button" className="icon-button glass-surface english-progress-trigger" data-control="glass" data-glass
               aria-label="Language progress" title="Language progress" onClick={event => openFromButton(event, () => setEnglishProgressOpen(true))}>
               <ChartNoAxesColumn size={18} aria-hidden="true" />
             </button>}
             <ActivityRevisionButton activities={activityRevisions} busy={work.practice.busy} />
             <SoundButton enabled={sound.enabled} onClick={toggleSound} />
-            <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
-              disabled={offlinePreview || isLoading}
-              onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>
+            {!offlinePreview && <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
+              disabled={isLoading}
+              onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>}
           </div>}
         </div>
       </div>
@@ -565,7 +565,8 @@ export function App() {
                   next={next ?? finishEnglishCourse}
                   nextLabel={canOpenNextChapter ? "Next chapter" : next || !finishEnglishCourse ? undefined : allOtherLessonsComplete ? "Finish course" : "Back to courses"}
                   introduction={{ lessonId: readyLesson.id, title: readyLesson.title, body: readyLesson.body, direction: lessonDirection, studyLanguage,
-                    references: slot.data?.references, target: savedTarget, onSave: save, onQuickSave: quickSave,
+                    references: slot.data?.references, target: savedTarget, onSave: offlinePreview ? undefined : save,
+                    onQuickSave: offlinePreview ? undefined : quickSave,
                     onEnglishSave: englishNotebook ? saveEnglish : undefined, onEnglishEncounter: englishNotebook ? englishEncounter : undefined,
                     onReview: (prompt, answer, output) => work.reviewTask(readyLesson, prompt, answer, output) }}
                   activities={readyLesson.activities.map((activity, index) => {
@@ -591,7 +592,8 @@ export function App() {
                   onComplete={async () => { await work.setLessonCompleted(readyLesson, true); recentlyCompletedEnglish.current = readyLesson.id;
                     void englishStudy.refetch(); return true; }}
                   onSkip={async ids => { await Promise.all(ids.map(id => englishStudy.setStatus(id, "skipped"))); }}
-                  onPractice={() => openEnglishQuiz("practice")} onQuiz={() => openEnglishQuiz("quiz")} onCelebrate={englishStudy.celebrate}
+                  onPractice={offlinePreview ? undefined : () => openEnglishQuiz("practice")}
+                  onQuiz={offlinePreview ? undefined : () => openEnglishQuiz("quiz")} onCelebrate={englishStudy.celebrate}
                   autoAdvance={englishAutoAdvance} />
               </Suspense> : hasLesson ? <Suspense key={lesson?.id} fallback={<LessonSkeleton />}><div className="lesson-flow"
                 data-motion={lessonMotion?.lessonId === lesson?.id ? lessonMotion?.direction : undefined}>
@@ -601,6 +603,7 @@ export function App() {
                   return work.reviewTask(lesson, prompt, answer, output);
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
+                  programming={programmingCourse}
                   visualPractice={arrayWorkshop ? [true] : visualPractice}
                   references={slot.data?.references}
                   target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}

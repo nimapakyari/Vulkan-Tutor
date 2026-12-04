@@ -3,7 +3,7 @@ import { Bookmark, Check } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ElementContent, Root, RootContent } from "hast";
-import { NarrationButton, NarrationLanguage, readNarration } from "./Narration";
+import { NarrationButton, NarrationLanguage, readNarration, selectNarrationBlock } from "./Narration";
 import { attachNarration } from "./narrationText";
 import { lessonBidi } from "./lessonBidi";
 import type { ReadingDirection } from "./bidi";
@@ -95,10 +95,13 @@ function NarratedMarkdownBlock({ tag: Tag, node, children, className, ...props }
     return <Tag className={className} {...props}>{children}</Tag>;
   }
   const heading = Tag === "h2" || Tag === "h3";
+  const revealOnSelect = Tag === "p" || Tag === "li";
   const fa = language.startsWith("fa");
   const kind = heading ? (fa ? "خواندن این بخش" : "Read this section") :
     Tag === "div" ? (fa ? "خواندن این جدول" : "Read this table") : (fa ? "خواندن این بند" : "Read this paragraph");
   return <Tag {...props} aria-labelledby={heading ? labelId : props["aria-labelledby"]} className={[className, heading ? "narrated-heading" : "narrated-block"].filter(Boolean).join(" ")}
+    tabIndex={revealOnSelect ? -1 : props.tabIndex} data-narration-on-select={revealOnSelect ? "" : undefined}
+    onClick={revealOnSelect ? selectNarrationBlock : props.onClick}
     data-narration-text={text} data-narration-lang={locale}>
     {heading ? <span id={labelId}>{children}</span> : children}
     <NarrationButton label={kind} content={button => {

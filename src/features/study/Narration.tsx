@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, type MouseEvent, type ReactNode } from "react";
 import { LoaderCircle, Square, Volume2, VolumeX } from "lucide-react";
 import type { SpokenText } from "./narrationText";
 import type { useSpeech } from "./useSpeech";
@@ -6,6 +6,13 @@ import "./narration.css";
 
 export const NarrationPlayer = createContext<ReturnType<typeof useSpeech> | undefined>(undefined);
 export const NarrationLanguage = createContext<string | undefined>(undefined);
+
+export function selectNarrationBlock(event: MouseEvent<HTMLElement>) {
+  if (event.defaultPrevented || !(event.target instanceof Element) ||
+      event.target.closest("a,button,input,select,textarea,[role=button]") ||
+      window.getSelection()?.isCollapsed === false) return;
+  event.currentTarget.focus({ preventScroll: true });
+}
 
 export function readNarration(root: Element | null, heading?: Element | null): SpokenText[] {
   if (!root) return [];
@@ -46,6 +53,8 @@ export function NarrationButton({ label, content, className }: {
 export function NarrationParagraph({ text, language, children }: { text: string; language: string; children?: ReactNode }) {
   const enabled = useContext(NarrationLanguage);
   return <p className={enabled ? "narrated-block" : undefined} lang={language} dir="auto"
+    tabIndex={enabled ? -1 : undefined} data-narration-on-select={enabled ? "" : undefined}
+    onClick={enabled ? selectNarrationBlock : undefined}
     data-narration-text={enabled ? text : undefined} data-narration-lang={enabled ? language : undefined}>
     {children ?? text}
     {enabled && <NarrationButton label={enabled.startsWith("fa") ? "خواندن این بند" : "Read this paragraph"}

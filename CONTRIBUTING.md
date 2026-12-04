@@ -11,9 +11,12 @@ npm test
 npm run test:e2e
 npm run storybook:build
 npm run build:preview
+npm run test:offline
 ```
 
 CI also tests WebKit. Install it with `npx playwright install webkit` and set `ANY_TEST_WEBKIT=1` when running the browser suite. On a minimal Linux system, use `npx playwright install --with-deps chromium webkit`.
+
+The offline smoke tests run the static preview and block external requests. When changing a demo course, keep its fixtures synthetic and run the offline tests after rebuilding `dist-preview/`.
 
 Use a small, synthetic example when you report a bug or add a public fixture. Keep local scripts, experiments, screenshots and demo databases under `.demo-state/`. See [the workspace rules](AGENTS.md) for directory ownership and what belongs in Git.
 

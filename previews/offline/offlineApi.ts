@@ -1,6 +1,7 @@
 import { offlineCourses } from "virtual:vulkan-offline-courses";
 import type { CourseView, LessonQuestion, Memory, QuestionEvent } from "../../src/types";
 import { sourceRepository } from "../../src/app/offlinePreview";
+import { englishChapterId, englishStudyMutation, type EnglishActivityProgress, type EnglishStudy } from "../../shared/subjectModules/english/study";
 
 const memory: Memory = { notes: [], skills: [], profile: [] };
 const complete = new Set<string>();
@@ -8,6 +9,8 @@ const turns = new Map<string, LessonQuestion[]>();
 const byCourse = new Map(offlineCourses.map((sample) => [sample.course.id, sample]));
 const byLesson = new Map(offlineCourses.flatMap(({ lessons }) => lessons.map((lesson) => [lesson.id, lesson] as const)));
 const resumes = new Map<string, string>();
+const languageActivities = new Map<string, EnglishActivityProgress>();
+const celebrated = new Set<string>();
 const answer = "You’re trying Vulcan in the offline demo. Live answers are available in the full app. " +
   `[Download Vulkan on GitHub](${sourceRepository}) to run it with your own provider.`;
 const unavailable = () => Response.json({ error: "This action is unavailable in the offline demo." }, { status: 405 });
@@ -28,8 +31,8 @@ function readCourse(id: string, requested: string | null): CourseView | null {
   const course = courseSummary(sample);
   const lesson = sample.lessons.find((item) => item.id === requested) ??
     sample.lessons.find((item) => item.id === course.resumeLessonId) ?? sample.lessons[0];
-  const lessons = sample.lessons.toReversed().map(({ id, courseId, title, question, objective }) => ({
-    id, courseId, title, question, objective, completed: complete.has(id),
+  const lessons = sample.lessons.toReversed().map(({ id, courseId, title, question, objective, chapter }) => ({
+    id, courseId, title, question, objective, chapter, completed: complete.has(id),
   }));
   return {
     course, memory, build: null, lessons,
@@ -37,16 +40,59 @@ function readCourse(id: string, requested: string | null): CourseView | null {
   };
 }
 
+function languageStudy(courseId: string, method: string, url: URL, init?: RequestInit): Response {
+  const sample = byCourse.get(courseId);
+  if (!sample || sample.course.subjectModule?.id !== "english") return missing();
+  const summary = courseSummary(sample);
+  const chapterId = englishChapterId(sample.lessons[0]);
+  const counts = { lessonsComplete: summary.completedLessonCount, lessonsTotal: summary.lessonCount, practiceQuestions: 0, quizAttempts: 0 };
+  if (method === "GET") {
+    const lesson = byLesson.get(url.searchParams.get("lesson") ?? "");
+    if (lesson?.courseId !== courseId) return missing();
+    const activities: EnglishStudy["activities"] = {};
+    for (const { id } of lesson.activities) {
+      const progress = id && languageActivities.get(id);
+      if (id && progress) activities[id] = progress;
+    }
+    return Response.json({ language: "en", activities, chapters: { [chapterId]: { ...counts, celebrated: celebrated.has(chapterId) } },
+      totals: { ...counts, courses: 1 }, memory: [], review: { dueCount: 0, due: [] } } satisfies EnglishStudy);
+  }
+  if (method !== "POST") return unavailable();
+  const parsed = englishStudyMutation.safeParse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+  if (!parsed.success) return Response.json({ error: "Choose a valid demo activity update." }, { status: 400 });
+  const input = parsed.data;
+  const lesson = byLesson.get(input.lessonId);
+  if (lesson?.courseId !== courseId) return missing();
+  if ("activityId" in input) {
+    if (!lesson.activities.some(({ id }) => id === input.activityId)) return missing();
+    const previous = languageActivities.get(input.activityId);
+    const status = input.status ?? previous?.status ?? "in-progress";
+    const activity: EnglishActivityProgress = { status, draft: input.draft === undefined ? previous?.draft : input.draft,
+      outcome: status === "complete" ? input.outcome ?? previous?.outcome : undefined, updatedAt: Date.now() };
+    languageActivities.set(input.activityId, activity);
+    return Response.json({ activity });
+  }
+  if (input.kind !== "celebrate") return unavailable();
+  const first = counts.lessonsComplete === counts.lessonsTotal && !celebrated.has(chapterId);
+  if (first) celebrated.add(chapterId);
+  return Response.json({ celebrated: first });
+}
+
 export function offlineRequest(path: string, init?: RequestInit): Response {
   init?.signal?.throwIfAborted();
   const url = new URL(path, window.location.origin);
   const method = init?.method ?? "GET";
+  const study = /^\/api\/course\/([^/]+)\/english-study$/.exec(url.pathname);
+  if (study) return languageStudy(decodeURIComponent(study[1]), method, url, init);
   if (method === "GET") {
     if (url.pathname === "/api/bootstrap") {
       return Response.json({
         courses: offlineCourses.map(courseSummary), view: readCourse(url.searchParams.get("course") ?? "", url.searchParams.get("lesson")),
         voice: false, openai: false,
       });
+    }
+    if (url.pathname === "/api/subject-modules") {
+      return Response.json({ modules: [{ id: "english", capabilities: { focusedStudy: true } }] });
     }
     const match = /^\/api\/course\/([^/]+)$/.exec(url.pathname);
     if (!match) return unavailable();

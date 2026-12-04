@@ -45,43 +45,30 @@ async function captureApp(base) {
   try {
     const page = await context.newPage();
     const shot = (name) => page.screenshot({ path: join(output, name + ".png"), animations: "disabled" });
-    const openCourse = (slug) => page.goto(base + "/?course=showcase-" + slug);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(base);
-    await page.locator('[data-course-id="showcase-systems"] .library-course').waitFor();
+    await page.locator('[data-course-id="demo-programming"] .library-course').waitFor();
+    await page.locator('[data-course-id="demo-english"] .library-course').waitFor();
     await page.locator(".dashboard-field canvas").waitFor();
     await page.evaluate(() => document.fonts.ready);
     await shot("dashboard");
 
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1220, height: 1080 });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await openCourse("systems");
-    const board = page.frameLocator("iframe.activity-frame");
-    await board.getByRole("button", { name: "Receipt worker", exact: true }).waitFor();
-    await board.getByRole("button", { name: "Connect Receipt worker · right edge", exact: true }).click();
-    await board.getByRole("button", { name: "Connect Reservations · right edge", exact: true }).click();
-    await board.getByText("5 links", { exact: true }).waitFor();
+    await page.goto(base + "/?course=demo-programming&lesson=demo-programming-2");
+    const code = page.locator('[data-task-kind="javascript"]');
+    await code.locator(".cm-content").fill("function readAt(values, index) {\n  return values[index];\n}");
+    await code.getByRole("button", { name: "Run test cases" }).click();
+    await code.getByText("3 of 3 cases passed").waitFor();
     await page.evaluate(() => document.activeElement?.blur());
     await shot("lesson");
 
     await page.setViewportSize({ width: 393, height: 852 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await openCourse("physics");
-    const field = page.frameLocator("iframe.activity-frame");
-    const probe = field.getByRole("button", { name: "Probe", exact: true });
-    await probe.press("Shift+ArrowLeft");
-    await probe.press("Shift+ArrowLeft");
-    const reading = field.getByText("Distance 2 · Relative strength 0.25", { exact: true });
-    await reading.waitFor();
-    await field.locator("#canvas-board").evaluate((board) => board.ownerDocument.activeElement?.blur());
-    await page.locator(".inline-practice").evaluate((scene) => {
-      const header = document.querySelector(".workspace-bar");
-      const pane = scene.closest("#lesson-pane");
-      const offset = scene.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 16;
-      if (getComputedStyle(pane).overflowY === "auto") pane.scrollBy(0, offset);
-      else window.scrollBy(0, offset);
-    });
-    const bounds = await reading.boundingBox();
-    if (!bounds || bounds.y + bounds.height > 746) throw new Error("The gravity result is offscreen in the phone shot.");
+    await page.goto(base + "/?course=demo-english");
+    await page.getByRole("tab", { name: "Ask at the ticket window" }).click();
+    const exercise = page.frameLocator('iframe[title="Ask at the ticket window"]');
+    await exercise.getByRole("button", { name: "Could I have", exact: true }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
     const screen = await page.screenshot({ animations: "disabled" });
     const phone = await context.newPage();
     await phone.setViewportSize({ width: 540, height: 1000 });
@@ -95,7 +82,7 @@ async function captureApp(base) {
         .cap::before{content:"";width:75px;height:12px;background:#101825;border-radius:12px}
         .chin::after{content:"";width:102px;height:4px;background:#252f41;border-radius:4px}
       </style>
-      <div class="phone"><div class="screen"><div class="cap"></div><img alt="Vulkan gravity lesson on a phone" src="data:image/png;base64,${screen.toString("base64")}"><div class="chin"></div></div></div>
+      <div class="phone"><div class="screen"><div class="cap"></div><img alt="Vulkan English lesson on a phone" src="data:image/png;base64,${screen.toString("base64")}"><div class="chin"></div></div></div>
     `);
     await phone.locator("img").evaluate((image) => image.decode());
     await phone.screenshot({ path: join(output, "mobile.png"), animations: "disabled" });

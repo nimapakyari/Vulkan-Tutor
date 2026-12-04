@@ -219,6 +219,7 @@
     min-block-size: var(--lesson-visual-height, 0px);
     padding-inline-end: calc(var(--lesson-visual-width) + var(--lesson-column-gap));
   }
+  .lesson-pane[data-programming-lesson] .lesson-layout[data-two-column] { --lesson-visual-width:min(53%,42rem); }
   /* Keep the same activity and focus order when the visual column folds into the lesson. */
   .lesson-layout [data-primary-visual] {
     position: absolute;
