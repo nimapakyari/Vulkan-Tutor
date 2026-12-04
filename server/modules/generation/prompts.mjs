@@ -5,6 +5,8 @@ import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
 import { chapterFormat, courseLanguage, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoice as teacher } from "../../../shared/course/teaching.ts";
 import { pedagogy } from "./subjectPedagogy.mjs";
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
+import { subjectDefinition } from "../../../shared/subjectModules/registry.ts";
+import { activeSubjectProfile, courseSubjectOptions, subjectAuthoring, subjectGuidance } from "../subjects/index.mjs";
 import { hasAuthoredScene } from "../../../shared/practice/plannedScene.mjs";
 import { compactCourseContext, sourceContext, sourceGuidance } from "../../../shared/model/learningContext.mjs";
 import { inspectNumberedSceneRecipes, inspectSceneRecipeLine } from "../practice/recipeInput.mjs";
@@ -18,8 +20,11 @@ export { buildCourseQuizPrompt, readCourseQuizSet } from "../practice/quizPrompt
 export { buildLessonQuestionPrompt, readLessonAnswer } from "../learner/tutorPrompts.mjs";
 
 const courseStructure = `${courseTeachingStructure} Use a scene when an action, changing state or a spatial view helps the learner understand or practice the objective. Favor observation and short demonstrations as early lessons introduce concepts. Use guided and independent exercises when the learner has the prerequisites. For each scene name the object, the learner action and a result they can see. Choose the simplest effective medium. Add a second activity only when it teaches another part of the objective. Respect a requested number of distinct practice targets where reasonable.`;
-function courseSceneChoices(subject, goal) {
-  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal));
+const pathStructure = profile => subjectAuthoring("path", profile) ?? courseStructure;
+const activityPlanning = profile => subjectAuthoring("activities", profile) ?? scenePlanningDirections();
+const subjectLessonLayout = profile => subjectAuthoring("layout", profile) ?? "";
+function courseSceneChoices(subject, goal, profile) {
+  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal, profile));
   return `${sceneEngineEnabled() ? "Use the general scene engine for newly composed visual material. " : ""}${sceneRecipeSelection(kinds)}
 For a requested flashcard deck use scenePlan.kind flashcards and one scene. Set deckSize to the exact number of cards requested and deckTerms to the ordered terms if supplied.`;
 }
@@ -38,7 +43,8 @@ const inlineTasks = `Put each learner action inside a matching scene or fenced t
 const lessonWriting = `${inlineTasks}
 Use editable code when writing or interpreting code is part of the learner’s objective. For other skills, let learners complete the task with the scene controls or a short response.
 For a planned histogram that inspects or regroups observations, give the raw values for each group in the lesson body, with units and repeats, before the scene anchor. Keep counts and summaries consistent with those values. If a source has only grouped counts, use the published counts without inventing exact observations. Use a labeled illustrative dataset when learning the effect of changing bins needs access to raw observations.
-Start from the learner's decision in one concrete case. Show the deciding step and why it works, then contrast a tempting alternative that changes the outcome. Use authentic examples or label made-up numbers as illustrative. Explain new terms before use. Ask for a prediction where it reveals understanding. Give the approved transfer a new input, constraint or situation and a success criterion that is observable. Keep its solution hidden until the learner has a chance to try. For specialist depth include an assumption, boundary case or tradeoff where it matters. Be brief around visuals and let the scene show the changing state. Put single or numbered <!-- any:practice --> markers on their own lines where learners need them, in approved order. Omit markers for text-only lessons. Skip repeated H1, extra HTML and end-of-lesson recaps that repeat the worked example.`;
+Use authentic examples or label made-up numbers as illustrative. Explain new terms where they are needed. Give the approved transfer a new input, constraint or situation and a success criterion that is observable. Keep its solution hidden until the learner has a chance to try. For specialist depth include an assumption, boundary case or tradeoff where it matters. Be brief around visuals and let the scene show the changing state. Put single or numbered <!-- any:practice --> markers on their own lines where learners need them, in approved order. Omit markers for text-only lessons. Skip repeated H1, extra HTML and end-of-lesson recaps that repeat the worked example.`;
+const generalLessonOpening = "Start from the learner's decision in one concrete case. Show the deciding step and why it works, then contrast a tempting alternative that changes the outcome. Ask for a prediction where it reveals understanding.";
 const depthAndPrerequisites = "For each later lesson list up to three prerequisite lesson numbers in learning.prerequisites when the connection is real. Use learning.depth foundation for vocabulary and first methods, core for guided decisions, advanced for conditions or tradeoffs. Prefer a small prerequisite bridge to reteaching the previous lesson. Give the last substantial lesson an independent task with an observable standard.";
 const programmingTasks = "For task-code put language: <name> before the prompt and editable starter code after the --- starter --- divider. For every bounded implement-or-debug exercise in Python or JavaScript, include one task-python or task-javascript fence with the actual editable starter and 2–4 runnable cases. Append --- cases --- on its own line, then one JSON array of {name,check,expected}. A check prints one small function call's result; expected is the exact one-line stdout string. Cover a typical input and a boundary or counterexample and mentally verify them against a correct implementation. Never substitute a code scene or a prose checklist for these cases. Give the learner runnable partial or buggy code without the solution.";
 const codeGuidance = (subject, approved = false) =>
@@ -80,8 +86,10 @@ function availableLessonForPrompt(lesson) {
 }
 
 export function buildCoursePlanPrompt(question, context, options = {}, priorOutline, refinement, references = [], predecessor) {
+  options = courseSubjectOptions(question, options, priorOutline?.subjectModule ?? context?.course?.subjectModule);
+  const profile = options.subjectModule;
   const selected = refinement?.lessonIndices ?? (Number.isInteger(refinement?.lessonIndex) ? [refinement.lessonIndex] : undefined);
-  const subject = inferCourseSubject(priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject);
+  const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject);
   const editScope = selected?.length ?
     `Revise only lesson numbers ${selected.map((index) => index + 1).join(", ")}. Use their existing course positions for prerequisites and recallFrom. Return the replacements in order with the course title and goal. Omit chapters. The app preserves all other lessons and chapter positions.` :
     "Revise the plan according to the refinement. Keep unaffected useful material and keep chapter counts consistent.";
@@ -90,14 +98,14 @@ export function buildCoursePlanPrompt(question, context, options = {}, priorOutl
   return `${teacher}
 
 Plan the course outline only.
-${courseStructure}
-${courseSceneChoices(subject, question)}
+${pathStructure(profile)}
+${courseSceneChoices(subject, question, profile)}
 ${subjectPath}
-Subject teaching method: ${pedagogy("plan", priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject)}
+Subject teaching method: ${subjectGuidance("plan", profile, context?.subjectVocabulary) || pedagogy("plan", priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject)}
 ${selected?.length ? `Return exactly ${selected.length} replacement ${selected.length === 1 ? "lesson" : "lessons"}.` : coursePlanningPreferences(options)}
 ${outlineFormat()}
 ${selected?.length ? "" : chapterFormat + "\n" + courseFollowUps}
-${scenePlanningDirections()}
+${activityPlanning(profile)}
 ${depthAndPrerequisites}
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
@@ -112,21 +120,24 @@ Refinement: ${refinement.instruction}` : ""}`;
 }
 
 export function buildCourseOpeningPrompt(question, context, options = {}, references = [], predecessor) {
-  const subject = inferCourseSubject(question, context?.course?.goal, context?.course?.subject);
+  options = courseSubjectOptions(question, options, context?.course?.subjectModule);
+  const profile = options.subjectModule;
+  const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(question, context?.course?.goal, context?.course?.subject);
   return `${teacher}
 
 Plan the course and write only its first lesson.
-${courseStructure}
-${courseSceneChoices(subject, question)}
+${pathStructure(profile)}
+${courseSceneChoices(subject, question, profile)}
 ${subjectPath}
-Subject planning method: ${pedagogy("plan", question, context?.course?.goal, context?.course?.subject)}
-Lesson teaching method: ${pedagogy("write", question, context?.course?.goal, context?.course?.subject)}
+Subject planning method: ${subjectGuidance("plan", profile) || pedagogy("plan", question, context?.course?.goal, context?.course?.subject)}
+Lesson teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", question, context?.course?.goal, context?.course?.subject)}
 ${coursePlanningPreferences(options)}
-${lessonWriting}
+${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
+${subjectLessonLayout(profile)}
 ${codeGuidance(subject)}${lessonLayout}
-${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question)), { focus: question })}
+${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question })}
 
-${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${scenePlanningDirections()} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
+${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
 
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
@@ -138,17 +149,18 @@ Request: ${question}`;
 }
 
 export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options) {
+  const profile = activeSubjectProfile(current.subjectModule ?? options?.subjectModule);
   const subject = inferCourseSubject(current.title, current.goal, current.subject);
   return `${teacher}
 Plan the course outline only.
-${courseSceneChoices(subject, current.goal || instruction)}
-Subject teaching method: ${pedagogy("plan", current.title, current.goal, current.subject)}
+${courseSceneChoices(subject, current.goal || instruction, profile)}
+Subject teaching method: ${subjectGuidance("plan", profile) || pedagogy("plan", current.title, current.goal, current.subject)}
 Propose revisions to existing course lessons. Return exactly ${current.lessons.length} selected lessons in their current order. Each proposal maps to the original lesson at the same position.
 Revise only lesson numbers ${current.lessons.map((_, index) => index + 1).join(", ")}.
 Preserve the role of every selected lesson in the full path and its bridge to the surrounding lessons. Preserve each selected title unless the revision needs a different title. Make the objective concrete enough to review the change. Use topics to describe what changes, with a scene only where discovery or practice benefits. For studio, record the selected preset IDs in scenePlan.presets in slot order.
 ${all ? "Preserve the course title and goal unless the learner explicitly asks to change them." : "Preserve the course title and goal."}
 ${outlineFormat()}
-${scenePlanningDirections()}
+${activityPlanning(profile)}
 ${courseLanguage}
 Full ordered course path: ${JSON.stringify(path)}
 Selected lesson excerpts in order: ${JSON.stringify(excerpts)}
@@ -199,8 +211,9 @@ Expand the listed lessons from chapter ${chapter.number}, "${chapter.title}", in
 Return one :::plan JSON object with the course title, chapter objective as goal, and exactly the listed lessons as complete objects in order.
 Keep any given titles. Give unnamed positions specific lesson titles. Do not write lesson bodies or plans for other chapters.
 Explain one skill per lesson. Sequence prerequisites inside this chapter and let learners practice in a new situation. Use global lesson numbers for prerequisites and recallFrom.
+${subjectGuidance("plan", outline.subjectModule)}
 ${outlineFormat()}
-${scenePlanningDirections()}
+${activityPlanning(activeSubjectProfile(outline.subjectModule))}
 ${courseLanguage}
 Course goal: ${outline.goal}
 Chapter objective: ${objective}
@@ -212,13 +225,15 @@ ${directions.length ? "Learner instructions for this chapter (newest last): " + 
 
 export function buildCourseSectionPrompt(job, outline, from, through, previous, sources = [], context, predecessor) {
   const lessons = outline.lessons.slice(from - 1, through).map(availableLessonForPrompt);
-  const subject = inferCourseSubject(outline.title, outline.goal || job.question, outline.subject ?? context?.course?.subject);
+  const request = outline.goal || job.question;
+  const profile = courseSubjectOptions(request, job.options, outline.subjectModule ?? context?.course?.subjectModule).subjectModule;
+  const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(outline.title, request, outline.subject ?? context?.course?.subject);
   const recipeLessons = lessons.filter(({ scenePlan }) => !hasAuthoredScene(scenePlan));
   const recipeKinds = recipeLessons.some(({ scenePlan }) => scenePlan && !scenePlan.kind && !scenePlan.kinds) ? undefined :
     recipeLessons.flatMap(({ scenePlan }) => scenePlan?.kinds ?? (scenePlan?.kind ? [scenePlan.kind] : []));
   const lessonFocus = recipeLessons.map(({ title, objective, practiceBrief, scenePlan }) =>
     [title, objective, practiceBrief, scenePlan?.action, scenePlan?.observation].filter(Boolean).join(" ")).join(" ");
-  const flexibleKinds = openingRecipeKinds(subject, lessonFocus);
+  const flexibleKinds = openingRecipeKinds(subject, lessonFocus, profile);
   const flexible = lessons.some(({ scenePlan }) => !scenePlan);
   const chapter = courseChapters(outline).find(({ start, end }) => from - 1 >= start && from - 1 < end);
   const windowStart = outline.lessons.length > maxChapterLessons ? Math.max(0, from - 5) : 0;
@@ -241,8 +256,9 @@ export function buildCourseSectionPrompt(job, outline, from, through, previous, 
   return `${teacher}
 
 Write only lessons ${from} through ${through}, in order, for the saved course "${outline.title}".
-Subject teaching method: ${pedagogy("write", "", "", subject)}
-${lessonWriting}
+Subject teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", "", "", subject)}
+${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
+${subjectLessonLayout(profile)}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)))}${lessonLayout}
 ${flexible ? "For an unplanned practical opportunity, choose from the documented tools and include a scene and inline placement. Keep an explicitly text-only lesson or genuinely verbal task in words." : ""}
 ${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds, { focus: lessonFocus }) : ""}

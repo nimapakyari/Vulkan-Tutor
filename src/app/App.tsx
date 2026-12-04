@@ -1,7 +1,8 @@
 import { offlinePreview } from "./offlinePreview";
 import { installIconTooltips } from "../../shared/ui/iconTooltips";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { json } from "./apiClient";
 import {
   ArrowLeft, Bookmark, CircleAlert, ListChecks, X,
 } from "lucide-react";
@@ -28,6 +29,9 @@ import { getRelativityExample } from "../features/practice/RelativityScene";
 import { ProposalPanel } from "../features/study/ProposalPanel";
 import { LessonCompletion } from "../features/study/LessonCompletion";
 import { SavedPanel, SaveForm, saveCourseItem, savedItemsKey } from "../features/saved/SavedPanel";
+import { englishNotebookKey, recordEnglishNotebookEncounter, saveEnglishNotebookEntry } from "../features/saved/EnglishNotebook";
+import { isEnglishNotebookCourse, type EnglishNotebookEncounter, type EnglishNotebookSave,
+  type EnglishNotebookSource } from "../../shared/contracts/englishNotebook";
 import type { SavedItem, SaveItemInput } from "../../shared/contracts/study";
 import { NewCourseDialog } from "../features/courses/NewCourseDialog";
 import { CourseRevisionDialog, discardCourseRevisionDraft } from "../features/courses/CourseRevisionDialog";
@@ -57,6 +61,13 @@ export function App() {
   const lessonTitleText = lesson?.title ?? "";
   const lessonDirection = readingDirection(lessonTitleText);
   const course = work.courses.find((item) => item.id === work.selectedKey) ?? slot.data?.course ?? null;
+  const isEnglishCourse = isEnglishNotebookCourse(course);
+  const subjectModules = useQuery({ queryKey: ["subject-modules"], enabled: !offlinePreview && isEnglishCourse,
+    queryFn: ({ signal }) => json<{ modules: { id: string }[] }>("/api/subject-modules", { signal }), staleTime: 45_000 });
+  const englishNotebook = !offlinePreview && isEnglishCourse && subjectModules.data?.modules.some(module => module.id === "english");
+  const englishEncounter = useCallback((input: EnglishNotebookEncounter) => {
+    if (englishNotebook && course) void recordEnglishNotebookEncounter(course.id, input).catch(() => {});
+  }, [course?.id, englishNotebook]);
   const lessonLanguage = "en";
   const courseName = course?.title ?? (work.selectedKey === newCourseKey ? "New course" : "Course");
   const storedLessons = slot.data?.lessons ?? [];
@@ -93,9 +104,10 @@ export function App() {
   const chatOpen = Boolean(lesson && chatLesson === lesson.id && work.studying);
   const [addOpen, setAddOpen] = useState(false);
   const [addChapter, setAddChapter] = useState<LessonChapter>();
+  const lessonPickerTrigger = useRef<HTMLButtonElement>(null);
   const [activityRevision, setActivityRevision] = useState<{ lessonId: string; index: number; activityId?: string; title: string }>();
   const [quizOpen, setQuizOpen] = useState(false);
-  const [quizChapter, setQuizChapter] = useState<{ id: string; title: string; lessonNumbers: number[] }>();
+  const [quizChapter, setQuizChapter] = useState<{ id: string; title: string; lessonNumbers: number[]; kind?: "lesson" }>();
   const [savedOpen, setSavedOpen] = useState(false);
   const [saveItem, setSaveItem] = useState<SaveItemInput | null>(null);
   const [savedTarget, setSavedTarget] = useState<string | null>(null);
@@ -116,8 +128,12 @@ export function App() {
   const revision = course?.buildKind === "revision";
   const buildingActivity = Boolean(!revision && slot.busy && lesson?.scenePlan && !lesson.activities.length);
   const plannedScene = outlineBuildId === course?.id && outline?.lessons[lessonNumber - 1]?.scenePlan;
-  const visualPractice = buildingActivity ? [Boolean(plannedScene && (plannedScene.scene || plannedScene.sceneSlots?.length))] :
-    readyLesson?.activities.map(isVisualPractice);
+  const hasEnglishProfile = course?.subjectModule?.id === "english";
+  const usesEnglishVisual = (kind?: string) => hasEnglishProfile && (kind === "tense-timeline" || kind === "focus");
+  const visualPractice = buildingActivity ? [Boolean(plannedScene &&
+    (plannedScene.scene || plannedScene.sceneSlots?.length || usesEnglishVisual(plannedScene.kind)))] :
+    readyLesson?.activities.map(activity => isVisualPractice(activity) || (activity.validation?.state !== "fallback" &&
+      (usesEnglishVisual(activity.recipe?.kind) || (hasEnglishProfile && Boolean(activity.recipe?.task1)))));
   // Match the roadmap to the same snapshot as the openable lessons during feed updates.
   const viewedBuild = slot.data?.build;
   const upcomingStart = outlineBuildId === course?.id ? lessons.length :
@@ -304,6 +320,13 @@ export function App() {
     setSavedOpen(false);
   }
 
+  function openEnglishSource(source: EnglishNotebookSource) {
+    const { courseId, lessonId, blockId } = source;
+    if (!courseId || !lessonId) return;
+    savedAction.current = () => open(courseId, lessonId, blockId ? `${lessonId}-${blockId}` : null);
+    setSavedOpen(false);
+  }
+
   function askAboutSaved(item: SavedItem) {
     savedAction.current = () => {
       open(item.courseId, item.lessonId, item.blockId ? item.lessonId + "-" + item.blockId : null);
@@ -331,8 +354,8 @@ export function App() {
     setSaveStatus("");
     try {
       const { item: saved } = await saveCourseItem(course.id, item);
-      query.setQueryData<{ items: SavedItem[] }>(savedItemsKey(course.id), (current) => current &&
-        { items: [saved, ...current.items.filter(({ id }) => id !== saved.id)] });
+      query.setQueryData<{ items: SavedItem[]; englishNotebook?: boolean }>(savedItemsKey(course.id), (current) => current &&
+        { ...current, items: [saved, ...current.items.filter(({ id }) => id !== saved.id)] });
       void query.invalidateQueries({ queryKey: savedItemsKey(course.id) });
       if (new URLSearchParams(location.search).get("course") === course.id) announceSave();
       return true;
@@ -340,6 +363,20 @@ export function App() {
       if (new URLSearchParams(location.search).get("course") === course.id) {
         setSaveStatus("Couldn’t save this item. Try again.");
       }
+      return false;
+    }
+  }
+
+  async function saveEnglish(item: EnglishNotebookSave) {
+    if (!englishNotebook || !course || readyLesson?.id !== item.lessonId) return false;
+    setSaveStatus("");
+    try {
+      await saveEnglishNotebookEntry(course.id, item);
+      void query.invalidateQueries({ queryKey: englishNotebookKey });
+      if (new URLSearchParams(location.search).get("course") === course.id) setSaveStatus("Saved to English notebook.");
+      return true;
+    } catch {
+      if (new URLSearchParams(location.search).get("course") === course.id) setSaveStatus("Couldn’t save to English notebook. Try again.");
       return false;
     }
   }
@@ -365,6 +402,7 @@ export function App() {
           }}><ArrowLeft size={19} aria-hidden="true" /></a>
         </div>
         <LessonPicker key={course?.id ?? work.selectedKey} lessons={lessons} upcoming={upcoming} lessonId={lesson?.id}
+          triggerRef={lessonPickerTrigger}
           chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
           onNext={!showEnding && !chapterOpening && !pendingChapter ? next : undefined} nextLabel={canOpenNextChapter ? "Next chapter" : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
@@ -421,6 +459,8 @@ export function App() {
                   visualPractice={visualPractice}
                   references={slot.data?.references}
                   target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}
+                  onEnglishSave={englishNotebook && readyLesson ? saveEnglish : undefined}
+                  onEnglishEncounter={englishNotebook && readyLesson ? englishEncounter : undefined}
                   practice={buildingActivity ? [<ActivityLoading key="building-activity" label="Building this activity…" />] :
                     readyLesson ? readyLesson.activities.map((activity, activityIndex) =>
                     <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
@@ -428,7 +468,9 @@ export function App() {
                         setChatLesson(target.id);
                         return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
                       }}
-                      onQuickSave={offlinePreview ? undefined : quickSave} onSpeak={voice.speak} />) : undefined} />}
+                      onQuickSave={offlinePreview || isEnglishCourse ? undefined : quickSave}
+                      onEnglishSave={englishNotebook ? saveEnglish : undefined}
+                      onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} />) : undefined} />}
                 {readyLesson && <footer className="lesson-finish">
                   <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)}
                     buildingNext={!nextLesson && !revision && (work.queuedExtension || (slot.busy && (!slot.build?.outline || upcoming.length > 0)))}
@@ -444,6 +486,10 @@ export function App() {
                       setEnding({ courseId: course.id, celebrate: false }) : undefined)}
                     nextLabel={canOpenNextChapter ? "Next chapter" : finishable && !next && completedLessons === course?.lessonCount
                       ? "Course completion" : undefined} />
+                  {!offlinePreview && hasEnglishProfile && <button className="subtle-button chapter-practice-action" type="button" onClick={() => {
+                    setQuizChapter({ id: readyLesson.id, title: readyLesson.title, lessonNumbers: [lessonNumber], kind: "lesson" });
+                    setQuizOpen(true);
+                  }}><ListChecks size={17} aria-hidden="true" />Practice this lesson</button>}
                   {!offlinePreview && chapter && chapterIds.length > 1 && chapter.position === chapter.count &&
                     <button className="subtle-button chapter-practice-action" type="button" onClick={() => {
                       const lessonNumbers = lessons.toReversed().flatMap((step, index) => step.chapter?.id === chapter.id ? [index + 1] : []);
@@ -505,13 +551,13 @@ export function App() {
       <CourseRevisionDialog key={"revision-" + target.id} course={target} open={revisionId === target.id && page === "library"}
         onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} />)}
     {course && <CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
-      language="en" open={work.studying && quizOpen} motion={preferences.motion}
+      subjectModule={course.subjectModule ?? undefined} language="en" open={work.studying && quizOpen} motion={preferences.motion}
       onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
     <Dialog title="Saved" lang={lessonLanguage}
       className="saved-dialog" open={Boolean(course && savedOpen)} onClose={() => setSavedOpen(false)}
       onAfterClose={() => runDialogAction(savedAction)}>
       {course && savedOpen && <SavedPanel key={course.id} courseId={course.id} lessons={lessons} lang={lessonLanguage}
-        onOpenLesson={openSavedLesson} onAsk={askAboutSaved} />}
+        onOpenLesson={openSavedLesson} onOpenEnglishSource={openEnglishSource} onAsk={askAboutSaved} />}
     </Dialog>
     <Dialog title="Save selection"
       lang={lessonLanguage} className="notebook-capture" open={Boolean(course && saveItem)} onClose={() => setSaveItem(null)}>
@@ -521,7 +567,9 @@ export function App() {
       }} />}
     </Dialog>
     <div className={saveStatus ? "notebook-toast glass-surface" : "screen-reader-only"} role="status" dir="auto">{saveStatus}</div>
-    <Dialog title="Add lesson" open={work.studying && addOpen} onClose={() => setAddOpen(false)} footer={
+    <Dialog title="Add lesson" open={work.studying && addOpen} onClose={() => setAddOpen(false)} onAfterClose={() => {
+      if (!document.querySelector("dialog[open]")) lessonPickerTrigger.current?.focus({ preventScroll: true });
+    }} footer={
       <div className="dialog-actions">
         {!addChapter && <button type="button" className="secondary-button" onClick={() => {
           if ((slot.busy || slot.waiting) && course && lessons[0]) open(course.id, lessons[0].id);

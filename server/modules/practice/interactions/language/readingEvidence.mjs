@@ -6,6 +6,7 @@ function mountReading({ items, labels }) {
   const lines = [...passage.querySelectorAll("[data-line]")];
   const verdicts = [...get("verdicts").querySelectorAll("button")];
   const check = get("check");
+  const reveal = get("jump-to-clue");
   const back = get("previous");
   const next = get("next");
   const result = get("feedback");
@@ -21,6 +22,9 @@ function mountReading({ items, labels }) {
   function render() {
     const item = items[index];
     const entry = entries[index];
+    const agrees = item.verdict === entry.verdict;
+    const exactEvidence = entry.marks.length === item.evidence.length && item.evidence.every(id => entry.marks.includes(id));
+    const supported = agrees && exactEvidence;
     get("claim").textContent = item.claim;
     get("step").textContent = (index + 1) + " / " + items.length;
     lines.forEach((line, id) => {
@@ -29,16 +33,16 @@ function mountReading({ items, labels }) {
     });
     verdicts.forEach((button) => button.setAttribute("aria-pressed", String(entry.verdict === button.dataset.verdict)));
     check.disabled = !entry.verdict || (!entry.marks.length && entry.verdict !== "not-given");
+    check.setAttribute("aria-disabled", String(entry.checked && supported));
     result.hidden = !entry.checked;
+    reveal.hidden = !entry.checked || !item.evidence.length;
     if (entry.checked) {
-      const agrees = item.verdict === entry.verdict;
-      const markedEvidence = item.evidence.every((id) => entry.marks.includes(id));
-      get("outcome").textContent = agrees && markedEvidence ? labels.supported :
-        agrees ? labels.look : labels.tryAgain;
+      get("outcome").textContent = supported ? labels.supported :
+        agrees ? item.evidence.length ? labels.look : labels.noClue : labels.tryAgain;
       get("key").textContent = labels.verdicts[item.verdict];
       get("reason").textContent = item.reason;
       get("evidence-note").textContent = item.evidence.length ? labels.marked : labels.missing;
-      result.dataset.readingState = agrees && markedEvidence ? "supported" : "review";
+      result.dataset.readingState = supported ? "supported" : "review";
     }
     back.disabled = index === 0;
     next.disabled = index === items.length - 1;
@@ -71,11 +75,18 @@ function mountReading({ items, labels }) {
   });
   get("verdicts").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-verdict]");
-    if (!button) return;
+    if (!button || entries[index].verdict === button.dataset.verdict) return;
     entries[index].verdict = button.dataset.verdict;
     edit();
   });
-  check.addEventListener("click", () => { entries[index].checked = true; render(); save(); });
+  check.addEventListener("click", () => {
+    if (check.getAttribute("aria-disabled") === "true") return;
+    entries[index].checked = true;
+    render();
+    save();
+    result.focus({ preventScroll: true });
+  });
+  reveal.addEventListener("click", () => lines[items[index].evidence[0]]?.focus());
   back.addEventListener("click", () => move(-1));
   next.addEventListener("click", () => move(1));
   render();
@@ -112,6 +123,7 @@ const style = `
   .recipe .reading-feedback[data-reading-state=supported] { border-color:var(--brand-ice); }
   .recipe .reading-answer { color:#d7f4e8; font-weight:750; }
   .recipe .reading-witness { font-size:.82rem; color:#c5d5df; }
+  .recipe #reading-jump-to-clue { justify-self:start; min-block-size:var(--control-size); }
 `;
 
 export function readingEvidence({ lang, passageLang, passage, items }) {
@@ -119,7 +131,8 @@ export function readingEvidence({ lang, passageLang, passage, items }) {
   const labels = {
     verdicts: { true: "True", false: "False", "not-given": "Not Given" }, previous: "Previous", next: "Next", check: "Check the evidence",
     group: "Statement verdict", read: "Mark a sentence that bears on the claim, then choose your verdict.",
-    supported: "Your verdict is supported.", look: "Your verdict fits. Read the highlighted evidence.", tryAgain: "Take another look at the passage.",
+    supported: "Your verdict is supported.", look: "Your verdict fits. Mark only the highlighted evidence.", tryAgain: "Take another look at the passage.",
+    noClue: "Your verdict fits. Clear the marks because the passage leaves this claim unanswered.",
     marked: "The clue is highlighted.", missing: "The passage neither confirms nor contradicts the claim.",
   };
   let line = 0;
@@ -141,8 +154,9 @@ export function readingEvidence({ lang, passageLang, passage, items }) {
       Object.entries(labels.verdicts).map(([id, label]) => button(id, label, 'data-verdict="' + id + '" aria-pressed="false"')).join("") +
       '</div>' + button("check", labels.check, "data-any-primary disabled") + '<span class="reading-nav">' +
       button("previous", labels.previous) + button("next", labels.next) + '</span>',
-    result: '<span id="reading-feedback" class="reading-feedback" hidden><span id="reading-outcome"></span><strong class="reading-answer" id="reading-key"></strong>' +
-      '<span id="reading-reason"></span><small class="reading-witness" id="reading-evidence-note"></small></span>',
+    result: '<span id="reading-feedback" class="reading-feedback" tabindex="-1" hidden><span id="reading-outcome"></span><strong class="reading-answer" id="reading-key"></strong>' +
+      '<span id="reading-reason"></span><small class="reading-witness" id="reading-evidence-note"></small>' +
+      button("jump-to-clue", "Go to passage clue", "hidden") + '</span>',
     steps: [step("line-" + (first.evidence[0] ?? 0), "line-" + (first.evidence[0] ?? 0), "true", "aria-pressed"),
       step(first.verdict, first.verdict, "true", "aria-pressed"), step("check", "reason", first.reason), step("next", "claim", items[1].claim)],
     mount: mountReading, data: { items, labels }, style, sharedStyle: false,

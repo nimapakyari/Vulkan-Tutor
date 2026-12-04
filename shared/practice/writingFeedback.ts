@@ -46,27 +46,30 @@ export function installWritingFeedback(coach: (data: z.input<typeof coachMessage
     const reviews = new Map<string, string>();
 
     function render() {
-      const localCheck = draft?.dataset.mode === "retrieve" || Boolean(labClock && !labClock.hidden);
-      status.hidden = button.hidden = localCheck;
-      controls?.toggleAttribute("data-draft-review", !localCheck);
       const value = draft?.value.trim() ?? "";
+      const localCheck = draft?.dataset.mode === "retrieve";
+      const visible = !localCheck && (draft?.dataset.mode !== "speak" || Boolean(value));
+      status.hidden = button.hidden = !visible;
+      controls?.toggleAttribute("data-draft-review", visible);
       const current = reviews.get(key());
       button.disabled = pending || !value || value.length > limit || current === value;
       button.textContent = pending ? "Reviewing…" : reviewLabel;
       status.textContent = errorKey === key() ? "Feedback is unavailable. Try again." : "";
     }
     button.addEventListener("click", async (event) => {
-      if (!event.isTrusted || pending || !draft) return;
+      if (!event.isTrusted || pending || !draft || draft.dataset.mode === "retrieve") return;
       const answer = draft.value.trim();
       if (!answer || answer.length > limit) return;
       const requested = key();
+      const speaking = draft.dataset.mode === "speak";
+      const task2 = draft.hasAttribute("data-task2") || (draft.dataset.mode === "essay" && /\btask\s*2\b/i.test(text("#lab-task")));
       const focus = kind === "tense-timeline" || kind === "voice-shift" || draft.dataset.mode === "rewrite" ? "grammar" :
-        scene.querySelector("#writing-count") ? "task1" :
-        scene.querySelector<HTMLElement>("#lab-words")?.hidden === false ? "task2" : "short";
+        scene.querySelector("#writing-count") ? "task1" : task2 ? "task2" : "short";
       const table = scene.querySelector(".writing-evidence table");
       const chart = table ? [...table.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("th,td")].map((cell) => cell.textContent?.trim()).join(" | ")).join("\n") : "";
       const instructions = [text(".lab-situation"), text(".tense-context"), text("#lab-task") || task?.textContent?.trim(), text("#lab-cue") || text("#voice-cue")].filter(Boolean).join("\n");
-      const checks = [chart ? "Source figures (unit: " + (table?.getAttribute("aria-label") || "unspecified") + "):\n" + chart :
+      const checks = [speaking ? "This is a typed speaking practice response. Review the content, organization and natural wording. Do not assess pronunciation or delivery." : "",
+        chart ? "Source figures (unit: " + (table?.getAttribute("aria-label") || "unspecified") + "):\n" + chart :
         scene.querySelector(".writing-evidence [aria-label]")?.getAttribute("aria-label"), text("#writing-checklist"),
         text("#tense-count"), text("#tense-boundary"), text("#writing-tip"), text("#lab-reason") || text("#tense-reason"),
         kind === "voice-shift" ? "Use passive voice and accept natural alternatives to this model: " + text("#voice-sample") : ""];

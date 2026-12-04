@@ -3,6 +3,7 @@ import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
 import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe } from "../practice/recipe.mjs";
 import { supportsCompactScene } from "../../../shared/practice/composedProjection.mjs";
+import { recordCompletedEnglishLesson } from "../saved/englishLessonEvidence.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
 
@@ -16,6 +17,9 @@ function publicView(view) {
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
     if ((source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
+        (source.kind === "compose" && !activity.html.includes('data-compose-layout="in-context"')) ||
+        (source.kind === "language-lab" && !activity.html.includes('data-lab-layout="in-context"')) ||
+        (source.kind === "writing" && !activity.html.includes('data-writing-layout="in-context"')) ||
         (hasFigurePanel(source.kind) && !activity.html.includes(figurePanelAttribute)) ||
         (source.kind === "composed-scene" && (!activity.html.includes('data-composition-layout="adaptive-controls"') ||
           supportsCompactScene(source) && !activity.html.includes('data-composition-frame="adaptive"'))) ||
@@ -84,6 +88,10 @@ export async function courseRoutes({ request, response, url, store, courseWorker
     if (!store.completeLesson(lessonId, completed)) return sendJson(response, 404, { error: "This lesson is unavailable." });
     const saved = store.read(lessonId);
     const course = saved && store.course(saved.courseId);
+    if (completed) {
+      try { recordCompletedEnglishLesson(store, course, saved); }
+      catch (error) { console.warn("[Vulkan] English notebook evidence:", error.name); }
+    }
     return sendJson(response, 200, { completed, completedLessonCount: course?.completedLessonCount });
   }
   return false;

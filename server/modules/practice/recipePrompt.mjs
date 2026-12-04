@@ -1,6 +1,7 @@
 import { lessonPracticeParts } from "../../../shared/practice/slots.ts";
 import { availableInteractionKinds, isInteractionAvailable } from "./interactionAvailability.mjs";
 import { availableMediaDirections, diagramObjects, mediaPlaybackDirections, recipeRegistry } from "./recipeRegistry.mjs";
+import { subjectToolKinds } from "../subjects/index.mjs";
 
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
 const actionMenu = [
@@ -59,7 +60,9 @@ export function sceneRecipeDirections(kinds = [...recipeRegistry.keys()], { stan
 ${descriptions.join("\n")}`;
 }
 
-export function openingRecipeKinds(subject, goal = "") {
+export function openingRecipeKinds(subject, goal = "", profile) {
+  const selected = subjectToolKinds(profile);
+  if (selected) return availableInteractionKinds(selected);
   const portable = ["illustration", "plot-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
   const intent = [
     [/\b(?:flash\s?cards?|vocabulary|glossary|word list|memorize|memorise)\b/i, ["word"]],
@@ -104,7 +107,7 @@ const illustrationExamples = {
 
 const scenePatchDirections = 'For a local correction, keep the original layout and return {"patch":[{"op":"set","path":["controls",0,"label"],"value":"New label"}]} after the same marker. Use zero-based numeric array indices; set replaces a value or adds an object field, and remove deletes it. Apply at most 12 edits. Keep v, kind and lang. If a substantial redesign is needed, return a full recipe.';
 
-export function buildSceneRecipeRepair(lesson, reason, original, { instructions, previousMarkup } = {}) {
+export function buildSceneRecipeRepair(lesson, reason, original, { instructions, previousMarkup, fullContract } = {}) {
   const { recipe: _recipe, priorDraft: _priorDraft, repairHint: _repairHint, presets, ...scenePlan } = lesson.scenePlan;
   const { kind, behavior } = scenePlan;
   if (!isInteractionAvailable(kind)) throw new Error("This practice module is inactive.");
@@ -113,7 +116,7 @@ export function buildSceneRecipeRepair(lesson, reason, original, { instructions,
   const example = !draft && kind === "illustration" && illustrationExamples[behavior === "poseEdit" ? "frames" : behavior];
   return `Repair the lesson scene as data. Return only one :::scene line followed by JSON, no fences or tools.
 ${draft ? scenePatchDirections : sceneRecipeDirections([kind], { repair: true })}
-${draft && instructions ? sceneRecipeDirections([kind], { repair: true }) : ""}
+${draft && (instructions || fullContract) ? sceneRecipeDirections([kind], { repair: true }) : ""}
 ${!draft && kind === "illustration" ? "Use the approved illustration behavior. The root needs task, title and layers." : ""}
 ${example ? "Adapt this valid geometry and control structure to the lesson. Supply v, kind, lang, title and task too: " + example : ""}
 Use English. Preserve the learner action and teaching intent. Keep the tests consistent with the final scene.

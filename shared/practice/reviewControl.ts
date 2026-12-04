@@ -51,7 +51,19 @@ export function installReviewControls(label: string) {
       const summary = document.createElement("summary");
       summary.textContent = "Practice tools";
       hint.before(tools);
-      tools.append(summary, hint, listen);
+      tools.append(summary);
+      const arrange = () => {
+        const grouped = !hint.hidden && !listen.hidden;
+        if (grouped) tools.append(hint, listen);
+        else {
+          tools.before(hint, listen);
+          tools.open = false;
+        }
+        tools.hidden = !grouped;
+      };
+      const visibility = new MutationObserver(arrange);
+      for (const control of [hint, listen]) visibility.observe(control, { attributes: true, attributeFilter: ["hidden"] });
+      arrange();
     }
   });
 }

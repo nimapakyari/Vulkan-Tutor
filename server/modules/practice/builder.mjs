@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { buildCourseQuizPrompt, readCourseQuizSet } from "./quizPrompts.mjs";
-import { readNumberedSceneRecipes, readSceneRecipeLine } from "./recipeInput.mjs";
+import { inspectSceneRecipeLine, readNumberedSceneRecipes } from "./recipeInput.mjs";
 import { checkTeachingScene, readPractice } from "./artifact.mjs";
 import { demoPracticeFixture } from "../../adapters/ai/demo.mjs";
 import { compileSceneRecipe } from "./recipe.mjs";
 import { compileCourseQuiz } from "./recipeCourseQuiz.mjs";
 import { buildSceneBatchRepair, buildSceneRecipeRepair } from "./recipePrompt.mjs";
 import { interactionModuleEnabled, isInteractionAvailable, isScenePlanAvailable } from "./interactionAvailability.mjs";
+import { recipeRegistry } from "./recipeRegistry.mjs";
 import { sceneKindSchema } from "../../../shared/contracts/course.ts";
+import { courseQuizSetSchema, fullReadingPractice } from "../../../shared/contracts/courseQuiz.ts";
 import { flashcardTermKey } from "../../../shared/contracts/scene.ts";
 import { readingPractice } from "../../../shared/practice/fallback.ts";
 import { alignWordScenes, lessonPracticeParts, maxLessonScenes } from "../../../shared/practice/slots.ts";
@@ -180,18 +182,32 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
             reason = error instanceof Error ? error.message : String(error);
           }
         }
-        const original = recipe ?? priorDraft;
+        let original = recipe ?? priorDraft;
         const previousMarkup = instructions && !original ? existingMarkup(current.activities[0]) : undefined;
-        const repaired = await generateWithModel("repair", buildSceneRecipeRepair({ ...lesson, ...revisionContext }, reason, original,
-          { instructions, previousMarkup }),
-          kind === "flashcards" ? 1000 + (lesson.scenePlan.deckSize ?? 24) * 195 :
-            ["language-lab", "reading-evidence", "reading-headings", "listening-set", "composed-scene"].includes(kind) ? 3200 : 2400);
-        const replacement = readSceneRecipeLine(repaired, original);
-        const activity = await render(replacement, kind, language, slot);
-        savedPlan = { ...lesson.scenePlan, recipe: replacement };
-        delete savedPlan.repairHint;
-        delete savedPlan.priorDraft;
-        return [activity];
+        const recover = activeProvider !== "demo" && recipeRegistry.get(kind)?.module === "language";
+        const budget = kind === "flashcards" ? 1000 + (lesson.scenePlan.deckSize ?? 24) * 195 :
+          ["language-lab", "reading-evidence", "reading-headings", "listening-set", "composed-scene"].includes(kind) ? 3200 : 2400;
+        for (let attempt = 0; attempt < (recover ? 2 : 1); attempt++) {
+          const draftBefore = original;
+          const repaired = await generateWithModel("repair", buildSceneRecipeRepair({ ...lesson, ...revisionContext }, reason, draftBefore,
+            { instructions, previousMarkup, fullContract: recover }), budget);
+          const inspected = /^\s*:::scene\b/m.test(repaired) ? inspectSceneRecipeLine(repaired, draftBefore) :
+            inspectSceneRecipeLine(":::scene " + repaired, draftBefore);
+          const replacement = inspected.recipe;
+          try {
+            if (!replacement && inspected.issue) throw new Error(inspected.issue);
+            const activity = await render(replacement, kind, language, slot);
+            savedPlan = { ...lesson.scenePlan, recipe: replacement };
+            delete savedPlan.repairHint;
+            delete savedPlan.priorDraft;
+            return [activity];
+          } catch (error) {
+            runSignal.throwIfAborted();
+            if (!recover || attempt > 0) throw error;
+            reason = `The previous replacement failed verification. ${error.message}`;
+            original = [replacement, inspected.draft, draftBefore].find(candidate => candidate?.kind === kind);
+          }
+        }
       };
       const composeBatch = async () => {
         const { count, kind, kinds, language, recipes, items, groups, presets, repairHints, repairDrafts } = lesson.scenePlan;
@@ -260,9 +276,24 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
       const generateQuiz = async (reason) => {
         const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id, undefined, quiz.lessonIds);
         const language = "en";
-        const prompt = buildCourseQuizPrompt({ ...quiz.course, language }, quiz.lessons, context, reason, quiz.options);
-        const raw = await generateWithModel("quiz", prompt, Math.min(9600, 550 + 340 * quiz.options.questionCount));
-        const parsed = readCourseQuizSet(raw, quiz.options, language);
+        const course = { ...quiz.course, language };
+        const writeQuiz = async (options, passageNumber) => {
+          const prompt = buildCourseQuizPrompt(course, quiz.lessons, context, reason, options, passageNumber);
+          const raw = await generateWithModel("quiz", prompt, Math.min(9600, (options.english ? 2100 : 550) + 340 * options.questionCount));
+          return readCourseQuizSet(raw, options, language, course.subjectModule, passageNumber);
+        };
+        let parsed;
+        if (quiz.options.english?.fullReading) {
+          const sections = await Promise.all(fullReadingPractice.questions.map((questionCount, index) =>
+            writeQuiz({ ...quiz.options, questionCount }, index + 1)));
+          parsed = courseQuizSetSchema.parse({ lang: language,
+            session: { ...sections[0].session, fullReading: true },
+            passages: sections.map(section => section.passage),
+            questions: sections.flatMap((section, index) => section.questions.map(question => ({ ...question,
+              reading: { ...question.reading, passage: index + 1 },
+            }))),
+          });
+        } else parsed = await writeQuiz(quiz.options);
         const activity = await verify(compileCourseQuiz(parsed));
         if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
         return [activity];

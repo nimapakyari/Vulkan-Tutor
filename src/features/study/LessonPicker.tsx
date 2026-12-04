@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, Check, ChevronDown, ClipboardList, Library, Plus, RefreshCw } from "lucide-react";
 import { BidiText } from "./BidiText";
@@ -8,18 +8,20 @@ import type { LessonChapter } from "../../../shared/practice/courseChapters";
 type UpcomingLesson = { title: string; chapter?: LessonChapter };
 type LessonRow = UpcomingLesson & { number: number; id?: string; completed?: boolean; status?: string };
 
-export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuildStatus, courseTitle, buildActions, notice,
+export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuildStatus, courseTitle, buildActions, notice, triggerRef,
   onNext, nextLabel = "Next lesson", onOpen, onCourses, onQuiz, onAdd, activityRevisions, practiceBusy }: {
   lessons: LessonSummary[]; upcoming: UpcomingLesson[]; lessonId?: string; chapterId?: string;
   nextBuildStatus?: string; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
   notice?: string; onNext?: () => void; nextLabel?: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   onOpen: (id: string) => void; onCourses: () => void;
   onQuiz?: () => void; onAdd?: (chapter?: LessonChapter) => void;
   activityRevisions: { title: string; run: () => void }[]; practiceBusy: boolean;
 }) {
   const descriptionId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const internalTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? internalTrigger;
   const navigating = useRef(false);
   const actionAfterClose = useRef<(() => void) | null>(null);
   const [open, setOpen] = useState(false);

@@ -5,6 +5,8 @@ import { migrateStudyFeatures } from "./migrations.mjs";
 import { createSavedRepository, lessonVersion } from "./saved.mjs";
 import { createSourceRepository } from "./sources.mjs";
 import { createStudyRecords } from "./studyRecords.mjs";
+import { subjectModuleSchema, subjectModules } from "../../../shared/subjectModules/registry.ts";
+import { activeInteractionModules } from "../../../shared/practice/interactionModules.ts";
 
 const skillKey = (value) => value.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, " ").trim();
 
@@ -80,6 +82,8 @@ export function createStore(path) {
   const courseColumns = "c.id, c.title, c.updated, c.goal, c.resume_lesson_id AS resumeLessonId, c.parent_course_id AS parentCourseId, " +
     "(SELECT json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subject') FROM course_builds o " +
     "WHERE o.course_id=c.id AND o.outline<>'' ORDER BY o.rowid LIMIT 1) AS subject, " +
+    "(SELECT coalesce(json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subjectModule'),json_extract(o.options,'$.subjectModule')) FROM course_builds o " +
+    "WHERE o.course_id=c.id AND json_type(o.options,'$.revision') IS NULL ORDER BY o.rowid LIMIT 1) AS subjectModule, " +
     "(SELECT l.title FROM lessons l WHERE l.id=c.resume_lesson_id AND l.course_id=c.id) AS resumeTitle, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND coalesce(l.sort_position,l.rowid) <= " +
     "(SELECT coalesce(position.sort_position,position.rowid) FROM lessons position WHERE position.id=c.resume_lesson_id)) AS resumeLessonNumber, " +
@@ -101,7 +105,14 @@ export function createStore(path) {
     "(SELECT id FROM course_builds WHERE course_id=c.id ORDER BY rowid DESC LIMIT 1)";
   const listCourses = db.prepare(courseRows + " ORDER BY c.updated DESC, c.rowid DESC");
   const selectCourse = db.prepare(courseRows + " WHERE c.id=coalesce((SELECT course_id FROM course_aliases WHERE id=?),?)");
-  const courseAt = (id) => selectCourse.get(id, id);
+  function decodeCourse(row) {
+    if (!row?.subjectModule) return row;
+    const result = subjectModuleSchema.safeParse(JSON.parse(row.subjectModule));
+    const enabled = activeInteractionModules(process.env.ANY_INTERACTION_MODULES);
+    const definition = result.success && subjectModules.find(module => module.id === result.data.id);
+    return { ...row, subjectModule: definition && enabled.has(definition.interactionModule) ? result.data : null };
+  }
+  const courseAt = (id) => decodeCourse(selectCourse.get(id, id));
   const upsertCourse = db.prepare("INSERT INTO courses (id,title,updated,goal,resume_lesson_id) VALUES(?,?,?,?,?) " +
     "ON CONFLICT(id) DO UPDATE SET updated=max(updated,excluded.updated), " +
     "resume_lesson_id=CASE WHEN ? THEN coalesce(courses.resume_lesson_id,excluded.resume_lesson_id) ELSE excluded.resume_lesson_id END, " +
@@ -309,7 +320,7 @@ export function createStore(path) {
     const upcoming = build?.options.revision ? [] : build?.outline?.lessons.slice(build.ready) ?? [];
     const anchor = saved.findIndex(({ id }) => id === build?.options.targetChapter?.afterLessonId);
     saved.splice(anchor < 0 ? saved.length : anchor + 1, 0, ...upcoming);
-    return { title: course.title, goal: course.goal, subject: course.subject, lessons: saved };
+    return { title: course.title, goal: course.goal, subject: course.subject, subjectModule: course.subjectModule, lessons: saved };
   }
 
   function stageRevision(job, owner, index, lesson) {
@@ -364,7 +375,7 @@ export function createStore(path) {
         question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
       return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300), savedHeading: savedHeading ?? undefined };
     }),
-    builds, saved, sources, records, course: courseAt, courses: () => listCourses.all(), courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
+    builds, saved, sources, records, course: courseAt, courses: () => listCourses.all().map(decodeCourse), courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
     quiz(courseId, lessonNumbers) {
       return decodeQuiz(lessonNumbers ? readQuizSelection.get(courseId, lessonNumbers.join(",")) :
         readLatestQuiz.get(courseId) ?? readQuiz.get(courseId));

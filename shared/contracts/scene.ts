@@ -526,10 +526,11 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   "Supply distinct groups and names, bare sentence parts, and a roster consistent with the transfer intent."),
   z.object({
     ...common, kind: z.literal("language-lab"), exampleLang: language, situation: text(100),
-    turns: z.array(productionTurn).min(1).max(6),
+    turns: z.array(productionTurn).min(1).max(6), format: z.literal("task2").optional(),
   }).refine(({ turns }) => new Set(turns.map(({ task }) => words(task))).size === turns.length &&
     turns.filter(({ mode }) => mode === "essay").length <= 1,
-    "Use a different communicative action on each turn."),
+    "Use a different communicative action on each turn.").refine(({ format, turns }) => !format || turns.at(-1)?.mode === "essay",
+    "Use format task2 for a full response in the final essay turn."),
   z.object({
     ...common, kind: z.literal("reading-evidence"), passageLang: language,
     passage: z.array(z.array(text(240)).min(1).max(4)).min(2).max(3),

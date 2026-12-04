@@ -287,7 +287,7 @@ test("keeps dark tutor controls, formulas, and rich replies readable in the resp
 });
 
 test("builds and restores a quiz for individually selected lessons", async ({ request, page }) => {
-  const { id, view } = await createCourse(request, "IELTS change vocabulary", "standard");
+  const { id, view } = await createCourse(request, "Chart change calculations", "standard");
   await page.goto("/?course=" + id);
   const create = page.getByRole("button", { name: "Choose lesson", exact: true });
   await create.click();
@@ -313,7 +313,7 @@ test("builds and restores a quiz for individually selected lessons", async ({ re
 });
 
 test("checks sequenced steps, matched pairs and several correct answers inside the quiz", async ({ request, page }) => {
-  const { id } = await createCourse(request, "IELTS change vocabulary");
+  const { id } = await createCourse(request, "Chart change calculations");
   await page.goto("/?course=" + id);
   await page.getByRole("button", { name: "Choose lesson", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create quiz" }).click();
@@ -500,7 +500,7 @@ test("keeps lesson navigation ahead of an older generation refresh", async ({ re
 });
 
 test("explores lesson material and persists a separate course quiz", async ({ request, page }) => {
-  const { id, view } = await createCourse(request, "IELTS change vocabulary");
+  const { id, view } = await createCourse(request, "Chart change calculations");
   expect(view.lesson.activities[0].validation.keyCheck).toBe("scene-numeric");
   await page.goto("/?course=" + id);
   const lessonActivity = page.locator("#lesson-pane .inline-practice").frameLocator("iframe");
@@ -545,7 +545,7 @@ test("explores lesson material and persists a separate course quiz", async ({ re
 });
 
 test("adds units to numeric practice and keeps open responses available for revision and tutor feedback", async ({ request, page }) => {
-  const { id } = await createCourse(request, "IELTS change vocabulary");
+  const { id } = await createCourse(request, "Chart change calculations");
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/?course=" + id);
   await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).press("Enter");
@@ -624,7 +624,7 @@ test("fits a narrow viewport and restores keyboard focus", async ({ request, pag
   expect(violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => node.target) }))).toEqual([]);
 });
 test("keeps the reading surface clear and saves a selection through a floating bookmark", async ({ request, page }) => {
-  const { id } = await createCourse(request, "IELTS references");
+  const { id } = await createCourse(request, "Chart references");
   await page.goto("/?course=" + id);
   const code = page.locator("#lesson-pane code").getByText("rose by 20", { exact: true });
   await expect(code).toBeVisible();
@@ -644,14 +644,15 @@ test("keeps the reading surface clear and saves a selection through a floating b
   await page.getByRole("textbox", { name: /^Note/ }).fill("Distinguish by and to");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
-  await page.getByRole("button", { name: "Structures", exact: true }).click();
+  await page.getByRole("button", { name: "Key notes", exact: true }).click();
+  await page.getByText("Saved excerpt", { exact: true }).click();
   await expect(page.getByRole("dialog").getByText("rose by 20", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Go to lesson" }).click();
   await expect(section).toBeFocused();
   await selectExample();
   const saved = page.waitForResponse((response) => response.url().endsWith("/saved") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Quick save selection" }).click();
-  expect((await (await saved).json()).item).toMatchObject({ category: "structure", excerpt: "rose by 20" });
+  expect((await (await saved).json()).item).toMatchObject({ category: "note", excerpt: "rose by 20" });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Saved to this course." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sources", exact: true })).toHaveCount(0);
@@ -699,7 +700,7 @@ test("keeps activities in the single reading pane and controls reachable at 200 
 test("keeps the top bar and a long Saved dialog usable on a compact screen", async ({ request, page, browserName }) => {
   const id = randomUUID();
   const response = await request.post("/api/learn", { headers,
-    data: { requestId: id, question: "Teach me IELTS comparisons in 9 lessons", options: { size: "deep" } } });
+    data: { requestId: id, question: "Teach me chart comparisons in 9 lessons", options: { size: "deep" } } });
   expect(response.status()).toBe(202);
   await expect.poll(async () => (await (await request.get("/api/course/" + id)).json()).build.state, { timeout: 12_000 }).toBe("complete");
   const { lesson } = await (await request.get("/api/course/" + id)).json();
@@ -722,6 +723,9 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "New course", exact: true })).toBeFocused();
   await page.goto("/?course=" + id);
+  const startChapter = page.getByRole("button", { name: "Start chapter", exact: true });
+  await expect(startChapter.or(page.getByRole("button", { name: "Next lesson", exact: true })).first()).toBeVisible();
+  if (await startChapter.isVisible()) await startChapter.click();
   const banner = page.getByRole("banner");
   const actions = banner.getByRole("button", { name: "Choose lesson" });
   await expect(actions).toBeVisible();
@@ -747,6 +751,8 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeFocused();
   await picker.click();
   await expect(page.getByRole("menuitem", { name: "Browse courses" })).toBeVisible();
+  const collapsedChapters = page.getByRole("menu").locator('.lesson-picker-chapter-toggle[aria-expanded="false"]');
+  while (await collapsedChapters.count()) await collapsedChapters.first().click();
   await expect(page.getByRole("menu").locator(".lesson-picker-row")).toHaveCount(9);
   await page.keyboard.press("Escape");
   await actions.click();
@@ -755,7 +761,8 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await expectBottomSheet(quiz);
   await expect(quiz.locator(".dialog-footer").getByRole("button", { name: "Build quiz" })).toBeInViewport();
   await page.keyboard.press("Escape");
-  await banner.getByRole("button", { name: "Saved", exact: true }).click();
+  const savedTrigger = banner.getByRole("button", { name: "Saved", exact: true });
+  await savedTrigger.click();
   const saved = page.getByRole("dialog", { name: "Saved" });
   const header = saved.getByRole("heading", { name: "Saved", exact: true });
   await expect(header).toBeVisible();
@@ -770,7 +777,7 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   expect(await body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   expect(Math.abs(await headerOffset() - start)).toBeLessThan(1);
   await page.keyboard.press("Escape");
-  await expect(actions).toBeFocused();
+  await expect(savedTrigger).toBeFocused();
 });
 
 test("puts lesson navigation in the header and keeps the question dock inside the lesson", async ({ request, page }) => {
@@ -1070,12 +1077,16 @@ test("keeps a 20-lesson plan compact and its actions reachable on a small screen
   await setup.getByRole("button", { name: "Preview plan" }).click();
   const plan = page.getByRole("dialog", { name: "Course plan" });
   const list = plan.getByRole("region", { name: "Scroll through planned lessons" });
-  const rows = list.locator("details");
+  const rows = list.locator(".course-plan-steps details");
   await expect(rows).toHaveCount(20);
   expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await rows.nth(0).locator("summary").click();
   await rows.nth(1).locator("summary").click();
-  await expect(list.locator("details[open]")).toHaveCount(1);
+  await expect(list.locator(".course-plan-steps details[open]")).toHaveCount(1);
+  const lastChapter = list.locator(".course-plan-chapter").last();
+  if (await lastChapter.count() && await lastChapter.getAttribute("open") === null) {
+    await lastChapter.locator(":scope > summary").click();
+  }
   await rows.last().locator("summary").click();
   await expect(rows.last()).toHaveAttribute("open", "");
   await expect(plan.getByRole("button", { name: "Build course" })).toBeInViewport({ ratio: 1 });

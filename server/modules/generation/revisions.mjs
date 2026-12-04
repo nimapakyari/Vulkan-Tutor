@@ -2,6 +2,7 @@ import { courseRevisionApplySchema, courseRevisionPreviewSchema, outlineSchema, 
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { buildCourseRevisionPrompt, courseOutlineAvailabilityIssue, readCourseOutline } from "./prompts.mjs";
 import { isScenePlanAvailable } from "../practice/interactionAvailability.mjs";
+import { applySubjectProfile } from "../subjects/index.mjs";
 
 function sameCourse(store, id) {
   const course = store.course(id);
@@ -37,11 +38,11 @@ export async function reviseCourse({ id, action, request, response, registry, st
     }
     const selection = registry.selectionFor(view.build?.options, view.build?.provider);
     const all = ids.size === lessons.length;
-    const outline = {
+    const outline = applySubjectProfile({
       ...input.plan, title: all ? input.plan.title : course.title,
       goal: (all ? input.plan.goal : course.goal) || input.plan.goal,
       subject: undefined, references: undefined, memory: undefined,
-    };
+    }, course.subjectModule);
     const { build, busy } = store.builds.enqueue({ id: input.requestId, courseId: course.id, question: input.instruction,
       provider: selection.provider, options: { ...selection, depth: view.build?.options.depth, difficulty: view.build?.options.difficulty,
         language: view.build?.options.language,
@@ -62,6 +63,7 @@ export async function reviseCourse({ id, action, request, response, registry, st
     title: course.title.slice(0, 95),
     goal: course.goal || course.title,
     subject: course.subject ?? undefined,
+    subjectModule: course.subjectModule ?? undefined,
     lessons: selected.map((lesson) => {
       const scenePlan = scenePlanSchema.safeParse(lesson.scenePlan);
       return { title: lesson.title, objective: lesson.objective || lesson.title, practiceBrief: lesson.practiceBrief,
@@ -78,8 +80,8 @@ export async function reviseCourse({ id, action, request, response, registry, st
     const raw = await registry.generate(selection, "course-plan", prompt, () => {}, { signal, maxOutputTokens: 12_000 });
     signal.throwIfAborted();
     const plan = readCourseOutline(raw);
-    const result = plan && outlineSchema.safeParse({ ...plan, title: all ? plan.title : current.title, goal: all ? plan.goal : current.goal,
-      references: undefined, memory: undefined, subject: undefined });
+    const result = plan && outlineSchema.safeParse(applySubjectProfile({ ...plan, title: all ? plan.title : current.title, goal: all ? plan.goal : current.goal,
+      references: undefined, memory: undefined, subject: undefined }, current.subjectModule));
     if (!result?.success || result.data.lessons.length !== selected.length) {
       return sendJson(response, 502, { error: "The proposal didn’t cover the lessons you selected. Try previewing it again." });
     }

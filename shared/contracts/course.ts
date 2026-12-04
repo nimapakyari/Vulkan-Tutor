@@ -4,6 +4,7 @@ import { chartEvidenceSchema, flashcardLimits, flashcardTermKey, sceneRecipeSche
 import { sceneAffordancesSchema } from "./sceneAffordances.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
 import { normalizeCourseChapters } from "../course/chapters.ts";
+import { subjectModuleSchema } from "../subjectModules/registry.ts";
 import { courseSizeIds, courseSizes, lessonCountModes, maxChapterLessons, maxCourseChapters, maxCourseLessons } from "../course/length.ts";
 export { courseSizes, maxChapterLessons, maxCourseChapters, maxCourseLessons, type CourseSize } from "../course/length.ts";
 
@@ -26,6 +27,7 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   language: z.literal("en").optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
+  subjectModule: subjectModuleSchema.optional(),
 });
 
 const lessonDepthSchema = z.enum(["foundation", "core", "advanced"]);
@@ -166,6 +168,7 @@ export const outlineSchema = z.object({
   title: z.string().trim().min(1).max(95),
   goal: z.string().trim().min(1).max(600),
   subject: z.enum(courseSubjects).optional(),
+  subjectModule: subjectModuleSchema.optional(),
   chapters: z.preprocess(normalizeCourseChapters, courseChaptersSchema).optional(),
   followUps: followUpsSchema,
   lessons: z.array(outlineLessonSchema).min(1).max(courseSizes.auto.max).refine((lessons) =>

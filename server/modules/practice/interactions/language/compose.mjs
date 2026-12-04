@@ -15,6 +15,8 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const bank = tiles.map((_, index) => get("compose-tile-" + index));
   const picked = tiles.map((_, index) => get("compose-picked-" + index));
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const canAnimate = event => event.detail > 0 && !motion.matches && document.documentElement.dataset.practiceMotion !== "reduced";
+  const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "cubic-bezier(.23,1,.32,1)";
   const saved = window.any.initialState;
   const selected = Array.isArray(saved?.selected) ? [...new Set(saved.selected.filter((tile) =>
     Number.isInteger(tile) && tile >= 0 && tile < tiles.length))] : [];
@@ -54,8 +56,10 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   }
   function toggle(index, event, fromDraft) {
     const position = selected.indexOf(index);
-    const animate = position < 0 && event.detail > 0 && !motion.matches;
-    const from = animate && bank[index].getBoundingClientRect();
+    const source = position < 0 ? bank[index] : picked[index];
+    const destination = position < 0 ? picked[index] : bank[index];
+    const from = canAnimate(event) && source.getBoundingClientRect();
+    source.getAnimations().forEach(animation => animation.cancel());
     if (position < 0) {
       selected.splice(insertion ?? selected.length, 0, index);
       insertion = null;
@@ -65,12 +69,13 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
     }
     renderDraft();
     if (fromDraft) bank[index].focus({ preventScroll: true });
-    if (from) {
-      const to = picked[index].getBoundingClientRect();
-      const x = Math.max(-84, Math.min(84, from.left - to.left));
-      const y = Math.max(-56, Math.min(56, from.top - to.top));
-      picked[index].animate([{ translate: x + "px " + y + "px", opacity: 0.28 },
-        { translate: "0 0", opacity: 1 }], { duration: 170, easing: "cubic-bezier(.2,.85,.28,1)" });
+    if (from?.width) {
+      const to = destination.getBoundingClientRect();
+      const x = from.left + (from.width - to.width) / 2 - to.left;
+      const y = from.top + (from.height - to.height) / 2 - to.top;
+      destination.getAnimations().forEach(animation => animation.cancel());
+      destination.animate([{ transform: `translate(${x}px, ${y}px)`, opacity: .68 },
+        { transform: "none", opacity: 1 }], { duration: 180, easing });
     }
     if (result.dataset.composeState) show(null, "");
     save();
@@ -109,9 +114,9 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       }
       show("adjust", different?.note ?? hint, different?.reply, "", changed);
     }
-    if (!reply.hidden && event.detail && !motion.matches) {
+    if (!reply.hidden && canAnimate(event)) {
       reply.animate([{ opacity: 0.35, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
-        { duration: 155, easing: "ease-out" });
+        { duration: 155, easing });
     }
   });
   get("compose-hint").addEventListener("click", () => {
@@ -139,9 +144,9 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
   const target = (target, expected, attribute) => ({ target, expected, attribute });
   const first = answers[0];
   return {
-    figure: `<div class="compose-card" data-any-object>
+    figure: `<div class="compose-card" data-compose-layout="in-context" data-any-object>
       <div class="compose-scene">
-        <span class="compose-icon">${sceneGlyph(icon, 52)}</span>
+        <span class="compose-icon" aria-hidden="true">${sceneGlyph(icon, 42)}</span>
         <p class="compose-incoming" ${targetLanguage}>${html(incoming)}</p>
       </div>
       <p class="compose-prompt">${html(prompt)}</p>
@@ -172,19 +177,18 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
 const composeStyle = `
   .recipe[data-scene-kind=compose] { gap:0; }
   .recipe[data-scene-kind=compose] > [data-any-figure] {
-    padding:0; background:#fbf5e7; color:#273244; border:1px solid #e0d8c8; border-radius:16px;
+    padding:0; background:var(--paper); color:var(--ink); border:1px solid var(--activity-line); border-radius:var(--radius-control,12px);
   }
   .compose-card { padding:.72rem; display:grid; gap:.65rem; }
   .compose-scene {
     display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.68rem;
-    background:radial-gradient(ellipse at 0 80%, #cfdfcc, transparent 76%),#e5eee1;
-    border-radius:11px; padding:.42rem .55rem; min-block-size:3.8rem;
+    background:var(--accent); border-radius:8px; padding:.42rem .55rem; min-block-size:3.2rem;
   }
-  .compose-icon { --soft:#bde0cb; color:#2a6b59; display:grid; place-items:center; inline-size:clamp(40px,12vw,52px); }
+  .compose-icon { --soft:var(--brand-ice); color:var(--primary); display:grid; place-items:center; inline-size:clamp(32px,9vw,42px); }
   .compose-icon svg { display:block; inline-size:100%; block-size:auto; }
   .compose-incoming {
     justify-self:start; margin:0; padding:.42rem .64rem; position:relative;
-    background:#fefff6; color:#28394d; border-radius:9px; border:1px solid #c6d8c6; font-weight:680; font-size:.94rem;
+    background:var(--paper); color:var(--ink); border-radius:8px; font-weight:680; font-size:.94rem;
   }
   .compose-prompt { margin:0; padding-inline:.15rem; font-weight:740; line-height:1.45; font-size:clamp(.93rem,3.6vw,1.07rem); }
   .compose-draft {
@@ -192,7 +196,7 @@ const composeStyle = `
     padding:.18rem .35rem; border-radius:9px; border:1.5px dashed var(--success-line); background:var(--paper);
   }
   .compose-draft[data-count]:not([data-count="0"]) { border-style:solid; border-color:var(--activity-line); }
-  #compose-placeholder { flex:1; text-align:center; color:#576c70; font-size:.86rem; }
+  #compose-placeholder { flex:1; padding-inline:.2rem; color:var(--muted); font-size:.86rem; }
   #compose-gap {
     display:grid; place-items:center; inline-size:2.2rem; min-block-size:2.2rem; color:#436f61;
     background:#f3f7ed; border:1.5px dashed #7a9d91; border-radius:7px; font-weight:750;
@@ -210,17 +214,17 @@ const composeStyle = `
   .recipe[data-scene-kind=compose] > [data-any-controls] { display:grid; gap:.45rem; margin-block-start:.55rem; }
   .compose-bank,.compose-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-inline-size:0; }
   .compose-bank button { min-block-size:44px; padding:.23rem .6rem; font-size:.88rem; font-weight:650; }
-  .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:var(--success-line); background:var(--ink); color:var(--activity-line); }
+  .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:var(--activity-line); background:transparent; color:var(--muted); }
   .compose-actions button { min-block-size:44px; padding:.2rem .58rem; font-size:.87rem; }
   .compose-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:var(--workspace-line); }
   .recipe[data-scene-kind=compose] > [data-any-result] {
     display:grid; gap:.36rem; padding:.4rem .65rem; min-block-size:2.25rem; align-items:start;
-    background:var(--body-ink); color:var(--success-fill); font-size:.86rem;
+    background:var(--accent); color:var(--ink); font-size:.86rem;
   }
   .recipe[data-scene-kind=compose] > [data-any-result]:not([data-compose-state]) { min-block-size:0; padding:0; background:transparent; }
   .recipe[data-scene-kind=compose] > [data-compose-state] { margin-block-start:.55rem; }
-  .recipe[data-scene-kind=compose] > [data-compose-state=sent] { background:#1e403b; }
-  .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:#473b3c; color:#fff0e3; }
+  .recipe[data-scene-kind=compose] > [data-compose-state=sent] { background:var(--success-fill); color:var(--success-ink); }
+  .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--notice-fill); color:var(--notice-ink); }
   #compose-reply, #compose-example {
     grid-row:1; justify-self:start; border-radius:7px; padding:.31rem .52rem; font-weight:730;
     background:#dcf1e6; color:#25544a; font-size:.91rem;

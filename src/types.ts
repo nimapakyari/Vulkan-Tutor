@@ -6,6 +6,7 @@ import type { LessonMediaId } from "../shared/contracts/lessonMedia";
 import type { EvidenceRecord } from "../shared/contracts/study";
 import type { ActivityLibrary } from "../shared/practice/libraries";
 import type { LessonChapter } from "../shared/practice/courseChapters";
+import type { SubjectModuleProfile } from "../shared/subjectModules/registry";
 
 export type Activity = {
   id?: string;
@@ -31,6 +32,7 @@ export type Course = {
   id: string;
   title: string;
   subject?: CourseSubject | null;
+  subjectModule?: SubjectModuleProfile | null;
   parentCourseId?: string | null;
   lessonCount: number;
   completedLessonCount?: number;

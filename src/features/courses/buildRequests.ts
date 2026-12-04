@@ -56,6 +56,7 @@ export function withPendingBuilds(courses: Course[], pending: BuildRequest[]): C
     const placeholder = {
       id, title: request.outline?.title ?? (brief.length > 74 ? brief.slice(0, 73).trimEnd() + "…" : brief), updated: request.created,
       parentCourseId: request.parentCourseId, subject: request.outline?.subject,
+      subjectModule: request.outline?.subjectModule ?? request.options?.subjectModule,
       lessonCount: 0, latestLessonId: null, nextStep: null, goal: "", resumeLessonId: null, resumeTitle: null, resumeLessonNumber: 0,
     };
     merged.set(id, { ...(known ?? placeholder), buildId: request.requestId, buildState: "queued", buildMessage: "Saving your request" });

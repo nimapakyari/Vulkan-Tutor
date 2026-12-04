@@ -671,7 +671,10 @@ html[data-workspace-type=large] .dialog.tutor-panel { --tutor-copy-size:1.1rem; 
   .workspace-controls { grid-template-columns: var(--control-size) minmax(0, 1fr) auto; }
   .workspace-brand .dashboard-back { inline-size: var(--control-size); block-size: var(--control-size); min-block-size: var(--control-size); }
   .workspace-controls .lesson-navigation { justify-self: stretch; }
-  .lesson-picker-trigger { grid-auto-columns: minmax(0, 1fr) max-content; flex: 1; min-block-size: var(--control-size); }
+  .lesson-picker-trigger {
+    grid-auto-columns: minmax(0, 1fr) max-content; flex: 1; min-block-size: var(--control-size);
+    padding-inline: var(--space-2); gap: var(--space-1);
+  }
   .lesson-picker-trigger:has(.lesson-picker-number) { grid-auto-columns: max-content minmax(0, 1fr) max-content; }
   .picker-next span, .lesson-picker-trigger:not(:has(.lesson-picker-number)) .lesson-picker-caption { display: none; }
   .lesson-picker-trigger:not(:has(.lesson-picker-number)) .lesson-picker-course {

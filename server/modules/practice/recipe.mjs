@@ -18,11 +18,12 @@ export function compileSceneRecipe(input, eventImages) {
   const task1 = recipe.kind === "writing" && recipe.format === "task1" && recipe.graph
     ? { prompt: recipe.prompt, chart: recipe.graph, criteria: [recipe.tip, ...(recipe.checks ?? [])] }
     : undefined;
+  const visual = isVisualRecipe(recipe.kind) || recipe.kind === "writing" && Boolean(recipe.graph || recipe.illustration);
   const script = `(${stage.mount.toString()})(${serialized(stage.data ?? null)}${stage.helper ? "," + stage.helper.toString() : ""});`;
   return {
     title: recipe.title, skill: recipe.title, recipe: {
       kind: recipe.kind, version: recipe.v, ...(recipe.kind === "word" ? { term: recipe.term } : {}),
-      ...(isVisualRecipe(recipe.kind) && { visual: true }),
+      ...(visual && { visual: true }),
       ...(bookmarks && { bookmarks }),
       ...(task1 && { task1 }),
       ...(recipe.kind === "media" && recipe.moments && { moments: true }),

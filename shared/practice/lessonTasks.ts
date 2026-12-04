@@ -1,11 +1,11 @@
 import { markdownLines } from "./slots.ts";
 import { lessonSections } from "./lessonSections.ts";
 
-type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code" | "choice";
+type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code" | "choice" | "rewrite";
 export type LessonCodeCase = { name: string; check: string; expected: string };
 export type LessonChoice = { options: string[]; answer: number; reason: string };
 export type LessonTask = { kind: TaskKind; prompt: string; starter: string; language?: string; cases?: LessonCodeCase[];
-  answer?: number; choice?: LessonChoice };
+  answer?: number; choice?: LessonChoice; rewrite?: { source: string; pattern?: string } };
 
 export function lessonAnswerNumber(raw: string): number | undefined {
   const value = raw.trim().normalize("NFKC").replace(/−/g, "-")
@@ -65,7 +65,7 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
   const parts: ({ body: string } | LessonTask)[] = [];
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
-    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|code|choice)\s*$/.exec(lines[i].text);
+    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|code|choice|rewrite)\s*$/.exec(lines[i].text);
     if (!match || !lines[i].opensFence) continue;
     const endPattern = new RegExp("^ {0,3}" + match[1][0] + "{" + match[1].length + ",}\\s*$");
     let end = i + 1;
@@ -73,6 +73,18 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
     if (end === lines.length) continue;
     const kind = match[2] as TaskKind;
     const content = lines.slice(i+1, end).map(line => line.text).join("\n");
+    if (kind === "rewrite") {
+      const [instructions, example = ""] = content.split(/^--- source ---[^\S\r\n]*$/m, 2);
+      const [original, frame] = example.split(/^--- pattern ---[^\S\r\n]*$/m, 2);
+      const prompt = instructions.trim(), source = original.trim(), pattern = frame?.trim();
+      if (i > start) parts.push({ body: lines.slice(start, i).map(line => line.text).join("\n") });
+      if (prompt && source && source.length <= 600 && (!pattern || pattern.length <= 120)) {
+        parts.push({ kind, prompt, starter: "", rewrite: { source, ...(pattern && { pattern }) } });
+      } else if (prompt) parts.push({ body: [prompt, source].filter(Boolean).join("\n\n") });
+      i = end;
+      start = end + 1;
+      continue;
+    }
     if (kind === "choice") {
       const [question, raw] = content.split(/^--- choices ---[^\S\r\n]*$/m, 2);
       const prompt = question.trim();

@@ -42,7 +42,8 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
     options.forEach((button, index) => {
       const owner = assigned.get(index);
       const elsewhere = owner !== undefined && owner !== active;
-      button.disabled = elsewhere;
+      const reserved = elsewhere && entries[owner].checked && paragraphs[owner].heading === index;
+      button.disabled = correct || reserved;
       button.setAttribute("aria-pressed", String(index === entry.choice));
       button.toggleAttribute("data-fit", correct && index === entry.choice);
       get("used-" + index).textContent = elsewhere ? letters[owner] : "";
@@ -83,6 +84,8 @@ function mountHeadings({ paragraphs, headings, labels, letters }) {
   });
   options.forEach((button, index) => button.addEventListener("click", () => {
     const entry = entries[active];
+    const previous = entries.find((candidate, position) => position !== active && candidate.choice === index);
+    if (previous) { previous.choice = null; previous.checked = false; }
     entry.choice = entry.choice === index ? null : index;
     entry.checked = false;
     render();
@@ -149,7 +152,8 @@ const style = `
   .recipe .headings-option[data-fit], .recipe .headings-option[data-fit] .headings-index {
     color:var(--success-ink); background:color-mix(in srgb,var(--success-ink) 10%,var(--paper));
   }
-  .recipe .headings-option:disabled { color:var(--muted); background:transparent; cursor:default; }
+  .recipe .headings-option:disabled { cursor:default; }
+  .recipe .headings-option:disabled:not([data-fit]) { color:var(--muted); background:transparent; }
   @media (hover:hover) and (pointer:fine) {
     .recipe :is(.headings-tab,.headings-option,.headings-show):hover:not(:disabled) { border-color:var(--accent-line); }
   }

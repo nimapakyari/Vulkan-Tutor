@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
+import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebookKind,
+  type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 import { SelectionBookmark } from "./SelectionBookmark";
 import { lessonPracticeParts, type LessonPracticePart } from "../../../shared/practice/slots";
 import { lessonLayout, lessonSections } from "../../../shared/practice/lessonSections";
@@ -8,6 +10,8 @@ import { BidiText } from "./BidiText";
 import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 
 import { lessonTaskParts, olderLessonTask } from "../../../shared/practice/lessonTasks";
+import { englishLessonParts } from "../../../shared/practice/englishLessonBlocks";
+import { EnglishLessonBlock } from "./EnglishLessonBlock";
 import { LessonTaskPanel } from "./LessonTaskPanel";
 import { courseReferenceSchema, type CourseOutline } from "../../../shared/contracts/course";
 import bedroomImage from "../../../shared/practice/assets/the-bedroom.jpg";
@@ -39,14 +43,38 @@ function LessonTarget({ target }: { target?: string | null }) {
   return null;
 }
 
-export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onReview, practice, visualPractice, openingPractice, references }: {
+export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
+  onReview, practice, visualPractice, openingPractice, references }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
+  onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
+  onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
   onReview?: (prompt: string, draft: string, output: string) => Promise<void>;
   visualPractice?: readonly boolean[]; openingPractice?: number; references?: readonly Reference[];
 }) {
 
   const article = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = article.current;
+    if (!root || !onEnglishEncounter) return;
+    const observer = new IntersectionObserver(records => {
+      const entries: EnglishNotebookEncounter["entries"] = [];
+      for (const { target, isIntersecting, intersectionRatio } of records) {
+        if (!isIntersecting || intersectionRatio < .6 || !(target instanceof HTMLElement)) continue;
+        observer.unobserve(target);
+        const { englishTarget: text, englishKind: kind } = target.dataset;
+        if (text && /[a-z]/i.test(text) && englishNotebookKinds.includes(kind as EnglishNotebookKind)) {
+          entries.push({ text, kind: kind as EnglishNotebookKind,
+            blockId: target.closest<HTMLElement>("[data-lesson-section]")?.dataset.lessonSection });
+        }
+      }
+      for (let offset = 0; offset < entries.length; offset += 20) {
+        onEnglishEncounter({ lessonId, entries: entries.slice(offset, offset + 20) });
+      }
+    }, { root: root.closest(".lesson-pane"), threshold: .6 });
+    root.querySelectorAll("[data-english-target]").forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [body, lessonId, onEnglishEncounter]);
   const openingTitle = /^(?:[ \t]*\r?\n)* {0,3}#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(body);
   const reading = openingTitle?.[1].trim().normalize("NFKC") === title.trim().normalize("NFKC")
     ? body.slice(openingTitle[0].length) : body;
@@ -59,7 +87,8 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       : { flow: lessonPracticeParts(part.body) });
     const opening = layout[0]?.flow;
     const lead = opening?.[0];
-    if (first && openingPractice !== undefined && opening && lead && "body" in lead && !lessonTaskParts(lead.body).some(piece => "kind" in piece)) {
+    if (first && openingPractice !== undefined && opening && lead && "body" in lead &&
+        !lessonTaskParts(lead.body).some(piece => "kind" in piece) && !englishLessonParts(lead.body).some(piece => "kind" in piece)) {
       const separator = /\r?\n[ \t]*\r?\n/.exec(lead.body);
       const at = separator?.index ?? lead.body.length;
       const remaining = lead.body.slice(at).trimStart();
@@ -116,7 +145,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return item.success && item.data.image ? [item.data] : [];
   })[0];
   let photoShown = false;
-  function renderFlow(parts: LessonPracticePart[], scope: string) {
+  function renderFlow(parts: LessonPracticePart[], scope: string, blockId: string) {
     const items: ReactNode[] = [];
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
@@ -124,15 +153,23 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         lessonTaskParts(part.body).forEach((piece, n) => {
           const slot = scope + "/" + index + "/" + n;
           if ("body" in piece) {
-            const marker = /^\s*<!-- any:reference-image -->\s*$/m.exec(piece.body);
-            if (photo && marker && !photoShown) {
-              photoShown = true;
-              items.push(<Fragment key={slot}>
-                <LessonMarkdown body={piece.body.slice(0, marker.index)} direction={direction} />
-                <ReferenceImage key={photo.url} reference={photo} />
-                <LessonMarkdown body={piece.body.slice(marker.index + marker[0].length)} direction={direction} />
-              </Fragment>);
-            } else items.push(<LessonMarkdown key={slot} body={piece.body} direction={direction} />);
+            englishLessonParts(piece.body).forEach((part, blockIndex) => {
+              const key = `${slot}/${blockIndex}`;
+              if (!("body" in part)) {
+                items.push(<EnglishLessonBlock key={key} block={part} onSave={onEnglishSave && ((text, note) =>
+                  onEnglishSave({ lessonId, blockId, kind: "pattern", text, note }))} />);
+                return;
+              }
+              const marker = /^\s*<!-- any:reference-image -->\s*$/m.exec(part.body);
+              if (photo && marker && !photoShown) {
+                photoShown = true;
+                items.push(<Fragment key={key}>
+                  <LessonMarkdown body={part.body.slice(0, marker.index)} direction={direction} />
+                  <ReferenceImage key={photo.url} reference={photo} />
+                  <LessonMarkdown body={part.body.slice(marker.index + marker[0].length)} direction={direction} />
+                </Fragment>);
+              } else items.push(<LessonMarkdown key={key} body={part.body} direction={direction} />);
+            });
             return;
           }
           // Inserting an adjacent scene after generation must not move the learner's saved draft.
@@ -170,12 +207,14 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       </a>)}
     </nav>}
     {sections.map((section, sectionIndex) => <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
-      <LessonGlossary value={onQuickSave && { save: (excerpt, category) => onQuickSave({ lessonId, kind: "quote", excerpt, category,
-        blockId: section.id, heading: section.title || title }) }}>
+      <LessonGlossary value={onEnglishSave ? { englishNotebook: true,
+        save: (text, _category, kind, note) => onEnglishSave({ lessonId, text, kind, note, blockId: section.id }) } :
+        onQuickSave && { save: (excerpt) => onQuickSave({ lessonId, kind: "quote", excerpt, category: "note",
+          blockId: section.id, heading: section.title || title }) }}>
       {section.layout.map((part, partIndex) => part.columns ?
         <div key={partIndex} className="lesson-columns">
-          {part.columns.map((column, index) => <div className="lesson-column" key={index}>{renderFlow(column, section.id + "/" + partIndex + "/" + index)}</div>)}
-        </div> : <Fragment key={partIndex}>{renderFlow(part.flow, section.id + "/" + partIndex)}</Fragment>)}
+          {part.columns.map((column, index) => <div className="lesson-column" key={index}>{renderFlow(column, section.id + "/" + partIndex + "/" + index, section.id)}</div>)}
+        </div> : <Fragment key={partIndex}>{renderFlow(part.flow, section.id + "/" + partIndex, section.id)}</Fragment>)}
       {section.legacy && <details className="section-practice"><summary>Practise this section</summary>
         <LessonTaskPanel onReview={onReview} key={lessonId + section.id} lessonId={lessonId} slot={section.id + "/practice"}
           task={section.legacy} /></details>}
@@ -183,6 +222,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       {!anchors.length && sectionIndex === 0 && renderPractice(null)}
     </section>)}
     {renderPractice(null, true)}
-    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave} onQuickSave={onQuickSave} />}
+    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave}
+      onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
   </article></LessonReferences>;
 }

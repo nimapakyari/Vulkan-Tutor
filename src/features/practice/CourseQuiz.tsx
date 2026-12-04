@@ -2,14 +2,22 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Minus, Plus } from "lucide-react";
 import { defaultQuizOptions, maxQuizQuestions, quizDifficulties, quizFormats, type QuizOptions } from "../../../shared/contracts/course";
+import { englishQuizCount, englishQuizSkills, fullReadingPractice, type EnglishQuizSession, type EnglishQuizSettings } from "../../../shared/contracts/courseQuiz";
 import { json, post } from "../../app/apiClient";
+import { workspaceStorage } from "../../app/workspaceStorage";
 import type { Activity, Attempt, CoachingRequest, CoachingResult, Lesson } from "../../types";
 import { Dialog } from "../../ui/Dialog";
 import { ActivityLoading } from "./ActivityLoading";
 
 const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default: Sandbox })));
 type QuizSelection = { lessonNumbers: number[] };
-type QuizRecord = { quiz: ({ lessonId: string; activity: Activity } & Partial<QuizSelection & QuizOptions>) | null };
+type QuizSettings = QuizOptions & { english?: EnglishQuizSettings };
+type QuizRecord = { quiz: ({ lessonId: string; activity: Activity & { quizSession?: EnglishQuizSession } } & Partial<QuizSelection & QuizSettings>) | null };
+type EnglishModule = { id: "english"; track: EnglishQuizSession["track"]; skills?: ("reading" | "writing" | "speaking")[] };
+type QuizScore = { correct: number; total: number };
+type Baseline = QuizScore & { activityId: string };
+const fullReadingCount = fullReadingPractice.questions.reduce((total, items) => total + items, 0);
+const skillNames = { mixed: "Mixed English", reading: "Reading", writing: "Writing", speaking: "Typed speaking" };
 type EvidenceTarget = Pick<Lesson, "id" | "courseId" | "activities">;
 const labels = {
     title: "Course quiz", scope: "Lessons covered", one: "Lesson",
@@ -21,9 +29,10 @@ const labels = {
       order: "Put in order", match: "Match pairs", numeric: "Numeric answer", explain: "Explain your reasoning" },
   };
 
-export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onClose, record, coach, speak, motion }: {
+export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, language, open, onClose, record, coach, speak, motion }: {
   courseId: string; lessonCount: number; language: "en"; open: boolean; onClose: () => void;
-  chapter?: { title: string; lessonNumbers: number[] };
+  chapter?: { title: string; lessonNumbers: number[]; kind?: "lesson" };
+  subjectModule?: EnglishModule;
   record: (lesson: EvidenceTarget, index: number, attempt: Attempt) => Promise<void>;
   coach: (lesson: EvidenceTarget, index: number, request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>;
   speak: (text: string) => void;
@@ -31,7 +40,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
 }) {
   const client = useQueryClient();
   const [selection, setSelection] = useState<number[] | null>(null);
-  const [optionsChoice, setOptionsChoice] = useState<QuizOptions | null>(null);
+  const [optionsChoice, setOptionsChoice] = useState<QuizSettings | null>(null);
+  const [score, setScore] = useState<{ activityId: string; value: QuizScore } | null>(null);
   const [showResult, setShowResult] = useState(true);
   const request = useRef<AbortController>(null);
   const key = ["course-quiz", courseId];
@@ -52,21 +62,44 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
   const query = scoped ? selectionQuery : latest;
   const quiz = query.data?.quiz;
   const previousOptions = quiz ?? (!chapter ? latest.data?.quiz : undefined);
+  const activated = subjectModule?.id === "english";
+  const skills = englishQuizSkills.filter(skill => skill === "mixed" ? subjectModule?.track === "general" :
+    !subjectModule?.skills?.length || subjectModule.skills.includes(skill));
+  const from = activated ? englishQuizCount.min : 1;
+  const through = activated ? englishQuizCount.max : maxQuizQuestions;
+  const priorSession = previousOptions?.activity.quizSession;
+  const allowFullReading = activated && subjectModule.track === "ielts-academic" && !chapter && skills.includes("reading");
+  const initialEnglish = activated ? {
+    skill: priorSession && skills.includes(priorSession.skill) ? priorSession.skill : skills[0] ?? "reading", mode: priorSession?.mode ?? "guided",
+    ...(allowFullReading && priorSession?.fullReading && { fullReading: true as const }),
+  } satisfies EnglishQuizSettings : undefined;
   const options = optionsChoice ?? {
-    questionCount: previousOptions?.questionCount ?? defaultQuizOptions.questionCount,
+    questionCount: initialEnglish?.fullReading ? fullReadingCount :
+      Math.max(from, Math.min(through, previousOptions?.questionCount ?? defaultQuizOptions.questionCount)),
     difficulty: previousOptions?.difficulty ?? defaultQuizOptions.difficulty,
-    format: previousOptions?.format ?? defaultQuizOptions.format,
+    format: activated && previousOptions?.format === "numeric" ? "mixed" : previousOptions?.format ?? defaultQuizOptions.format,
     instruction: previousOptions?.instruction ?? "",
-  };
-  const validCount = Number.isInteger(options.questionCount) && options.questionCount >= 1 && options.questionCount <= maxQuizQuestions;
+    english: initialEnglish,
+  } satisfies QuizSettings;
+  const validCount = options.english?.fullReading ? options.questionCount === fullReadingCount :
+    Number.isInteger(options.questionCount) && options.questionCount >= from && options.questionCount <= through;
   const quizLessons = quiz?.lessonNumbers ?? availableLessons;
   const scopeLabel = quizLessons.length === 1 ? labels.one + " " + quizLessons[0].toLocaleString(language) :
     quizLessons.length === lessonCount ? "All lessons" : quizLessons.length + " selected lessons";
   const evidence = quiz && { id: quiz.lessonId, courseId, activities: [quiz.activity] };
-  const matching = quiz && (!optionsChoice || (quiz.questionCount === options.questionCount && quiz.difficulty === options.difficulty &&
+  const session = quiz?.activity.quizSession;
+  const sameSession = options.english ? session?.track === subjectModule?.track && session?.skill === options.english.skill &&
+    session?.mode === options.english.mode && session.fullReading === options.english.fullReading : !session;
+  const matching = quiz && sameSession && (!optionsChoice || (quiz.questionCount === options.questionCount && quiz.difficulty === options.difficulty &&
     (quiz.format ?? defaultQuizOptions.format) === options.format && (quiz.instruction || "") === (options.instruction?.trim() || "")));
+  const baselineKey = quiz && session && "any-quiz-baseline/" + JSON.stringify([
+    courseId, quizLessons, session.track, session.skill, session.mode, session.fullReading, options.questionCount, options.format, options.difficulty, options.instruction?.trim() || "",
+  ]);
+  const baseline = baselineKey ? readBaseline(baselineKey) : undefined;
+  const previousScore = baseline && quiz?.activity.id !== baseline.activityId ? baseline : undefined;
+  const currentScore = score && score.activityId === quiz?.activity.id ? score.value : undefined;
   const build = useMutation({
-    mutationFn: async (input: QuizSelection & QuizOptions & { replace: boolean }) => {
+    mutationFn: async (input: QuizSelection & QuizSettings & { replace: boolean }) => {
       const controller = new AbortController();
       request.current = controller;
       try { return await json<QuizRecord>(path, post(input, controller.signal)); }
@@ -76,6 +109,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
       client.setQueryData(key, result);
       const committedSelection = result.quiz?.lessonNumbers ?? input.lessonNumbers;
       client.setQueryData([...key, committedSelection.join(",")], result);
+      setScore(null);
       setShowResult(true);
     },
   });
@@ -86,6 +120,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
     build.reset();
     setSelection(null);
     setOptionsChoice(null);
+    setScore(null);
     setShowResult(true);
     onClose();
   }
@@ -99,28 +134,49 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
   function generate(replace: boolean) {
     if (!validCount || !lessonNumbers.length) return;
     setShowResult(false);
-    build.mutate({ lessonNumbers, ...options, replace });
+    build.mutate({ lessonNumbers, ...options, format: options.english && options.english.skill !== "mixed" ? "mixed" : options.format, replace });
+  }
+
+  function saveScore(state: unknown) {
+    if (!quiz?.activity.id || !baselineKey) return;
+    const result = quizScore(state && typeof state === "object" && "summary" in state ? state.summary : undefined);
+    if (!result) { setScore(null); return; }
+    setScore({ activityId: quiz.activity.id, value: result });
+    try {
+      if (!readBaseline(baselineKey)) workspaceStorage.setItem(baselineKey, JSON.stringify({ ...result, activityId: quiz.activity.id }));
+    } catch { /* The session remains available without local comparison storage. */ }
   }
 
   const showingQuiz = Boolean(showResult && matching && quiz && evidence);
+  const activeDialog = showingQuiz ? " quiz-dialog--active" : "";
   const actions = <div className="quiz-actions">
     {matching && <button type="button" className="secondary-button" disabled={build.isPending} onClick={() => setShowResult(true)}>{labels.resume}</button>}
     <button type="button" className="primary-button" disabled={build.isPending || !lessonNumbers.length || query.isPending || !validCount}
-      onClick={() => generate(Boolean(matching))}>
-      {build.isPending ? labels.busy : matching ? labels.newQuiz : labels.build}<ArrowRight size={16} aria-hidden="true" />
+      onClick={() => generate(Boolean(quiz))}>
+      {build.isPending ? labels.busy : matching ? activated && baseline ? "Build a fresh retest" : labels.newQuiz :
+        activated && quiz ? "Replace saved quiz" : labels.build}<ArrowRight size={16} aria-hidden="true" />
     </button>
   </div>;
 
-  return <Dialog title={chapter ? "Chapter practice" : labels.title} lang={language} className={showingQuiz ? "quiz-dialog quiz-dialog--active" : "quiz-dialog"} open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
+  const title = chapter?.kind === "lesson" ? "Lesson practice" : chapter ? "Chapter practice" : activated ? subjectModule?.track === "ielts-academic" ? "IELTS practice" : "English practice" : labels.title;
+  return <Dialog title={title} lang={language} className={"quiz-dialog" + activeDialog + (activated ? " quiz-dialog--english" : "")}
+    open={open} onClose={dismiss} footer={showingQuiz ? null : actions}>
     {open && (showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
     <div className="quiz-session-toolbar">
         <span>{chapter?.title ?? scopeLabel}</span>
         <button type="button" className="subtle-button" onClick={() => { setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
       </div>
+      {session && <p className="quiz-assessment-note">{session.fullReading ? "Full Academic Reading · 40 questions · 60 minutes" :
+        `${skillNames[session.skill]} · ${session.mode === "timed" ? "Timed section practice" : "Guided practice"}`}
+        {session.skill === "speaking" && " · Feedback on your written rehearsal"}</p>}
+      {previousScore && currentScore && previousScore.total === currentScore.total && <dl className="quiz-comparison">
+        <div><dt>First set</dt><dd>{previousScore.correct} / {previousScore.total}</dd></div>
+        <div><dt>Fresh set</dt><dd>{currentScore.correct} / {currentScore.total}</dd></div>
+      </dl>}
       <Suspense fallback={<ActivityLoading label={labels.open + "…"} />}>
         <Sandbox key={quiz.activity.id} activity={quiz.activity} activityId={courseId + "/quiz/" + quiz.activity.id} motion={motion} fillViewport
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
-          onSpeak={speak} onRepair={() => generate(true)} />
+          onSpeak={speak} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
       </Suspense>
     </div> : <div className="course-quiz quiz-config">
       <fieldset className="quiz-lesson-range" disabled={build.isPending || (lessonNumbers.length > 0 && query.isPending)}>
@@ -134,16 +190,22 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
         </div>
         {!lessonNumbers.length && <small role="status">Select at least one lesson.</small>}
       </fieldset>
+      {options.english && <EnglishQuizSetup settings={options.english} skills={skills} disabled={build.isPending} allowFullReading={allowFullReading}
+        onChange={english => {
+          const count = english.fullReading ? fullReadingCount : options.english?.fullReading ? defaultQuizOptions.questionCount : options.questionCount;
+          setOptionsChoice({ ...options, english, format: "mixed", questionCount: count });
+          setShowResult(false);
+        }} />}
       <div className="quiz-fields">
-        <div className="quiz-question-count"><strong>{labels.count}</strong><div className="quiz-stepper">
-          <button type="button" aria-label="One fewer question" disabled={build.isPending || !validCount || options.questionCount <= 1}
+        {!options.english?.fullReading && <div className="quiz-question-count"><strong>{labels.count}</strong><div className="quiz-stepper">
+          <button type="button" aria-label="One fewer question" disabled={build.isPending || !validCount || options.questionCount <= from}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount - 1 })}><Minus size={15} /></button>
-          <input type="number" aria-label={labels.custom} min={1} max={maxQuizQuestions} step={1} disabled={build.isPending}
+          <input type="number" aria-label={labels.custom} min={from} max={through} step={1} disabled={build.isPending}
             value={Number.isFinite(options.questionCount) ? options.questionCount : ""} aria-invalid={!validCount}
             onChange={(event) => setOptionsChoice({ ...options, questionCount: event.currentTarget.valueAsNumber })} />
-          <button type="button" aria-label="One more question" disabled={build.isPending || !validCount || options.questionCount >= maxQuizQuestions}
+          <button type="button" aria-label="One more question" disabled={build.isPending || !validCount || options.questionCount >= through}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount + 1 })}><Plus size={15} /></button>
-        </div></div>
+        </div></div>}
         <fieldset className="quiz-option" disabled={build.isPending}>
           <legend>{labels.difficulty}</legend><div className="quiz-segments">
           {quizDifficulties.map((difficulty) => <label key={difficulty}>
@@ -152,19 +214,61 @@ export function CourseQuiz({ courseId, lessonCount, chapter, language, open, onC
           </label>)}
           </div>
         </fieldset>
-        <label className="quiz-format-field">
+        {(!options.english || options.english.skill === "mixed") && <label className="quiz-format-field">
           <span>{labels.format}</span>
           <select value={options.format} disabled={build.isPending} onChange={(event) =>
             setOptionsChoice({ ...options, format: event.currentTarget.value as QuizOptions["format"] })}>
-            {quizFormats.map(format => <option key={format} value={format}>{labels.formats[format]}</option>)}
+            {quizFormats.filter(format => !activated || format !== "numeric").map(format => <option key={format} value={format}>{labels.formats[format]}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
       <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
         disabled={build.isPending} placeholder={labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
+      {activated && quiz && !build.isPending && <p className="quiz-assessment-note">A new set replaces the saved quiz for these lessons.</p>}
       {query.isError && !quiz && <p className="error-text" role="alert">{query.error.message}</p>}
       {build.isError && <p className="error-text" role="alert">{build.error.message}</p>}
       {build.isPending && <ActivityLoading label={labels.writing + "…"} compact />}
     </div>)}
   </Dialog>;
+}
+
+function EnglishQuizSetup({ settings, skills, disabled, allowFullReading, onChange }: { settings: EnglishQuizSettings;
+  skills: readonly EnglishQuizSettings["skill"][]; disabled: boolean; allowFullReading: boolean; onChange: (settings: EnglishQuizSettings) => void }) {
+  return <div className="quiz-fields quiz-assessment-setup">
+    <fieldset className="quiz-option" disabled={disabled}><legend>Skill</legend><div className="quiz-segments">
+      {skills.map(skill => <label key={skill}>
+        <input type="radio" name="quiz-skill" className="screen-reader-only" checked={settings.skill === skill}
+          onChange={() => onChange({ skill, mode: settings.mode })} /><span>{skillNames[skill]}</span>
+      </label>)}
+    </div></fieldset>
+    <fieldset className="quiz-option" disabled={disabled}><legend>Practice mode</legend><div className="quiz-segments">
+      {(["guided", "timed"] as const).map(mode => <label key={mode}>
+        <input type="radio" name="quiz-mode" className="screen-reader-only" checked={settings.mode === mode && !settings.fullReading}
+          onChange={() => onChange({ skill: settings.skill, mode })} /><span>{mode === "guided" ? "Guided" : "Timed section"}</span>
+      </label>)}
+      {allowFullReading && settings.skill === "reading" && <label>
+        <input type="radio" name="quiz-mode" className="screen-reader-only" checked={Boolean(settings.fullReading)}
+          onChange={() => onChange({ skill: "reading", mode: "timed", fullReading: true })} /><span>Full Reading</span>
+      </label>}
+    </div></fieldset>
+    {settings.fullReading && <p className="quiz-assessment-note">Three passages · 40 questions · 60 minutes. Answers appear at the end.</p>}
+    {settings.skill === "speaking" && <p className="quiz-assessment-note">Type your rehearsal to get feedback on its content and language.</p>}
+  </div>;
+}
+
+function quizScore(value: unknown): QuizScore | undefined {
+  if (!value || typeof value !== "object" || !("correct" in value) || !("total" in value) ||
+      typeof value.correct !== "number" || typeof value.total !== "number" || !Number.isInteger(value.correct) ||
+      !Number.isInteger(value.total) || value.total <= 0 || value.correct < 0 || value.correct > value.total) return;
+  return { correct: value.correct, total: value.total };
+}
+
+function readBaseline(key: string): Baseline | undefined {
+  try {
+    const raw = workspaceStorage.getItem(key);
+    if (!raw) return;
+    const value = JSON.parse(raw);
+    const score = quizScore(value);
+    if (score && typeof value.activityId === "string") return { ...score, activityId: value.activityId };
+  } catch { /* A missing baseline does not affect quiz setup or results. */ }
 }

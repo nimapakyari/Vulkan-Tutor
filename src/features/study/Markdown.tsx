@@ -6,10 +6,12 @@ import type { ElementContent, Root, RootContent } from "hast";
 import { lessonBidi } from "./lessonBidi";
 import type { ReadingDirection } from "./bidi";
 import type { SavedCategory } from "../../../shared/contracts/study";
+import { inferEnglishNotebookKind, type EnglishNotebookKind } from "../../../shared/contracts/englishNotebook";
 
 export const LessonReferences = createContext<readonly string[]>([]);
 export const LessonGlossary = createContext<{
-  save: (term: string, category: SavedCategory) => Promise<boolean>;
+  save: (term: string, category: SavedCategory, kind: EnglishNotebookKind, note?: string) => Promise<boolean>;
+  englishNotebook?: boolean;
 } | undefined>(undefined);
 
 function nodeText(node: RootContent): string {
@@ -24,13 +26,18 @@ function GlossaryCell({ node, children, ...props }: React.ComponentProps<"td"> &
   const category = node?.properties.dataGlossary as "vocabulary" | "structure" | undefined;
   const term = node && category ? nodeText(node).trim() : "";
   if (!term || !glossary || !category) return <td {...props}>{children}</td>;
-  const { save } = glossary;
-  const label = state === "saved" ? "Saved" : "Save";
-  return <td {...props}><div className="glossary-cell"><span>{children}</span>
-    <button type="button" className="icon-button" aria-label={label + " " + term} title={label} disabled={state !== "idle"}
+  const { save, englishNotebook } = glossary;
+  const declared = node?.properties.dataGlossaryKind;
+  const kind = declared === "pattern" || declared === "sentence" ? declared : inferEnglishNotebookKind(term);
+  const note = typeof node?.properties.dataGlossaryNote === "string" ? node.properties.dataGlossaryNote : undefined;
+  const label = state === "saved" ? "Saved" : englishNotebook ? "Save to English notebook" : "Save";
+  const name = englishNotebook ? `${label}: ${term}` : `${label} ${term}`;
+  return <td {...props} data-english-target={englishNotebook ? term : undefined} data-english-kind={englishNotebook ? kind : undefined}>
+    <div className="glossary-cell"><span>{children}</span>
+    <button type="button" className="icon-button" aria-label={name} title={label} disabled={state !== "idle"}
       onClick={async () => {
         setState("saving");
-        setState(await save(term, category) ? "saved" : "idle");
+        setState(await save(term, category, kind, note) ? "saved" : "idle");
       }}>{state === "saved" ? <Check size={15} /> : <Bookmark size={15} />}</button>
   </div></td>;
 }
@@ -38,21 +45,29 @@ function GlossaryCell({ node, children, ...props }: React.ComponentProps<"td"> &
 function markGlossaryCells() {
   const columns: Record<string, "vocabulary" | "structure"> = {
     word: "vocabulary", vocabulary: "vocabulary", term: "vocabulary", collocation: "vocabulary",
-    phrase: "structure", structure: "structure", pattern: "structure", form: "structure",
+    phrase: "structure", sentence: "structure", structure: "structure", pattern: "structure", form: "structure",
   };
   function visit(node: Root | RootContent) {
     if (node.type === "element" && node.tagName === "table") {
       const head = node.children.find((child) => child.type === "element" && child.tagName === "thead");
-      const row = head?.type === "element" && head.children.find((child) => child.type === "element" && child.tagName === "tr");
-      const first = row && row.type === "element" && row.children.find((child) => child.type === "element" && child.tagName === "th");
+      const row = head?.type === "element" ? head.children.find((child) => child.type === "element" && child.tagName === "tr") : undefined;
+      const headings = row?.type === "element" ? row.children.filter(child => child.type === "element" && child.tagName === "th") : [];
+      const first = headings[0];
       const key = first ? nodeText(first).trim().toLowerCase() : "";
       if (!Object.hasOwn(columns, key)) return;
+      const noteColumn = headings.findIndex(cell => /^(?:meaning|definition|use|usage|when to use|explanation)$/i.test(nodeText(cell).trim()));
       const body = node.children.find((child) => child.type === "element" && child.tagName === "tbody");
       if (body?.type !== "element") return;
       for (const row of body.children) {
         if (row.type !== "element") continue;
-        const cell = row.children.find((child) => child.type === "element" && child.tagName === "td");
-        if (cell?.type === "element" && nodeText(cell).trim().length <= 120) cell.properties.dataGlossary = columns[key];
+        const cells = row.children.filter((child) => child.type === "element" && child.tagName === "td");
+        const cell = cells[0];
+        if (cell?.type === "element" && nodeText(cell).trim().length <= 120) {
+          cell.properties.dataGlossary = columns[key];
+          if (["pattern", "structure", "form"].includes(key)) cell.properties.dataGlossaryKind = "pattern";
+          else if (key === "sentence") cell.properties.dataGlossaryKind = "sentence";
+          if (noteColumn > 0 && cells[noteColumn]) cell.properties.dataGlossaryNote = nodeText(cells[noteColumn]).trim().slice(0, 800);
+        }
       }
       return;
     }

@@ -1,9 +1,10 @@
 import { Bookmark, Ellipsis } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
-import type { SaveItemInput, SavedCategory } from "../../../shared/contracts/study";
+import type { SaveItemInput } from "../../../shared/contracts/study";
+import { inferEnglishNotebookKind, type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 
-type BookmarkPosition = { blockId: string; text: string; left: number; top: number; category: SavedCategory;
+type BookmarkPosition = { blockId: string; text: string; left: number; top: number;
   structured?: { label: string; markdown: string }; };
 
 function formula(node: Element) {
@@ -63,29 +64,31 @@ function readSelection(article: HTMLElement): BookmarkPosition | null {
   const left = Math.min(innerWidth - 76, Math.max(76, bounds.left + bounds.width / 2));
   const above = bounds.top - 58;
   const top = above >= topLimit ? above : Math.min(bottomLimit - 50, bounds.bottom + 8);
-  const example = origin?.closest("mark,code");
-  const category = example && text.length < 110 && /\p{L}{2}/u.test(text)
-    ? /^\p{L}+(?:['’\-]\p{L}+)*$/u.test(text) ? "vocabulary" : "structure" : "note";
   const table = origin?.closest("table");
   const math = origin?.closest(".katex") ?? endpoint?.closest(".katex");
   const selectedFormula = math && range.intersectsNode(math) && formula(math);
   const structured = table && table.contains(endpoint ?? null) ? { label: "Save table", markdown: markdownTable(table) } :
     selectedFormula ? { label: "Save formula", markdown: selectedFormula } : undefined;
-  return { blockId: section.dataset.lessonSection, text, left, top, category,
+  return { blockId: section.dataset.lessonSection, text, left, top,
     structured: structured?.markdown && structured.markdown.length <= 8000 ? structured : undefined };
 }
 
-export function SelectionBookmark({ article, lessonId, onSave, onQuickSave }: {
+export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEnglishSave }: {
   article: RefObject<HTMLElement | null>; lessonId: string; onSave: (input: SaveItemInput) => void;
   onQuickSave?: (input: SaveItemInput) => void;
+  onEnglishSave?: (input: EnglishNotebookSave) => Promise<boolean>;
 }) {
   const [position, setPosition] = useState<BookmarkPosition | null>(null);
-  function saveSelection(selected: BookmarkPosition, quickly = false) {
+  function saveSelection(selected: BookmarkPosition, quickly = false, english = false) {
     const block = document.getElementById(lessonId + "-" + selected.blockId);
     block?.focus({ preventScroll: true });
     window.getSelection()?.removeAllRanges();
     setPosition(null);
-    const input: SaveItemInput = { lessonId, kind: "quote", category: selected.category, blockId: selected.blockId,
+    if (english && onEnglishSave) {
+      void onEnglishSave({ lessonId, blockId: selected.blockId, text: selected.text, kind: inferEnglishNotebookKind(selected.text) });
+      return;
+    }
+    const input: SaveItemInput = { lessonId, kind: "quote", category: "note", blockId: selected.blockId,
       heading: block?.querySelector("h2,h3")?.textContent ?? "", excerpt: selected.text };
     if (quickly && onQuickSave) onQuickSave(input);
     else onSave(input);
@@ -122,14 +125,20 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave }: {
   }, [article, lessonId]);
 
   if (!position) return null;
+  const notebook = Boolean(onEnglishSave && !position.structured && position.text.length <= 280 &&
+    !/\n\s*\n/.test(position.text) && /[a-z]/i.test(position.text));
+  const inset = notebook ? Math.min(innerWidth / 2, 163) : position.structured ? 123 : 76;
 
   return createPortal(<div className="selection-bookmark glass-surface" role="group" aria-label="Save selected text"
-    lang="en" dir="ltr" style={{ left: position.structured ? Math.min(innerWidth - 123, Math.max(123, position.left)) : position.left, top: position.top }}
+    data-english-notebook={notebook || undefined}
+    lang="en" dir="ltr" style={{ left: Math.min(innerWidth - inset, Math.max(inset, position.left)), top: position.top }}
     onPointerDown={(event) => event.preventDefault()}>
     {onQuickSave && <button type="button" className="subtle-button" aria-label="Quick save selection"
       onClick={() => saveSelection(position, true)}><Bookmark size={16} />Save</button>}
+    {notebook && <button type="button" className="subtle-button english-notebook-save" onClick={() => saveSelection(position, false, true)}>
+      Save to English notebook</button>}
     {position.structured && <button type="button" className="subtle-button" onClick={() => {
-      if (position.structured) saveSelection({ ...position, text: position.structured.markdown, category: "note" }, Boolean(onQuickSave));
+      if (position.structured) saveSelection({ ...position, text: position.structured.markdown }, Boolean(onQuickSave));
     }}>{position.structured.label}</button>}
     <button className="icon-button" type="button" aria-label="Save selection"
       aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+S" title="Save with options"

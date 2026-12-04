@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { buildLessonQuestionPrompt, readLessonAnswer } from "./tutorPrompts.mjs";
 import { findLessonTask } from "../../../shared/practice/lessonTasks.ts";
 import { hasLocalVoice, speech } from "../../voice.mjs";
+import { englishNotebookAvailable } from "../saved/routes.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
 
@@ -76,7 +77,13 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       const turn = { id: randomUUID(), question: learnerText, answer, created: Date.now(),
         ...(savedMaterial ? { savedHeading: savedMaterial.heading } : {}),
         ...(exercise ? { exercise: task?.prompt ?? exercise.prompt } : {}) };
+      const englishCourse = review && task?.kind === "write" ? store.course(lesson.courseId) : null;
+      const previousWriting = englishNotebookAvailable(englishCourse) ? store.questions(lesson.id) : null;
       store.saveQuestion(lesson.id, turn, exercise ? [] : notes);
+      if (previousWriting && !previousWriting.some(item => item.exercise === task.prompt)) {
+        const given = [lesson.body, ...recent.map(item => item.answer)].join("\n");
+        store.saved.english.recordWriting(englishCourse, lesson, turn.id, exercise.draft, given);
+      }
       if (emit) emit({ type: "done", turn, memory: !exercise && notes.length ? store.memory(lesson.courseId) : undefined });
       else return sendJson(response, 200, { lessonId: lesson.id, turn });
     } catch (error) {

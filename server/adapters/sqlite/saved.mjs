@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createEnglishNotebook } from "./englishNotebook.mjs";
 
 export function lessonVersion(lesson) {
   return createHash("sha256").update(lesson.body).digest("hex").slice(0, 20);
@@ -28,6 +29,7 @@ export function createSavedRepository(db) {
     return id;
   }
   return {
+    english: createEnglishNotebook(db),
     list: (courseId) => all.all(courseId),
     get: (courseId, id) => one.get(courseId, id),
     rememberActivity,

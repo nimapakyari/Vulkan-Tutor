@@ -6,6 +6,9 @@ async function planAndOpen(page: Page, question: string, course: RegExp) {
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
   const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByRole("textbox", { name: "What would you like to learn?" }).fill(question);
+  await dialog.getByLabel("Course length").selectOption("custom");
+  await dialog.getByLabel("Lesson count").selectOption("1");
+  await dialog.getByLabel("Count preference").selectOption("exact");
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
   await dialog.getByRole("button", { name: "Build course" }).click();

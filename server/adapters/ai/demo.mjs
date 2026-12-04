@@ -1,3 +1,4 @@
+import { demoEnglishQuizSet, demoEnglishQuizSettings } from "./demoEnglishQuiz.mjs";
 import { demoSceneInteraction, demoSceneMarkup, demoSceneScript, demoSceneStyle, demoTeachingGrowth } from "./demoScene.mjs";
 import { demoArtScene } from "./demoArtScene.mjs";
 import { demoRecipe, demoRecipeLesson } from "./demoRecipes.mjs";
@@ -268,6 +269,9 @@ answer.addEventListener("keydown",(event)=>{if(event.key==="Enter")check()});
 function demoQuizSet(prompt) {
   const count = Number(prompt.match(/Write exactly (\d+) questions/)?.[1]) || 8;
   const lang = "en";
+  const english = demoEnglishQuizSettings(prompt);
+  const practice = english && demoEnglishQuizSet(english, count);
+  if (practice) return ":::quiz " + JSON.stringify({ lang, ...practice });
 
   const selected = /Use only (choice|fill|multiple|order|match|numeric|explain) questions\./.exec(prompt)?.[1];
   const formats = ["fill", "choice", "order", "match", "multiple"];

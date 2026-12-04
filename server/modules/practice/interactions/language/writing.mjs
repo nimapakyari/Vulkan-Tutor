@@ -7,6 +7,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   const comparison = get("writing-comparison");
   const firstPanel = get("writing-first-panel");
   const firstText = get("writing-first");
+  const revise = get("writing-revise");
   const checklist = get("writing-checklist");
   const count = get("writing-count");
   const segmenter = count && Intl.Segmenter && new Intl.Segmenter(draft.lang.split("-")[0], { granularity: "word" });
@@ -26,6 +27,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   function render() {
     comparison.hidden = !shown;
     firstPanel.hidden = !original;
+    revise.hidden = !original;
     firstText.textContent = original ?? "";
     trigger.setAttribute("aria-expanded", String(shown));
     trigger.textContent = shown ? hide : reveal;
@@ -81,6 +83,10 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   }
   draft.addEventListener("input", () => { updateDraft(); save(); });
   checklist?.addEventListener("change", save);
+  revise.addEventListener("click", () => {
+    draft.focus();
+    draft.setSelectionRange(draft.value.length, draft.value.length);
+  });
   trigger.addEventListener("click", () => {
     if (original === null) original = draft.value.trim();
     shown = !shown;
@@ -97,23 +103,23 @@ const style = `
   .recipe details.writing-drills:not([open]) > :not(summary) { display:none; }
   .writing-drills summary { cursor:pointer; min-height:44px; align-content:center; }
   .writing-drill-body { display:grid; gap:.4rem; }
-  .recipe[data-scene-kind=writing] { --write-rule:#597080; --write-sample:#f4ce9c; --write-first:#add9fb; row-gap:0; }
+  .recipe[data-scene-kind=writing] { row-gap:0; }
   .recipe[data-scene-kind=writing] > [data-any-figure] { display:grid; gap:.75rem; }
   .recipe .writing-evidence,.recipe .writing-workbench { min-inline-size:0; }
   .recipe .writing-evidence .scene-svg { display:block; max-inline-size:440px; margin-inline:auto; }
   .recipe .writing-evidence .scene-axis { font-size:14px; }
   .recipe[data-scene-kind=writing] > [data-any-figure] .chart-legend { margin:0; }
-  .recipe .writing-editor { border-block-start:1px solid var(--lab-grid); padding-block-start:.75rem; }
+  .recipe .writing-editor { padding-block-start:.5rem; }
   .recipe .writing-editor textarea { min-block-size:4.5rem; font-size:1rem; text-align:start; }
   .recipe .writing-tip { display:block; color:var(--lab-muted); font-size:.82rem; }
   .recipe .writing-count { display:block; justify-self:end; color:var(--lab-muted); font-size:.81rem; font-variant-numeric:tabular-nums; }
-  .recipe .writing-count[data-word-goal] { color:#a5dec8; }
+  .recipe .writing-count[data-word-goal] { color:var(--success-ink); }
   @media (min-width:560px) {
     .recipe[data-scene-kind=writing] > [data-any-figure]:has(.writing-evidence) {
       grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:1.05rem; align-items:start;
     }
     .recipe .writing-evidence + .writing-workbench { border-inline-start:1px solid var(--lab-grid); padding-inline-start:1.05rem; }
-    .recipe .writing-evidence + .writing-workbench .writing-editor { border-block-start:0; padding-block-start:0; }
+    .recipe .writing-evidence + .writing-workbench .writing-editor { padding-block-start:0; }
   }
   .recipe :is(.writing-checklist,.chart-data) { inline-size:100%; color:var(--lab-ink); font-size:.86rem; }
   .recipe :is(.writing-checklist,.chart-data) summary { cursor:pointer; min-block-size:44px; align-content:center; padding-inline:.12rem; font-weight:700; }
@@ -134,12 +140,13 @@ const style = `
   @media (min-width:480px) {
     .recipe .writing-pair:has(.writing-first-panel:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
-  .recipe .writing-version { display:grid; align-content:start; gap:.26rem; padding-block:.07rem .18rem; padding-inline:.65rem .16rem; border-inline-start:2px solid var(--write-first); }
-  .recipe .writing-model { border-inline-start-color:var(--write-sample); }
-  .recipe .writing-version > strong { color:var(--write-first); font-size:.79rem; }
-  .recipe .writing-model > strong { color:var(--write-sample); }
+  .recipe .writing-version { display:grid; align-content:start; gap:.26rem; padding-block:.07rem .18rem; padding-inline:.65rem .16rem; border-inline-start:2px solid var(--accent-line); }
+  .recipe .writing-model { border-inline-start-color:var(--notice-line); }
+  .recipe .writing-version > strong { color:var(--primary); font-size:.79rem; }
+  .recipe .writing-model > strong { color:var(--notice-ink); }
   .recipe .writing-version > span { display:block; text-align:start; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
-  .recipe .writing-reason { display:block; color:#bcd6d3; font-size:.86rem; border-block-start:1px solid var(--write-rule); padding-block-start:.5rem; }
+  .recipe .writing-reason { display:block; color:var(--muted); font-size:.86rem; }
+  .recipe #writing-revise { justify-self:start; min-block-size:var(--control-size); }
   .recipe .writing-drills { display:grid; gap:.5rem; min-inline-size:0; margin-block-end:1rem; padding-block-end:.7rem; border-block-end:1px solid var(--soft-line); }
   .writing-drill-head, .writing-drill-actions { display:flex; align-items:center; gap:.45rem .6rem; flex-wrap:wrap; }
   .writing-drill-head small { margin-inline-start:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
@@ -176,7 +183,7 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
     checks.map((check) => '<label><input type="checkbox"><span>' + html(check) + '</span></label>').join("") + '</details>' : "";
   const sampleCheck = format ? { target: "writing-sample-label", expected: labels.sample } : { target: "writing-sample", expected: example };
   const drillsMarkup = drills.length ? `<details class="writing-drills"><summary id="writing-drills-toggle">Practise sentence patterns</summary><div class="writing-drill-body">
-    <div class="writing-drill-head"><strong>From pattern to sentence</strong><small id="writing-drill-step" dir="ltr"></small></div>
+    <div class="writing-drill-head"><small id="writing-drill-step" dir="ltr"></small></div>
     <strong class="writing-drill-pattern" id="writing-drill-pattern" ${language}></strong>
     <label id="writing-drill-task" for="writing-drill-draft"></label>
     <textarea id="writing-drill-draft" rows="2" maxlength="360" ${language}></textarea>
@@ -191,7 +198,7 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
   return {
     style,
     figure: (visual ? '<div class="writing-evidence">' + visual + '</div>' : "") +
-      '<div class="writing-workbench">' + drillsMarkup + '<div data-any-object class="scene-editor writing-editor"><label for="scene-draft">' + html(prompt) + '</label>' +
+      '<div class="writing-workbench" data-writing-layout="in-context">' + drillsMarkup + '<div data-any-object class="scene-editor writing-editor"><label for="scene-draft">' + html(prompt) + '</label>' +
       '<textarea id="scene-draft" rows="' + (task1 ? 6 : paragraph ? 4 : 2) + '" maxlength="' + (task1 ? 2800 : 1200) +
       '" aria-describedby="writing-tip' + (task1 ? ' writing-count' : '') + '" ' + language + '></textarea>' +
       (task1 ? '<bdi class="writing-count" id="writing-count" dir="ltr"></bdi>' : '') +
@@ -202,7 +209,8 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
       '</strong><span id="writing-first" ' + language + '></span></span>' +
       '<span class="writing-version writing-model"><strong id="writing-sample-label">' + labels.sample +
       '</strong><span id="writing-sample" ' + language + '>' + html(example) + '</span></span></span>' +
-      (reason ? '<span class="writing-reason" id="writing-reason">' + html(reason) + '</span>' : "") + '</span>',
+      (reason ? '<span class="writing-reason" id="writing-reason">' + html(reason) + '</span>' : "") +
+      '<button id="writing-revise" type="button" aria-controls="scene-draft" hidden>Revise your draft</button></span>',
     steps: [
       ...(drills.length ? [
         { action: "click", control: "writing-drills-toggle", verify: [{ target: "writing-drill-step", expected: "1 / " + drills.length }] },

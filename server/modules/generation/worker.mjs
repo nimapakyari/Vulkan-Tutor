@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { researchCourse } from "../sources/research.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
 import { predecessorContext } from "./context.mjs";
+import { applySubjectProfile, courseSubjectOptions, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
 import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
   buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
@@ -119,7 +120,7 @@ export function startCourseWorker(store, registry, preparePractice) {
           step.title !== outline.lessons[indices[position]].title))) continue;
       const lessons = [...outline.lessons];
       indices.forEach((index, position) => { lessons[index] = candidate.lessons[position]; });
-      const { success, data: updated } = outlineSchema.safeParse({ ...outline, lessons });
+      const { success, data: updated } = outlineSchema.safeParse(applySubjectProfile({ ...outline, lessons }, outline.subjectModule));
       if (!success) continue;
       if (!store.builds.expandOutline(job.id, owner, ready, updated)) throw new Error("The course build changed.");
       return updated;
@@ -183,6 +184,7 @@ export function startCourseWorker(store, registry, preparePractice) {
       const previous = fullPath[position - 1];
       const planned = outline.lessons[index];
       const context = store.context(job.courseId, planned.objective, id);
+      context.subjectVocabulary = subjectVocabulary(outline.subjectModule, store, planned.objective);
       store.builds.progress(job, owner, `Revising lesson ${index + 1} of ${outline.lessons.length}`);
       const prompt = buildCourseSectionPrompt(job, outline, index + 1, index + 1, previous, context.sourcePassages, context) +
         `\nRevision of a saved lesson. Keep links to untouched lessons. Its actual course position is ${position + 1}.
@@ -227,10 +229,14 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         store.builds.fail(job.id, owner, "The available tools changed. Start a fresh plan for this course.");
         return;
       }
-      const predecessor = predecessorContext(store, store.course(job.courseId)?.parentCourseId);
+      const currentCourse = store.course(job.courseId);
+      const predecessor = predecessorContext(store, currentCourse?.parentCourseId);
+      const subjectOptions = courseSubjectOptions(job.question, job.options, currentCourse?.subjectModule);
+      const profile = subjectOptions.subjectModule;
       const research = {};
-      const openingReferences = !outline && selection.provider !== "demo" ?
+      const researched = !outline && selection.provider !== "demo" ?
         await researchCourse(job.question, { signal: abort.signal, metrics: research, discover: job.options?.research !== false }) : [];
+      const openingReferences = mergeSubjectReferences(profile, researched);
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;
         // Handle failure immediately, even while the text writer is still streaming.
@@ -255,10 +261,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const lastId = store.course(job.courseId)?.latestLessonId;
         await settleLesson(lastId && store.read(lastId));
       }
-      const { min, max } = courseLength(job.options);
+      const { min, max } = courseLength(subjectOptions);
       if (!outline && job.options.chapterSteps) {
         const context = store.context(job.courseId, job.question);
-        const prompt = buildCoursePlanPrompt(job.question, { ...context, course: null }, job.options,
+        const prompt = buildCoursePlanPrompt(job.question, { ...context, course: null,
+          subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
           undefined, undefined, openingReferences, predecessor);
         for (let attempt = 0; attempt < 2 && !outline; attempt++) {
           const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(coursePlanTimeout(job.options))]);
@@ -267,9 +274,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           signal.throwIfAborted();
           const plan = readCourseOutline(raw, issue => { planIssue = issue; }, { completeChapters: true });
           if (!plan) continue;
-          planIssue = courseLengthIssue(plan.lessons.length, job.options);
+          planIssue = courseLengthIssue(plan.lessons.length, subjectOptions);
           if (planIssue || !plan.chapters) continue;
-          const candidate = { ...plan, references: openingReferences.length ? openingReferences : undefined,
+          const candidate = { ...applySubjectProfile(plan, profile), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           if (store.builds.plan(job, owner, candidate)) outline = candidate;
         }
@@ -294,10 +301,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const previous = previousId ? store.read(previousId) : null;
         const objectives = outline?.lessons.slice(ready, through).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
+        context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
         if (!previousId) context.course = null;
         const prompt = outline ? buildCourseSectionPrompt(job, outline, ready + 1, through, previous && {
           title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
-        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(openingRequest, context, job.options, openingReferences, predecessor);
+        }, context.sourcePassages, context, predecessor) : buildCourseOpeningPrompt(openingRequest, context, subjectOptions, openingReferences, predecessor);
         const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(outline ? 130_000 : coursePlanTimeout(job.options) + 30_000)]);
         let updateAt = 0;
         let callbackError;
@@ -307,9 +315,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         function readOutline(raw, final = false) {
           if (outline) return;
           const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true });
-          const plan = parsed && { ...parsed, references: openingReferences.length ? openingReferences : undefined,
+          const plan = parsed && { ...applySubjectProfile(parsed, profile), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
-          const issue = plan && courseLengthIssue(plan.lessons.length, job.options);
+          const issue = plan && courseLengthIssue(plan.lessons.length, subjectOptions);
           if (plan && !issue && store.builds.plan(job, owner, plan)) outline = plan;
           else if (final && issue) planIssue = issue;
         }

@@ -25,6 +25,8 @@ On supported Linux distributions that need Chromium system libraries, replace th
 2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
 3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
 
+Vulkan recognizes requests for general English and Academic IELTS automatically. Describe what you want to do and include a starting level or target when relevant. English courses share a vocabulary notebook. You can practise from a lesson or chapter and use timed section practice for Academic IELTS.
+
 | Provider | Setup |
 | --- | --- |
 | Codex | Install the CLI and sign in with your own account. |

@@ -196,6 +196,25 @@ const migrations = [
   [19, "Saved context in lesson conversations", (db) => {
     addColumn(db, "lesson_questions", "saved_heading", "TEXT");
   }],
+  [20, "English notebook and vocabulary evidence", (db) => {
+    db.exec(`
+      CREATE TABLE english_notebook (
+        id TEXT PRIMARY KEY, normalized TEXT NOT NULL UNIQUE, text TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('word','phrase','sentence','pattern')),
+        saved_at INTEGER, updated INTEGER NOT NULL
+      );
+      CREATE TABLE english_notebook_sources (
+        item_id TEXT NOT NULL REFERENCES english_notebook(id) ON DELETE CASCADE,
+        evidence TEXT NOT NULL CHECK(evidence IN ('encountered','saved','independent-writing')),
+        source_key TEXT NOT NULL, course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+        lesson_id TEXT REFERENCES lessons(id) ON DELETE SET NULL,
+        course_title TEXT NOT NULL, lesson_title TEXT NOT NULL, block_id TEXT, note TEXT, observed_at INTEGER NOT NULL,
+        PRIMARY KEY(item_id,evidence,source_key)
+      );
+      CREATE INDEX english_notebook_sources_recent ON english_notebook_sources(item_id,observed_at DESC);
+      CREATE INDEX english_notebook_saved ON english_notebook(saved_at DESC) WHERE saved_at IS NOT NULL;
+    `);
+  }],
 ];
 
 export function migrateStudyFeatures(db) {

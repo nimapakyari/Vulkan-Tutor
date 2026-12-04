@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.ts";
-import { defaultQuizOptions, quizOptionsSchema } from "../../../shared/contracts/course.ts";
+import { defaultQuizOptions, maxQuizQuestions } from "../../../shared/contracts/course.ts";
+import { courseQuizRequestSchema, englishQuizCount, fullReadingPractice } from "../../../shared/contracts/courseQuiz.ts";
 import { buildCoachPrompt, readCoaching } from "./coach.mjs";
-import { refreshCourseQuiz } from "./recipeCourseQuiz.mjs";
+import { quizOpenResponse, refreshCourseQuiz } from "./recipeCourseQuiz.mjs";
 import { compactStudyContext } from "../../../shared/model/learningContext.mjs";
 
 const content = (value, max) => typeof value === "string" && value.trim() && value.length <= max;
@@ -41,9 +42,36 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const saved = store.quiz(course.id, requested);
     const existing = saved && { ...saved, activity: refreshCourseQuiz(saved.activity) };
     if (method === "GET") return sendJson(response, 200, { quiz: existing });
-    const options = quizOptionsSchema.parse(input);
-    const specified = ["questionCount", "difficulty", "format", "instruction"].some((key) => input[key] !== undefined);
-    if (existing && replace !== true && (!specified ||
+    const options = courseQuizRequestSchema.parse(input);
+    const subject = course.subjectModule;
+    if (subject?.id === "english" && !options.english) {
+      options.english = { skill: subject.skills?.[0] ?? (subject.track === "ielts-academic" ? "reading" : "mixed"), mode: "guided" };
+    }
+    const savedSession = existing?.activity.quizSession;
+    const session = options.english;
+    if (!session && options.questionCount > maxQuizQuestions) {
+      return sendJson(response, 400, { error: "Choose a shorter quiz." });
+    }
+    if (session && (subject?.id !== "english" || options.format === "numeric" ||
+        (session.skill === "mixed" ? subject.track === "ielts-academic" : subject.skills?.length && !subject.skills.includes(session.skill)))) {
+      return sendJson(response, 400, { error: "Choose an English skill covered by this course." });
+    }
+    if (session?.fullReading) {
+      const count = fullReadingPractice.questions.reduce((total, items) => total + items, 0);
+      if (subject.track !== "ielts-academic" || session.mode !== "timed" || session.skill !== "reading" || options.questionCount !== count) {
+        return sendJson(response, 400, { error: "Full Academic Reading practice uses 40 questions in 60 minutes." });
+      }
+      const latest = store.builds.latest(course.id);
+      if (registry.selectionFor(latest?.options, latest?.provider).provider === "demo") {
+        return sendJson(response, 409, { error: "Full Reading practice requires a connected model. Try shorter Reading practice in Demo." });
+      }
+    } else if (session && (options.questionCount < englishQuizCount.min || options.questionCount > englishQuizCount.max)) {
+      return sendJson(response, 400, { error: "Choose 3 to 10 questions for an English practice set." });
+    }
+    const sameSession = savedSession ? session?.skill === savedSession.skill && session.mode === savedSession.mode &&
+      session.fullReading === savedSession.fullReading && subject?.track === savedSession.track : !session;
+    const specified = ["questionCount", "difficulty", "format", "instruction", "english"].some((key) => input[key] !== undefined);
+    if (existing && sameSession && replace !== true && (!specified ||
         (existing.questionCount === options.questionCount && existing.difficulty === options.difficulty &&
           (existing.format ?? defaultQuizOptions.format) === options.format && (existing.instruction || "") === (options.instruction || "")))) {
       return sendJson(response, 200, { quiz: existing });
@@ -108,7 +136,9 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const { lessonId, activityIndex, activityId, prompt, answer, rubric, writing, provider } = coachingSchema.parse(await readBody(request, 24_000));
     const found = findActivity(lessonId, activityIndex, activityId);
     if (found?.activity.scene) return sendJson(response, 400, { error: "Check the exercise in the scene." });
-    if (!found || (writing && !["language-lab", "writing", "tense-timeline", "voice-shift", "register-shift"].includes(found.activity.recipe?.kind))) {
+    const quizTask = found?.activity.quizSession ? quizOpenResponse(found.activity, prompt) : undefined;
+    if (!found || (found.activity.quizSession && !quizTask) || (writing && !quizTask &&
+        !["language-lab", "writing", "tense-timeline", "voice-shift", "register-shift"].includes(found.activity.recipe?.kind))) {
       return sendJson(response, 400, { error: "Enter a response to check." });
     }
     if (coaching.has(found.courseId) || coaching.size >= 2) {
@@ -120,20 +150,20 @@ export async function practiceRoutes({ request, response, url, store, registry, 
     const signal = responseSignal(response, shutdownSignal, controller.signal);
     try {
       const task1 = writing && found.activity.recipe?.kind === "writing" ? found.activity.recipe.task1 : undefined;
-      const exercise = task1?.prompt ?? prompt;
+      const exercise = quizTask?.prompt ?? task1?.prompt ?? prompt;
       const latest = store.builds.latest(found.courseId);
       const context = store.context(found.courseId, exercise, lessonId, activityIndex);
       const study = compactStudyContext(context, store.read(lessonId), store.courseOutline(found.courseId), exercise);
       study.recentDiscussion = store.recentDiscussion(lessonId);
       const selection = registry.selectionFor(latest?.options, writing ? latest?.provider : provider ?? latest?.provider);
-      const assessment = task1
+      const assessment = quizTask ? { ...quizTask, answer } : task1
         ? { prompt: exercise, answer, rubric: task1.criteria.join("\n"), writing: { ...writing, focus: "task1" }, chart: task1.chart }
         : { prompt, answer, rubric, writing };
       const raw = await registry.generate(selection, "coach", buildCoachPrompt(study, { ...assessment,
         scene: { title: found.activity.title, skill: found.activity.skill } }), () => {},
-        { signal, maxOutputTokens: writing ? 1600 : undefined });
+        { signal, maxOutputTokens: assessment.writing || quizTask?.typedSpeaking ? 1600 : undefined });
       signal.throwIfAborted();
-      const result = readCoaching(raw, writing ? answer : undefined);
+      const result = readCoaching(raw, assessment.writing || quizTask?.typedSpeaking ? answer : undefined);
       const reply = [result.feedback, result.hint, ...(result.edits ?? []).map(({ original, revision, reason }) =>
         [original + " → " + revision, reason].join("\n"))].filter(Boolean).join("\n\n");
       const turn = { id: randomUUID(), question: answer, exercise, answer: reply, created: Date.now() };

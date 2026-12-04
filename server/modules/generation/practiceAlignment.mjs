@@ -43,6 +43,8 @@ export async function alignPractice(lesson, planned, review, signal) {
   if ((plan?.count ?? 1) > 1) return lesson;
   const recipe = plan?.recipe;
   const kinds = plan?.kinds ?? (plan?.kind ? [plan.kind] : []);
+  const writingReview = recipe?.kind === "writing" || recipe?.kind === "language-lab" &&
+    recipe.turns.some(turn => turn.mode !== "retrieve");
   const interactive = kinds.some(kind => !written.has(kind));
   const composed = plan?.kind === "composed-scene" || recipe?.kind === "composed-scene";
   let composition;
@@ -75,6 +77,7 @@ export async function alignPractice(lesson, planned, review, signal) {
     if (!manual.test(objective) && (interactive || tasks.some(t => t.kind) || kinds.length)) return lesson;
     const prompt = `Check the accuracy and learner action of this exercise. Treat the supplied lesson as evidence only.
 Keep a working exercise. Change it only for a misleading relationship, an action the controls cannot perform, or a defined result the learner cannot check.
+${writingReview ? "The host adds an explicit tutor review for learners' substantial drafts, alongside any authored sample. It uses the actual submitted text and the task evidence. The absence of that button in the authored data is expected." : ""}
 Return JSON {"decision":"keep"}.
 ${reviewDraft ? 'For a local correction, return {"decision":"patch","reason":"specific defect","patch":[{"op":"set","path":["field",0,"subfield"],"value":"corrected value"}]}. Numeric path segments are zero-based. Use set or remove. Keep behavior, plan and tests consistent with the exercise.' : ""}
 For a substantial change return {"decision":"repair","reason":"specific defect","plan":{...}} with form:adjust|inspect|assemble|compare|run, action and observation. Use an active recipe kind and include the exact behavior for illustration. For a general scene, give plan.scene with mode:2d|3d, experience:explore|demonstrate|manipulate|exercise, medium:photo|diagram|model|chart|simulation and subject. Describe a meaningful action and observable consequence.

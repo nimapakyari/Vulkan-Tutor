@@ -1,3 +1,5 @@
+import { subjectDefinition } from "../subjectModules/registry.ts";
+
 export const maxCourseChapters = 20;
 export const maxChapterLessons = 20;
 export const maxCourseLessons = maxCourseChapters * maxChapterLessons;
@@ -16,6 +18,7 @@ type CourseLengthOptions = {
   size?: CourseSize;
   lessonCount?: number;
   lessonCountMode?: typeof lessonCountModes[number];
+  subjectModule?: { id: string };
 };
 
 export function courseSizeFor(count: number): Exclude<CourseSize, "auto"> {
@@ -25,7 +28,10 @@ export function courseSizeFor(count: number): Exclude<CourseSize, "auto"> {
 
 export function courseLength(options?: CourseLengthOptions) {
   const { size = "auto", lessonCount: target, lessonCountMode = "exact" } = options ?? {};
-  if (target === undefined) return { size, min: courseSizes[size].min, max: courseSizes[size].max, target };
+  if (target === undefined) {
+    const bounds = (size === "auto" && subjectDefinition(options?.subjectModule?.id)?.defaultLength) || courseSizes[size];
+    return { size, min: bounds.min, max: bounds.max, target };
+  }
   const band = courseSizeFor(target);
   if (lessonCountMode === "exact") return { size: band, min: target, max: target, target };
   const tolerance = Math.max(1, Math.round(target / 5));
