@@ -1,6 +1,6 @@
 import { courseQuizSetSchema, fullReadingPractice, withinReadingLimit } from "../../../shared/contracts/courseQuiz.ts";
 import { profileStudyLanguage, studyLanguageName } from "../../../shared/subjectModules/studyLanguage.ts";
-import { chartVisual, html } from "./recipeVisuals.mjs";
+import { chartVisual, html, recipeDirection } from "./recipeVisuals.mjs";
 import { resolveQuizCalculations } from "./quizCalculations.mjs";
 
 const draftLimit = 480;
@@ -655,9 +655,10 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   const choiceCount = Math.max(5, ...questions.map(question => question.options?.length ?? 0));
   const options = Array.from({ length: choiceCount }, (_, index) => `<button type="button" id="quiz-choice-${index}" aria-pressed="false" hidden><span aria-hidden="true"></span><bdi></bdi></button>`).join("");
   const data = JSON.stringify({ questions, labels, lang, draftLimit, extendedDraftLimit, session, fullSeconds: fullReadingPractice.seconds }).replaceAll("<", "\\u003c");
+  const passageLanguage = profileStudyLanguage(session);
   const readingHtml = (passages ?? (passage ? [passage] : [])).map((text, index) => {
     const label = `quiz-passage-title-${index}`;
-    return `<article class="quiz-passage" data-passage aria-labelledby="${label}" tabindex="0" hidden>
+    return `<article class="quiz-passage" data-passage aria-labelledby="${label}" tabindex="0" lang="${passageLanguage}" dir="${recipeDirection(passageLanguage)}" hidden>
       ${passages ? `<p class="quiz-passage-summary">Passage ${index + 1} of 3</p>` : ""}
       <p class="quiz-passage-title" id="${label}">${html(text.title)}</p>
       ${text.paragraphs.map(({ id, text }) => `<p data-passage-paragraph="${id}"><strong>${id}.</strong> ${html(text)}</p>`).join("")}</article>`;
@@ -667,7 +668,7 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   const quizRubrics = session ? authored.filter(question => question.type === "explain")
     .map(({ prompt, criteria, response }) => ({ prompt, criteria, response })) : undefined;
   return { title: labels.title, skill: labels.title, recipe: { kind: "quiz", version: 1 }, interaction: { steps }, ...(session && { quizSession: session, quizRubrics }),
-    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" data-vulkan-quiz="5" lang="${lang}" dir="ltr"><style>${style}</style>
+    html: `<main class="recipe" data-any-scene data-scene-kind="course-quiz" data-vulkan-quiz="5" lang="${lang}" dir="${recipeDirection(lang)}"><style>${style}</style>
 <form class="quiz-run" id="quiz-form"><div class="quiz-top"><p id="quiz-position" aria-live="polite"></p>
 <div class="quiz-timing"><span id="quiz-timer" role="timer" hidden></span><button type="button" id="quiz-start" hidden>Start timer</button></div></div>
 <div id="quiz-progress" aria-hidden="true"></div><p id="quiz-timer-notice" role="status"></p>

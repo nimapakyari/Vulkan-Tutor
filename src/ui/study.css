@@ -509,3 +509,5 @@
   .quiz-assessment-setup { grid-template-columns: minmax(0, 1fr); }
   .quiz-assessment-setup .quiz-segments { display: flex; flex-wrap: wrap; }
 }
+
+.course-directional-icon:dir(rtl) { transform: scaleX(-1); }

@@ -1,8 +1,10 @@
-import { ArrowLeft, ArrowRight, Clock3, GitBranch, ListTree } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { CourseOptions } from "../../../shared/contracts/course";
+import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { courseChapters } from "../../../shared/practice/courseChapters";
+import { detectSubjectModule } from "../../../shared/subjectModules/registry";
 import { Dialog } from "../../ui/Dialog";
 import { CourseOptionsPanel } from "../settings/CourseOptionsPanel";
 import { BidiText } from "../study/BidiText";
@@ -32,6 +34,8 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const showPlan = Boolean(outline && !editingSetup);
   const planHeading = useRef<HTMLHeadingElement>(null);
   const goalField = useRef<HTMLTextAreaElement>(null);
+  const suggestedProgramming = detectSubjectModule(goal)?.id === "programming";
+  const showCourseMode = Boolean(goal.trim() || (options.subjectMode && options.subjectMode !== "auto"));
   const count = outline?.lessons.length ?? 0;
   const chapters = outline ? courseChapters(outline) : [];
   const selectedCount = count - excluded.length;
@@ -97,6 +101,11 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
         <h3 dir="auto" tabIndex={-1} ref={planHeading}><BidiText text={outline.title} /></h3>
         <p dir="auto"><BidiText text={outline.goal} /></p>
         <div className="course-plan-meta">
+          {outline.subjectModule?.id === "programming" && <span><Code2 size={15} aria-hidden="true" /> Programming</span>}
+          {!outline.subjectModule && options.subjectMode === "general" && <span>General course</span>}
+          <span><Languages size={15} aria-hidden="true" />
+            {(outline.language ?? resolveTeachingLanguage(goal, options.language)) === "fa" ? "Taught in Persian" : "Taught in English"}
+          </span>
           <span>{outline.lessons.length} {outline.lessons.length === 1 ? "lesson" : "lessons"}</span>
           {chapters.length > 1 && <span>{chapters.length} chapters</span>}
           {minutes > 0 && <span><Clock3 size={15} aria-hidden="true" /> About {minutes} min</span>}
@@ -206,7 +215,16 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
           {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
         </select>
       </label>}
-      <CourseOptionsPanel options={options} onChange={setOptions} disabled={Boolean(pending)} />
+      {showCourseMode && <label className="course-branch-picker">
+        <span><Code2 size={16} aria-hidden="true" /> Course mode</span>
+        <select value={options.subjectMode ?? "auto"} disabled={Boolean(pending)}
+          onChange={event => setOptions(previous => ({ ...previous, subjectMode: event.target.value as CourseOptions["subjectMode"] }))}>
+          <option value="auto">{suggestedProgramming ? "Automatic · Programming" : "Automatic"}</option>
+          <option value="programming">Programming</option>
+          <option value="general">General</option>
+        </select>
+      </label>}
+      <CourseOptionsPanel showTeachingLanguage options={options} onChange={setOptions} disabled={Boolean(pending)} />
       {pending === "plan" && <p className="screen-reader-only" role="status">Planning your course…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </form>)}

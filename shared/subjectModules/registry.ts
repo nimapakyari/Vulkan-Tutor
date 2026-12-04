@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { InteractionModule } from "../practice/interactionModules.ts";
 import type { CourseSubject } from "../contracts/course.ts";
 import { detectNamedStudyLanguage, englishStudyLanguage, profileStudyLanguage } from "./studyLanguage.ts";
+import { programmingProfileSchema, programmingRequest } from "./programming.ts";
 
 export const englishTracks = ["general", "ielts-academic"] as const;
 export const englishSkills = ["reading", "writing", "speaking", "listening"] as const;
@@ -22,7 +23,7 @@ export const englishProfileSchema = z.strictObject({
 }).refine(value => profileStudyLanguage(value) === englishStudyLanguage ||
   (value.track === "general" && !value.examVariant), "IELTS is an English exam.");
 
-export const subjectModuleSchema = englishProfileSchema;
+export const subjectModuleSchema = z.discriminatedUnion("id", [englishProfileSchema, programmingProfileSchema]);
 export type SubjectModuleProfile = z.infer<typeof subjectModuleSchema>;
 
 export type SubjectModule = {
@@ -57,7 +58,7 @@ const examSkill = {
   listening: /\blistening\b|لیسنینگ|شنیداری/iu,
 };
 
-function englishRequest(request: string): SubjectModuleProfile | undefined {
+function englishRequest(request: string): z.infer<typeof englishProfileSchema> | undefined {
   const plain = latinDigits(request);
   const selectedLanguage = detectNamedStudyLanguage(plain);
   if (selectedLanguage && selectedLanguage !== englishStudyLanguage) {
@@ -103,6 +104,8 @@ function englishRequest(request: string): SubjectModuleProfile | undefined {
 export const subjectModules = [
   { id: "english", version: 1, interactionModule: "language", subject: "language", resolve: englishRequest,
     defaultLength: { min: 15, max: 30 }, lessonMinutes: 5 },
+  { id: "programming", version: 1, interactionModule: "computing", subject: "computing", resolve: programmingRequest,
+    defaultLength: { min: 12, max: 32 }, lessonMinutes: 6 },
 ] as const satisfies readonly SubjectModule[];
 
 export const subjectDefinition = (id?: string) => subjectModules.find(module => module.id === id);

@@ -10,6 +10,7 @@ import { coursePlanTimeout } from "./planBudget.mjs";
 import { predecessorContext } from "./context.mjs";
 import { applySubjectProfile, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
 import { authorEnglishChapter, englishChapterAuthoring, verifyEnglishReadingKeys } from "../subjects/english/chapterAuthoring.mjs";
+import { arrayChapterVersion, referenceArrayChapter } from "../subjects/programming/referenceChapter.mjs";
 import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
   buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
@@ -41,7 +42,7 @@ function authoredLesson(job, planned, block, id) {
     action: (recipe.task || recipe.title).slice(0, 160),
     observation: planned.objective.slice(0, 190),
   } : undefined);
-  const language = "en";
+  const language = job.outline?.language ?? job.options?.language ?? "en";
   const matches = (candidate, index = 0) => {
     const expected = plan?.kinds?.[index] ?? plan?.kind;
     return candidate && (!expected || expected === candidate.kind) &&
@@ -72,7 +73,7 @@ function authoredLesson(job, planned, block, id) {
   return {
     ...planned, id, courseId: job.courseId, question: job.question, scenePlan,
     body: count > 1 ? numberedSceneAnchors(body, count) : scenePlan ? singleSceneAnchor(body) : body,
-    courseTitle: job.outline.title, courseGoal: job.outline.goal, activities: [],
+    courseTitle: job.outline.title, courseGoal: job.outline.goal, teachingLanguage: language, activities: [],
   };
 }
 
@@ -211,6 +212,32 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     }
   }
 
+  async function publishReferenceChapter(job, signal) {
+    const reference = referenceArrayChapter(job.question, job.options, job.outline);
+    if (!reference || !preparePractice) throw new Error("This reference chapter is unavailable.");
+    const lessons = [];
+    for (const [index, authored] of reference.lessons.entries()) {
+      signal.throwIfAborted();
+      const { recipes, body } = authored;
+      const planned = reference.plan.lessons[index];
+      const lesson = {
+        ...planned, id: index === 0 ? job.id : randomUUID(), courseId: job.courseId, question: job.question,
+        chapter: lessonChapter(reference.plan, job.id, index), courseTitle: reference.plan.title, courseGoal: reference.plan.goal,
+        body, scenePlan: { ...planned.scenePlan, language: recipes[0].lang, recipes }, activities: [],
+      };
+      store.builds.progress(job, owner, `Checking chapter activities (${index + 1} of ${reference.lessons.length})`);
+      lesson.activities = await preparePractice(lesson, {
+        provider: job.provider, signal, requireVerified: true, revisionId: `reference-chapter:${job.id}`, allowRepair: false,
+      });
+      if (lesson.activities.length !== planned.scenePlan.count || lesson.activities.some(activity => activity.validation?.state !== "verified")) {
+        throw new Error("The reference chapter has an incomplete activity.");
+      }
+      lessons.push(lesson);
+    }
+    signal.throwIfAborted();
+    store.saveChapter(job, owner, lessons);
+  }
+
   async function run(job, abort) {
     let { outline, ready } = job;
     const targetChapter = job.options.targetChapter;
@@ -220,6 +247,10 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     let firstPractice;
     const paced = Boolean(job.paced);
     try {
+      if (job.options.referenceChapter === arrayChapterVersion) {
+        await publishReferenceChapter(job, abort.signal);
+        return;
+      }
       const selected = registry.selectionFor(job.options, job.provider);
       const selection = selected.provider ? selected : { ...selected, provider: job.provider };
       if (job.options.revision) {
@@ -232,7 +263,10 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       }
       const currentCourse = store.course(job.courseId);
       const predecessor = predecessorContext(store, currentCourse?.parentCourseId);
-      const subjectOptions = courseSubjectOptions(job.question, job.options, currentCourse?.subjectModule);
+      const persistedProfile = currentCourse?.subjectModule ?? (job.id === job.courseId ? undefined : null);
+      const persistedLanguage = job.id === job.courseId ? outline?.language ?? job.options.language : currentCourse?.teachingLanguage;
+      const subjectOptions = courseSubjectOptions(job.question, job.options, persistedProfile, persistedLanguage);
+      if (outline && !outline.language) outline = { ...outline, language: subjectOptions.language };
       const profile = subjectOptions.subjectModule;
       const focusedEnglish = focusedEnglishStudy(profile);
       const legacyFirstPractice = Boolean(!focusedEnglish && !paced && preparePractice && job.id === job.courseId);
@@ -306,7 +340,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           if (!plan) continue;
           planIssue = courseLengthIssue(plan.lessons.length, subjectOptions);
           if (planIssue || !plan.chapters) continue;
-          const candidate = { ...applySubjectProfile(plan, profile), references: openingReferences.length ? openingReferences : undefined,
+          const candidate = { ...applySubjectProfile(plan, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           if (store.builds.plan(job, owner, candidate)) outline = candidate;
         }
@@ -361,7 +395,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         function readOutline(raw, final = false) {
           if (outline) return;
           const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true });
-          const plan = parsed && { ...applySubjectProfile(parsed, profile), references: openingReferences.length ? openingReferences : undefined,
+          const plan = parsed && { ...applySubjectProfile(parsed, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           const issue = plan && courseLengthIssue(plan.lessons.length, subjectOptions);
           if (plan && !issue && store.builds.plan(job, owner, plan)) outline = plan;
@@ -427,7 +461,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         abort.abort();
         return;
       }
-      const message = job.options.revision ? "The revision couldn’t finish. Your lessons are unchanged." :
+      const message = job.options.referenceChapter ? "The chapter’s activities couldn’t finish checking. Retry the chapter build." :
+        job.options.revision ? "The revision couldn’t finish. Your lessons are unchanged." :
         job.options.chapterRequest ? "The chapter instructions couldn’t be applied. Your plan and lessons are unchanged." :
         outline && ready === outline.lessons.length ? "The first practice couldn’t finish. Your lessons are saved." :
         outline ? `Lesson ${ready + 1} couldn’t finish. Ready lessons are saved.` :

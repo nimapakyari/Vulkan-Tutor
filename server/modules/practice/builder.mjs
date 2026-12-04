@@ -75,7 +75,8 @@ function reusableScene(store, lesson, intent) {
 }
 
 export function createPracticeBuilder({ store, registry, validator, practices, resolvePhoto }) {
-  return async function prepare(lesson, { instructions, provider, selection, signal, requireVerified = false, quiz, sceneIndex, revisionId } = {}) {
+  return async function prepare(lesson, { instructions, provider, selection, signal, requireVerified = false, quiz, sceneIndex, revisionId,
+    allowRepair = true } = {}) {
     signal?.throwIfAborted();
     if (!lesson) throw new Error("This lesson is unavailable.");
     const key = revisionId ? `revision:${revisionId}:${lesson.id}` : quiz
@@ -84,7 +85,10 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     const task = practices.get(key);
     const current = revisionId ? lesson : store.read(lesson.id);
     if (!current) throw new Error("This lesson is unavailable.");
-    const activeProvider = selection?.provider ?? provider ?? store.builds.latest(current.courseId)?.provider;
+    const course = quiz?.course ?? store.course?.(current.courseId);
+    const latest = store.builds.latest(current.courseId);
+    const teachingLanguage = course?.teachingLanguage ?? current.scenePlan?.language ?? latest?.options?.language ?? "en";
+    const activeProvider = selection?.provider ?? provider ?? latest?.provider;
     const parts = quiz ? [] : lessonPracticeParts(current.body ?? "");
     const count = current.scenePlan ? current.scenePlan.count ?? 1 : parts.reduce((total, part) =>
       Number.isInteger(part.practiceIndex) ? Math.max(total, part.practiceIndex + 1) : total, 1);
@@ -95,7 +99,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     const useVisuals = !quiz && sceneEngineEnabled() && activeProvider !== "demo";
     const explicitIntent = !quiz && !demoFixture && count === 1 && current.scenePlan?.scene;
     const chartIntent = useVisuals && count === 1 && !explicitIntent && lessonChartIntent(current);
-    const exhibit = count === 1 && useVisuals && interactionModuleEnabled("computing") && !instructions && !explicitIntent && algorithmExhibitFor(current);
+    const exhibit = teachingLanguage === "en" && count === 1 && useVisuals && interactionModuleEnabled("computing") &&
+      !instructions && !explicitIntent && algorithmExhibitFor(current);
     const previousScene = !quiz && count === 1 && current.activities[0]?.scene;
     const genericBatch = !quiz && !demoFixture && count > 1 && !recipeBatch;
     const sceneIntent = !quiz && count === 1 && (exhibit?.intent || explicitIntent || chartIntent || (previousScene && !demoFixture ? {
@@ -111,16 +116,15 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     if (task) {
       if (!task.signal.aborted && (!(sceneIntent || genericBatch) || sameRequest) && (sceneIndex === undefined || sceneIndex === task.sceneIndex)) return task.promise;
       await task.promise.catch(() => {});
-      return prepare(revisionId ? lesson : store.read(lesson.id), { instructions, provider, selection, signal, requireVerified, quiz, sceneIndex, revisionId });
+      return prepare(revisionId ? lesson : store.read(lesson.id), { instructions, provider, selection, signal, requireVerified, quiz, sceneIndex, revisionId, allowRepair });
     }
     const abort = new AbortController();
     const cancellation = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
     const runSignal = AbortSignal.any([cancellation, AbortSignal.timeout(210_000)]);
     const promise = (async () => {
       const teaching = !quiz && Boolean(lesson.scenePlan);
-      const course = !quiz && store.course?.(current.courseId);
       const targetLanguage = course?.subjectModule?.id === "english" ? profileStudyLanguage(course.subjectModule) : undefined;
-      const revisionContext = course ? { courseTitle: course.title, courseGoal: course.goal } : {};
+      const revisionContext = { teachingLanguage, ...(course && { courseTitle: course.title, courseGoal: course.goal }) };
       let savedPlan;
       const selectedModel = () => {
         const latest = store.builds.latest(lesson.courseId);
@@ -181,7 +185,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         return verify(compileSceneRecipe(draft, draft.kind === "timeline-lab" ? await eventImages(draft) : undefined));
       };
       const compose = async () => {
-        const { kind, recipe, language, presets, priorDraft } = lesson.scenePlan;
+        const { kind, recipe, language = teachingLanguage, presets, priorDraft } = lesson.scenePlan;
         const slot = { preset: presets?.[0] };
         let reason = instructions ?? lesson.scenePlan.repairHint ?? "The lesson is missing valid scene data.";
         if (!instructions && recipe) {
@@ -219,7 +223,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         }
       };
       const composeBatch = async () => {
-        const { count, kind, kinds, language, recipes, items, groups, presets, repairHints, repairDrafts } = lesson.scenePlan;
+        const { count, kind, kinds, language = teachingLanguage, recipes, items, groups, presets, repairHints, repairDrafts } = lesson.scenePlan;
         const indices = sceneIndex === undefined ? Array.from({ length: count }, (_, index) => index) : [sceneIndex];
         const result = Array.from({ length: count }, (_, index) => current.activities[index]);
         const revised = Array.from({ length: count }, (_, index) => recipes?.[index] ?? null);
@@ -243,6 +247,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         const pending = instructions ? indices.map((index) => ({ number: index + 1, reason: "Requested revision." })) :
           (await Promise.all(indices.map((index) => place(index, authored[index])))).filter(Boolean);
         if (pending.length) {
+          if (!allowRepair) throw new Error(pending.map(({ number, reason }) => `Activity ${number}: ${reason}`).join("\n"));
           try {
             const slots = pending.map(slot => ({ ...slot, original: authored[slot.number - 1] ?? repairDrafts?.[slot.number] }));
             const originals = new Map(slots.filter(slot => slot.original).map(slot => [slot.number, slot.original]));
@@ -284,8 +289,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
       };
       const generateQuiz = async (reason) => {
         const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id, undefined, quiz.lessonIds);
-        const language = "en";
-        const course = { ...quiz.course, language };
+        const language = teachingLanguage;
+        const course = { ...quiz.course, teachingLanguage };
         const englishReview = quiz.options.englishStudyPurpose === "practice" ? subjectVocabulary(course.subjectModule, store,
           quiz.lessons.map(({ title, objective }) => title + " " + (objective ?? "")).join(" ").slice(0, 3200))?.due : undefined;
         const checkReadingKeys = quiz.options.english?.skill === "reading" && selectedModel().provider !== "demo";

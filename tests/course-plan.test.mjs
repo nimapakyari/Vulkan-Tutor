@@ -35,16 +35,21 @@ it("keeps actionable course follow-ups and preserves a valid plan if suggestions
   expect(parse([followUps[0], followUps[0]]).lessons).toHaveLength(3);
 });
 
-it("accepts English course settings and keeps language practice in English", () => {
+it("supports English and Persian teaching settings separately from the language under study", () => {
   expect(courseOptionsSchema.safeParse({}).success).toBe(true);
   expect(courseOptionsSchema.safeParse({ language: "en" }).success).toBe(true);
+  expect(courseOptionsSchema.safeParse({ language: "fa" }).success).toBe(true);
   expect(courseOptionsSchema.safeParse({ language: "fr" }).success).toBe(false);
   const scene = { v: 1, lang: "en", kind: "word", title: "Platform", exampleLang: "en", term: "platform",
     examples: [{ cue: "Departing", line: "Which platform is it?", gloss: "the area beside the track", icon: "train" },
       { cue: "Waiting", line: "Meet me on the platform.", gloss: "the area beside the track", icon: "person" }] };
   expect(sceneRecipeSchema.safeParse(scene).success).toBe(true);
   expect(sceneRecipeSchema.safeParse({ ...scene, lang: "fr" }).success).toBe(false);
-  expect(sceneRecipeSchema.safeParse({ ...scene, exampleLang: "fr" }).success).toBe(false);
+  const french = { ...scene, exampleLang: "fr", term: "Quai",
+    examples: [{ cue: "Departing", line: "Le train part du quai deux.", gloss: "departure platform", icon: "train" },
+      { cue: "Meeting", line: "Retrouve-moi sur le quai.", gloss: "a place to meet", icon: "person" }] };
+  expect(sceneRecipeSchema.safeParse(french).success).toBe(true);
+  expect(sceneRecipeSchema.safeParse({ ...french, lang: "fa" }).success).toBe(true);
 });
 
 it("rejects malformed numeric fields in a plan", () => {

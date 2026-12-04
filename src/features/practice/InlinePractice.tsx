@@ -6,6 +6,7 @@ import type { SaveItemInput } from "../../../shared/contracts/study";
 import { inferEnglishNotebookKind, normalizeEnglishNotebookText, type EnglishNotebookEncounter,
   type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 import type { useWorkspace } from "../../app/useWorkspace";
+import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { Lesson } from "../../types";
 import { InteractionCard, InteractionHeader } from "./InteractionCard";
 import { readSavedItems, savedItemsKey } from "../saved/SavedPanel";
@@ -18,7 +19,7 @@ import { getRelativityExample, RelativityScene, relativityTitle } from "./Relati
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
 
 export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onEnglishSave, onEnglishEncounter, onSpeak,
-  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion }: {
+  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, teachingLanguage = "en" }: {
   lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
@@ -32,7 +33,9 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   inlineReview?: boolean;
   timedLanguagePractice?: boolean;
   motion?: boolean;
+  teachingLanguage?: TeachingLanguage;
 }) {
+  const persian = teachingLanguage === "fa";
   const activity = lesson.activities[index];
   const container = useRef<HTMLElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
@@ -126,13 +129,13 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   </button>;
   const headingId = `inline-practice-${lesson.id}-${index}`;
   if (activity.validation?.keyCheck === "scene-build-incomplete") {
-    const retryLabel = "Rebuild this visual";
+    const retryLabel = persian ? "ساخت دوبارهٔ تصویر" : "Rebuild this visual";
     const showingJob = actions.practice.inlineIndex === index;
     const preparing = showingJob && actions.practice.busy;
     const error = showingJob && actions.practice.error;
     return <aside className="inline-practice scene-unavailable" data-building={preparing || undefined}>
-      {preparing ? <ActivityLoading label="Building this visual…" /> :
-        <p role="status" aria-atomic="true">{error || "Interactive visual unavailable."}</p>}
+      {preparing ? <ActivityLoading label={persian ? "در حال ساخت تصویر…" : "Building this visual…"} /> :
+        <p role="status" aria-atomic="true">{error || (persian ? "تصویر تعاملی در دسترس نیست." : "Interactive visual unavailable.")}</p>}
       {!offlinePreview && <button className="icon-button" type="button" title={retryLabel} aria-label={retryLabel}
         aria-disabled={actions.practice.busy} onClick={() => {
           if (!actions.practice.busy) void actions.buildPractice(lesson,
@@ -144,7 +147,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   }
   const attributes = {
     className: "inline-practice", id: `${lesson.id}-activity-${index}`, tabIndex: -1,
-    dir: "ltr", "aria-labelledby": headingId, ref: container,
+    dir: persian ? "rtl" : "ltr", lang: teachingLanguage, "aria-labelledby": headingId, ref: container,
     "data-activity-kind": activity.scene ? "scene-engine" : activity.recipe?.kind,
     "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
   };
@@ -152,9 +155,9 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     <InteractionHeader title={title} titleId={headingId}
       progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
-      {"Open activity"}</button> : example ? <RelativityScene example={example} /> :
+      {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <RelativityScene example={example} /> :
       <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
-      initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion}
+      initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion} teachingLanguage={teachingLanguage}
       onState={lab || deck ? (state) => {
         const next = state && typeof state === "object" && "index" in state ? state.index : 0;
         setTurnIndex(typeof next === "number" && Number.isInteger(next) && next >= 0 && next < (bookmarks?.length ?? 0) ? next : 0);
@@ -166,7 +169,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
         if (!actions.practice.busy) void actions.buildPractice(lesson,
           "Rebuild the practice and address this error: " + error, target, index);
       }} />}
-    {activity.validation?.state === "fallback" && <p className="practice-fallback">Reading practice</p>}
+    {activity.validation?.state === "fallback" && <p className="practice-fallback">{persian ? "تمرین خواندنی" : "Reading practice"}</p>}
   </>;
   return inlineReview ? <aside {...attributes}>{content}</aside> : <InteractionCard as="aside" {...attributes}>{content}</InteractionCard>;
 }

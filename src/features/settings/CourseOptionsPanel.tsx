@@ -1,5 +1,5 @@
 import { useId, type ComponentProps } from "react";
-import { ChevronDown, Gauge, Globe2, Hash, Layers3, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronDown, Gauge, Globe2, Hash, Languages, Layers3, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { type CourseOptions } from "../../../shared/contracts/course";
 import { courseSizes, maxCourseLessons } from "../../../shared/course/length";
 
@@ -17,8 +17,8 @@ function CourseOption({ icon: Icon, label, className, ...props }: ComponentProps
   </label>;
 }
 
-export function CourseOptionsPanel({ options, onChange, disabled = false }: {
-  options: CourseOptions; onChange: (next: CourseOptions) => void; disabled?: boolean;
+export function CourseOptionsPanel({ options, onChange, disabled = false, showTeachingLanguage = false }: {
+  options: CourseOptions; onChange: (next: CourseOptions) => void; disabled?: boolean; showTeachingLanguage?: boolean;
 }) {
   return <div className="course-options">
     <div className="option-fields course-core-options">
@@ -57,6 +57,15 @@ export function CourseOptionsPanel({ options, onChange, disabled = false }: {
           <option value="core">How it works</option>
           <option value="advanced">Technical</option>
         </CourseOption>
+      {showTeachingLanguage && <CourseOption label="Teaching language" icon={Languages} disabled={disabled}
+        value={options.language ?? ""} onChange={event => {
+          const value = event.currentTarget.value;
+          onChange({ ...options, language: value === "fa" || value === "en" ? value : undefined });
+        }}>
+        <option value="">Automatic · English default</option>
+        <option value="en">English</option>
+        <option value="fa">Persian</option>
+      </CourseOption>}
     </div>
     <label className="course-research-option">
       <Globe2 size={19} aria-hidden="true" /><span>Search the web</span>

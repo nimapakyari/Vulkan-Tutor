@@ -251,6 +251,16 @@ const migrations = [
       CREATE INDEX english_study_evidence_recent ON english_study_evidence(language,created_at DESC);
     `);
   }],
+  [25, "Programming chapter assessments", (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS programming_assessments (
+        course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        chapter_id TEXT NOT NULL, version INTEGER NOT NULL,
+        revision INTEGER NOT NULL, session TEXT NOT NULL,
+        PRIMARY KEY(course_id,chapter_id,version)
+      );
+    `);
+  }],
 ];
 
 export function migrateStudyFeatures(db) {

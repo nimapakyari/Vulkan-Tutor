@@ -22,7 +22,7 @@ function beginAtFirstChange(spec) {
   if (first) spec.timeline = spec.timeline.slice(first);
 }
 
-export function compileSceneArtifact(input, intent, { reference } = {}) {
+export function compileSceneArtifact(input, intent, { reference, language = "en" } = {}) {
   const spec = sceneSpecSchema.parse(input);
   if (spec.presentation.mode === "3d" && intent?.affordances?.companionPlot) {
     const plots = spec.nodes.filter(isScenePlot);
@@ -120,7 +120,8 @@ export function compileSceneArtifact(input, intent, { reference } = {}) {
     if (!state.goalMet()) throw new Error("The supplied actions did not achieve the exercise goal.");
     delete spec.goal.solution;
   }
-  const html = `<main data-vulkan-scene id="vulkan-scene-root"></main>
+  const localeAttributes = language === "fa" ? ' lang="fa" dir="rtl"' : "";
+  const html = `<main data-vulkan-scene id="vulkan-scene-root"${localeAttributes}></main>
 <script>(() => {
   const container = document.getElementById("vulkan-scene-root");
   const options = { savedState: window.any?.initialState, onState: state => window.any?.saveState(state) };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
 import { compositionCueLimits } from "./playbackLimits.ts";
 
 const label = (max: number) => z.string().trim().min(1).max(max);
@@ -56,7 +57,7 @@ const controls = z.discriminatedUnion("type", [
 ]);
 
 export const composedSceneSchema = z.object({
-  v: z.literal(1), kind: z.literal("composed-scene"), lang: z.literal("en"), title: label(72), prompt: label(175),
+  v: z.literal(1), kind: z.literal("composed-scene"), lang: teachingLanguageSchema, title: label(72), prompt: label(175),
   view: z.enum(["flat", "projection", "3d"]).default("flat"), extent: z.number().min(.1).max(500).default(10),
   material: material.optional(),
   grid: z.boolean().optional(),

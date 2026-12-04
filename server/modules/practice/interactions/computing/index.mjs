@@ -2,3 +2,4 @@ export { algorithmSort, bufferTrace } from "./dataStructures.mjs";
 export { eventLab } from "./events.mjs";
 export { binarySearch, classifier } from "./algorithms.mjs";
 export { codeTrace } from "./codeTrace.mjs";
+export { arrayLab } from "./arrayLab.mjs";

@@ -42,10 +42,10 @@ export async function reviseCourse({ id, action, request, response, registry, st
       ...input.plan, title: all ? input.plan.title : course.title,
       goal: (all ? input.plan.goal : course.goal) || input.plan.goal,
       subject: undefined, references: undefined, memory: undefined,
-    }, course.subjectModule);
+    }, course.subjectModule, course.teachingLanguage);
     const { build, busy } = store.builds.enqueue({ id: input.requestId, courseId: course.id, question: input.instruction,
       provider: selection.provider, options: { ...selection, depth: view.build?.options.depth, difficulty: view.build?.options.difficulty,
-        language: view.build?.options.language,
+        language: course.teachingLanguage,
         research: view.build?.options.research, revision: input.targets }, outline }, course);
     if (busy || build.courseId !== course.id || !Array.isArray(build.options.revision)) {
       return sendJson(response, 409, { error: "This course already has changes in progress." });
@@ -64,6 +64,7 @@ export async function reviseCourse({ id, action, request, response, registry, st
     goal: course.goal || course.title,
     subject: course.subject ?? undefined,
     subjectModule: course.subjectModule ?? undefined,
+    language: course.teachingLanguage,
     lessons: selected.map((lesson) => {
       const scenePlan = scenePlanSchema.safeParse(lesson.scenePlan);
       return { title: lesson.title, objective: lesson.objective || lesson.title, practiceBrief: lesson.practiceBrief,
@@ -81,7 +82,7 @@ export async function reviseCourse({ id, action, request, response, registry, st
     signal.throwIfAborted();
     const plan = readCourseOutline(raw);
     const result = plan && outlineSchema.safeParse(applySubjectProfile({ ...plan, title: all ? plan.title : current.title, goal: all ? plan.goal : current.goal,
-      references: undefined, memory: undefined, subject: undefined }, current.subjectModule));
+      references: undefined, memory: undefined, subject: undefined }, current.subjectModule, current.language));
     if (!result?.success || result.data.lessons.length !== selected.length) {
       return sendJson(response, 502, { error: "The proposal didn’t cover the lessons you selected. Try previewing it again." });
     }

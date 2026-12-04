@@ -55,12 +55,12 @@ export function profileStudyLanguage(profile?: { targetLanguage?: string } | nul
   return profile?.targetLanguage ?? englishStudyLanguage;
 }
 
-const instructionMedium = /\b(?:in|using|written in|explain in|translated into)\s+(?:the\s+)?$|به\s+زبان\s*$/iu;
+const instructionMedium = /\b(?:in|using|written in|explain in|translated into)\s+(?:the\s+)?$|(?<![\p{L}\p{M}])به[ \u200c]+(?:زبان[ \u200c]+)?$/iu;
 const learningVerb = /\b(?:learn(?:ing)?|study(?:ing)?|teach(?:ing)?|practi[cs](?:e|ing)|improv(?:e|ing)|speak(?:ing)?|writ(?:e|ing)|read(?:ing)?|understand|start|beginner|conversational|spoken|business)\s+(?:(?:me|my|some|basic|in|the|to|speak|write|read|business|everyday|conversational|practical)\s+){0,4}$|(?:آموزش|یادگیری|مکالم[هة]|تمرین|تقویت|گرامر|واژگان|کورس|دوره|زبان)(?:\s+زبان)?\s*$/iu;
 const languageTopic = /^\s*(?:language|classes?|courses?|lessons?|basics|grammar|vocab(?:ulary)?|pronunciation|tenses?|writing|speaking|reading|verbs?|sentences?|conversation|fluency|collocations?|script|alphabet|numbers?|spelling|honorifics?|for\s+(?:travel|work|beginners|conversation|[\p{L}\p{M}-]+\s+speakers?)|(?:A[12]|B[12]|C[12])\b|(?:روزمره|عمومی|گرامر|مکالم[هة]|حرف زدن|تمرین|واژه|یاد\s*بگیر|صحبت|نوشتن|تلفظ))/iu;
 const otherSubject = /^\s+(?:history|literature|cuisine|cooking|politics|geography|art|music|culture|revolution|empire|economics|bread|food|cinema|colonialism|architecture|press|philosophy|laws?|war|football|government|cars?|painting|poetry)\b/iu;
 const goalAfter = /^\s*(?:یاد\s*بگیر|رو\s+یاد|(?:را|رو)\s+تمرین|یادم\s+بده|(?:رو|را)\s+آموزش)/u;
-const requestTail = /^\s*(?:[.!?,؟،:]|$|(?:at|from|for|in|to|with|and|through|by|as)\b|(?:در|برای|از|با|تا|و)\s)/iu;
+const requestTail = /^\s*(?:[.!?,؟،:]|$|(?:at|from|for|in|to|with|and|through|by|as)\b|(?:در|برای|از|با|تا|و|به)\s)/iu;
 const languageTopicBefore = /\b(?:grammar|vocab(?:ulary)?|pronunciation|tenses?|writing|speaking|verbs?|sentences?|conversation|fluency|language)\s+(?:(?:of|in|for)\s+)?$/iu;
 const proficiencyBefore = /\b(?:from\s+)?[ABC][12](?:\s+(?:to|–|-)\s*[ABC][12])?\s*$/iu;
 const nativeStudyBefore = /\b(?:apprends?(?:-moi)?|apprendre|étudier|pratiquer|aprender|estudiar|practicar|aprend[ea]r?|estudar|imparare|studiare|lernen|üben)\s+(?:(?:le|la|el|o|il|un peu de|algo de|a falar|a hablar)\s+)?$|(?:изучаю|изучать|научи меня|хочу выучить|تعلم|أتعلّم|أتعلم|أريد تعلم)\s*$/iu;
@@ -72,10 +72,11 @@ export function detectNamedStudyLanguage(request: string) {
   for (const match of plain.matchAll(namedLanguage)) {
     const before = plain.slice(0, match.index);
     const after = plain.slice(match.index + match[0].length);
-    if (otherSubject.test(after)) continue;
-    if (languageTopic.test(after) || languageTopicBefore.test(before) || proficiencyBefore.test(before) ||
+    const studiesLanguageTopic = languageTopicBefore.test(before);
+    if (otherSubject.test(after) || (instructionMedium.test(before) && !studiesLanguageTopic)) continue;
+    if (languageTopic.test(after) || studiesLanguageTopic || proficiencyBefore.test(before) ||
       goalAfter.test(after) || nativeStudyAfter.test(after) || nativeStudyBefore.test(before) ||
-      nonLatinStudyPrefix.test(before) || (!instructionMedium.test(before) && learningVerb.test(before) && requestTail.test(after)) ||
+      nonLatinStudyPrefix.test(before) || (learningVerb.test(before) && requestTail.test(after)) ||
       (!before.trim() && /^[\s.!?؟]*$/u.test(after))) {
       return nameMap.get(match[0].toLowerCase());
     }

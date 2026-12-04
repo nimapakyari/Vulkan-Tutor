@@ -47,15 +47,15 @@ export function sceneRecipeSelection(kinds) {
 Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. Give exploration a contrast worth examining. Use tools across subjects when they fit the action. Keep a text-only request or genuinely verbal goal in its own medium.`;
 }
 
-function recipeLanguage(targetLanguage) {
-  if (!targetLanguage || targetLanguage === "en") {
-    return 'Use English for examples and passages. Set exampleLang and passageLang to "en" when present.';
-  }
+function recipeLanguage(targetLanguage, language) {
+  const medium = studyLanguageName(language);
+  if (!targetLanguage) return `Use ${medium} for instructions, explanations, examples and passages. Set exampleLang and passageLang to "${language}" when present.`;
   const name = studyLanguageName(targetLanguage);
-  return `The target language is ${name}. Use it for model sentences, expected answers, dialogue, passages, vocabulary, the listening script and learner response fields. Set exampleLang and passageLang to "${targetLanguage}" when supported, termLanguage in flashcards to "${targetLanguage}", and audioLanguage in listening-set to the matching BCP 47 tag. Keep instructions, explanations and the recipe's lang in English. Use no IELTS-specific writing format.`;
+  const format = targetLanguage === "en" ? "" : " Use no IELTS-specific writing format.";
+  return `The target language is ${name}. Use it for model sentences, expected answers, dialogue, passages, vocabulary, the listening script and learner response fields. Set exampleLang and passageLang to "${targetLanguage}" when supported, termLanguage in flashcards to "${targetLanguage}", and audioLanguage in listening-set to the matching BCP 47 tag. Use ${medium} for instructions and explanations.${format}`;
 }
 
-export function sceneRecipeDirections(kinds = [...recipeRegistry.keys()], { standalone = false, repair = false, focus, targetLanguage } = {}) {
+export function sceneRecipeDirections(kinds = [...recipeRegistry.keys()], { standalone = false, repair = false, focus, language = "en", targetLanguage } = {}) {
   const active = availableInteractionKinds([...new Set(kinds)]);
   const descriptions = active.flatMap((kind) => {
     const detail = recipeRegistry.get(kind)?.describe(focus);
@@ -66,7 +66,7 @@ export function sceneRecipeDirections(kinds = [...recipeRegistry.keys()], { stan
     "After the Markdown, write :::scene JSON for a single built-in or one :::scene N JSON line per numbered placement, N matching the inline anchor. Emit exactly the approved count. Put these lines before :::end. ";
   if (active.some(kind => ["decision-lab", "inspect-lab", "diagram", "writing"].includes(kind))) descriptions.push(diagramObjects);
   const deckLanguage = active.includes("flashcards") ? " In flashcards use the requested termLanguage and meaningLanguage." : "";
-  return `${placement}Include v:1, kind (match the plan if specified), lang:"en" and title (≤72), plus the fields below. Match the scene to the prose. ${recipeLanguage(targetLanguage)}${deckLanguage} Supply data only. Learning code belongs only in code.source and code.sample.
+  return `${placement}Include v:1, kind (match the plan if specified), lang:"${language}" and title (≤72), plus the fields below. Match the scene to the prose. ${recipeLanguage(targetLanguage, language)}${deckLanguage} Supply data only. Learning code belongs only in code.source and code.sample.
 ${activityDesignGuidance}
 ${descriptions.join("\n")}`;
 }
@@ -120,17 +120,17 @@ const scenePatchDirections = 'For a local correction, keep the original layout a
 
 export function buildSceneRecipeRepair(lesson, reason, original, { instructions, previousMarkup, fullContract, targetLanguage } = {}) {
   const { recipe: _recipe, priorDraft: _priorDraft, repairHint: _repairHint, presets, ...scenePlan } = lesson.scenePlan;
-  const { kind, behavior } = scenePlan;
+  const { kind, behavior, language = lesson.teachingLanguage ?? "en" } = scenePlan;
   if (!isInteractionAvailable(kind)) throw new Error("This practice module is inactive.");
   const draft = original && (!scenePlan.mediaAsset || original.asset === scenePlan.mediaAsset) &&
     isInteractionAvailable(original.kind) && JSON.stringify(original);
   const example = !draft && kind === "illustration" && illustrationExamples[behavior === "poseEdit" ? "frames" : behavior];
   return `Repair the lesson scene as data. Return only one :::scene line followed by JSON, no fences or tools.
-${draft ? scenePatchDirections : sceneRecipeDirections([kind], { repair: true, targetLanguage })}
-${draft && (instructions || fullContract) ? sceneRecipeDirections([kind], { repair: true, targetLanguage }) : ""}
+${draft ? scenePatchDirections : sceneRecipeDirections([kind], { repair: true, language, targetLanguage })}
+${draft && (instructions || fullContract) ? sceneRecipeDirections([kind], { repair: true, language, targetLanguage }) : ""}
 ${!draft && kind === "illustration" ? "Use the approved illustration behavior. The root needs task, title and layers." : ""}
 ${example ? "Adapt this valid geometry and control structure to the lesson. Supply v, kind, lang, title and task too: " + example : ""}
-${draft && !(instructions || fullContract) ? recipeLanguage(targetLanguage) + " " + activityDesignGuidance : ""} Preserve the learner action and teaching intent. Keep the tests consistent with the final scene.
+${draft && !(instructions || fullContract) ? recipeLanguage(targetLanguage, language) + " " + activityDesignGuidance : ""} Preserve the learner action and teaching intent. Keep the tests consistent with the final scene.
 Lesson: ${JSON.stringify({ courseTitle: lesson.courseTitle, courseGoal: lesson.courseGoal, title: lesson.title,
     objective: lesson.objective, scenePlan: { ...scenePlan, preset: presets?.[0] },
     body: lesson.body.slice(0, draft && !instructions ? 950 : 3000) })}
@@ -140,7 +140,7 @@ Requested change or check failure: ${instructions ? JSON.stringify(instructions)
 }
 
 export function buildSceneBatchRepair(lesson, slots, instructions, targetLanguage) {
-  const { kind, kinds, language, count, action, observation, recipes, items, groups, presets } = lesson.scenePlan;
+  const { kind, kinds, language = lesson.teachingLanguage ?? "en", count, action, observation, recipes, items, groups, presets } = lesson.scenePlan;
   const parts = lessonPracticeParts(lesson.body);
   const requested = slots.map(({ number, reason, original }) => {
     const at = parts.findIndex((part) => part.practiceIndex === number - 1);
@@ -154,7 +154,7 @@ export function buildSceneBatchRepair(lesson, slots, instructions, targetLanguag
   const newKinds = requested.filter(slot => !slot.original).map(slot => slot.kind);
   return `Write only the requested replacements as :::scene N JSON lines. Preserve each position, goal and learner language. Supply data only.
 ${requested.some(slot => slot.original) ? scenePatchDirections : ""}
-${newKinds.length ? sceneRecipeDirections(newKinds.every(Boolean) ? newKinds : undefined, { repair: true, targetLanguage }) : recipeLanguage(targetLanguage) + " " + activityDesignGuidance}
+${newKinds.length ? sceneRecipeDirections(newKinds.every(Boolean) ? newKinds : undefined, { repair: true, language, targetLanguage }) : recipeLanguage(targetLanguage, language) + " " + activityDesignGuidance}
 Lesson: ${JSON.stringify({ courseTitle: lesson.courseTitle, courseGoal: lesson.courseGoal, title: lesson.title, objective: lesson.objective,
   kind, language, count, action, observation, body: instructions ? lesson.body.slice(0, 3000) : undefined })}
 Requested slots: ${JSON.stringify(requested)}

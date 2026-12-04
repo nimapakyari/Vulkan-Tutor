@@ -156,7 +156,7 @@ export function createCourseBuildStore(db) {
         const paced = !options.revision && (Boolean(outline) || typeof options.buildAll === "boolean");
         const background = paced && options.buildAll === true;
         insertBuild.run(id, courseId, question, provider, previousId, previousActivity, JSON.stringify(options),
-          outline ? JSON.stringify(outline) : "", Number(paced), background ? outline?.lessons.length ?? 1 :
+          outline ? JSON.stringify(outline) : "", Number(paced), background || options.referenceChapter ? outline?.lessons.length ?? 1 :
             options.chapterSteps && outline?.chapters?.length > 1 ? 0 : Number(paced), Number(background));
         db.exec("COMMIT");
         return { build: decode(byId.get(id)) };

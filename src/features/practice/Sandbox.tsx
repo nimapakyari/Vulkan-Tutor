@@ -1,3 +1,4 @@
+import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
@@ -28,7 +29,7 @@ export type ActivityRepairStatus = { pending: boolean; error?: string };
 
 export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
   onComplete, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
-  motion = true, fillViewport = false }: {
+  motion = true, teachingLanguage = "en", fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onRepair?: (error: string) => void;
@@ -43,7 +44,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   timedLanguagePractice?: boolean;
   motion?: boolean;
   fillViewport?: boolean;
+  teachingLanguage?: TeachingLanguage;
 }) {
+  const persian = teachingLanguage === "fa";
   const ref = useRef<HTMLIFrameElement>(null);
   const [restoredState] = useState(() => ({ value: initialState, updatedAt: initialStateUpdatedAt ?? 0 }));
   const muted = useContext(OutputMuted);
@@ -304,32 +307,33 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   function repairButton(reason: string) {
     if (!onRepair) return null;
     return <button className="secondary-button" type="button" aria-disabled={repairStatus?.pending}
-      onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}>Rebuild activity</button>;
+      onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}>{persian ? "ساخت دوبارهٔ تمرین" : "Rebuild activity"}</button>;
   }
 
   if (activeAssets?.error && !fallback) return <div className="artifact-error" role="alert">
     <span>{activeAssets.error}</span>
-    <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
+    <button className="secondary-button" type="button" onClick={retryTools}>{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>
   </div>;
 
   return <>
-    {repairStatus?.pending && <ActivityLoading label="Rebuilding this activity…" compact />}
+    {repairStatus?.pending && <ActivityLoading label={persian ? "در حال ساخت دوبارهٔ تمرین…" : "Rebuilding this activity…"} compact />}
     {fallback && !repairStatus?.pending && <div className="artifact-error" role="status">
-      <span>{repairStatus?.error || "Use this reading practice to keep going."}</span>
+      <span>{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
       {activeAssets?.error
-        ? <button className="secondary-button" type="button" onClick={retryTools}>Retry tools</button>
+        ? <button className="secondary-button" type="button" onClick={retryTools}>{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>
         : repairButton(error)}
     </div>}
     <div className="activity-view">
-      {!ready && !repairStatus?.pending && <ActivityLoading label={waitingForTools ? "Loading activity tools…" : "Opening activity…"} />}
+      {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :
+        (waitingForTools ? "Loading activity tools…" : "Opening activity…")} />}
       <div className="activity-mount" aria-busy={!ready}>
         {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
           aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
-          title={fallback ? "Explain the idea" : activity.title} />}
+          title={fallback ? (persian ? "توضیح مفهوم" : "Explain the idea") : activity.title} />}
       </div>
     </div>
     {!fallback && !repairStatus?.pending && (error || checkNotice || repairStatus?.error) && <div className="artifact-error" role="status">
-      <span>{repairStatus?.error || (error ? "Part of this activity couldn’t run." : checkNotice)}</span>
+      <span>{repairStatus?.error || (error ? (persian ? "بخشی از تمرین اجرا نشد." : "Part of this activity couldn’t run.") : checkNotice)}</span>
       {(error || checkNotice.startsWith("No feedback")) && repairButton(error || checkNotice)}
     </div>}
   </>;

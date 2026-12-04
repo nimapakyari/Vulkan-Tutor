@@ -1,13 +1,16 @@
 import { ArrowRight, Check, GitBranch } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { CourseOutline } from "../../../shared/contracts/course";
 import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "./BidiText";
 
-export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish }: {
+export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, assessmentAction, chapterTotal, teachingLanguage = "en" }: {
   title: string; lessons: number; motion: boolean; celebrate: boolean;
-  followUps?: CourseOutline["followUps"]; suggestion?: string; onFollowUp?: (goal?: string) => void; onFinish: () => void;
+  followUps?: CourseOutline["followUps"]; suggestion?: string; assessmentAction?: ReactNode; chapterTotal?: number; teachingLanguage?: TeachingLanguage; onFollowUp?: (goal?: string) => void; onFinish: () => void;
 }) {
+  const persian = teachingLanguage === "fa";
+  const numbers = new Intl.NumberFormat(teachingLanguage);
   const heading = useRef<HTMLHeadingElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -29,8 +32,8 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
       clear = fire.reset;
       const options = { particleCount: 27, spread: 54, startVelocity: 23, gravity: .9, ticks: 110, scalar: .82,
         colors: ["#4674b3", "#9ab7eb", "#76c2b9", "#d9ab66", "#b2a1dc"] };
-      void fire({ ...options, origin: { x: .79, y: .60 }, angle: 112 });
-      void fire({ ...options, origin: { x: .86, y: .66 }, angle: 70 });
+      void fire({ ...options, origin: { x: persian ? .21 : .79, y: .60 }, angle: persian ? 68 : 112 });
+      void fire({ ...options, origin: { x: persian ? .14 : .86, y: .66 }, angle: persian ? 110 : 70 });
     }).catch(() => { /* Keep the completion page available if the optional effect fails. */ });
     reduced.addEventListener("change", stop);
     document.addEventListener("visibilitychange", stop);
@@ -40,21 +43,27 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
       document.removeEventListener("visibilitychange", stop);
       clear?.();
     };
-  }, [celebrate, motion]);
+  }, [celebrate, motion, persian]);
 
-  return <section className="chapter-opening course-ending" aria-labelledby="course-ending-title">
+  return <section className="chapter-opening course-ending" dir={persian ? "rtl" : "ltr"} lang={teachingLanguage} aria-labelledby="course-ending-title">
     <DashboardField motion={motion} working={false} engaged={celebrate} />
     {motion && celebrate && <canvas className="course-ending-confetti" ref={canvas} aria-hidden="true" />}
     <div className="chapter-opening-copy course-ending-copy">
       <p className="course-ending-status"><Check size={16} aria-hidden="true" />
-        {lessons} {lessons === 1 ? "lesson" : "lessons"} completed
+        {chapterTotal ? (persian ? `${numbers.format(lessons)} از ${numbers.format(chapterTotal)} درس تکمیل شد` :
+          `${lessons} of ${chapterTotal} lessons completed`) :
+          persian ? `${numbers.format(lessons)} درس تکمیل شد` : `${lessons} ${lessons === 1 ? "lesson" : "lessons"} completed`}
       </p>
       <div className="course-ending-heading">
-        <h1 id="course-ending-title" ref={heading} tabIndex={-1}>Course complete</h1>
-        <p dir="auto">You finished <strong><BidiText text={title} /></strong>.</p>
+        <h1 id="course-ending-title" ref={heading} tabIndex={-1}>
+          {chapterTotal ? (persian ? "پایان فصل" : "Chapter complete") : persian ? "دوره کامل شد" : "Course complete"}
+        </h1>
+        <p>{chapterTotal ? <strong><BidiText text={title} /></strong> : persian ?
+          <>دورهٔ <strong><BidiText text={title} /></strong> را به پایان رساندی.</> :
+          <>You finished <strong><BidiText text={title} /></strong>.</>}</p>
       </div>
       {followUps?.length ? <div className="course-ending-suggestion">
-        <h2>What to learn next</h2>
+        <h2>{persian ? "پیشنهاد برای ادامه" : "What to learn next"}</h2>
         <ul className="course-followups">
           {followUps.map(({ title, goal }, index) => {
             const label = "follow-up-title-" + index;
@@ -70,13 +79,15 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
           })}
         </ul>
       </div> : suggestion && <div className="course-ending-suggestion">
-        <h2>What to learn next</h2>
+        <h2>{persian ? "پیشنهاد برای ادامه" : "What to learn next"}</h2>
         <p dir="auto"><BidiText text={suggestion} /></p>
       </div>}
       <div className="chapter-actions">
-        <button type="button" className="primary-button" onClick={onFinish}>Finish <ArrowRight size={17} aria-hidden="true" /></button>
+        {assessmentAction}
+        <button type="button" className="primary-button" onClick={onFinish}>{persian ? "پایان" : "Finish"}
+          <ArrowRight className="course-directional-icon" size={17} aria-hidden="true" /></button>
         {onFollowUp && !followUps?.length && <button type="button" className="subtle-button" onClick={() => onFollowUp(suggestion)}>
-          <GitBranch size={16} aria-hidden="true" /> Plan a follow-up
+          <GitBranch size={16} aria-hidden="true" /> {persian ? "ساخت دورهٔ بعدی" : "Plan a follow-up"}
         </button>}
       </div>
     </div>

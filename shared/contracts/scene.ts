@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { arrayLabSchema } from "./arrayLab.ts";
 import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
 import { languageTagSchema } from "./language.ts";
+import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const workedStepLimits = { given: 120, question: 100, hint: 75, answer: 105, why: 128 } as const;
@@ -14,10 +16,9 @@ const point = z.tuple([coordinate, coordinate]);
 const tone = z.enum(["active", "compare", "quiet"]);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, "Use a six-digit RGB hex color.");
 const designSample = z.object({ heading: text(34), detail: text(84), action: text(20) });
-const language = z.literal("en");
 const common = {
   v: z.literal(1),
-  lang: language,
+  lang: teachingLanguageSchema,
   title: text(72),
 };
 
@@ -194,6 +195,7 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
 
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   composedSceneSchema,
+  arrayLabSchema,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),

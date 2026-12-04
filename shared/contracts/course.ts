@@ -5,6 +5,7 @@ import { sceneAffordancesSchema } from "./sceneAffordances.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
 import { normalizeCourseChapters } from "../course/chapters.ts";
 import { subjectModuleSchema } from "../subjectModules/registry.ts";
+import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
 import { courseSizeIds, courseSizes, lessonCountModes, maxChapterLessons, maxCourseChapters, maxCourseLessons } from "../course/length.ts";
 export { courseSizes, maxChapterLessons, maxCourseChapters, maxCourseLessons, type CourseSize } from "../course/length.ts";
 
@@ -24,9 +25,10 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   lessonCountMode: z.enum(lessonCountModes).optional(),
   difficulty: z.enum(["auto", "gentle", "standard", "challenge"]).optional(),
   depth: z.enum(["auto", "foundation", "core", "advanced"]).optional(),
-  language: z.literal("en").optional(),
+  language: teachingLanguageSchema.optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
+  subjectMode: z.enum(["auto", "general", "programming"]).optional(),
   subjectModule: subjectModuleSchema.optional(),
 });
 
@@ -167,6 +169,7 @@ export const chapterRefinementSchema = z.object({
 export const outlineSchema = z.object({
   title: z.string().trim().min(1).max(95),
   goal: z.string().trim().min(1).max(600),
+  language: teachingLanguageSchema.optional(),
   subject: z.enum(courseSubjects).optional(),
   subjectModule: subjectModuleSchema.optional(),
   chapters: z.preprocess(normalizeCourseChapters, courseChaptersSchema).optional(),

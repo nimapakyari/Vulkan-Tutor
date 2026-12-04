@@ -1,5 +1,6 @@
 import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
 import { maxLessonScenes } from "../../../shared/practice/slots.ts";
+import { teachingLanguageSchema } from "../../../shared/course/teachingLanguage.ts";
 import { isInteractionAvailable } from "./interactionAvailability.mjs";
 import { maxRecipeLength, recipeRegistry } from "./recipeRegistry.mjs";
 import { applyScenePatch } from "./sceneRepair.mjs";
@@ -51,7 +52,7 @@ function parseRecipe(text, original) {
       return { recipe: result.data };
     }
     return { issue: result.error.issues.slice(0, 3).map((i) => i.path.join(".") + ": " + i.message).join(". ").slice(0, 300),
-      draft: value.v === 1 && value.lang === "en" ? value : undefined };
+      draft: value.v === 1 && teachingLanguageSchema.safeParse(value.lang).success ? value : undefined };
   } catch { return { issue: "Return valid JSON for the scene." }; }
 }
 

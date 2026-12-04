@@ -1,0 +1,140 @@
+.programming-workshop {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-2);
+}
+.programming-workshop .inline-practice {
+  max-inline-size: none;
+  margin: 0;
+}
+.programming-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.programming-tabs button {
+  min-block-size: var(--interaction-control-size);
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--interaction-radius);
+  background: transparent;
+  color: var(--interaction-muted);
+  font-size: var(--interaction-label-size);
+  font-weight: 750;
+}
+.programming-tabs button[aria-selected="true"] {
+  border-color: var(--interaction-outline);
+  background: var(--interaction-selection);
+  color: var(--interaction-accent);
+}
+.programming-tabs button:hover { background: var(--interaction-selection); }
+.programming-tabs button:focus-visible { outline-offset: -2px; }
+
+.programming-assessment-action { display: inline-flex; align-items: center; gap: .55rem; min-block-size: var(--interaction-control-size); margin-block: .2rem; }
+
+.dialog.programming-assessment {
+  inline-size: min(calc(100% - 2 * var(--dialog-inset)), 37rem);
+  background: var(--interaction-field);
+}
+.programming-assessment .dialog-header h2 { font-size: clamp(1.15rem, 3.5vw, 1.45rem); }
+.programming-assessment:lang(fa) .dialog-header { direction: rtl; }
+.assessment-body { display: grid; align-content: start; gap: var(--interaction-section-gap); min-block-size: 11rem; }
+.assessment-progress { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .85rem; }
+.assessment-progress span, .assessment-intro { color: var(--muted); font-size: var(--interaction-label-size); }
+.assessment-progress progress { inline-size: 100%; block-size: .4rem; border: 0; accent-color: var(--interaction-accent); }
+.assessment-question-area { display: grid; min-inline-size: 0; gap: var(--interaction-row-gap); border: 0; padding: 0; margin: 0; }
+.assessment-prompt, .assessment-score h3 { margin: .1rem 0 0; font-size: var(--interaction-title-size); line-height: 1.5; }
+.assessment-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: var(--interaction-row-gap);
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--interaction-outline);
+  border-radius: var(--radius-control);
+  background: var(--stage);
+}
+.assessment-cells li { display: grid; text-align: center; min-inline-size: 44px; font-variant-numeric: tabular-nums; }
+.assessment-cells button, .assessment-cells strong {
+  min-block-size: 32px;
+  border: 1px solid var(--interaction-outline);
+  border-radius: var(--radius-small);
+  background: var(--interaction-field);
+  padding: .25rem;
+}
+.assessment-cells button { display: grid; gap: .16rem; padding: .23rem; min-block-size: var(--interaction-control-size); }
+.assessment-cells button strong { border: 0; min-block-size: 0; padding: 0; background: transparent; }
+.assessment-cells button:hover { background: var(--accent-hover); }
+.assessment-cell-index { font-size: .73rem; color: var(--muted); }
+.assessment-cells button[aria-pressed=true] { border-color: var(--interaction-accent); background: var(--primary); color: var(--on-primary); }
+.assessment-cells button[aria-pressed=true] .assessment-cell-index { color: inherit; }
+.assessment-order { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.assessment-order p { display: flex; flex-wrap: wrap; gap: .5rem; }
+.assessment-order button { display: inline-flex; align-items: center; gap: .4rem; }
+.assessment-options { display: grid; gap: .35rem; padding: 0; margin: 0; border: 0; }
+.assessment-options label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: var(--interaction-control-size);
+  padding: .35rem .65rem;
+  border: 1px solid var(--interaction-outline);
+  border-radius: var(--radius-small);
+}
+.assessment-options label:has(input:checked) { border-color: var(--interaction-accent); background: var(--accent); }
+.assessment-options label:hover { background: var(--accent-hover); }
+.assessment-options input { accent-color: var(--interaction-accent); }
+.assessment-number { display: grid; gap: .35rem; justify-items: start; font-size: .88rem; font-weight: 700; }
+.assessment-number input {
+  inline-size: 8ch;
+  min-block-size: var(--interaction-control-size);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--interaction-field);
+  text-align: center;
+  font-size: 1rem;
+}
+.assessment-actions { gap: .45rem; }
+.assessment-actions button { min-block-size: var(--interaction-control-size); }
+.assessment-actions button svg { display: inline-block; vertical-align: middle; }
+.assessment-actions:dir(rtl) svg { transform: scaleX(-1); }
+.assessment-score { display: grid; gap: .25rem; }
+.assessment-score > strong { color: var(--interaction-accent); font-size: 1.35rem; }
+.assessment-results { display: grid; gap: var(--interaction-row-gap); margin: 0; padding: 0; list-style: none; }
+.assessment-results li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: .35rem;
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--soft-line);
+}
+.assessment-results li span {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .16rem .45rem;
+  border-radius: var(--radius-small);
+  background: var(--notice-fill);
+  color: var(--notice-ink);
+  font-size: .78rem;
+}
+.assessment-results li span[data-correct="true"] { background: var(--success-fill); color: var(--success-ink); }
+.assessment-results li p { grid-column: 1 / -1; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.assessment-error { display: grid; gap: .5rem; justify-items: start; color: var(--error-ink); }
+
+@media (max-width: 840px) {
+  .lesson-pane[data-programming-lesson] {
+    --programming-dock-clearance: calc(var(--orb-size) + var(--dock-edge) + env(safe-area-inset-bottom) + var(--space-3));
+    padding-block-end: var(--programming-dock-clearance);
+  }
+  .lesson-pane[data-programming-lesson] .lesson-finish button {
+    scroll-margin-block-end: var(--programming-dock-clearance);
+  }
+}
+
+@media (max-width: 640px) {
+  .dialog.programming-assessment { inline-size: 100%; }
+}
+@media (max-width: 390px) {
+  .assessment-actions button { padding-inline: .55rem; }
+  .assessment-actions button svg { display: none; }
+}

@@ -1,5 +1,5 @@
 import { learnerNoteSchema } from "../../../shared/contracts/study.ts";
-import { vulkanTutorVoice as teacher } from "../../../shared/course/teaching.ts";
+import { vulkanTutorVoiceFor } from "../../../shared/course/teaching.ts";
 import { compactStudyContext, sourceContext, sourceGuidance } from "../../../shared/model/learningContext.mjs";
 import { pedagogy } from "../generation/subjectPedagogy.mjs";
 import { subjectGuidance } from "../subjects/index.mjs";
@@ -8,6 +8,7 @@ export function buildLessonQuestionPrompt(lesson, history, question, context, ou
   const study = compactStudyContext(context, lesson, outline, exercise?.task ?? question);
   if (englishHistory?.length) study.earlierLanguageAttempts = englishHistory;
   const specialist = subjectGuidance("review", context?.course?.subjectModule ?? outline?.subjectModule);
+  const teacher = vulkanTutorVoiceFor(context?.course?.teachingLanguage ?? outline?.language);
   if (exercise?.intent === "review") return `${teacher}
 
 ${specialist || pedagogy("review", context?.course?.title ?? outline?.title ?? "", outline?.goal, context?.course?.subject ?? outline?.subject)}

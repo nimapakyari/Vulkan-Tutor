@@ -1,3 +1,4 @@
+import type { TeachingLanguage } from "../shared/course/teachingLanguage";
 import type { CourseOutline, CourseSubject } from "../shared/contracts/course";
 import type { CourseChapterRange } from "../shared/course/chapters";
 import type { SceneRecipe } from "../shared/contracts/scene";
@@ -33,10 +34,11 @@ export type Course = {
   title: string;
   subject?: CourseSubject | null;
   subjectModule?: SubjectModuleProfile | null;
+  referenceChapter?: "arrays-v1" | null;
   parentCourseId?: string | null;
   lessonCount: number;
   completedLessonCount?: number;
-  teachingLanguage?: "en" | null;
+  teachingLanguage?: TeachingLanguage | null;
   latestLessonId: string | null;
   nextStep: string | null;
   goal: string;

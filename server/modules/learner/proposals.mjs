@@ -32,7 +32,7 @@ export async function proposalRoutes({ request, response, url, store, registry, 
   const selection = registry.selectionFor(latest?.options, latest?.provider);
   const { build, busy } = store.builds.enqueue({
     id, courseId, question: `Teach only one lesson, "${proposal.title}". ${proposal.reason} Give a new worked example and a transfer question. Preserve the completed lessons.`,
-    provider: selection.provider, options: { ...selection, lessonCount: 1, size: "auto" },
+    provider: selection.provider, options: { ...selection, lessonCount: 1, size: "auto", language: course.teachingLanguage },
     previousId: proposal.lessonId, previousActivity: null,
   }, true);
   if (busy) return sendJson(response, 409, { error: "Apply this proposal after the current build finishes." });

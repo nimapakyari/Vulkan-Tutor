@@ -7,6 +7,7 @@ import { createSourceRepository } from "./sources.mjs";
 import { createStudyRecords } from "./studyRecords.mjs";
 import { createEnglishStudyRepository } from "./englishStudy.mjs";
 import { englishAssessmentEvidence } from "../../modules/subjects/english/evidence.mjs";
+import { createProgrammingAssessments } from "./programmingAssessments.mjs";
 import { subjectModuleSchema, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { studyLanguageForCourse } from "../../../shared/contracts/englishNotebook.ts";
 import { activeInteractionModules } from "../../../shared/practice/interactionModules.ts";
@@ -83,18 +84,22 @@ export function createStore(path) {
   const sources = createSourceRepository(db);
   const records = createStudyRecords(db);
   const englishStudy = createEnglishStudyRepository(db, courseId => studyLanguageForCourse(courseAt(courseId)));
+  const programmingAssessments = createProgrammingAssessments(db);
   const courseColumns = "c.id, c.title, c.updated, c.goal, c.resume_lesson_id AS resumeLessonId, c.parent_course_id AS parentCourseId, " +
     "(SELECT json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subject') FROM course_builds o " +
     "WHERE o.course_id=c.id AND o.outline<>'' ORDER BY o.rowid LIMIT 1) AS subject, " +
     "(SELECT coalesce(json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END, '$.subjectModule'),json_extract(o.options,'$.subjectModule')) FROM course_builds o " +
     "WHERE o.course_id=c.id AND json_type(o.options,'$.revision') IS NULL ORDER BY o.rowid LIMIT 1) AS subjectModule, " +
+    "(SELECT json_extract(o.options,'$.referenceChapter') FROM course_builds o WHERE o.id=c.id AND o.course_id=c.id) AS referenceChapter, " +
     "(SELECT l.title FROM lessons l WHERE l.id=c.resume_lesson_id AND l.course_id=c.id) AS resumeTitle, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND coalesce(l.sort_position,l.rowid) <= " +
     "(SELECT coalesce(position.sort_position,position.rowid) FROM lessons position WHERE position.id=c.resume_lesson_id)) AS resumeLessonNumber, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id) AS lessonCount, " +
     "(SELECT count(*) FROM lessons l WHERE l.course_id=c.id AND l.completed=1) AS completedLessonCount, " +
-    "coalesce(json_extract(b.options,'$.language'), (SELECT json_extract(l.scene_plan,'$.language') FROM lessons l " +
-    "WHERE l.course_id=c.id AND l.scene_plan IS NOT NULL ORDER BY l.rowid LIMIT 1)) AS teachingLanguage, " +
+    "coalesce((SELECT coalesce(json_extract(CASE WHEN json_valid(o.outline) THEN o.outline ELSE '{}' END,'$.language'),json_extract(o.options,'$.language')) " +
+    "FROM course_builds o WHERE o.course_id=c.id AND json_type(o.options,'$.revision') IS NULL ORDER BY o.rowid LIMIT 1), " +
+    "(SELECT json_extract(l.scene_plan,'$.language') FROM lessons l WHERE l.course_id=c.id AND l.scene_plan IS NOT NULL ORDER BY l.rowid LIMIT 1), " +
+    "'en') AS teachingLanguage, " +
     "(SELECT id FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS latestLessonId, " +
     "(SELECT next_step FROM lessons l WHERE l.course_id=c.id ORDER BY l.rowid DESC LIMIT 1) AS nextStep," +
     `b.id AS buildId,CASE WHEN ${pacedBuildWaiting} THEN 'waiting' ELSE b.state END AS buildState,` +
@@ -263,34 +268,55 @@ export function createStore(path) {
     }
   }
 
-  function saveLesson(lesson, { notes = [], build, observedAt = Date.now() } = {}) {
+  function writeLesson(lesson, { notes = [], build, observedAt = Date.now() }) {
     const { id, courseId, question, title, body, activities } = lesson;
     const courseTitle = lesson.courseTitle || title;
+    if (build) {
+      if (!builds.record(build, courseId, id)) throw new Error("The build no longer owns this course.");
+      builds.renameDraft(courseId, courseTitle);
+    }
+    upsertCourse.run(courseId, courseTitle, observedAt, lesson.courseGoal ?? "", id, Number(Boolean(build)));
+    const previousId = lesson.insertAfterLessonId ?? selectLatest.get(courseId)?.id ?? null;
+    const anchor = lesson.insertAfterLessonId && sortPosition.get(previousId, courseId);
+    if (lesson.insertAfterLessonId && !anchor) throw new Error("The lesson to insert after is no longer available.");
+    const position = (anchor?.position ?? lastSortPosition.get(courseId).position) + 1;
+    if (anchor) {
+      const after = lessonPosition.get(courseId, previousId, courseId).position;
+      const moved = quizSelections.all(courseId).flatMap(({ rowid, selection }) => {
+        const shifted = selection.split(",").map(Number).map(number => number > after ? number + 1 : number).join(",");
+        return shifted === selection ? [] : [{ rowid, shifted }];
+      });
+      for (const { rowid } of moved) updateQuizSelection.run(`pending:${rowid}`, rowid);
+      for (const { rowid, shifted } of moved) updateQuizSelection.run(shifted, rowid);
+      makeRoomForLesson.run(courseId, position);
+    }
+    insertLesson.run(id, question, title, body, JSON.stringify(activities), courseId, previousId,
+      lesson.nextStep ?? "", lesson.objective ?? "", lesson.practiceBrief ?? "", lesson.scenePlan ? JSON.stringify(lesson.scenePlan) : null,
+      lesson.chapter ? JSON.stringify(lesson.chapter) : null, position);
+    saveLearnerNotes(courseId, question, notes);
+  }
+
+  function saveLesson(lesson, options = {}) {
     db.exec("BEGIN IMMEDIATE");
     try {
-      if (build) {
-        if (!builds.record(build, courseId, id)) throw new Error("The build no longer owns this course.");
-        builds.renameDraft(courseId, courseTitle);
+      writeLesson(lesson, options);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  function saveChapter(job, owner, lessons) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const [index, lesson] of lessons.entries()) {
+        writeLesson(lesson, { notes: index === 0 ? job.outline.memory : [], build: { id: job.id, owner, index } });
+        for (const activity of lesson.activities) saved.rememberActivity(lesson, activity);
       }
-      upsertCourse.run(courseId, courseTitle, observedAt, lesson.courseGoal ?? "", id, Number(Boolean(build)));
-      const previousId = lesson.insertAfterLessonId ?? selectLatest.get(courseId)?.id ?? null;
-      const anchor = lesson.insertAfterLessonId && sortPosition.get(previousId, courseId);
-      if (lesson.insertAfterLessonId && !anchor) throw new Error("The lesson to insert after is no longer available.");
-      const position = (anchor?.position ?? lastSortPosition.get(courseId).position) + 1;
-      if (anchor) {
-        const after = lessonPosition.get(courseId, previousId, courseId).position;
-        const moved = quizSelections.all(courseId).flatMap(({ rowid, selection }) => {
-          const shifted = selection.split(",").map(Number).map(number => number > after ? number + 1 : number).join(",");
-          return shifted === selection ? [] : [{ rowid, shifted }];
-        });
-        for (const { rowid } of moved) updateQuizSelection.run(`pending:${rowid}`, rowid);
-        for (const { rowid, shifted } of moved) updateQuizSelection.run(shifted, rowid);
-        makeRoomForLesson.run(courseId, position);
+      if (!builds.settlePractice(job.id, owner, lessons.length) || !builds.finish(job.id, owner)) {
+        throw new Error("The build no longer owns this chapter.");
       }
-      insertLesson.run(id, question, title, body, JSON.stringify(activities), courseId, previousId,
-        lesson.nextStep ?? "", lesson.objective ?? "", lesson.practiceBrief ?? "", lesson.scenePlan ? JSON.stringify(lesson.scenePlan) : null,
-        lesson.chapter ? JSON.stringify(lesson.chapter) : null, position);
-      saveLearnerNotes(courseId, question, notes);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
@@ -387,7 +413,7 @@ export function createStore(path) {
         question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
       return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300), savedHeading: savedHeading ?? undefined };
     }),
-    builds, saved, sources, records, englishStudy: {
+    builds, saved, sources, records, programmingAssessments, englishStudy: {
       ...englishStudy,
       quiz: (...args) => focusedQuizScope(englishStudy.quiz(...args)),
       totals(language) {
@@ -406,7 +432,7 @@ export function createStore(path) {
         return evidence ? englishStudy.recordEvidence(lesson, activity, evidence) : false;
       },
     },
-    course: courseAt, courses, courseView, courseOutline, removeCourse, read, saveLesson, stageRevision, memory, context, questions,
+    course: courseAt, courses, courseView, courseOutline, removeCourse, read, saveLesson, saveChapter, stageRevision, memory, context, questions,
     quiz(courseId, lessonNumbers) {
       return decodeQuiz(lessonNumbers ? readQuizSelection.get(courseId, lessonNumbers.join(",")) :
         readLatestQuiz.get(courseId) ?? readQuiz.get(courseId));

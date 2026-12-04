@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 
 type Props = {
   title: ReactNode; open: boolean; onClose: () => void; onAfterClose?: () => void; children: ReactNode;
-  desktopPanel?: boolean; descriptionId?: string; busy?: boolean; className?: string; lang?: "en"; footer?: ReactNode;
+  desktopPanel?: boolean; descriptionId?: string; busy?: boolean; className?: string; lang?: string; footer?: ReactNode;
 };
 
 export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, desktopPanel = false, busy = false, className = "", lang, footer }: Props) {
@@ -81,14 +81,14 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
   }
 
   return <dialog ref={ref} className={"dialog glass-surface " + (open ? className : visible?.className ?? className)} data-glass
-    lang={lang} dir={undefined}
+    lang={lang} dir={lang === "fa" ? "rtl" : undefined}
     aria-labelledby={titleId} aria-describedby={descriptionId} onClose={finish}
     onCancel={(event) => { event.preventDefault(); if (!busy && open) onClose(); }}
     onClick={(event) => { if (!desktopPanel && !busy && open && event.target === event.currentTarget) onClose(); }}>
     <div className="dialog-content" inert={!open}>
       <div className="dialog-header">
         <h2 id={titleId}>{open ? title : visible?.title}</h2>
-        <button className="icon-button" type="button" aria-label="Close dialog" onClick={onClose} disabled={busy}><X size={19} /></button>
+        <button className="icon-button" type="button" aria-label={lang === "fa" ? "بستن پنجره" : "Close dialog"} onClick={onClose} disabled={busy}><X size={19} /></button>
       </div>
       <div className="dialog-body">{open ? children : visible?.children}</div>
       {actions && <footer className="dialog-footer">{actions}</footer>}

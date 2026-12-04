@@ -114,6 +114,6 @@ ${JSON.stringify({course:lesson.courseTitle,goal:lesson.courseGoal,objective,tra
   }
   if (!replacement) return lesson;
   const { recipe: _disputed, ...requestedPlan } = replacement;
-  return { ...lesson, scenePlan: { ...requestedPlan, language: "en", ...(repairHint && { repairHint }),
+  return { ...lesson, scenePlan: { ...requestedPlan, language: plan?.language ?? lesson.teachingLanguage ?? "en", ...(repairHint && { repairHint }),
     ...(recipe?.kind === replacement.kind && { priorDraft: recipe }) }, body: singleSceneAnchor(lesson.body) };
 }

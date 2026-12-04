@@ -12,12 +12,13 @@ import { predecessorContext } from "./context.mjs";
 import { reviseCourse } from "./revisions.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
 import { applySubjectProfile, availableSubjectModules, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
+import { arrayChapterVersion, referenceArrayChapter } from "../subjects/programming/referenceChapter.mjs";
 
 const planBodyLimit = 192_000;
 
 async function generatePlan({ request, response, registry, store, shutdownSignal }) {
   const { question, options: inputOptions, outline, refinement, parentCourseId } = coursePlanRequestSchema.parse(await readBody(request, planBodyLimit));
-  const options = courseSubjectOptions(question, inputOptions, outline?.subjectModule);
+  const options = courseSubjectOptions(question, inputOptions, outline ? outline.subjectModule ?? null : undefined, outline?.language);
   const predecessor = predecessorContext(store, parentCourseId);
   if (parentCourseId && !predecessor) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
   const lessonIndices = refinement?.lessonIndices?.toSorted((a, b) => a - b) ??
@@ -29,6 +30,8 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
   if (outline && courseOutlineAvailabilityIssue(outline)) {
     return sendJson(response, 400, { error: "The available tools changed. Preview a fresh plan for this course." });
   }
+  const reference = !outline && !parentCourseId && referenceArrayChapter(question, options);
+  if (reference) return sendJson(response, 200, { outline: reference.plan });
   let selection;
   try {
     if (options?.provider && options.model) await registry.listModels();
@@ -63,7 +66,7 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
         }
       }
       if (proposed) {
-        const validated = outlineSchema.safeParse(applySubjectProfile(proposed, options.subjectModule));
+        const validated = outlineSchema.safeParse(applySubjectProfile(proposed, options.subjectModule, options.language));
         planIssue = courseLengthIssue(proposed.lessons.length, options) ?? validated.error?.issues[0]?.message;
         if (validated.success && !planIssue) {
           return sendJson(response, 200, { outline: { ...validated.data, references: references.length ? references : undefined,
@@ -153,7 +156,9 @@ export async function generationRoutes({ request, response, url, store, registry
     const parent = input.parentCourseId && store.course(input.parentCourseId);
     if (!repeated && input.parentCourseId && !parent) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
     if (parent && (existing || parent.id === id)) return sendJson(response, 400, { error: "Choose a different parent for the new course." });
-    const options = courseSubjectOptions(input.question, input.options, existing?.subjectModule ?? input.outline?.subjectModule);
+    const options = courseSubjectOptions(input.question, input.options,
+      existing ? existing.subjectModule ?? null : input.outline ? input.outline.subjectModule ?? null : undefined,
+      existing?.teachingLanguage ?? input.outline?.language);
     if (input.outline && (existing || courseLengthIssue(input.outline.lessons.length, options) || courseOutlineAvailabilityIssue(input.outline))) {
       return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
     }
@@ -179,17 +184,19 @@ export async function generationRoutes({ request, response, url, store, registry
       size = repeated?.options.size ?? input.options?.size ?? prior?.options.size ?? "auto";
     } catch (error) { return sendJson(response, 422, { error: error.message }); }
     const question = input.question;
+    const reference = !existing && !parent && !repeated && referenceArrayChapter(question, options, input.outline);
     const { build, busy } = store.builds.enqueue({
       id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
       provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: targetChapter ? true : options.buildAll,
         lessonCount: targetChapter ? 1 : options.lessonCount, lessonCountMode: targetChapter ? "exact" : options.lessonCountMode,
-        subjectModule: options.subjectModule,
+        subjectModule: options.subjectModule, subjectMode: options.subjectMode,
+        referenceChapter: reference ? arrayChapterVersion : undefined,
         difficulty: input.options?.difficulty ?? prior?.options.difficulty, depth: input.options?.depth ?? prior?.options.depth,
-        language: input.options?.language ?? prior?.options.language, research: input.options?.research ?? prior?.options.research,
-        chapterSteps: !existing && input.options?.buildAll === false, targetChapter },
+        language: options.language, research: input.options?.research ?? prior?.options.research,
+        chapterSteps: !reference && !existing && input.options?.buildAll === false, targetChapter },
       previousId: targetChapter?.afterLessonId ?? (typeof input.previousId === "string" ? input.previousId : null),
       previousActivity: Number.isInteger(input.previousActivity) ? input.previousActivity : null,
-      outline: input.outline && completeCourseChapters(applySubjectProfile(input.outline, options.subjectModule)),
+      outline: reference ? reference.plan : input.outline && completeCourseChapters(applySubjectProfile(input.outline, options.subjectModule, options.language)),
     }, existing);
     if (busy) return sendJson(response, 409, { error: "This course already has lessons in progress." });
     const course = store.course(build.courseId);

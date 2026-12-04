@@ -2,7 +2,8 @@ import { chapterRefinementSchema, courseSubjects, maxChapterLessons, maxCourseCh
 import { courseChapters } from "../../../shared/practice/courseChapters.ts";
 import { readPlannedCourse } from "../../../shared/course/readOutline.mjs";
 import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
-import { chapterFormat, courseLanguageFor, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoice as teacher } from "../../../shared/course/teaching.ts";
+import { chapterFormat, courseLanguageFor, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoiceFor } from "../../../shared/course/teaching.ts";
+import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
 import { pedagogy } from "./subjectPedagogy.mjs";
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
 import { subjectDefinition } from "../../../shared/subjectModules/registry.ts";
@@ -86,7 +87,8 @@ function availableLessonForPrompt(lesson) {
 }
 
 export function buildCoursePlanPrompt(question, context, options = {}, priorOutline, refinement, references = [], predecessor) {
-  options = courseSubjectOptions(question, options, priorOutline?.subjectModule ?? context?.course?.subjectModule);
+  const language = resolveTeachingLanguage(question, options.language ?? priorOutline?.language ?? context?.course?.teachingLanguage);
+  options = courseSubjectOptions(question, { ...options, language }, priorOutline ? priorOutline.subjectModule ?? null : context?.course ? context.course.subjectModule ?? null : undefined);
   const profile = options.subjectModule;
   const selected = refinement?.lessonIndices ?? (Number.isInteger(refinement?.lessonIndex) ? [refinement.lessonIndex] : undefined);
   const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject);
@@ -95,14 +97,14 @@ export function buildCoursePlanPrompt(question, context, options = {}, priorOutl
     "Revise the plan according to the refinement. Keep unaffected useful material and keep chapter counts consistent.";
   const currentPlan = priorOutline && selected ? { title: priorOutline.title, goal: priorOutline.goal, chapters: priorOutline.chapters,
     lessons: selected.map(index => ({ number: index + 1, ...priorOutline.lessons[index] })) } : priorOutline;
-  return `${teacher}
+  return `${vulkanTutorVoiceFor(language)}
 
 Plan the course outline only.
 ${pathStructure(profile)}
 ${courseSceneChoices(subject, question, profile)}
 ${subjectPath}
 Subject teaching method: ${subjectGuidance("plan", profile, context?.subjectVocabulary) || pedagogy("plan", priorOutline?.title ?? question, priorOutline?.goal ?? predecessor?.goal, priorOutline?.subject)}
-${selected?.length ? `Return exactly ${selected.length} replacement ${selected.length === 1 ? "lesson" : "lessons"}.` : coursePlanningPreferences(options)}
+${selected?.length ? `Return exactly ${selected.length} replacement ${selected.length === 1 ? "lesson" : "lessons"}. ${courseLanguageFor(profile, language)}` : coursePlanningPreferences(options)}
 ${outlineFormat()}
 ${selected?.length ? "" : chapterFormat + "\n" + courseFollowUps}
 ${activityPlanning(profile)}
@@ -120,10 +122,11 @@ Refinement: ${refinement.instruction}` : ""}`;
 }
 
 export function buildCourseOpeningPrompt(question, context, options = {}, references = [], predecessor) {
-  options = courseSubjectOptions(question, options, context?.course?.subjectModule);
+  const language = resolveTeachingLanguage(question, options.language ?? context?.course?.teachingLanguage);
+  options = courseSubjectOptions(question, { ...options, language }, context?.course ? context.course.subjectModule ?? null : undefined);
   const profile = options.subjectModule;
   const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(question, context?.course?.goal, context?.course?.subject);
-  return `${teacher}
+  return `${vulkanTutorVoiceFor(language)}
 
 Plan the course and write only its first lesson.
 ${pathStructure(profile)}
@@ -135,7 +138,7 @@ ${coursePlanningPreferences(options)}
 ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject)}${lessonLayout}
-${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question, targetLanguage: profile?.targetLanguage })}
+${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
 
 ${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
 
@@ -151,7 +154,8 @@ Request: ${question}`;
 export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options) {
   const profile = activeSubjectProfile(current.subjectModule ?? options?.subjectModule);
   const subject = inferCourseSubject(current.title, current.goal, current.subject);
-  return `${teacher}
+  const language = current.language ?? options?.language ?? "en";
+  return `${vulkanTutorVoiceFor(language)}
 Plan the course outline only.
 ${courseSceneChoices(subject, current.goal || instruction, profile)}
 Subject teaching method: ${subjectGuidance("plan", profile) || pedagogy("plan", current.title, current.goal, current.subject)}
@@ -161,7 +165,7 @@ Preserve the role of every selected lesson in the full path and its bridge to th
 ${all ? "Preserve the course title and goal unless the learner explicitly asks to change them." : "Preserve the course title and goal."}
 ${outlineFormat()}
 ${activityPlanning(profile)}
-${courseLanguageFor(profile)}
+${courseLanguageFor(profile, language)}
 Full ordered course path: ${JSON.stringify(path)}
 Selected lesson excerpts in order: ${JSON.stringify(excerpts)}
 Current plan: ${JSON.stringify({ ...current, lessons: current.lessons.map(availableLessonForPrompt) })}
@@ -169,13 +173,15 @@ Refinement: ${instruction}`;
 }
 
 export function buildChapterRefinementPrompt(job, outline, current, chapters, limits) {
-  return `${teacher}
+  const language = outline.language ?? job.options?.language ?? "en";
+  return `${vulkanTutorVoiceFor(language)}
 
 Interpret the learner's instruction before chapter ${current.number} is built. Return one JSON object with directions:[{scope,text}] and optional path:{scope,chapters}.
 Scope "chapter" applies only to the chapter about to be built. Default to it for unqualified requests such as more practice, clearer explanations or different examples. Scope "remaining" applies to this chapter and all following chapters, including explicit course-wide preferences. Scope "later" applies only after this chapter. Never revise written lessons.
 Split instructions with different scopes into separate directions. Preserve the learner's specific examples, exclusions, quantities and wording, and include only an instruction that should reach the lesson writer. Use directions:[] when the requested change is fully described by a new path.
 Return a path only for changes to chapter topics, sequence or lesson counts. Use scope "chapter" and exactly one replacement for just this chapter, "remaining" and the full replacement from this chapter onward, or "later" and the full replacement after this chapter (empty if the learner explicitly ends the course here). Use {title,objective,lessonCount}. Preserve unaffected material. The full course must have ${limits.min}–${limits.max} lessons across up to ${maxCourseChapters} chapters, up to ${maxChapterLessons} lessons per chapter.
 If the path changes, include followUps:[{title (≤64),goal (≤155)}] for up to two distinct new capabilities that follow the revised end point.
+${courseLanguageFor(outline.subjectModule, language)}
 Original learning request: ${JSON.stringify(job.question)}
 Course goal: ${JSON.stringify(outline.goal)}
 Relevant references: ${JSON.stringify(publicEvidence(outline.references ?? [], current.title + " " + current.objective))}
@@ -205,7 +211,7 @@ export function buildChapterPlanPrompt(outline, chapter, indices, directions = [
   const lessons = indices.map(index => ({
     number: index + 1, title: outline.lessons[index].deferredTitle ? undefined : outline.lessons[index].title,
   }));
-  return `${teacher}
+  return `${vulkanTutorVoiceFor(outline.language)}
 
 Expand the listed lessons from chapter ${chapter.number}, "${chapter.title}", in "${outline.title}".
 Return one :::plan JSON object with the course title, chapter objective as goal, and exactly the listed lessons as complete objects in order.
@@ -214,7 +220,7 @@ Explain one skill per lesson. Sequence prerequisites inside this chapter and let
 ${subjectGuidance("plan", outline.subjectModule)}
 ${outlineFormat()}
 ${activityPlanning(activeSubjectProfile(outline.subjectModule))}
-${courseLanguageFor(outline.subjectModule)}
+${courseLanguageFor(outline.subjectModule, outline.language)}
 Course goal: ${outline.goal}
 Chapter objective: ${objective}
 Other lessons in the chapter: ${JSON.stringify(outline.lessons.slice(chapter.start, chapter.end).filter(lesson => !lesson.deferred).map(({ title, objective }) => ({ title, objective })))}
@@ -226,7 +232,8 @@ ${directions.length ? "Learner instructions for this chapter (newest last): " + 
 export function buildCourseSectionPrompt(job, outline, from, through, previous, sources = [], context, predecessor) {
   const lessons = outline.lessons.slice(from - 1, through).map(availableLessonForPrompt);
   const request = outline.goal || job.question;
-  const profile = courseSubjectOptions(request, job.options, outline.subjectModule ?? context?.course?.subjectModule).subjectModule;
+  const profile = courseSubjectOptions(request, job.options, outline.subjectModule ?? context?.course?.subjectModule ?? null).subjectModule;
+  const language = outline.language ?? job.options?.language ?? context?.course?.teachingLanguage ?? "en";
   const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(outline.title, request, outline.subject ?? context?.course?.subject);
   const recipeLessons = lessons.filter(({ scenePlan }) => !hasAuthoredScene(scenePlan));
   const recipeKinds = recipeLessons.some(({ scenePlan }) => scenePlan && !scenePlan.kind && !scenePlan.kinds) ? undefined :
@@ -253,7 +260,7 @@ export function buildCourseSectionPrompt(job, outline, from, through, previous, 
         forms: interactionModuleEnabled("language") ? earlier.learning?.languageTargets?.slice(0, 4) : undefined }] : [];
     });
   });
-  return `${teacher}
+  return `${vulkanTutorVoiceFor(language)}
 
 Write only lessons ${from} through ${through}, in order, for the saved course "${outline.title}".
 Subject teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", "", "", subject)}
@@ -262,11 +269,11 @@ ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)))}${lessonLayout}
 ${flexible ? "For an unplanned practical opportunity, choose from the documented tools and include a scene and inline placement. Keep an explicitly text-only lesson or genuinely verbal task in words." : ""}
 ${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds,
-  { focus: lessonFocus, targetLanguage: profile?.targetLanguage }) : ""}
+  { focus: lessonFocus, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined }) : ""}
 ${recipeLessons.length !== lessons.length ? "For scenePlan.scene, place one <!-- any:practice --> marker. For scenePlan.sceneSlots, place <!-- any:practice 1 --> and <!-- any:practice 2 --> beside each planned phenomenon in order. The app builds the scenes separately. Describe the starting observation. Present a challenge only for a planned exercise. Leave recipes and control labels to the scene builder." : ""}
 ${isInteractionAvailable("writing") && recipeKinds?.includes("writing") ? "For a writing workshop, the scene JSON must include the drills array. Give at least two separate prompt, sample and reason sets before the main draft. If the approved objective is a short paragraph, use format paragraph." : ""}
 ${isInteractionAvailable("language-lab") && recipeKinds?.includes("language-lab") ? "For an IELTS Task 2 writing workshop, put patterns on each guided writing turn. If there is a full essay, include at least three different guided turns before it." : ""}
-${courseLanguageFor(profile)}
+${courseLanguageFor(profile, language)}
 ${lessonTeachingPreferences(job.options)}
 ${blockFormat}
 Follow the saved objectives and the depth specified for each lesson. Check nearby practice and change the decision, material or constraint as the learner advances. Use the supplied earlier skills as a short recall cue and reserve upcoming methods for their own lesson. Carry forward a previous artifact only when the learner will use or improve it here.

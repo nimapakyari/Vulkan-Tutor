@@ -1,11 +1,14 @@
 import { detectSubjectModule, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { maxChapterLessons, maxCourseLessons } from "../../../shared/course/length.ts";
+import { programmingRequest } from "../../../shared/subjectModules/programming.ts";
+import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
 import { mergeCourseReferences } from "../sources/research.mjs";
 import { englishSubject } from "./english.mjs";
+import { programmingSubject } from "./programming/index.mjs";
 
-const implementations = { english: englishSubject };
+const implementations = { english: englishSubject, programming: programmingSubject };
 
 export const availableSubjectModules = () => subjectModules.filter(({ interactionModule }) => interactionModuleEnabled(interactionModule));
 
@@ -17,15 +20,19 @@ export function focusedEnglishStudy(profile) {
   return process.env.ANY_ENGLISH_FOCUSED_STUDY !== "0" && activeSubjectProfile(profile)?.id === "english";
 }
 
-export function courseSubjectOptions(request, options, existingProfile) {
-  const { subjectModule: explicit, ...base } = options ?? {};
-  const detected = detectSubjectModule(request);
-  const selected = explicit && detected && detected.track === explicit.track &&
-    profileStudyLanguage(detected) === profileStudyLanguage(explicit) ? { ...detected, ...explicit } : detected ?? explicit;
-  const subjectModule = activeSubjectProfile(existingProfile ?? selected);
+export function courseSubjectOptions(request, options, existingProfile, existingLanguage) {
+  const { subjectModule: explicit, ...incoming } = options ?? {};
+  const base = { ...incoming, language: resolveTeachingLanguage(request, existingLanguage ?? incoming.language) };
+  const subjectMode = base.subjectMode ?? "auto";
+  const detected = subjectMode === "programming" ? programmingRequest(request) ?? { id: "programming", version: 1, track: "general" } :
+    subjectMode === "auto" ? detectSubjectModule(request) : undefined;
+  const matchingProfile = explicit && detected?.id === explicit.id && detected.track === explicit.track &&
+    (explicit.id !== "english" || profileStudyLanguage(detected) === profileStudyLanguage(explicit));
+  const selected = subjectMode !== "auto" ? detected : matchingProfile ? { ...detected, ...explicit } : detected ?? explicit;
+  const subjectModule = activeSubjectProfile(existingProfile === undefined ? selected : existingProfile);
   if (!subjectModule) return base;
   const count = request.normalize("NFKC").replace(/[۰-۹٠-٩]/gu, digit => String(digit.charCodeAt(0) & 15))
-    .match(/\b(?:exactly|in|to)\s+(\d{1,3})\s+lessons?\b|\b(\d{1,3})[- ]lesson\b|(?:^|\s)(\d{1,3})\s*(?:درس(?:ی)?|لسن|جلسه(?:‌ای)?)(?![\p{L}\p{N}])/iu);
+    .match(/\b(?:exactly|in|to)\s+(\d{1,3})\s+(?:(?:short|micro)[ -])?lessons?\b|\b(\d{1,3})[- ](?:(?:short|micro)[ -])?lessons?\b|(?:^|\s)(\d{1,3})\s*(?:درس(?:ی)?|لسن|جلسه(?:‌ای)?)(?![\p{L}\p{N}])/iu);
   const requested = Number(count?.[1] ?? count?.[2] ?? count?.[3]);
   const finiteCount = requested >= 1 && requested <= maxCourseLessons;
   const automatic = !base.lessonCount && (!base.size || base.size === "auto");
@@ -34,13 +41,15 @@ export function courseSubjectOptions(request, options, existingProfile) {
   return { ...base, subjectModule, ...countOptions };
 }
 
-export function applySubjectProfile(outline, profile) {
+export function applySubjectProfile(outline, profile, language = outline.language) {
+  if (language) outline = { ...outline, language };
   const subjectModule = activeSubjectProfile(profile);
   if (!subjectModule) {
     const { subjectModule: _ignored, ...plan } = outline;
     return plan;
   }
-  const { subject, lessonMinutes } = subjectDefinition(subjectModule.id);
+  const { subject: defaultSubject, lessonMinutes } = subjectDefinition(subjectModule.id);
+  const subject = subjectModule.id === "programming" && ["ai", "engineering"].includes(outline.subject) ? outline.subject : defaultSubject;
   const chapters = focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" && outline.lessons.length <= maxChapterLessons ?
     [{ title: outline.title, objective: outline.goal.slice(0, 320), lessonCount: outline.lessons.length }] : outline.chapters;
   return { ...outline, chapters, subject, subjectModule, lessons: outline.lessons.map(lesson => lesson.deferred ? lesson : {

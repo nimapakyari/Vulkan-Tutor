@@ -1,4 +1,4 @@
-import { html, sceneSelect, svg } from "./recipeVisuals.mjs";
+import { actionButton, html, sceneSelect, svg } from "./recipeVisuals.mjs";
 
 const button = (id, label, extra = "") => '<button type="button" id="' + id + '" ' + extra + ">" + html(label) + "</button>";
 const check = (control, target, expected, attribute, action = "click", key) =>
@@ -97,8 +97,12 @@ function mountFocusOrder({ orders, elements }) {
   render();
 }
 
-function stepControl(rows) {
-  const options = rows.map(({ label }, index) => (index + 1) + " of " + rows.length + " · " + label);
+function stepControl(rows, lang = "en") {
+  const persian = lang === "fa";
+  const of = persian ? " از " : " of ";
+  const options = rows.map(({ label }, index) => (index + 1) + of + rows.length + " · " + label);
+  if (persian) return actionButton("lab-back", "گام قبل", "previous", { iconOnly: true }) +
+    sceneSelect("lab-step", "گام", options) + actionButton("lab-next", "گام بعد", "next", { iconOnly: true, primary: true });
   return button("lab-back", "Previous") + sceneSelect("lab-step", "Step", options) +
     button("lab-next", "Next", "data-any-primary");
 }
@@ -138,7 +142,8 @@ export function stepMotion({ lang, objects, frames, caption }) {
     '" style="transform:' + rows[0].transforms[index].transform + '"><circle class="scene-shape" r="' +
     rows[0].transforms[index].radius + '"/><text y="18" text-anchor="middle" dir="auto">' + html(label) + "</text></g>").join("");
   const graphic = svg(caption, '<path class="scene-grid" d="M32 44H448M32 100H448M32 156H448M72 24V190M240 24V190M408 24V190"/><g id="lab-marker">' + markers + "</g>");
-  const states = '<div data-scene-step-picker class="chart-choices" role="group" aria-label="Choose a frame">' +
+  const frameLabel = lang === "fa" ? "انتخاب گام" : "Choose a frame";
+  const states = '<div data-scene-step-picker class="chart-choices" role="group" aria-label="' + frameLabel + '">' +
     compare(rows.map(({ label }) => label)) + '</div>';
   return play(stage(rows[0].label, graphic), states, rows, [
     check("lab-choice-1", "lab-stage", "2", "data-step"), check("lab-choice-0", "lab-meter", rows[0].note),
@@ -276,6 +281,7 @@ const labStyle = `
   .recipe #lab-heading { display:block; font-size:.82rem; color:var(--muted); margin-block-end:.52rem; }
   .recipe .applied-stage p { margin:0; overflow-wrap:anywhere; }
   .recipe .applied-stage [hidden] { display:none; }
+  .recipe[dir=rtl] :is(#lab-back,#lab-next) .scene-action-icon { transform:scaleX(-1); }
   .recipe .applied-cells { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:clamp(.18rem,1vw,.48rem); max-inline-size:28rem; }
   .recipe [data-cell] { display:grid; place-items:center; min-block-size:46px; font:700 .98rem ui-monospace,monospace; border-radius:10px; background:#edf1f9; color:#294264; border:1px solid #d3ddeb; }
   .recipe [data-cell][data-fixed=true] { background:#d9efe5; color:#175242; border-color:#abd6c5; }

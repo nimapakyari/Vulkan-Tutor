@@ -1,4 +1,4 @@
-import { html } from "../../recipeVisuals.mjs";
+import { actionButton, html } from "../../recipeVisuals.mjs";
 
 const style = `
   html .recipe[data-scene-kind="code-trace"] {
@@ -26,6 +26,7 @@ const style = `
   .trace-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
   .trace-controls label { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .4rem; font-size: .82rem; font-weight: 700; }
   .trace-controls select { max-inline-size: 100%; }
+  .recipe[dir=rtl] :is(#trace-previous,#trace-next) .scene-action-icon { transform:scaleX(-1); }
   html .recipe[data-scene-kind="code-trace"] > output { display: grid; min-block-size: 5.2rem; background: var(--stage); }
   #trace-description { color: var(--body-ink); font-size: .83rem; }
   #trace-counter { color: var(--muted); font-size: .76rem; margin-inline-start: auto; }
@@ -42,6 +43,7 @@ function mountTrace({ cases, locale }) {
   let activeLine;
   const number = new Intl.NumberFormat(locale);
   function render() {
+    const focused = document.activeElement;
     const example = cases[Number(selector.value)];
     const { line, values: current, result, why } = example.steps[step];
     const prior = example.steps[step - 1]?.values;
@@ -62,7 +64,8 @@ function mountTrace({ cases, locale }) {
     byId("trace-counter").textContent = number.format(step + 1) + " / " + number.format(example.steps.length);
     previous.disabled = step === 0;
     next.disabled = step === example.steps.length - 1;
-    if (document.activeElement?.disabled) (next.disabled ? previous : next).focus({ preventScroll: true });
+    if (focused === next && next.disabled) previous.focus({ preventScroll: true });
+    else if (focused === previous && previous.disabled) next.focus({ preventScroll: true });
   }
   selector.addEventListener("change", () => { step = 0; render(); });
   previous.addEventListener("click", () => { step--; render(); });
@@ -73,7 +76,15 @@ function mountTrace({ cases, locale }) {
 export function codeTrace(recipe) {
   const { cases, watch, source, codeLanguage, prompt, lang } = recipe;
 
-  const label = { trace: "Code trace", case: "Input case", previous: "Previous step", next: "Next step", watch: "Variable values" };
+  const persian = lang === "fa";
+  const label = persian
+    ? { trace: "روند اجرای کد", case: "ورودی", previous: "گام قبل", next: "گام بعد", watch: "مقدار متغیرها" }
+    : { trace: "Code trace", case: "Input case", previous: "Previous step", next: "Next step", watch: "Variable values" };
+  const navigation = persian
+    ? actionButton("trace-previous", label.previous, "previous", { iconOnly: true }) +
+      actionButton("trace-next", label.next, "next", { iconOnly: true, primary: true })
+    : `<button id="trace-previous" type="button" disabled>${label.previous}</button>
+      <button id="trace-next" type="button" data-any-primary>${label.next}</button>`;
   const makeCheck = (caseIndex, stepIndex) => {
     const { line, values, result } = cases[caseIndex].steps[stepIndex];
     return [
@@ -84,17 +95,15 @@ export function codeTrace(recipe) {
   };
   return {
     style,
-    figure: `<div class="trace-context"><strong dir="auto">${html(prompt)}</strong><small>${label.trace} · <bdi>${html(codeLanguage)}</bdi></small></div>
+    figure: `<div class="trace-context"><strong dir="auto">${html(prompt)}</strong><small>${label.trace} · <bdi dir="ltr">${html(codeLanguage)}</bdi></small></div>
       <pre id="trace-code" class="trace-code" data-any-object dir="ltr" tabindex="0" aria-label="${label.trace}"><code>${source.split(/\r?\n/).map((line, index) =>
         `<span class="trace-line" data-line="${index + 1}" id="trace-line-${index + 1}">${html(line || " ")}</span>`).join("")}</code></pre>
       <dl class="trace-watch" aria-label="${label.watch}">${watch.map((name, index) =>
-        `<div><dt><bdi>${html(name)}</bdi></dt><dd id="trace-value-${index}" data-trace-value dir="auto"></dd></div>`).join("")}</dl>`,
+        `<div><dt><bdi dir="ltr">${html(name)}</bdi></dt><dd id="trace-value-${index}" data-trace-value dir="ltr"></dd></div>`).join("")}</dl>`,
     controls: `<div class="trace-controls"><label>${label.case}<select id="trace-case">${cases.map(({ name }, index) =>
       `<option value="${index}">${html(name)}</option>`).join("")}</select></label>
-      <button id="trace-previous" type="button" disabled>${label.previous}</button>
-      <button id="trace-next" type="button" data-any-primary>${label.next}</button></div>
-      <span id="trace-counter" dir="ltr"></span>`,
-    result: `<bdi id="trace-input"></bdi><strong id="trace-status" dir="auto"></strong><span id="trace-description" dir="auto"></span>`,
+      ${navigation}</div><span id="trace-counter" dir="ltr"></span>`,
+    result: `<bdi id="trace-input" dir="ltr"></bdi><strong id="trace-status" dir="auto"></strong><span id="trace-description" dir="auto"></span>`,
     steps: [
       { action: "click", control: "trace-next", verify: makeCheck(0, 1) },
       { action: "select", control: "trace-case", value: "1", verify: makeCheck(1, 0) },

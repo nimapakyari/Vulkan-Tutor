@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
 import { defaultQuizOptions, maxQuizQuestions, quizOptionsSchema } from "./course.ts";
 import { chartEvidenceSchema } from "./scene.ts";
 
@@ -86,7 +87,7 @@ export function withinReadingLimit(answer: string, limit: { words: number; numbe
 }
 
 export const courseQuizSetSchema = z.object({
-  lang: z.literal("en"), passage: passage.optional(), passages: z.tuple([passage, passage, passage]).optional(), session: englishQuizSession.optional(),
+  lang: teachingLanguageSchema, passage: passage.optional(), passages: z.tuple([passage, passage, passage]).optional(), session: englishQuizSession.optional(),
   questions: z.array(z.discriminatedUnion("type", [choice, fill, multiple, order, match, numeric, explain])).min(1).max(fullReadingCount),
 }).superRefine(({ questions, passage, passages, session }, context) => {
   if (!distinct(questions.map(({ prompt }) => prompt))) {

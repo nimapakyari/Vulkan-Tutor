@@ -60,7 +60,7 @@ export function studyLanguageForCourse(course: StudyCourse | null | undefined) {
   const topic = `${course?.title ?? ""} ${course?.goal ?? ""}`;
   if (course?.subject !== "language") return null;
   const detected = detectSubjectModule(topic);
-  return detected ? profileStudyLanguage(detected) : /\b(?:toefl|esl|efl)\b/iu.test(topic) ? "en" : null;
+  return detected?.id === "english" ? profileStudyLanguage(detected) : /\b(?:toefl|esl|efl)\b/iu.test(topic) ? "en" : null;
 }
 
 export function isEnglishNotebookCourse(course: StudyCourse | null | undefined) {
