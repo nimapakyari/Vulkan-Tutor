@@ -16,6 +16,7 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
   const trace = get("array-trace");
   const traceText = get("array-trace-text");
   const hintOutput = get("array-hint-text");
+  const feedback = get("array-feedback");
   const hintButton = get("array-hint");
   const checkButton = get("array-check");
   const prev = get("array-back");
@@ -52,10 +53,15 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
   let visible = true;
   const noMotion = () => reduced.matches || document.documentElement.dataset.practiceMotion === "reduced";
   const accessible = (element, disabled) => element.setAttribute("aria-disabled", String(disabled));
+  const disclose = (element, open) => {
+    element.toggleAttribute("data-open", open);
+    element.toggleAttribute("inert", !open);
+  };
   const stepCount = get("array-step-text");
   const [currentStep, totalSteps] = stepCount.querySelectorAll("bdi");
   totalSteps.textContent = frames.length - 1;
   hintButton?.setAttribute("aria-controls", hintOutput.id);
+  result.setAttribute("data-motion-managed", "");
 
   function persist() {
     window.any?.saveState({ v: 1, selected, submitted, position, help, hintShown });
@@ -73,7 +79,7 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
     board.dataset.arrayEvent = frame.event;
     board.hidden = frame.cells.length === 0;
     get("array-empty").hidden = !board.hidden;
-    old.hidden = !frame.old;
+    disclose(old, Boolean(frame.old));
     oldCells.forEach((element, index) => {
       element.textContent = frame.old?.[index] ?? "";
       element.toggleAttribute("data-moving", frame.from === index && frame.event === "copy");
@@ -107,26 +113,28 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
       });
     }
     result.dataset.arrayVerdict = verdict;
-    result.dataset.tone = verdict === "correct" ? "success" : verdict === "incorrect" ? "hint" : "";
-    get("array-feedback").textContent = verdict === "correct" ? labels.correct : verdict === "incorrect" ? labels.incorrect : "";
-    trace.hidden = !showMove;
-    traceText.textContent = showMove ? notes[position] : "";
-    hintOutput.hidden = !hintShown;
-    hintOutput.textContent = hintShown ? hint : "";
+    if (verdict !== "untried") {
+      feedback.dataset.tone = verdict === "correct" ? "success" : "hint";
+      const message = verdict === "correct" ? labels.correct : labels.incorrect;
+      const copy = feedback.querySelector(".array-feedback-copy");
+      if (copy.textContent !== message) copy.textContent = message;
+    }
+    disclose(feedback, verdict !== "untried");
+    disclose(trace, showMove);
+    if (showMove && traceText.textContent !== notes[position]) traceText.textContent = notes[position];
+    disclose(hintOutput, hintShown);
     hintButton?.setAttribute("aria-expanded", String(hintShown));
     currentStep.textContent = position;
-    checkButton.hidden = Boolean(submitted && selected === submitted);
-    accessible(checkButton, !selected);
+    accessible(checkButton, !selected || selected === submitted);
     transport.hidden = !canTrace;
-    prev.hidden = position === 0;
-    next.hidden = position === frames.length - 1;
+    accessible(prev, position === 0);
+    accessible(next, position === frames.length - 1);
     play.hidden = noMotion();
     reset.hidden = !position && !submitted && !hintShown;
     play.dataset.action = playing ? "pause" : "play";
     const playLabel = playing ? labels.pause : labels.play;
     play.setAttribute("aria-label", playLabel);
     play.title = playLabel;
-    result.hidden = !showMove && !hintShown && verdict === "untried";
     result.setAttribute("aria-live", playing ? "off" : "polite");
     if (focused?.closest("[data-any-controls]") && !focused.getClientRects().length) {
       const replacement = [next, prev, checkButton, hintButton, play, reset].find(control =>
@@ -142,15 +150,17 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
 
   function move(change) {
     if ((!guided && !submitted) || position + change < 0 || position + change >= frames.length) return false;
+    const previous = frames[position];
     if (submitted !== expected) help = "solution";
     position += change;
     render();
     motion?.cancel();
     motion = null;
     const frame = frames[position];
-    if (noMotion() || !visible || document.hidden || change < 0 || frame.active === undefined) return true;
-    const destination = cells[frame.active];
-    const source = frame.event === "copy" ? oldCells[frame.from] : cells[frame.from]?.element;
+    const index = change > 0 ? frame.active : frame.cells.findIndex((value, i) => value !== previous.cells[i]);
+    if (noMotion() || !visible || document.hidden || index === undefined || index < 0) return true;
+    const destination = cells[index];
+    const source = change < 0 ? undefined : frame.event === "copy" ? oldCells[frame.from] : cells[frame.from]?.element;
     const bounds = destination.value.getBoundingClientRect();
     const origin = source?.getBoundingClientRect();
     const x = origin ? origin.left + origin.width / 2 - (bounds.left + bounds.width / 2) : 0;
@@ -285,8 +295,8 @@ export function arrayLab(recipe) {
     ' <b id="array-length" dir="ltr"></b></span><span>' + html(labels.capacity) + ' <b id="array-capacity" dir="ltr"></b></span>' +
     '<span id="array-count" hidden><span id="array-count-label"></span> <b dir="ltr"></b></span>' +
     '</div>' +
-    '<div id="array-old" class="array-old" hidden><span>' + html(labels.earlier) + '</span>' +
-    '<ol id="array-old-board" class="array-old-board" dir="ltr">' + "<li></li>".repeat(oldCapacity) + '</ol></div>' +
+    '<div id="array-old" class="array-old" data-practice-disclosure inert><div><span>' + html(labels.earlier) + '</span>' +
+    '<ol id="array-old-board" class="array-old-board" dir="ltr">' + "<li></li>".repeat(oldCapacity) + '</ol></div></div>' +
     '<ol id="array-board" class="array-board" dir="ltr" aria-label="' + html(labels.array) + '">' + cells +
     '</ol><div id="array-empty" class="array-empty" hidden>' + html(labels.empty) + '</div>' + costChart + '</div>';
   const controls = choiceButtons +
@@ -300,9 +310,9 @@ export function arrayLab(recipe) {
     actionButton("array-next", labels.next, "next", { iconOnly: true }) +
     '<span id="array-step-text" class="array-step">' + html(labels.step) + ' <bdi dir="ltr"></bdi> ' + html(labels.outOf) +
     ' <bdi dir="ltr"></bdi></span>' + actionButton("array-reset", labels.reset, "reset", { iconOnly: true }) + '</div></div>';
-  const output = '<span class="array-feedback-copy"><strong id="array-feedback"></strong> ' +
-    '<span id="array-hint-text" class="array-hint-text" hidden></span> ' +
-    '<span id="array-trace" hidden><span id="array-trace-text"></span></span></span>';
+  const output = '<span id="array-feedback" data-practice-disclosure inert><span><strong class="array-feedback-copy"></strong></span></span>' +
+    '<span id="array-hint-text" data-practice-disclosure inert><span><span class="array-feedback-copy">' + html(hint) + '</span></span></span>' +
+    '<span id="array-trace" data-practice-disclosure inert><span><span class="array-feedback-copy" id="array-trace-text"></span></span></span>';
   const control = choiceId(model.answerKind, model.expected);
   const wrong = model.choices.find(token => token !== model.expected);
   const stageStep = number => {

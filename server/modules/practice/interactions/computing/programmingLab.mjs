@@ -3,7 +3,7 @@ import { actionIcon, html, svg } from "../../recipeVisuals.mjs";
 
 const labels = {
   en: {
-    check: "Check choice", predict: "Choose an option to make a prediction.",
+    check: "Check choice",
     right: "This meets the goal.", guided: "Try a value", transfer: "Make a prediction",
     x: "Input", actual: "Observed", predicted: "Predicted", residual: "Residual", fit: "Fit and residuals",
     arrivals: "Arrivals", served: "Served", waiting: "Waiting", tick: "Tick",
@@ -16,7 +16,7 @@ const labels = {
     "bit-mask": ["Bit mask", "Register value", "Compare the before and after rows. Only the requested bit should change."],
   },
   fa: {
-    check: "بررسی انتخاب", predict: "برای ثبت پیش‌بینی یک گزینه را انتخاب کن.",
+    check: "بررسی انتخاب",
     right: "این انتخاب به هدف می‌رسد.", guided: "یک مقدار را امتحان کن", transfer: "پیش‌بینی کن",
     x: "ورودی", actual: "مشاهده‌شده", predicted: "پیش‌بینی", residual: "باقی‌مانده", fit: "برازش و باقی‌مانده‌ها",
     arrivals: "ورودی", served: "انجام‌شده", waiting: "در صف", tick: "گام",
@@ -34,10 +34,10 @@ const hexadecimal = value => "0x" + value.toString(16).toUpperCase().padStart(2,
 const decimal = value => String(Math.round(value * 100) / 100);
 const valueText = (type, value) => type === "bit-mask" ? hexadecimal(value) : type === "responsive-grid" ? value + " px" : String(value);
 
-function readingsTable(headers, rows) {
-  return `<table class="programming-lab-table"><thead><tr>${headers.map(label => `<th scope="col">${html(label)}</th>`).join("")}</tr></thead>
+function readingsTable(headers, rows, visibleColumns = headers.length) {
+  return `<table class="programming-lab-table"><thead><tr>${headers.map((label, index) => `<th scope="col"${index >= visibleColumns ? " hidden" : ""}>${html(label)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(([head, ...data]) =>
-      `<tr><th scope="row"><bdi dir="ltr">${head}</bdi></th>${data.map(value => `<td><bdi dir="ltr">${value}</bdi></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      `<tr><th scope="row"><bdi dir="ltr">${head}</bdi></th>${data.map((value, index) => `<td${index + 1 >= visibleColumns ? " hidden" : ""}><bdi dir="ltr">${value}</bdi></td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
 function fitFigure(state, states, copy, observedOnly = false) {
@@ -66,15 +66,12 @@ function fitFigure(state, states, copy, observedOnly = false) {
     observedOnly ? [x, actual] : [x, actual, predicted, residual]));
 }
 
-function queueFigure(state, states, copy, arrivalsOnly = false) {
-  const measure = arrivalsOnly ? "arriving" : "waiting";
-  const scale = Math.max(...states.flatMap(({ ticks }) => ticks.map(row => row[measure])), 1);
-  const bars = `<p class="programming-lab-caption">${arrivalsOnly ? copy.arrivalsChart : copy.waitingChart}</p>
-    <div class="programming-lab-ticks" dir="ltr" aria-hidden="true">${state.ticks.map(row =>
-    `<div><div class="programming-lab-track"><span style="--programming-level:${100 * row[measure] / scale}%"></span></div><b>${row.tick}</b></div>`).join("")}</div>`;
-  const columns = arrivalsOnly ? [copy.tick, copy.arrivals] : [copy.tick, copy.arrivals, copy.served, copy.waiting];
-  return bars + readingsTable(columns, state.ticks.map(({ tick, arriving, served, waiting }) =>
-    arrivalsOnly ? [tick, arriving] : [tick, arriving, served, waiting]));
+function queueFigure(ticks, scale, copy) {
+  const bars = `<p class="programming-lab-caption">${html(copy.arrivalsChart)}</p>
+    <div class="programming-lab-ticks" dir="ltr" aria-hidden="true">${ticks.map(({ tick, arriving }) =>
+    `<div><div class="programming-lab-track"><span style="--programming-level:${arriving / scale}"></span></div><b>${tick}</b></div>`).join("")}</div>`;
+  return bars + readingsTable([copy.tick, copy.arrivals, copy.served, copy.waiting],
+    ticks.map(({ tick, arriving }) => [tick, arriving, "", ""]), 2);
 }
 
 function responsiveFigure(model, state, copy, codeOnly = false) {
@@ -109,29 +106,60 @@ function registerFigure(model, state, copy, registerOnly = false) {
     ${registerOnly ? "" : `<div><span>${copy.changed}</span><bdi dir="ltr">${changed.length ? changed.join(", ") : "–"}</bdi></div>`}</div>`;
 }
 
-function mountProgrammingLab({ states, mode, answers, question, retry, labels: copy }) {
+function mountProgrammingLab({ states, queue, mode, answers, question, retry, labels: copy }) {
   const get = id => document.getElementById(id);
   const preview = get("programming-lab-stage");
   const feedback = get("programming-lab-feedback");
+  const reading = get("programming-lab-reading");
+  const result = get("scene-result");
   const check = get("programming-lab-check");
   const buttons = states.map((_, index) => get("programming-lab-choice-" + index));
   const saved = window.any?.initialState;
   const valid = value => Number.isInteger(value) && value >= 0 && value < states.length;
   let selected = saved?.v === 1 && valid(saved.selected) ? saved.selected : -1;
   let checked = saved?.v === 1 && valid(saved.checked) ? saved.checked : -1;
+  const barMarks = queue && [...preview.querySelectorAll(".programming-lab-track span")];
+  const queueRows = queue && [...preview.querySelectorAll("tr")];
+  const caption = queue && preview.querySelector(".programming-lab-caption");
+  result.setAttribute("data-motion-managed", "");
+
+  function disclose(element, open) {
+    element.toggleAttribute("data-open", open);
+    element.toggleAttribute("inert", !open);
+  }
+
+  function renderQueue(visible) {
+    const ticks = queue.ticks[visible];
+    caption.textContent = ticks ? copy.waitingChart : copy.arrivalsChart;
+    preview.toggleAttribute("data-queue-backlog", Boolean(ticks));
+    for (const [index, original] of queue.ticks[0].entries()) {
+      const current = ticks?.[index];
+      barMarks[index].style.setProperty("--programming-level", (current?.waiting ?? original.arriving) / queue.scale);
+      queueRows[index + 1].cells[2].firstElementChild.textContent = current?.served ?? "";
+      queueRows[index + 1].cells[3].firstElementChild.textContent = current?.waiting ?? "";
+    }
+    for (const row of queueRows) for (const index of [2, 3]) row.cells[index].hidden = !ticks;
+  }
 
   function show() {
     const visible = mode === "guided" ? selected : checked;
     if (preview.dataset.position !== String(visible)) {
-      preview.replaceChildren(get("programming-lab-template-" + visible).content.cloneNode(true));
+      const update = () => {
+        if (queue) renderQueue(visible);
+        else preview.replaceChildren(get("programming-lab-template-" + visible).content.cloneNode(true));
+      };
+      if (preview.dataset.position !== undefined && window.any?.updateTable) window.any.updateTable(preview, update);
+      else update();
       preview.dataset.position = visible;
-      get("programming-lab-reading").textContent = states[visible]?.reading ?? "–";
+      reading.textContent = states[visible]?.reading ?? "–";
+      disclose(reading.closest("[data-practice-disclosure]"), visible >= 0);
     }
     buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(selected === index)));
     check.setAttribute("aria-disabled", String(selected === -1 || selected === checked));
     const judged = selected >= 0 && selected === checked;
     feedback.dataset.verdict = judged ? states[checked].correct ? "correct" : "incorrect" : "untried";
-    feedback.textContent = judged ? states[checked].correct ? copy.right : retry : selected === -1 ? copy.predict : "";
+    if (judged) feedback.textContent = states[checked].correct ? copy.right : retry;
+    disclose(feedback.closest("[data-practice-disclosure]"), judged);
   }
 
   const save = () => window.any?.saveState({ v: 1, selected, checked });
@@ -175,7 +203,9 @@ const style = `
   .programming-lab-ticks{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:var(--space-2);text-align:center;margin-block:var(--space-2)}
   .programming-lab-ticks b{font-size:var(--interaction-label-size);color:var(--interaction-muted)}
   .programming-lab-track{display:flex;align-items:end;block-size:5rem;background:var(--interaction-field);border-radius:var(--interaction-radius);overflow:hidden}
-  .programming-lab-track span{inline-size:100%;block-size:var(--programming-level);background:var(--canvas-blue)}
+  .programming-lab-track span{inline-size:100%;block-size:100%;background:var(--canvas-blue);transform-origin:center bottom;
+    transform:scaleY(var(--programming-level));transition:transform var(--disclosure-duration) var(--ease-out),background-color var(--press-duration) ease}
+  [data-queue-backlog] .programming-lab-track span{background:var(--canvas-teal)}
   .programming-lab-preview{inline-size:clamp(min(100%,9rem),var(--programming-width),100%);margin-inline:auto;
     background:var(--interaction-field);border:1px solid var(--interaction-outline);border-radius:var(--interaction-radius);padding:var(--space-2)}
   .programming-lab-grid{display:grid;grid-template-columns:repeat(var(--programming-columns),minmax(0,1fr));gap:var(--space-2);
@@ -185,13 +215,19 @@ const style = `
   pre.programming-lab-code{margin:var(--space-2) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--interaction-label-size)}
   .programming-lab-choice-group{display:flex;flex-wrap:wrap;gap:var(--space-2)}
   .programming-lab-choice-group button{min-block-size:var(--interaction-control-size);min-inline-size:var(--interaction-control-size)}
-  .programming-lab-result{display:flex;align-items:baseline;gap:var(--space-2);flex-wrap:wrap}
-  .programming-lab-result>[data-verdict=correct]{color:var(--success-ink)}
-  .programming-lab-result>[data-verdict=incorrect]{color:var(--notice-ink)}
-  .programming-lab-preview,.programming-lab-track span,.programming-lab-fit{animation:programming-lab-show var(--disclosure-duration) var(--ease-out)}
+  .recipe[data-scene-kind="programming-lab"] > [data-any-result] {display:block;min-block-size:0;
+    margin-block-start:calc(-1 * var(--scene-gap));padding:0;border:0;background:transparent}
+  .programming-lab-reading{display:flex;align-items:baseline;gap:var(--space-2);flex-wrap:wrap;margin-block-start:var(--space-2);
+    font-size:var(--interaction-label-size);color:var(--interaction-muted)}
+  .programming-lab-reading bdi{font-weight:var(--weight-control);color:var(--interaction-ink)}
+  .programming-lab-verdict{display:block;margin-block-start:var(--space-2);padding:var(--space-2) var(--space-3);
+    border-radius:var(--interaction-radius);font-size:var(--interaction-label-size);background:var(--interaction-surface)}
+  .programming-lab-verdict[data-verdict=correct]{background:var(--success-fill);color:var(--success-ink)}
+  .programming-lab-verdict[data-verdict=incorrect]{background:var(--notice-fill);color:var(--notice-ink)}
+  .programming-lab-preview,.programming-lab-fit{animation:programming-lab-show var(--disclosure-duration) var(--ease-out)}
   @keyframes programming-lab-show{from{opacity:.52}to{opacity:1}}
-  @media(prefers-reduced-motion:reduce){.programming-lab-preview,.programming-lab-track span,.programming-lab-fit{animation:none}}
-  html[data-practice-motion=reduced] :is(.programming-lab-preview,.programming-lab-track span,.programming-lab-fit){animation:none}
+  @media(prefers-reduced-motion:reduce){.programming-lab-preview,.programming-lab-fit{animation:none}}
+  html[data-practice-motion=reduced] :is(.programming-lab-preview,.programming-lab-fit){animation:none}
 `;
 
 export function programmingLab(recipe) {
@@ -203,10 +239,11 @@ export function programmingLab(recipe) {
   const states = result.states.map(({ value, reading, correct }) => ({
     choice: valueText(model.type, value), reading: model.type === "bit-mask" ? hexadecimal(reading) : decimal(reading), correct,
   }));
+  const queue = result.type === "service-queue" ? { ticks: result.states.map(state => state.ticks),
+    scale: Math.max(1, ...result.states.flatMap(state => state.ticks.flatMap(row => [row.arriving, row.waiting]))) } : undefined;
   const render = result.type === "linear-fit" ? (state, initial) => fitFigure(state, result.states, copy, initial) :
-    result.type === "service-queue" ? (state, initial) => queueFigure(state, result.states, copy, initial) :
-      result.type === "responsive-grid" ? (state, initial) => responsiveFigure(model, state, copy, initial) :
-        (state, initial) => registerFigure(model, state, copy, initial);
+    result.type === "responsive-grid" ? (state, initial) => responsiveFigure(model, state, copy, initial) :
+      (state, initial) => registerFigure(model, state, copy, initial);
   const correct = states.findIndex(state => state.correct);
   const wrong = states.findIndex(state => !state.correct && state.reading !== states[correct].reading);
   const answer = (index, previous) => ({ action: "click", control: baseId + "choice-" + index, verify: [
@@ -220,16 +257,17 @@ export function programmingLab(recipe) {
   ] });
   return {
     figure: `<figcaption class="programming-lab-question" dir="auto">${html(question)}</figcaption>
-      <div id="${baseId}stage" data-any-object></div>
-      <template id="${baseId}template--1">${render(result.states[0], true)}</template>
-      ${result.states.map((state, index) => `<template id="${baseId}template-${index}">${render(state, false)}</template>`).join("")}`,
+      <div id="${baseId}stage" data-any-object>${queue ? queueFigure(queue.ticks[0], queue.scale, copy) : ""}</div>
+      ${queue ? "" : `<template id="${baseId}template--1">${render(result.states[0], true)}</template>
+      ${result.states.map((state, index) => `<template id="${baseId}template-${index}">${render(state, false)}</template>`).join("")}`}`,
     controls: `<div class="programming-lab-choice-group" role="group" aria-label="${html(choiceLabel + " · " + copy[mode])}">
       ${states.map(({ choice }, index) => `<button id="${baseId}choice-${index}" type="button" aria-pressed="false" dir="ltr">${choice}</button>`).join("")}</div>
       <button id="${baseId}check" class="scene-action" type="button" data-any-primary data-practice-check data-scene-local-check>
         ${actionIcon("check")}<span>${html(copy.check)}</span></button>`,
-    result: `<div class="programming-lab-result"><span>${html(readingLabel)}</span><bdi id="${baseId}reading" dir="ltr"></bdi>
-      <strong id="${baseId}feedback"></strong></div>`,
-    mount: mountProgrammingLab, data: { states, mode, question, retry, labels: copy, answers: states.filter(state => state.correct).map(state => state.choice) },
+    result: `<div data-practice-disclosure inert><div><div class="programming-lab-reading"><span>${html(readingLabel)}</span>
+      <bdi id="${baseId}reading" dir="ltr"></bdi></div></div></div>
+      <div data-practice-disclosure inert><div><strong class="programming-lab-verdict" id="${baseId}feedback"></strong></div></div>`,
+    mount: mountProgrammingLab, data: { states, queue, mode, question, retry, labels: copy, answers: states.filter(state => state.correct).map(state => state.choice) },
     style, steps: [answer(wrong, -1), confirm(wrong, "incorrect"), answer(correct, wrong), confirm(correct, "correct")],
   };
 }

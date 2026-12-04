@@ -29,12 +29,30 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { courses: [course], view, voice: false } }));
   await page.route("**/api/course/narration-course*", route => route.fulfill({ json: view }));
   await page.route("**/api/voice/settings", route => route.fulfill({ json: {
-    transcription: { provider: "off" }, playback: { provider: "http", format: "json", endpoint: "http://127.0.0.1:8000/speech" },
+    playbackSpeed: 1.08, playbackTone: "soft", transcription: { provider: "off" },
+    playback: { provider: "http", format: "json", endpoint: "http://127.0.0.1:8000/speech" },
   } }));
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.startsWith("blob:")) document.documentElement.dataset.lastPlaybackSpeed = String(this.playbackRate);
+      return play.call(this);
+    };
+    const connect = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (element) {
+      document.documentElement.dataset.lastPlaybackTone = "soft";
+      return connect.call(this, element);
+    };
+    window.speechSynthesis.speak = utterance => {
+      document.documentElement.dataset.browserDelivery = `${utterance.rate.toFixed(2)},${utterance.pitch.toFixed(2)}`;
+      setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent("end", { utterance })), 0);
+    };
+  });
   const played: { text: string; language: string }[] = [];
+  let serviceAvailable = true;
   await page.route("**/api/speak", route => {
     played.push(route.request().postDataJSON());
-    return route.fulfill(audioResponse());
+    return route.fulfill(serviceAvailable ? audioResponse() : { status: 502 });
   });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/?course=" + id);
@@ -43,6 +61,8 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   expect(await section.innerText()).not.toContain("The hexadecimal value");
   await section.getByRole("button", { name: "Read this paragraph" }).first().press("Enter");
   await expect.poll(() => played[0]).toEqual({ text: "At ninety-fifth percentile, expect 2.5 milliseconds.", language: "en-US" });
+  await expect(page.locator("html")).toHaveAttribute("data-last-playback-speed", "1.08");
+  await expect(page.locator("html")).toHaveAttribute("data-last-playback-tone", "soft");
   await expect(section.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
   await section.getByRole("button", { name: "Read this paragraph" }).last().click();
   await expect.poll(() => played[1]).toEqual({ text: "The hexadecimal value is two F.", language: "en-GB" });
@@ -55,6 +75,11 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
   await tutor.getByRole("button", { name: "Read reply aloud" }).click();
   await expect.poll(() => played[5]).toEqual({ text: "The A P I accepts C plus plus.", language: "en-US" });
+  await expect(tutor.getByRole("button", { name: "Read reply aloud" })).toBeVisible();
+  serviceAvailable = false;
+  await tutor.getByRole("button", { name: "Read reply aloud" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-browser-delivery", "1.08,0.93");
+  await expect(tutor.getByRole("button", { name: "Read reply aloud" })).toBeVisible();
 });
 
 test("reads a Persian paragraph with an accessible control in a narrow RTL lesson", async ({ page }) => {

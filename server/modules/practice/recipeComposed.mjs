@@ -526,7 +526,7 @@ export function composedScene(recipe) {
       '<div' + (Array.isArray(value) && value[0] === "read" && guides.has(value[1]) ? ' class="composition-reading--measure"' : '') +
       '><dt>' + html(label) + '</dt><dd><strong id="composition-reading-' + i + '"></strong>' +
       (unit ? ' <span>' + html(unit) + '</span>' : "") + '</dd></div>').join("") +
-      '</dl><p id="composition-feedback" hidden></p>',
+      '</dl><div data-practice-disclosure inert><div><p id="composition-feedback"></p></div></div>',
     style: compositionStyle, steps, mount: mountComposition,
     libraries: ["composed", ...(view === "3d" ? ["three"] : []), ...(backdrop ? ["art"] : [])],
     data: { ...compiled, controls, view, extent, grid, backdrop, playback, lang: recipe.lang, prompt: recipe.prompt },
@@ -671,6 +671,6 @@ const compositionStyle = `
 .recipe .composition-readings dd strong { white-space:nowrap }
 .recipe #composition-feedback { margin:var(--space-3) 0 0; font-size:.85rem; border-radius:var(--radius-control);
   padding:var(--space-2) var(--space-3) }
-.recipe [data-tone=success] > #composition-feedback { background:var(--success-fill); color:var(--success-ink) }
-.recipe [data-tone=hint] > #composition-feedback { background:var(--notice-fill); color:var(--notice-ink) }
+.recipe #composition-feedback[data-tone=success],.recipe [data-tone=success] > #composition-feedback { background:var(--success-fill); color:var(--success-ink) }
+.recipe #composition-feedback[data-tone=hint],.recipe [data-tone=hint] > #composition-feedback { background:var(--notice-fill); color:var(--notice-ink) }
 `;

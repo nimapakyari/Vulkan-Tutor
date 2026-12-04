@@ -1,6 +1,7 @@
 import { clickActivity } from "./activity-pointer";
 import { expect, test, type Page } from "@playwright/test";
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
+import { programmingLabFixtures } from "../../server/modules/subjects/programming/labFixtures.mjs";
 
 async function lesson(page: Page, body: string, activities: ReturnType<typeof compileSceneRecipe>[] = []) {
   const id = "teaching-quality-fixture";
@@ -13,6 +14,52 @@ async function lesson(page: Page, body: string, activities: ReturnType<typeof co
   await page.route("**/api/attempt", (route) => route.fulfill({ json: { memory: view.memory } }));
   await page.goto("/?course=" + id);
 }
+
+test("keeps empty check feedback collapsed and animates a real queue update and array hint", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const queue = compileSceneRecipe(programmingLabFixtures("en")[1]);
+  const read = compileSceneRecipe({ v: 1, kind: "array-lab", lang: "en", title: "Read a cell", mode: "guided",
+    topic: "read", values: [4, 8, 2], index: 1 });
+  await lesson(page, "Inspect the queue.\n\n<!-- any:practice 1 -->\n\nTrace an array read.\n\n<!-- any:practice 2 -->", [queue, read]);
+
+  const queueFrame = page.frameLocator('iframe[title="Drain a request queue"]');
+  const result = queueFrame.locator("#scene-result");
+  const firstBar = queueFrame.locator(".programming-lab-track span").first();
+  await expect(firstBar).toBeVisible();
+  await expect.poll(() => result.evaluate(output => output.getBoundingClientRect().height)).toBe(0);
+  await firstBar.evaluate(mark => {
+    mark.setAttribute("data-witness", "same-mark");
+    mark.addEventListener("transitionrun", event => {
+      if ((event as TransitionEvent).propertyName === "transform") mark.setAttribute("data-animated", "true");
+    });
+  });
+  await queueFrame.getByRole("button", { name: "1", exact: true }).click();
+  await expect(firstBar).toHaveAttribute("data-witness", "same-mark");
+  await expect(firstBar).toHaveAttribute("data-animated", "true");
+  await queueFrame.getByRole("button", { name: "Check choice" }).click();
+  await expect(queueFrame.getByText(/Check the last tick/)).toBeVisible();
+  await queueFrame.getByRole("button", { name: "2", exact: true }).click();
+  await expect(queueFrame.getByText(/Check the last tick/)).toBeHidden();
+
+  await page.getByRole("heading", { name: "Read a cell" }).scrollIntoViewIfNeeded();
+  const arrayFrame = page.frameLocator('iframe[title="Read a cell"]');
+  const hint = arrayFrame.getByRole("button", { name: "Hint", exact: true });
+  await hint.hover();
+  await expect(arrayFrame.getByRole("tooltip")).toHaveText("Hint");
+  const disclosure = arrayFrame.locator("#array-hint-text");
+  await disclosure.evaluate(panel => panel.addEventListener("transitionrun", event => {
+    if (event.target === panel && (event as TransitionEvent).propertyName === "grid-template-rows") {
+      panel.setAttribute(panel.hasAttribute("data-open") ? "data-opened-with-motion" : "data-closed-with-motion", "");
+    }
+  }));
+  await hint.click();
+  await expect(disclosure).toHaveAttribute("data-opened-with-motion", "");
+  await expect(disclosure.getByText(/Find the index label/)).toBeVisible();
+  await hint.click();
+  await expect(disclosure).toHaveAttribute("data-closed-with-motion", "");
+  await expect(disclosure.getByText(/Find the index label/)).toBeHidden();
+  await expect.poll(() => disclosure.evaluate(panel => panel.getBoundingClientRect().height)).toBe(0);
+});
 
 test("pauses a moving model in place, resumes, and replays twice", async ({ page }) => {
   const activity = compileSceneRecipe({ v: 1, lang: "en", kind: "motion-lab", title: "Follow a joint",

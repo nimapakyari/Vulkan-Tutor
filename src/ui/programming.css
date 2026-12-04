@@ -7,25 +7,36 @@
   max-inline-size: none;
   margin: 0;
 }
-.programming-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.programming-tabs { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3); border-block-end:1px solid var(--soft-line); }
 .programming-tabs button {
+  position:relative;
   min-block-size: var(--interaction-control-size);
   max-inline-size: 100%;
   padding: var(--space-1) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--interaction-radius);
+  border:0;
+  border-radius:var(--radius-small) var(--radius-small) 0 0;
   background: transparent;
   color: var(--interaction-muted);
   font-size: var(--interaction-label-size);
   font-weight: 750;
+  transition:color var(--press-duration) ease, background-color var(--press-duration) ease;
 }
-.programming-tabs button[aria-selected="true"] {
-  border-color: var(--interaction-outline);
-  background: var(--interaction-selection);
-  color: var(--interaction-accent);
+.programming-tabs button::after {
+  content:""; position:absolute; inset-inline:var(--space-2); inset-block-end:0; block-size:2px;
+  border-radius:var(--radius-chip); background:var(--interaction-accent); opacity:0; transform:scaleX(.82);
+  transition:transform var(--disclosure-duration) var(--ease-out), opacity var(--press-duration) ease;
 }
-.programming-tabs button:hover { background: var(--interaction-selection); }
+.programming-tabs button[aria-selected="true"] { color:var(--interaction-accent); }
+.programming-tabs button[aria-selected="true"]::after { opacity:1; transform:none; }
+@media (hover:hover) and (pointer:fine) {
+  .programming-tabs button:hover { background:var(--interaction-selection); }
+}
 .programming-tabs button:focus-visible { outline-offset: -2px; }
+.programming-panels[data-switching] { overflow:clip; }
+.programming-tabs[data-motion=off] button,.programming-tabs[data-motion=off] button::after { transition:none; }
+@media (prefers-reduced-motion:reduce) {
+  .programming-tabs button,.programming-tabs button::after { transition:none; }
+}
 
 .programming-assessment-action { display: inline-flex; align-items: center; gap: .55rem; min-block-size: var(--interaction-control-size); margin-block: .2rem; }
 

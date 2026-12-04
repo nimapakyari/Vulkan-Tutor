@@ -1,13 +1,17 @@
-export function installIconTooltips({ showOnHover = true } = {}) {
+export function installIconTooltips({ showOnHover = true, hoverDelay = 0 } = {}) {
   const hint = document.createElement("div");
   hint.className = "icon-tooltip";
   hint.setAttribute("popover", "manual");
   hint.setAttribute("role", "tooltip");
   let active: HTMLElement | null = null;
+  let pending: HTMLElement | null = null;
+  let timer: ReturnType<typeof setTimeout>;
   let nativeTitle: string | null = null;
   let addedLabel = false;
 
   function close() {
+    clearTimeout(timer);
+    pending = null;
     if (active && nativeTitle !== null) active.setAttribute("title", nativeTitle);
     if (addedLabel) active?.removeAttribute("aria-label");
     addedLabel = false;
@@ -16,12 +20,16 @@ export function installIconTooltips({ showOnHover = true } = {}) {
     if (hint.isConnected) { hint.hidePopover(); hint.remove(); }
   }
 
-  function show(target: EventTarget | null) {
+  function iconControl(target: EventTarget | null) {
     const control = target instanceof Element ?
       target.closest<HTMLElement>("button[aria-label],button[title],a[aria-label],[role=button][aria-label]") : null;
+    return control && (control.dataset.tooltip || !control.textContent?.trim()) ? control : null;
+  }
+
+  function show(control: HTMLElement | null) {
     if (control === active) return;
     close();
-    if (!control || (!control.dataset.tooltip && control.textContent?.trim())) return;
+    if (!control) return;
     const label = control.dataset.tooltip || control.title || control.getAttribute("aria-label");
     if (!label || typeof hint.showPopover !== "function") return;
     nativeTitle = control.getAttribute("title");
@@ -36,17 +44,26 @@ export function installIconTooltips({ showOnHover = true } = {}) {
     const size = hint.getBoundingClientRect();
     const gap = Number.parseFloat(getComputedStyle(hint).getPropertyValue("--tooltip-gap")) || 6;
     hint.style.left = Math.max(gap, Math.min(innerWidth - size.width - gap, box.left + (box.width - size.width) / 2)) + "px";
-    hint.style.top = (box.top > size.height + gap * 2 ? box.top - size.height - gap : box.bottom + gap) + "px";
+    const top = box.top > size.height + gap * 2 ? box.top - size.height - gap : box.bottom + gap;
+    hint.style.top = Math.max(gap, Math.min(innerHeight - size.height - gap, top)) + "px";
   }
 
   function leave(event: PointerEvent) {
-    if (active && !(event.relatedTarget instanceof Node && active.contains(event.relatedTarget))) close();
+    const control = pending ?? active;
+    if (control && !(event.relatedTarget instanceof Node && control.contains(event.relatedTarget))) close();
   }
   function pointer(event: PointerEvent) {
-    if (showOnHover && event.pointerType !== "touch") show(event.target);
+    if (!showOnHover || event.pointerType === "touch") return;
+    const control = iconControl(event.target);
+    if (!hoverDelay) { show(control); return; }
+    if (control === active || control === pending) return;
+    close();
+    if (!control) return;
+    pending = control;
+    timer = setTimeout(() => { if (control.matches(":hover")) show(control); }, hoverDelay);
   }
   function focus(event: FocusEvent) {
-    if (event.target instanceof Element && event.target.matches(":focus-visible")) show(event.target);
+    if (event.target instanceof Element && event.target.matches(":focus-visible")) show(iconControl(event.target));
   }
   function escape(event: KeyboardEvent) {
     if (event.key === "Escape") close();

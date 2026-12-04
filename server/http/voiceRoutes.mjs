@@ -106,6 +106,9 @@ export function createVoiceRoutes(directory) {
         const { text, language } = await readBody(request);
         const locale = voiceLanguageSchema.parse(language);
         if (typeof text !== "string" || !text.trim() || text.length > 1800) throw new InputError("Enter text up to 1,800 characters.");
+        if (playback.provider === "http" && playback.englishOnly && languageBase(locale) !== "en") {
+          throw new InputError("The configured voice service is used for English only.");
+        }
         const audio = playback.provider === "http" ? await remoteAudio(playback, text, locale, signal) :
           playback.provider === "automatic" && hasLocalVoice && languageBase(locale) === "en" ?
             { type: "audio/mp4", bytes: await speech(text, locale) } : null;

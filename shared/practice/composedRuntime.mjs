@@ -15,6 +15,7 @@ export function mount(scene) {
   const tray = get("composition-canvas");
   const root = surface.closest(".composition-stage");
   const feedback = get("composition-feedback");
+  const feedbackPanel = feedback.closest("[data-practice-disclosure]");
   const pad = controls.find(control => control.type === "pad");
   const targets = new Map(controls.filter(control => control.type === "choice").flatMap(control =>
     control.options.flatMap((option, index) => option.target ? [[choiceTargetKey(option.target), { control, index }]] : [])));
@@ -44,14 +45,25 @@ export function mount(scene) {
   labelResize?.observe(surface);
   const round = (value, precision) => (Math.abs(value) < .5 * 10 ** -precision ? 0 : value).toFixed(precision);
   const hideFeedback = () => {
-    feedback.hidden = true;
-    feedback.textContent = "";
-    get("scene-result").removeAttribute("data-tone");
+    if (feedbackPanel) {
+      feedbackPanel.removeAttribute("data-open");
+      feedbackPanel.inert = true;
+    } else {
+      feedback.hidden = true;
+      feedback.textContent = "";
+      get("scene-result").removeAttribute("data-tone");
+    }
   };
   function message(text, success = false) {
     feedback.textContent = text;
-    feedback.hidden = false;
-    get("scene-result").dataset.tone = success ? "success" : "hint";
+    if (feedbackPanel) {
+      feedback.dataset.tone = success ? "success" : "hint";
+      feedbackPanel.setAttribute("data-open", "");
+      feedbackPanel.inert = false;
+    } else {
+      feedback.hidden = false;
+      get("scene-result").dataset.tone = success ? "success" : "hint";
+    }
   }
 
   function useFallback() {

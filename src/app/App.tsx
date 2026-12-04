@@ -479,7 +479,7 @@ export function App() {
         onEnglishSave={englishNotebook ? saveEnglish : undefined}
         onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} />);
   const lessonPractice = arrayWorkshop && practice ?
-    [<ProgrammingWorkshop key="array-workshop" language={teachingLanguage} activities={practice} />] : practice;
+    [<ProgrammingWorkshop key="array-workshop" language={teachingLanguage} activities={practice} motion={preferences.motion} />] : practice;
   return <OutputMuted.Provider value={!sound.enabled}><NarrationPlayer value={voice}><div className="app-shell" ref={glass.shell} data-page={page}
     data-language-workspace={focusedEnglish && work.studying ? studyLanguage : undefined}
     data-english-focus={focusedLesson ? "" : undefined} data-tutor-open={chatOpen || undefined}>

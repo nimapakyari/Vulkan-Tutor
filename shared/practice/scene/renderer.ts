@@ -730,7 +730,16 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const goalResult = element("p", "vk-scene-goal-result");
   goalResult.id = "scene-goal-result";
   goalResult.setAttribute("role", "status");
-  goalResult.hidden = true;
+  const goalDisclosure = element("div", "vk-scene-goal-disclosure");
+  const goalClip = element("div");
+  goalClip.append(goalResult);
+  goalDisclosure.append(goalClip);
+  goalDisclosure.setAttribute("data-practice-disclosure", "");
+  const showGoal = (open: boolean) => {
+    goalDisclosure.toggleAttribute("data-open", open);
+    goalDisclosure.inert = !open;
+  };
+  showGoal(false);
   if (spec.goal) {
     const goalSpec = spec.goal;
     const goal = element("div", "vk-scene-goal");
@@ -739,11 +748,11 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       pause();
       const met = engine.goalMet();
       goalResult.dataset.success = String(met);
-      goalResult.hidden = false;
       goalResult.textContent = met ? goalSpec.success : goalSpec.hint;
+      showGoal(true);
     });
     check.dataset.sceneLocalCheck = "";
-    goal.append(prompt, check, goalResult);
+    goal.append(prompt, check, goalDisclosure);
     footer.append(goal);
   }
   const credits = spec.assets.flatMap(asset => asset.credit || []);
@@ -908,7 +917,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       atMarkedMoment = false;
     }
     activeEndpoint = null;
-    if (action.type === "reset") goalResult.hidden = true;
+    if (action.type === "reset") showGoal(false);
     showRendererStatus();
     const changed = engine.dispatch(action);
     if (!changed) refresh(engine.getState());
@@ -1060,7 +1069,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   for (const plot of companionPlots) bindPointers(plot.viewport, () => plot.surface);
 
   const unsubscribe = engine.subscribe(snapshot => {
-    goalResult.hidden = true;
+    showGoal(false);
     refresh(snapshot);
     requestRender();
     options.onState?.(snapshot);

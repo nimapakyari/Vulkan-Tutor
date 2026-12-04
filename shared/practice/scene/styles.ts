@@ -250,6 +250,8 @@ export const sceneStyles = `
 .vk-scene .vk-scene-details { padding-inline-start: .65rem; border-inline-start: 2px solid var(--scene-edge); }
 .vk-scene .vk-scene-details strong { display: block; color: var(--scene-ink); font-weight: 750; }
 .vk-scene .vk-scene-goal-result { width: 100%; }
+.vk-scene .vk-scene-goal-disclosure { flex-basis:100%; min-inline-size:0; margin-block-start:-8px; }
+.vk-scene .vk-scene-goal-disclosure .vk-scene-goal-result { margin-block-start:var(--space-2,8px); }
 .vk-scene .vk-scene-goal-result[data-success="true"] { color: var(--success-ink, #17634e); }
 .vk-scene .vk-scene-credit { font-size: .76em; }
 .vk-scene .vk-scene-error { margin: 0; font-size: .8em; color: var(--scene-danger); }

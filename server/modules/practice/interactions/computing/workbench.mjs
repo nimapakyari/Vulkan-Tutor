@@ -228,21 +228,25 @@ function mountTrace(data, mount) {
       });
     }
     if (matrix && chartFrame !== frame) {
-      matrix.hidden = !current.matrix;
-      matrix.replaceChildren();
-      if (current.matrix) {
+      const disclosure = matrix.closest("[data-practice-disclosure]");
+      disclosure.toggleAttribute("data-open", Boolean(current.matrix));
+      disclosure.toggleAttribute("inert", !current.matrix);
+      const renderTable = () => {
         const table = document.createElement("table");
         table.dir = "ltr";
         const caption = table.createCaption();
         caption.textContent = current.matrix.label;
         caption.dir = "auto";
         const body = table.createTBody();
-        for (const row of current.matrix.rows) {
+        for (const [index, row] of current.matrix.rows.entries()) {
           const element = body.insertRow();
+          element.dataset.motionKey = String(index);
           row.forEach(value => { element.insertCell().textContent = value; });
         }
-        matrix.append(table);
-      }
+        matrix.replaceChildren(table);
+      };
+      if (current.matrix && chartFrame >= 0 && window.any?.updateTable) window.any.updateTable(matrix, renderTable);
+      else if (current.matrix) renderTable();
     }
     chartFrame = frame;
     current.values.forEach((value, i) => {
@@ -410,7 +414,7 @@ function traceFigure(model, labels) {
   return `<div id="workbench-view" data-any-object class="workbench-trace">
     <strong id="workbench-frame"></strong><dl>${model.fields.map((field, i) => `<div><dt>${html(field)}</dt><dd id="workbench-value-${i}" dir="auto"></dd></div>`).join("")}</dl>
     <p id="workbench-note" dir="auto"></p>
-    ${model.frames.some(frame => frame.matrix) ? '<div id="workbench-trace-grid" class="workbench-grids workbench-trace-grid"></div>' : ""}
+    ${model.frames.some(frame => frame.matrix) ? '<div data-practice-disclosure inert><div><div id="workbench-trace-grid" class="workbench-grids workbench-trace-grid"></div></div></div>' : ""}
     ${chart}
     ${model.frames.some(frame => frame.series) ? `<ul id="workbench-trace-series" class="workbench-series" aria-label="${html(labels.evidence)}" hidden></ul>` : ""}
   </div><span id="workbench-progress" aria-label="${html(labels.progress)}"></span>`;

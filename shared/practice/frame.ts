@@ -10,6 +10,7 @@ import { sceneAppearance } from "./sceneAppearance.ts";
 import { installFrameAudio } from "./frameAudio.ts";
 import { installStepChoices } from "./stepChoices.ts";
 import { installFeedbackMotion } from "./feedbackMotion.ts";
+import { installEmptyFeedback, installTableMotion, interactionMotionStyle } from "./interactionMotion.ts";
 
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; " +
@@ -57,6 +58,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',
     'const motionQuery=matchMedia("(prefers-reduced-motion: reduce)");const activityMotion=Object.freeze({get matches(){return motionQuery.matches||document.documentElement.dataset.practiceMotion==="reduced"},addEventListener:motionQuery.addEventListener.bind(motionQuery),removeEventListener:motionQuery.removeEventListener.bind(motionQuery)});',
+    'const updateTable=(' + installTableMotion.toString() + ')(activityMotion);',
     // Transfer the private port before any activity code can run.
     'const {port1,port2}=new MessageChannel();const post=port1.postMessage.bind(port1);',
     'parent.postMessage({app:"any-practice",token:' + JSON.stringify(token) + '},"*",[port2]);',
@@ -73,14 +75,15 @@ export function practiceDocument(source: string, token: string, initialState: un
     'function coach(data){if(!reviewActivation)return Promise.reject(new Error("Choose Review my answer to request feedback."));reviewActivation=false;return request("coach",data,95000,"Feedback took too long. Try again.").then(result=>{if(typeof result?.feedback==="string"&&result.feedback.trim())lastSuccessfulReview=now();return result})}',
     'function lessonMedia(){return request("lesson-media",null,9000,"This clip couldn’t load.")}',
     writingFeedback ? '(' + installWritingFeedback.toString() + ')(coach,' + maxCoachingAnswer + ',' + actionLabel + ',' + inlineReview + ',complete);' : "",
-    '(' + installIconTooltips.toString() + ')({showOnHover:false});',
+    '(' + installIconTooltips.toString() + ')({hoverDelay:260});',
     '(' + installReviewControls.toString() + ')(' + actionLabel + ');',
     'const noteFeedback=' + (motion ? '(' + installFeedbackMotion.toString() + ')()' : 'undefined') + ';',
+    '(' + installEmptyFeedback.toString() + ')();',
     'port1.onmessage=({data:m})=>{if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',
-    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
+    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,updateTable,markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
     'addEventListener("error", event=>{if(event.message)send("error",String(event.message).slice(0,280))});',
     'addEventListener("unhandledrejection", event=>send("error",String(event.reason).slice(0,280)));',
     'document.addEventListener("click",event=>{if(event.target.closest?.("a[href]"))event.preventDefault()},true);',
@@ -96,6 +99,6 @@ export function practiceDocument(source: string, token: string, initialState: un
     ...(adaptStepChoices ? ['(' + installStepChoices.toString() + ')();'] : []),
     ...enhancements.map((script) => '(' + script + ')();'), '</script>',
     ...libraries.map((bundle) => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>'),
-    '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, '</style></body></html>',
+    '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, interactionMotionStyle, '</style></body></html>',
   ].join("\n");
 }

@@ -196,6 +196,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   const progress = get("canvas-step-position");
   const routeList = get("canvas-route-list");
   const feedback = get("canvas-feedback");
+  feedback?.closest("output").setAttribute("data-motion-managed", "");
   const linkEditor = get("canvas-link-editor");
   const linkChoice = get("canvas-link-choice");
   const deleteLink = get("canvas-delete-link");
@@ -378,9 +379,9 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
 
   function clearFeedback() {
     if (!feedback) return;
-    feedback.textContent = "";
-    feedback.hidden = true;
-    feedback.closest("output").removeAttribute("data-tone");
+    const panel = feedback.closest("[data-practice-disclosure]");
+    panel.removeAttribute("data-open");
+    panel.inert = true;
   }
 
   const createPath = (name) => {
@@ -914,8 +915,10 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   get("canvas-check")?.addEventListener("click", () => {
     const success = checkGoal(goal.rules, current, connections, quantity);
     feedback.textContent = success ? goal.success : goal.hint;
-    feedback.hidden = false;
-    feedback.closest("output").dataset.tone = success ? "success" : "hint";
+    feedback.dataset.tone = success ? "success" : "hint";
+    const panel = feedback.closest("[data-practice-disclosure]");
+    panel.setAttribute("data-open", "");
+    panel.inert = false;
     const pieces = current.map(([label, shape, x, y]) => label + " [" + names[shape] + "] (" + x + ", " + y + ")").join(" · ");
     const paths = connections.map(([a, b]) => current[a][0] + " → " + current[b][0]).join(" · ");
     window.any?.answer({ question: task, answer: [result.textContent, pieces, paths].filter(Boolean).join(" · ").slice(0, 500),
@@ -1136,7 +1139,7 @@ export function canvasScene(recipe) {
         <div id="canvas-nodes"></div></div><div class="canvas-board-ui" dir="${lang === "fa" ? "rtl" : "ltr"}">${addControl}${selectedControl}</div></div>${fieldPlot ? gravityChart(fieldPlot, labels) + "</div>" : ""}
         ${hasRoutes ? `<div class="canvas-route-text" role="group" aria-label="${html(labels.routeNames)}"><span id="canvas-route-list"></span></div>` : ""}${icons}`,
     controls: playback + exercise,
-    result: '<strong id="canvas-reading"></strong>' + (goal ? '<p id="canvas-feedback" hidden></p>' : ""),
+    result: '<strong id="canvas-reading"></strong>' + (goal ? '<div data-practice-disclosure inert><div><p id="canvas-feedback"></p></div></div>' : ""),
     steps: testSteps,
     mount: mountCanvas, helper: canvasGoalReady, data: { mode, nodes, links: links.map(([from, to, kind]) =>
       [from, to, kind ?? (mode === "flow" ? "flow" : "line")]), palette, labels, names, fieldPlot, edit: capabilities, goal, task, steps, legacyFlow, explicitLinks },
@@ -1319,15 +1322,20 @@ const canvasStyle = `
   @media(pointer:coarse) {
     .recipe .canvas-object-tools .canvas-icon-button { min-inline-size:38px; min-block-size:36px; }
   }
-  .recipe #canvas-feedback { margin:var(--space-1) 0 0; font-size:.85rem; }
+  .recipe #canvas-feedback { margin:var(--space-2) 0 0; font-size:.85rem; padding:var(--space-2) var(--space-3);
+    border-radius:var(--interaction-radius); }
+  .recipe #canvas-feedback[data-tone=success] { background:var(--success-fill); color:var(--success-ink); }
+  .recipe #canvas-feedback[data-tone=hint] { background:var(--notice-fill); color:var(--notice-ink); }
   .recipe #canvas-hint:empty,.recipe #canvas-reading:empty { display:none; }
   .recipe .canvas-actions { margin-inline-start:auto; }
   .recipe .canvas-icon-button { display:grid; place-items:center; width:44px; border:1px solid var(--soft-line); background:var(--paper); color:var(--primary-hover); padding:0; }
   .recipe .canvas-icon-button:hover:enabled { background:var(--disabled-fill); border-color:var(--brand-mist); }
   .recipe #canvas-packets[aria-pressed="true"] .canvas-play,.recipe #canvas-packets[aria-pressed="false"] .canvas-pause { display:none; }
   .recipe #canvas-packets[hidden] { display:none; }
-  html .recipe[data-scene-kind="canvas"] > output { min-block-size:2.25rem; background:transparent; border:0; padding:.35rem .15rem; }
-  html .recipe[data-scene-kind="canvas"] > output:not(:has(#canvas-reading:not(:empty),#canvas-feedback:not([hidden]))) { display:none; }
+  html .recipe[data-scene-kind="canvas"] > output {
+    display:block; min-block-size:0; margin-block-start:calc(-1 * var(--scene-gap)); background:transparent; border:0; padding:0;
+  }
+  .recipe #canvas-reading:not(:empty) { display:block; margin-block-start:var(--space-2); }
   @media (max-width:500px) {
     .recipe #canvas-board:is([data-mode="flow"],[data-mode="layout"]) { aspect-ratio:4/3; }
     .recipe #canvas-board[data-mode="arrange"] { aspect-ratio:4/3; }

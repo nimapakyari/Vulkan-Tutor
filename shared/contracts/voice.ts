@@ -1,11 +1,15 @@
 import { z } from "zod";
 
 export const voiceLanguageSchema = z.string().regex(/^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$/).default("en-US");
+export const playbackSpeedRange = { min: 0.65, default: 1, max: 1.5 } as const;
+export const voiceTones = ["natural", "soft"] as const;
+export type VoiceTone = typeof voiceTones[number];
+export const isLoopbackVoiceHost = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 const endpoint = z.string().trim().max(512).refine((value) => {
   try {
     const url = new URL(value);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    const loopback = isLoopbackVoiceHost(url.hostname);
     return !url.username && !url.password && !url.hash &&
       (url.protocol === "https:" || url.protocol === "http:" && loopback);
   } catch { return false; }
@@ -18,15 +22,20 @@ const connection = {
 };
 
 export const voiceSettingsSchema = z.object({
+  playbackSpeed: z.number().min(playbackSpeedRange.min).max(playbackSpeedRange.max).default(playbackSpeedRange.default),
+  playbackTone: z.enum(voiceTones).default("natural"),
   transcription: z.discriminatedUnion("provider", [
     z.object({ provider: z.literal("off") }),
     z.object({ provider: z.literal("http"), ...connection, format: z.enum(["multipart", "binary"]) }),
   ]),
   playback: z.discriminatedUnion("provider", [
     z.object({ provider: z.enum(["automatic", "browser"]) }),
-    z.object({ provider: z.literal("http"), ...connection, format: z.enum(["json", "text"]), voice: z.string().trim().max(100).optional() }),
+    z.object({ provider: z.literal("http"), ...connection, format: z.enum(["json", "text"]),
+      voice: z.string().trim().max(100).optional(), englishOnly: z.boolean().optional() }),
   ]),
 });
 
 export type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
-export const defaultVoiceSettings: VoiceSettings = { transcription: { provider: "off" }, playback: { provider: "automatic" } };
+export const defaultVoiceSettings: VoiceSettings = {
+  playbackSpeed: playbackSpeedRange.default, playbackTone: "natural", transcription: { provider: "off" }, playback: { provider: "automatic" },
+};
