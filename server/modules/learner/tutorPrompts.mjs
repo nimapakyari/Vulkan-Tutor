@@ -7,6 +7,7 @@ import { subjectGuidance } from "../subjects/index.mjs";
 export function buildLessonQuestionPrompt(lesson, history, question, context, outline, exercise, savedMaterial, englishHistory) {
   const study = compactStudyContext(context, lesson, outline, exercise?.task ?? question);
   if (englishHistory?.length) study.earlierLanguageAttempts = englishHistory;
+  if (context?.subjectVocabulary?.length) study.earlierProgrammingPractice = context.subjectVocabulary;
   const specialist = subjectGuidance("review", context?.course?.subjectModule ?? outline?.subjectModule);
   const teacher = vulkanTutorVoiceFor(context?.course?.teachingLanguage ?? outline?.language);
   if (exercise?.intent === "review") return `${teacher}

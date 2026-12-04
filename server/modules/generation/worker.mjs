@@ -274,11 +274,12 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const compilerLanguages = await codeRunner?.languagesFor(`${job.question} ${currentCourse?.title ?? ""}`) ?? [];
       abort.signal.throwIfAborted();
       const focusedEnglish = focusedEnglishStudy(profile);
-      const legacyFirstPractice = Boolean(!focusedEnglish && !paced && preparePractice && job.id === job.courseId);
+      const programmingChapterWriting = profile?.id === "programming" && selection.provider !== "demo" && !targetChapter;
+      const legacyFirstPractice = Boolean(!focusedEnglish && !programmingChapterWriting && !paced && preparePractice && job.id === job.courseId);
       const research = {};
       const researched = !outline && selection.provider !== "demo" ?
         await researchCourse(job.question, { signal: abort.signal, metrics: research, discover: job.options?.research !== false }) : [];
-      const openingReferences = mergeSubjectReferences(profile, researched);
+      const openingReferences = mergeSubjectReferences(profile, researched, [], openingRequest);
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;
         // Handle failure immediately, even while the text writer is still streaming.
@@ -310,9 +311,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         if (verifyBeforeSaving && (lesson.scenePlan || lesson.practiceBrief)) {
           store.builds.progress(job, owner, `Checking the activity for ${lesson.title}`);
           if (preparePractice) lesson.activities = await preparePractice(lesson, { selection, signal: abort.signal,
-            requireVerified: true, revisionId: `english-chapter:${job.id}` });
+            requireVerified: true, revisionId: `${focusedEnglish ? "english" : "programming"}-chapter:${job.id}` });
           // A repair may replace the recipe. Check the key that will actually be published.
-          await verifyEnglishReadingKeys(lesson, registry, selection, abort.signal);
+          if (focusedEnglish) await verifyEnglishReadingKeys(lesson, registry, selection, abort.signal);
         }
         abort.signal.throwIfAborted();
         const last = ready + 1 === outline.lessons.length;
@@ -331,7 +332,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         await settleLesson(lastId && store.read(lastId));
       }
       const { min, max } = courseLength(subjectOptions);
-      if (!outline && (job.options.chapterSteps || focusedEnglish)) {
+      if (!outline && (job.options.chapterSteps || focusedEnglish || programmingChapterWriting)) {
         const context = store.context(job.courseId, job.question);
         const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null, compilerLanguages,
           subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
@@ -344,7 +345,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           const plan = readCourseOutline(raw, issue => { planIssue = issue; }, { completeChapters: true });
           if (!plan) continue;
           planIssue = courseLengthIssue(plan.lessons.length, subjectOptions);
-          if (planIssue || !plan.chapters) continue;
+          if (planIssue || (!plan.chapters && (job.options.chapterSteps || focusedEnglish))) continue;
           const candidate = { ...applySubjectProfile(plan, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           if (store.builds.plan(job, owner, candidate)) outline = candidate;
@@ -368,7 +369,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const through = outline ? Math.min(ready + (!paced || batch ? 2 : 1), limit, target) : 1;
         const previousId = targetChapter?.afterLessonId ?? store.course(job.courseId)?.latestLessonId;
         const previous = previousId ? store.read(previousId) : null;
-        const objectives = outline?.lessons.slice(ready, focusedEnglish && chapter ? chapter.end : through).map(step => step.objective).join(" ");
+        const objectives = outline?.lessons.slice(ready, (focusedEnglish || programmingChapterWriting) && chapter ? chapter.end : through)
+          .map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
         context.compilerLanguages = compilerLanguages;
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
@@ -388,6 +390,24 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
               throw error;
             }
           }
+          continue;
+        }
+        if (programmingChapterWriting && chapter) {
+          const end = Math.min(limit, target);
+          const numbers = Array.from({ length: end - ready }, (_, index) => ready + index + 1);
+          const drafted = new Map();
+          for (let attempt = 0; attempt < 2 && numbers.some(number => !drafted.has(number)); attempt++) {
+            const missing = numbers.filter(number => !drafted.has(number));
+            const scope = attempt ? "\nKeep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." :
+              "\nWrite these lessons as a coherent programming chapter. Keep guided and transfer inputs distinct and preserve the course objectives.";
+            store.builds.progress(job, owner, `Writing ${chapter.title}`);
+            const raw = await registry.generate(selection, "course", buildSection(missing[0], missing.at(-1)) + scope,
+              () => {}, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(180_000)]), maxOutputTokens: Math.min(24_000, 7000 + missing.length * 1250) });
+            const blocks = readCourseLessonBlocks(raw);
+            for (const number of missing) if (validBlock(outline.lessons[number - 1], blocks.get(number))) drafted.set(number, blocks.get(number));
+          }
+          if (numbers.some(number => !drafted.has(number))) throw new Error("The programming chapter is missing complete lessons.");
+          for (const number of numbers) await publishLesson(drafted.get(number), true);
           continue;
         }
         const prompt = outline ? buildSection(ready + 1, through) :

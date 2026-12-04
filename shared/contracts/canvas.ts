@@ -34,6 +34,12 @@ const frame = z.strictObject({
   nodes: z.array(index).min(1).max(8),
   links: z.array(z.number().int().min(0).max(11)).max(12).default([]),
 });
+const solutionAction = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("add"), shape }),
+  z.strictObject({ op: z.literal("name"), node: z.number().int().min(0).max(9), name: text(22) }),
+  z.strictObject({ op: z.literal("shape"), node: z.number().int().min(0).max(9), shape }),
+  z.strictObject({ op: z.literal("link"), from: z.number().int().min(0).max(9), to: z.number().int().min(0).max(9), present: z.boolean().default(true) }),
+]);
 
 const canvasFields = z.object({
   v: z.literal(1),
@@ -48,7 +54,8 @@ const canvasFields = z.object({
   tools: palette.optional(),
   edit: edit.optional(),
   steps: z.array(frame).min(2).max(8).optional(),
-  goal: z.object({ rules: z.array(rule).min(1).max(5), success: text(155), hint: text(150) }).optional(),
+  goal: z.object({ rules: z.array(rule).min(1).max(5), success: text(155), hint: text(150),
+    solution: z.array(solutionAction).min(1).max(8).optional() }).optional(),
 });
 
 type Canvas = z.infer<typeof canvasFields>;
@@ -86,10 +93,24 @@ export const canvasSchema = canvasFields.refine(recipe => {
       links.some(([from, to]) => from === to || from >= nodes.length || to >= nodes.length)) return false;
   if (steps && (edit || goal || geometric || intent === "exercise" || !validFrameLinks(steps, nodes, links))) return false;
   if (intent === "demonstrate" && (edit || goal)) return false;
+  if (goal?.solution && (intent !== "exercise" || goal.rules.some(rule => ["align", "place", "quantity"].includes(rule.op)))) return false;
   if (intent === "exercise" && !editable) return false;
   if (mode === "triangle" && (nodes.length !== 3 || nodes.some(([, shape]) => shape !== "point"))) return false;
   if (mode === "field" && (nodes.length !== 2 || nodes[0].slice(2, 4).join() === nodes[1].slice(2, 4).join())) return false;
   if (geometric && (links.length || additions.length || reshapes.length || allowed.connect || allowed.remove)) return false;
+  const requiredLinks = new Map<string, boolean>();
+  const requiredNames = new Map<number | string, string>();
+  for (const rule of goal?.rules ?? []) {
+    if (rule.op === "link") {
+      const key = JSON.stringify([rule.from, rule.to]);
+      if (requiredLinks.has(key) && requiredLinks.get(key) !== rule.present) return false;
+      requiredLinks.set(key, rule.present);
+    } else if (rule.op === "name") {
+      const name = rule.name.normalize("NFKC").trim().toLowerCase();
+      if (requiredNames.has(rule.piece) && requiredNames.get(rule.piece) !== name) return false;
+      requiredNames.set(rule.piece, name);
+    }
+  }
   return !goal || Boolean(editable && goal.rules.every(rule => {
     switch (rule.op) {
       case "quantity": return geometric && allowed.move;

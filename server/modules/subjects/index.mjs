@@ -62,9 +62,9 @@ export function subjectGuidance(stage, profile, vocabulary) {
   return active ? implementations[active.id].guidance(stage, active, vocabulary) : "";
 }
 
-export function subjectReferences(profile) {
+export function subjectReferences(profile, focus) {
   const active = activeSubjectProfile(profile);
-  return active ? implementations[active.id].references(active) : [];
+  return active ? implementations[active.id].references(active, focus) : [];
 }
 
 export function subjectAuthoring(stage, profile) {
@@ -77,9 +77,10 @@ export function subjectToolKinds(profile, focus) {
   return active && implementations[active.id].toolKinds(active, focus);
 }
 
-export function mergeSubjectReferences(profile, incoming = [], previous = []) {
-  const required = subjectReferences(profile);
+export function mergeSubjectReferences(profile, incoming = [], previous = [], focus) {
+  const required = subjectReferences(profile, focus);
   if (!required.length) return mergeCourseReferences(incoming, previous);
+  if (profile?.id === "programming") return mergeCourseReferences(incoming, [...previous, ...required]);
   return mergeCourseReferences([...required.slice(0, 2), ...incoming, ...previous, ...required.slice(2)]);
 }
 

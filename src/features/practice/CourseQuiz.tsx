@@ -22,7 +22,7 @@ type Baseline = QuizScore & { activityId: string };
 const fullReadingCount = fullReadingPractice.questions.reduce((total, items) => total + items, 0);
 const skillNames = { mixed: "Mixed skills", reading: "Reading", writing: "Writing", speaking: "Typed speaking" };
 type EvidenceTarget = Pick<Lesson, "id" | "courseId" | "activities">;
-const labels = {
+const englishLabels = {
     title: "Course quiz", scope: "Lessons covered", one: "Lesson",
     count: "Questions", custom: "Exact question count", difficulty: "Difficulty", format: "Answer format", note: "Optional instructions",
     placeholder: "For example, include polite requests and common mistakes.", open: "Opening course quiz", writing: "Writing your quiz",
@@ -31,9 +31,18 @@ const labels = {
     formats: { mixed: "Mixed formats", choice: "Single choice", fill: "Short answer", multiple: "Multiple answers",
       order: "Put in order", match: "Match pairs", numeric: "Numeric answer", explain: "Explain your reasoning" },
   };
+const persianLabels = {
+  title: "آزمون دوره", scope: "درس‌های آزمون", one: "درس",
+  count: "تعداد سؤال", custom: "تعداد دقیق سؤال‌ها", difficulty: "سطح دشواری", format: "نوع پاسخ", note: "درخواست اختیاری",
+  placeholder: "مثلاً روی خطاهای رایج تمرکز کن.", open: "در حال باز کردن آزمون", writing: "در حال نوشتن آزمون",
+  setup: "تنظیم آزمون", resume: "ادامهٔ آزمون", newQuiz: "آزمون تازه", build: "ساخت آزمون", busy: "در حال ساخت آزمون…",
+  levels: { review: "مرور", standard: "کاربردی", challenge: "چالشی", progressive: "تدریجی" },
+  formats: { mixed: "ترکیبی", choice: "تک‌گزینه‌ای", fill: "پاسخ کوتاه", multiple: "چند پاسخ", order: "مرتب‌سازی",
+    match: "جفت‌کردن", numeric: "پاسخ عددی", explain: "توضیح استدلال" },
+};
 
-export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, language, open, onClose, record, coach, speak, motion, durable = false }: {
-  courseId: string; lessonCount: number; language: "en"; open: boolean; onClose: () => void;
+export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, language, open, onClose, record, coach, speak, motion, durable = false, programming }: {
+  courseId: string; lessonCount: number; language: "en" | "fa"; open: boolean; onClose: () => void; programming?: boolean;
   chapter?: { title: string; lessonNumbers: number[]; kind?: "lesson"; purpose?: EnglishStudyPurpose };
   subjectModule?: EnglishModule;
   record: (lesson: EvidenceTarget, index: number, attempt: Attempt) => Promise<void>;
@@ -43,6 +52,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   durable?: boolean;
 }) {
   const client = useQueryClient();
+  const labels = language === "fa" ? persianLabels : englishLabels;
+  const t = (en: string, fa: string) => language === "fa" ? fa : en;
   const [selection, setSelection] = useState<number[] | null>(null);
   const [optionsChoice, setOptionsChoice] = useState<QuizSettings | null>(null);
   const [score, setScore] = useState<{ activityId: string; value: QuizScore } | null>(null);
@@ -94,7 +105,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     Number.isInteger(options.questionCount) && options.questionCount >= from && options.questionCount <= through;
   const quizLessons = quiz?.lessonNumbers ?? availableLessons;
   const scopeLabel = quizLessons.length === 1 ? labels.one + " " + quizLessons[0].toLocaleString(language) :
-    quizLessons.length === lessonCount ? "All lessons" : quizLessons.length + " selected lessons";
+    quizLessons.length === lessonCount ? t("All lessons", "همهٔ درس‌ها") : t(quizLessons.length + " selected lessons", quizLessons.length + " درس انتخاب شده");
   const evidence = quiz && { id: quiz.lessonId, courseId, activities: [quiz.activity] };
   const session = quiz?.activity.quizSession;
   const sameSession = options.english ? session?.track === subjectModule?.track && session?.skill === options.english.skill &&
@@ -184,7 +195,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   </div>;
 
   const title = chapter?.kind === "lesson" ? (purpose === "quiz" ? "Lesson quiz" : "Lesson practice") :
-    chapter ? (purpose === "quiz" ? "Chapter quiz" : "Chapter practice") :
+    chapter ? (programming ? t("Chapter assessment", "ارزیابی فصل") : purpose === "quiz" ? "Chapter quiz" : "Chapter practice") :
     activated ? subjectModule?.track === "ielts-academic" ? "IELTS practice" :
       studyLanguageName(profileStudyLanguage(subjectModule)) + " practice" : labels.title;
   return <Dialog title={title} lang={language} className={"quiz-dialog" + activeDialog + (activated ? " quiz-dialog--english" : "")}
@@ -220,7 +231,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
             {number.toLocaleString(language)}
           </button>)}
         </div>
-        {!lessonNumbers.length && <small role="status">Select at least one lesson.</small>}
+      {!lessonNumbers.length && <small role="status">{t("Select at least one lesson.", "دست‌کم یک درس را انتخاب کن.")}</small>}
       </fieldset>
       {options.english && <EnglishQuizSetup settings={options.english} skills={skills} disabled={build.isPending} allowFullReading={allowFullReading} allowFullWriting={allowFullWriting}
         onChange={english => {
@@ -231,12 +242,12 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
         }} />}
       <div className="quiz-fields">
         {!options.english?.fullReading && !options.english?.fullWriting && <div className="quiz-question-count"><strong>{labels.count}</strong><div className="quiz-stepper">
-          <button type="button" aria-label="One fewer question" disabled={build.isPending || !validCount || options.questionCount <= from}
+          <button type="button" aria-label={t("One fewer question", "یک سؤال کمتر")} disabled={build.isPending || !validCount || options.questionCount <= from}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount - 1 })}><Minus size={15} /></button>
           <input type="number" aria-label={labels.custom} min={from} max={through} step={1} disabled={build.isPending}
             value={Number.isFinite(options.questionCount) ? options.questionCount : ""} aria-invalid={!validCount}
             onChange={(event) => setOptionsChoice({ ...options, questionCount: event.currentTarget.valueAsNumber })} />
-          <button type="button" aria-label="One more question" disabled={build.isPending || !validCount || options.questionCount >= through}
+          <button type="button" aria-label={t("One more question", "یک سؤال بیشتر")} disabled={build.isPending || !validCount || options.questionCount >= through}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount + 1 })}><Plus size={15} /></button>
         </div></div>}
         <fieldset className="quiz-option" disabled={build.isPending}>

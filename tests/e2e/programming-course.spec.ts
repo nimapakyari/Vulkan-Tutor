@@ -36,7 +36,16 @@ test("finishing the last array lesson opens the chapter ending and offers option
     questions: [{ id: "index", kind: "cell", skill: "Index", prompt: "Select the first value.", values: [9, 3] }],
     session: { revision: 0, position: 0, answers: [null], result: null },
   };
-  await page.route("**/programming-assessment/*", route => route.fulfill({ json: assessment }));
+  let saves = 0;
+  await page.route("**/programming-assessment/*", route => {
+    if (route.request().method() === "POST") {
+      if (saves++ === 0) return route.fulfill({ status: 503, json: { error: "Connection interrupted." } });
+      expect(route.request().postDataJSON().answers).toEqual([0]);
+      assessment.session.answers = [0];
+      assessment.session.revision = 1;
+    }
+    return route.fulfill({ json: assessment });
+  });
 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -50,8 +59,46 @@ test("finishing the last array lesson opens the chapter ending and offers option
   await ending.getByRole("button", { name: "Optional chapter assessment" }).click();
   const assessmentDialog = page.getByRole("dialog", { name: "Array chapter assessment" });
   await expect(assessmentDialog.getByRole("heading", { name: "Select the first value." })).toBeVisible();
+  await assessmentDialog.getByRole("button", { name: "Index 0: 9" }).click();
   await assessmentDialog.getByRole("button", { name: "Save and close" }).click();
+  await expect(assessmentDialog.getByRole("alert")).toContainText("Connection interrupted.");
+  await expect(assessmentDialog.getByRole("button", { name: "Index 0: 9" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(({ courseId, chapterId }) => JSON.parse(localStorage.getItem(
+    "assessment-draft/" + courseId + "/" + chapterId) ?? "null"), { courseId, chapterId })).toEqual({ 0: 0 });
+  await assessmentDialog.getByRole("button", { name: "Retry save" }).click();
   await expect(assessmentDialog).toBeHidden();
   await ending.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What are you curious about?" })).toBeVisible();
+});
+
+test("finishes a Persian programming chapter and opens its scoped assessment", async ({ page }) => {
+  const courseId = "graph-course";
+  const chapterId = courseId + ":1";
+  const lesson: Lesson = { id: "graph-lesson", courseId, title: "مسیر کم‌هزینه", objective: "مقایسهٔ وزن مسیرها",
+    question: "گراف را به فارسی یاد بگیر", body: "وزن یال‌ها را جمع کن.", completed: false, activities: [], questions: [],
+    chapter: { id: chapterId, title: "گراف وزن‌دار", objective: "مسیر را مقایسه کن", count: 1, position: 1 } };
+  const course: Course = { id: courseId, title: "ساختار گراف", subject: "computing",
+    subjectModule: { id: "programming", version: 1, track: "general" }, teachingLanguage: "fa",
+    latestLessonId: lesson.id, resumeLessonId: lesson.id, resumeTitle: lesson.title, resumeLessonNumber: 1,
+    lessonCount: 1, completedLessonCount: 0, buildState: "complete", goal: lesson.objective, nextStep: "", updated: 1 };
+  const view: CourseView = { course, lesson, build: null, memory: { notes: [], skills: [], profile: [] }, lessons: [lesson] };
+  await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { view, courses: [course], voice: false } }));
+  await page.route("**/api/course/" + courseId + "/quiz?*", route => {
+    expect(new URL(route.request().url()).searchParams.get("lessonNumbers")).toBe("1");
+    return route.fulfill({ json: { quiz: null } });
+  });
+  await page.route(new RegExp("/api/course/" + courseId + "(?:\\?|$)"), route => route.fulfill({ json: view }));
+  await page.route("**/api/lesson/" + lesson.id + "/completion", route => {
+    lesson.completed = true;
+    course.completedLessonCount = 1;
+    return route.fulfill({ json: { completed: true, completedLessonCount: 1 } });
+  });
+  await page.goto("/?course=" + courseId + "&lesson=" + lesson.id);
+  await page.getByRole("button", { name: "پایان فصل", exact: true }).click();
+  const ending = page.getByRole("region", { name: "پایان فصل" });
+  await expect(ending).toBeVisible();
+  await ending.getByRole("button", { name: "ارزیابی اختیاری فصل" }).click();
+  const dialog = page.getByRole("dialog", { name: "ارزیابی فصل" });
+  await expect(dialog).toHaveAttribute("dir", "rtl");
+  await expect(dialog.getByRole("button", { name: "ساخت آزمون" })).toBeVisible();
 });

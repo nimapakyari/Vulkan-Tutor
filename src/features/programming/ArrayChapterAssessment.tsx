@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ListChecks, RotateCcw } from "lucide-react";
-import type { ArrayAssessment, ArrayAssessmentAnswer, ArrayAssessmentQuestion, ArrayAssessmentUpdate } from "../../../shared/contracts/programmingAssessment";
+import { arrayAssessmentAnswerSchema, arrayAssessmentSize, type ArrayAssessment, type ArrayAssessmentAnswer,
+  type ArrayAssessmentQuestion, type ArrayAssessmentUpdate } from "../../../shared/contracts/programmingAssessment";
 import { json, post } from "../../app/apiClient";
+import { workspaceStorage } from "../../app/workspaceStorage";
 import { Dialog, openFromButton } from "../../ui/Dialog";
 import { ActivityLoading } from "../practice/ActivityLoading";
 
 const text = {
   en: {
-    title: "Array chapter assessment", loading: "Opening the assessment…", retry: "Reload saved assessment",
+    title: "Array chapter assessment", loading: "Opening the assessment…", retry: "Retry save", reload: "Reload assessment",
     intro: "Work through five new array problems. Your answers are saved between questions.",
     back: "Previous", next: "Next question", submit: "See results", done: "Done", save: "Save and close",
     array: "Array values and indices", index: "Index", answer: "Number of elements or comparisons",
@@ -17,7 +19,7 @@ const text = {
     submitted: "Your answer", expected: "Expected", reviewLesson: "Review lesson",
   },
   fa: {
-    title: "ارزیابی فصل آرایه", loading: "در حال باز کردن ارزیابی…", retry: "بارگیری دوبارهٔ ارزیابی ذخیره‌شده",
+    title: "ارزیابی فصل آرایه", loading: "در حال باز کردن ارزیابی…", retry: "تلاش دوباره برای ذخیره", reload: "بارگیری دوبارهٔ ارزیابی",
     intro: "پنج مسئلهٔ تازهٔ آرایه را حل کن. پاسخ‌ها بین سؤال‌ها ذخیره می‌شوند.",
     back: "قبلی", next: "سؤال بعدی", submit: "دیدن نتیجه", done: "تمام", save: "ذخیره و بستن",
     array: "مقدارها و اندیس‌های آرایه", index: "اندیس", answer: "تعداد عنصر یا مقایسه",
@@ -28,6 +30,21 @@ const text = {
 };
 
 type Labels = typeof text.en;
+type AssessmentEdits = Record<number, ArrayAssessmentAnswer | null>;
+
+function readEdits(key: string): AssessmentEdits {
+  try {
+    const saved: unknown = JSON.parse(workspaceStorage.getItem(key) ?? "null");
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      const entries = Object.entries(saved).flatMap(([position, entry]) => {
+        const answer = arrayAssessmentAnswerSchema.nullable().safeParse(entry);
+        return /^[0-9]$/.test(position) && Number(position) < arrayAssessmentSize && answer.success ? [[position, answer.data]] : [];
+      });
+      return Object.fromEntries(entries);
+    }
+  } catch { /* The server session can still be opened. */ }
+  return {};
+}
 
 export function ArrayAssessmentAction({ language, onOpen }: { language: "en" | "fa"; onOpen: () => void }) {
   return <button className="secondary-button programming-assessment-action" type="button" onClick={event => openFromButton(event, onOpen)} lang={language} dir="auto">
@@ -104,15 +121,25 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   const assessmentLocale = assessment.data?.language ?? language;
   const labels = text[assessmentLocale];
   const direction = assessmentLocale === "fa" ? "rtl" : "ltr";
-  const [draft, setDraft] = useState<(ArrayAssessmentAnswer | null)[]>();
+  const draftKey = "assessment-draft/" + courseId + "/" + chapterId;
+  const [edits, setEdits] = useState(() => readEdits(draftKey));
+  const [pendingSave, setPendingSave] = useState<{ next: number; submit: boolean; close: boolean }>();
+  function persistEdits(next: AssessmentEdits) {
+    setEdits(next);
+    try {
+      if (Object.keys(next).length) workspaceStorage.setItem(draftKey, JSON.stringify(next));
+      else workspaceStorage.removeItem(draftKey);
+    } catch { /* Keep the draft in this tab. */ }
+  }
   const save = useMutation({
     mutationFn: (update: ArrayAssessmentUpdate) => json<ArrayAssessment>(path, post(update)),
-    onSuccess: data => { client.setQueryData(assessmentKey, data); setDraft(undefined); },
+    onSuccess: data => { client.setQueryData(assessmentKey, data); persistEdits({}); setPendingSave(undefined); },
   });
 
   const numbers = new Intl.NumberFormat(assessmentLocale);
   const session = assessment.data?.session;
-  const answers = draft ?? session?.answers;
+  const hasDraft = Object.keys(edits).length > 0;
+  const answers = session?.answers.map((answer, index) => !session.result && Object.hasOwn(edits, index) ? edits[index] : answer);
   const position = session?.position ?? 0;
   const questions = assessment.data?.questions ?? [];
   const question = questions[position];
@@ -127,6 +154,7 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
 
   function saveQuestion(next: number, submit = false, close = false) {
     if (!session || !answers || !assessment.data || save.isPending) return;
+    setPendingSave({ next, submit, close });
     save.mutate({ version: assessment.data.version, revision: session.revision, position: next, answers, submit }, {
       onSuccess: () => { if (close) onClose(); },
     });
@@ -134,24 +162,31 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
 
   function dismiss() {
     if (save.isPending) return;
-    if (draft && !result && !error) {
+    if (hasDraft && !result && !error) {
       saveQuestion(position, false, true);
       return;
     }
-    setDraft(undefined);
     save.reset();
     onClose();
   }
 
   function changeAnswer(answer: ArrayAssessmentAnswer | null) {
     if (!answers) return;
-    setDraft(answers.map((value, index) => index === position ? answer : value));
+    persistEdits({ ...edits, [position]: answer });
   }
 
-  function reload() {
-    setDraft(undefined);
-    save.reset();
-    void assessment.refetch();
+  async function reload() {
+    const refreshed = await assessment.refetch();
+    if (!pendingSave || !refreshed.data || refreshed.isError || refreshed.data.session.result) {
+      if (!refreshed.isError) save.reset();
+      return;
+    }
+    const current = refreshed.data;
+    const merged = current.session.answers.map((answer, index) => Object.hasOwn(edits, index) ? edits[index] : answer);
+    const { next, submit, close } = pendingSave;
+    save.mutate({ version: current.version, revision: current.session.revision, position: next, answers: merged, submit }, {
+      onSuccess: () => { if (close) onClose(); },
+    });
   }
 
   const footer = <div className="dialog-actions assessment-actions" dir={direction}>
@@ -220,7 +255,8 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
         </fieldset>
       </> : assessment.isPending ? <ActivityLoading label={labels.loading} /> : null}
       {error && <div className="assessment-error" role="alert">
-        <p>{error.message}</p><button className="secondary-button" type="button" onClick={reload}>{labels.retry}</button>
+        <p>{error.message}</p><button className="secondary-button" type="button" disabled={save.isPending || assessment.isFetching}
+          onClick={() => void reload()}>{pendingSave ? labels.retry : labels.reload}</button>
       </div>}
     </div>
   </Dialog>;

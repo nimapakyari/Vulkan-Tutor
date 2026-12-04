@@ -53,6 +53,7 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       const topic = savedMaterial ? `${savedMaterial.heading} ${question}` : task?.prompt ?? question;
       const context = store.context(lesson.courseId, topic.slice(0, 1600), lesson.id);
       const englishProfile = context?.course?.subjectModule;
+      if (englishProfile?.id === "programming") context.subjectVocabulary = subjectVocabulary(englishProfile, store, topic.slice(0, 1600));
       const englishHistory = focusedEnglishStudy(englishProfile) ? subjectVocabulary(englishProfile, store, topic.slice(0, 1600)).practice : undefined;
       const attempt = exercise ? {
         intent: review ? "review" : "ask", type: task?.kind, codeLanguage: task?.language, task: task?.prompt ?? exercise.prompt,

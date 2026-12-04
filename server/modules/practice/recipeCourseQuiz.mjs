@@ -185,7 +185,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     });
     sequence.hidden = question.type !== "order";
     if (question.type === "order") sequence.textContent = picks.length ?
-      picks.map(position => question.options[position]).join(" → ") : "Choose the first step.";
+      picks.map(position => question.options[position]).join(" → ") : (lang === "fa" ? "گام اول را انتخاب کن." : "Choose the first step.");
     field.readOnly = correct !== null || locked;
     draft.readOnly = locked;
     check.disabled = correct !== null || reviewed || locked;
@@ -204,7 +204,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       name.textContent = left;
       const select = document.createElement("select");
       select.id = "quiz-pair-" + position;
-      select.append(new Option("Choose a match", ""), ...right.map(({ id, label }) => new Option(label, String(id))));
+      select.append(new Option(lang === "fa" ? "جفت را انتخاب کن" : "Choose a match", ""), ...right.map(({ id, label }) => new Option(label, String(id))));
       select.value = entry.pairs[position] == null ? "" : String(entry.pairs[position]);
       select.disabled = entry.correct !== null || locked;
       select.addEventListener("change", () => { entry.pairs[position] = select.value === "" ? null : Number(select.value); save(); });
@@ -296,13 +296,13 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     const unit = numeric && question.unit ? question.unit : "";
     get("unit").textContent = unit;
     field.inputMode = numeric ? "decimal" : "text";
-    field.placeholder = numeric ? "Enter a number" : labels.fill;
+    field.placeholder = numeric ? (lang === "fa" ? "یک عدد وارد کن" : "Enter a number") : labels.fill;
     field.removeAttribute("aria-invalid");
     field.value = entry.answer;
     draft.value = entry.answer;
     draft.maxLength = draftingLimit(question);
     wrap.toggleAttribute("data-quiz-extended", Boolean(question.response));
-    draft.placeholder = question.response ? "Write your response" : "Explain how you reached your answer.";
+    draft.placeholder = question.response ? "Write your response" : lang === "fa" ? "بگو چطور به پاسخ رسیدی." : "Explain how you reached your answer.";
     get("length").hidden = !["task1", "task2"].includes(openResponse(question));
     updateLength();
     check.textContent = fullWriting ? "Record draft" : question.type === "explain" ? "Review response" : deferredResults ? "Record answer" : labels.check;
@@ -457,7 +457,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       const format = /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
       const value = format.test(text) ? Number(text.replaceAll(",", "")) : NaN;
       if (!Number.isFinite(value)) {
-        invalid("Enter a number, such as 12.5.", field);
+        invalid(lang === "fa" ? "یک عدد وارد کن، مثل ۱۲٫۵." : "Enter a number, such as 12.5.", field);
         return;
       }
       const tolerance = question.tolerance ?? 0;
@@ -628,8 +628,14 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
   const track = session?.track === "ielts-academic" ? "IELTS" : studyLanguageName(profileStudyLanguage(session));
   const title = session?.fullReading ? "Full Academic Reading practice" : session ? {
     reading: track + " reading practice", writing: track + " writing practice", speaking: "Typed speaking practice", mixed: track + " practice",
-  }[session.skill] : "Course quiz";
-  const labels = {
+  }[session.skill] : lang === "fa" ? "آزمون دوره" : "Course quiz";
+  const labels = lang === "fa" ? {
+    title, position: "سؤال {n} از {total}", check: "بررسی پاسخ", next: "سؤال بعدی", finish: "دیدن نتیجه", complete: "آزمون تمام شد",
+    correct: "درست است", review: "پاسخ را مرور کن", choices: "گزینه‌های پاسخ", fill: "پاسخ کوتاه تو", missed: "مواردی برای مرور", restart: "تلاش دوباره",
+    empty: { fill: "اول پاسخ را بنویس.", choice: "یک گزینه را انتخاب کن.", multiple: "دست‌کم یک گزینه را انتخاب کن.",
+      order: "همهٔ گام‌ها را به ترتیب بچین.", match: "برای هر مورد یک جفت انتخاب کن.", numeric: "یک عدد وارد کن.",
+      explain: "اول استدلالت را بنویس." },
+  } : {
     title, position: "Question {n} of {total}", check: "Check answer", next: "Next question", finish: "See results", complete: "Quiz complete",
     correct: "That’s right", review: "Review the answer", choices: "Answer options", fill: "Your short answer", missed: "Worth another look", restart: "Try again",
     empty: { fill: "Enter an answer first.", choice: "Choose an answer.", multiple: "Choose at least one answer.",
@@ -676,14 +682,14 @@ export function compileCourseQuiz({ questions: authored, lang, passage, passages
 <div id="quiz-stage"><p id="quiz-instruction"></p><p id="quiz-question" tabindex="-1" dir="auto">${html(first.prompt)}</p>
 <div id="quiz-task-chart" hidden></div>${charts}<ul id="quiz-cues" hidden></ul>
 <div class="quiz-choice-bank" id="quiz-choices" role="group" aria-label="${labels.choices}" hidden>${options}</div>
-<p id="quiz-sequence" role="status" hidden></p><div id="quiz-pairs" hidden role="group" aria-label="Match pairs"></div>
+<p id="quiz-sequence" role="status" hidden></p><div id="quiz-pairs" hidden role="group" aria-label="${lang === "fa" ? "جفت‌کردن موارد" : "Match pairs"}"></div>
 <div id="quiz-fill" hidden><input id="quiz-answer" type="text" aria-describedby="quiz-unit"
   dir="auto" maxlength="120" placeholder="${labels.fill}" autocomplete="off"><span id="quiz-unit"></span></div>
 <div id="quiz-explain" hidden><textarea id="quiz-draft" dir="auto" rows="3" maxlength="${draftLimit}" placeholder="Explain how you reached your answer."></textarea><p id="quiz-length" hidden></p></div></div></div>
 <output id="quiz-feedback" tabindex="-1" aria-live="polite" hidden><span id="quiz-outcome"></span><strong id="quiz-key" dir="auto"></strong><p id="quiz-reason"></p><p id="quiz-evidence" hidden></p><p id="quiz-coach-feedback"></p></output>
 <div id="quiz-summary" hidden><strong id="quiz-score" tabindex="-1" dir="ltr"></strong><p id="quiz-reviewed"></p><div id="quiz-missed-block"><p>${labels.missed}</p><ul id="quiz-missed"></ul></div><div id="quiz-writing-review"></div>
 <button id="quiz-restart" type="button">${labels.restart}</button></div>
-<div class="quiz-run-actions"><button type="button" id="quiz-back" hidden>Previous question</button><button type="submit" id="quiz-check" class="quiz-primary">${labels.check}</button><button type="button" id="quiz-next" class="quiz-primary" hidden>${labels.next}</button><button type="button" id="quiz-skip" hidden>Skip question</button><button type="button" id="quiz-ask" hidden>Ask Vulcan for feedback</button></div>
+<div class="quiz-run-actions"><button type="button" id="quiz-back" hidden>${lang === "fa" ? "سؤال قبل" : "Previous question"}</button><button type="submit" id="quiz-check" class="quiz-primary">${labels.check}</button><button type="button" id="quiz-next" class="quiz-primary" hidden>${labels.next}</button><button type="button" id="quiz-skip" hidden>${lang === "fa" ? "رد کردن سؤال" : "Skip question"}</button><button type="button" id="quiz-ask" hidden>${lang === "fa" ? "درخواست بازخورد از ولکان" : "Ask Vulcan for feedback"}</button></div>
 </form><script>(${mountQuiz.toString()})(${data},${fitsReadingLimitSource()});</script></main>`,
   };
 }

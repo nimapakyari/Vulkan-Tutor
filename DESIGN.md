@@ -26,6 +26,8 @@ Use the real activity title in the header. Add progress, status or an icon actio
 
 Programming uses the general interaction palette and the shared card. The array workshop places Guided and Independent tabs above a single activity card. Keep the primary check labeled and use accessible icon buttons for stepping, playback and reset. In Persian, mirror the controls and keep code, array indices and numeric chart readings left to right. Check both teaching languages in **Vulkan / Programming / Interaction Gallery**.
 
+Reusable computing tools show a graph, state trace, grid, or parameter comparison using the lesson's model. Let the learner follow the active route or step, and reveal computed evidence after a prediction when the lesson calls for independent work. Keep long edge descriptions and weights in the connections disclosure. Scope keyboard labels to the current graph, field, or lesson.
+
 A fixed canvas diagram gives the diagram its full space. When a lesson includes construction steps, put playback and progress directly below the diagram. In an exercise, put available editing tools together and reveal node actions when the learner selects a node. Use directed connections for data flow. Put the assessment prompt and response in a single step, with feedback and links to the relevant lessons in the results.
 
 The tutor panel header shows the current lesson number. Keep the moving light faint at the panel edges and widen it slightly during a request. Use the same grid loader as other waiting states.

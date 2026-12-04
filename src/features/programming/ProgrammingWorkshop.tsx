@@ -7,13 +7,13 @@ const directions = {
   fa: { title: "آزمایشگاه آرایه", steps: ["با راهنما", "مستقل"] },
 };
 
-export function ProgrammingWorkshop({ activities, language }: { activities: ReactNode[]; language: TeachingLanguage }) {
+export function ProgrammingWorkshop({ activities, language, title }: { activities: ReactNode[]; language: TeachingLanguage; title?: string }) {
   const uid = useId();
   const [active, setActive] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const labels = directions[language];
-  return <section className="programming-workshop" lang={language} dir={language === "fa" ? "rtl" : "ltr"} aria-label={labels.title}>
-    <div className="programming-tabs" role="tablist" aria-label={labels.title}>
+  return <section className="programming-workshop" lang={language} dir={language === "fa" ? "rtl" : "ltr"} aria-label={title ?? labels.title}>
+    <div className="programming-tabs" role="tablist" aria-label={title ?? labels.title}>
       {labels.steps.map((name, index) => <button key={name} type="button" role="tab" id={uid + "-tab-" + index}
         ref={node => { tabs.current[index] = node; }}
         aria-controls={uid + "-panel-" + index} aria-selected={index === active} tabIndex={index === active ? 0 : -1}

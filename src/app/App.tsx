@@ -171,9 +171,10 @@ export function App() {
     readyLesson.activities.every(activity => activity.recipe?.kind === "array-lab");
   const arrayChapterId = programmingCourse && course.referenceChapter === "arrays-v1" ? course.id + ":1" : undefined;
   const arrayChapterEnd = arrayChapterId && chapter?.id === arrayChapterId && chapter.position === chapter.count;
+  const programmingChapterEnd = programmingCourse && chapter?.position === chapter?.count ? chapter : undefined;
   const arrayAssessmentAction = arrayChapterId && (course?.lessonCount ?? 0) >= 16 && !offlinePreview && <ArrayAssessmentAction
     language={teachingLanguage} onOpen={() => setArrayAssessmentOpen(true)} />;
-  const practiceChapter = chapter && chapterIds.length > 1 && chapter.position === chapter.count ? chapter : undefined;
+  const practiceChapter = chapter && (programmingCourse || chapterIds.length > 1) && chapter.position === chapter.count ? chapter : undefined;
   const chapterOpening = !focusedEnglish && !englishCapabilityPending && chapterIds.length > 1 && hasLesson && !savedTarget && chapter?.position === 1 &&
     !enteredChapters.has(chapter.id) ? chapter : undefined;
   const hasBuildControl = Boolean(slot.build?.paced) && (slot.busy || slot.waiting || buildPaused);
@@ -193,7 +194,7 @@ export function App() {
   const finishable = courseReadyToFinish(course) && !work.queuedExtension;
   const settlingCourse = Boolean(slot.busy && !revision && !work.queuedExtension && course?.buildTotal && course.buildTotal === course.lessonCount);
   const completedLessons = course?.completedLessonCount ?? 0;
-  const chapterEnding = Boolean(arrayChapterEnd && ending?.chapterId === arrayChapterId);
+  const chapterEnding = Boolean(programmingChapterEnd && ending?.chapterId === programmingChapterEnd.id);
   const showEnding = course?.id === ending?.courseId &&
     (chapterEnding || (finishable && completedLessons === course?.lessonCount));
   const nextTopic = course?.nextStep?.trim() || undefined;
@@ -447,6 +448,12 @@ export function App() {
       { id: readyLesson.id, title: readyLesson.title, lessonNumbers: [lessonNumber], kind: "lesson", purpose });
     setQuizOpen(true);
   }
+  function openChapterAssessment() {
+    if (!practiceChapter) return;
+    const lessonNumbers = lessons.toReversed().flatMap((step, index) => step.chapter?.id === practiceChapter.id ? [index + 1] : []);
+    setQuizChapter({ id: practiceChapter.id, title: practiceChapter.title, lessonNumbers });
+    setQuizOpen(true);
+  }
   function changeEnglishAutoAdvance(enabled: boolean) {
     setEnglishAutoAdvance(enabled);
     workspaceStorage.setItem("vulkan-english-auto-advance", String(enabled));
@@ -526,10 +533,13 @@ export function App() {
             <div className="lesson-inner">
               {showEnding && course ? <CourseEnding title={chapterEnding && chapter ? chapter.title : courseName}
                 lessons={chapterEnding ? lessonCountInChapter : completedLessons}
-                chapterTotal={chapterEnding ? chapter?.count : undefined} assessmentAction={arrayAssessmentAction} teachingLanguage={teachingLanguage}
+                chapterTotal={chapterEnding ? chapter?.count : undefined} teachingLanguage={teachingLanguage}
+                assessmentAction={arrayChapterEnd ? arrayAssessmentAction : chapterEnding && !offlinePreview ?
+                  <ArrayAssessmentAction language={teachingLanguage} onOpen={openChapterAssessment} /> : undefined}
                 motion={preferences.motion} celebrate={Boolean(ending?.celebrate)}
                 followUps={chapterEnding ? undefined : slot.data?.followUps} suggestion={chapterEnding ? undefined : nextTopic}
-                onFinish={openLibrary} onFollowUp={!offlinePreview && !chapterEnding ? (goal) => {
+                finishLabel={chapterEnding && next ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") : undefined}
+                onFinish={chapterEnding && next ? () => { setEnding(undefined); next(); } : openLibrary} onFollowUp={!offlinePreview && !chapterEnding ? (goal) => {
                   openLibrary();
                   openBuilder(undefined, course.id, goal);
                 } : undefined} /> : pendingChapter && pendingRange && course && outlineBuildId ? <ChapterOpening key={pendingChapter.id}
@@ -587,7 +597,7 @@ export function App() {
                 {lesson?.body && <LessonContent onReview={(prompt, answer, output) => {
                   setChatLesson(lesson.id);
                   return work.reviewTask(lesson, prompt, answer, output);
-                }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection}
+                }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
                   visualPractice={arrayWorkshop ? [true] : visualPractice}
                   references={slot.data?.references}
@@ -600,11 +610,11 @@ export function App() {
                     buildingNext={!nextLesson && !revision && (work.queuedExtension || (slot.busy && (!slot.build?.outline || upcoming.length > 0)))}
                     onChange={completed => work.setLessonCompleted(readyLesson, completed)}
                     completesCourse={finishable && completedLessons + 1 === course?.lessonCount}
-                    completesChapter={Boolean(arrayChapterEnd)}
+                    completesChapter={Boolean(programmingChapterEnd)}
                     onFinishCourse={count => {
-                      if (course && arrayChapterEnd) {
+                      if (course && programmingChapterEnd) {
                         setChatLesson("");
-                        setEnding({ courseId: course.id, chapterId: arrayChapterId, celebrate: true });
+                        setEnding({ courseId: course.id, chapterId: programmingChapterEnd.id, celebrate: true });
                         return true;
                       }
                       if (!course || !(finishable || settlingCourse) || (count ?? completedLessons + 1) !== course.lessonCount) return false;
@@ -612,11 +622,11 @@ export function App() {
                       setEnding({ courseId: course.id, celebrate: true });
                       return true;
                     }}
-                    onNext={arrayChapterEnd && course ? () =>
-                      setEnding({ courseId: course.id, chapterId: arrayChapterId, celebrate: false }) :
+                    onNext={programmingChapterEnd && course ? () =>
+                      setEnding({ courseId: course.id, chapterId: programmingChapterEnd.id, celebrate: false }) :
                       next ?? (finishable && course && completedLessons === course.lessonCount ? () =>
                         setEnding({ courseId: course.id, celebrate: false }) : undefined)}
-                    nextLabel={arrayChapterEnd ? (teachingLanguage === "fa" ? "صفحهٔ پایان فصل" : "Chapter completion") :
+                    nextLabel={programmingChapterEnd ? (teachingLanguage === "fa" ? "صفحهٔ پایان فصل" : "Chapter completion") :
                       canOpenNextChapter ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") :
                       finishable && !next && completedLessons === course?.lessonCount
                         ? (teachingLanguage === "fa" ? "پایان دوره" : "Course completion") : undefined} />
@@ -624,13 +634,15 @@ export function App() {
                   {!arrayChapterEnd && !offlinePreview && (practiceChapter || hasEnglishProfile) &&
                     <button className="subtle-button chapter-practice-action" type="button" onClick={event => openFromButton(event, () => {
                       if (practiceChapter) {
-                        const lessonNumbers = lessons.toReversed().flatMap((step, index) => step.chapter?.id === practiceChapter.id ? [index + 1] : []);
-                        setQuizChapter({ id: practiceChapter.id, title: practiceChapter.title, lessonNumbers });
+                        openChapterAssessment();
+                        return;
                       } else {
                         setQuizChapter({ id: readyLesson.id, title: readyLesson.title, lessonNumbers: [lessonNumber], kind: "lesson" });
                       }
                       setQuizOpen(true);
-                    })}><ListChecks size={17} aria-hidden="true" />{practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
+                    })}><ListChecks size={17} aria-hidden="true" />{programmingCourse ?
+                      (teachingLanguage === "fa" ? "ارزیابی اختیاری فصل" : "Optional chapter assessment") :
+                      practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
                 </footer>}
               </div></Suspense> : buildPaused ? <h1 dir={readingDirection(courseName)}><BidiText text={courseName} /></h1> :
                 <div className="first-lesson">
@@ -692,7 +704,8 @@ export function App() {
       onAutoAdvanceChange={changeEnglishAutoAdvance}
       onOpenSource={entry => { setEnglishProgressOpen(false); open(entry.courseId, entry.lessonId); }} /></Suspense>}
     {course && <CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "") + (quizChapter?.purpose ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
-      subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language="en" open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
+      subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language={teachingLanguage}
+      programming={programmingCourse} open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
       onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
     {course && arrayChapterId && <ArrayChapterAssessment key={arrayChapterId} courseId={course.id} chapterId={arrayChapterId}
       language={teachingLanguage} open={work.studying && arrayAssessmentOpen} onClose={() => setArrayAssessmentOpen(false)}

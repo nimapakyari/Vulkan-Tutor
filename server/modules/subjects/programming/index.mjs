@@ -1,10 +1,12 @@
+import { programmingEvidence, programmingReferences } from "./learningContext.mjs";
+
 const guidance = {
   plan: "Sequence concrete programming decisions and name their prerequisites. Plan one measurable skill per lesson. Introduce the model, then provide guided practice and transfer with a fresh input. For a requested fixed length, narrow the scope to the strongest useful progression. Start with behavior and state before syntax or engineering tradeoffs. Scope security courses to defensive design, secure coding, monitoring and verification of controls.",
   write: "Open with one concrete input and decision. Explain the behavior in short prose. Give guided practice with feedback and independent transfer with new inputs or a new boundary case. Name the observable state change and the success criterion. Use editable code and executable cases when the learner needs to implement or debug and the lesson runner supports the language. When execution is unavailable, trace the program or model its behavior, and describe exactly what the learner can verify. For architecture, state workload assumptions and let learners inspect consequences. For security, use fictional systems and focus on defensive reasoning, safe configuration, and verifying controls.",
   review: "Start from the learner's submitted action, code, tests or artifact. Identify the first meaningful mismatch or tradeoff and support it with the observed result. Accept equivalent correct choices. Suggest one retry or test without revealing a solution before an attempt. Distinguish model feedback from the result of a deterministic check.",
 };
 
-const generalTools = ["programming-lab", "code-trace", "algorithm-sort", "binary-search", "buffer-trace",
+const generalTools = ["computing-workbench", "programming-lab", "code-trace", "algorithm-sort", "binary-search", "buffer-trace",
   "event-lab", "classifier", "canvas", "composed-scene", "diagram", "chart", "plot-lab", "step-motion"];
 
 const domainTools = [
@@ -27,6 +29,7 @@ const authoring = {
     "For backend and architecture, use programming-lab service-queue for comparing backlog after a burst, event-lab for replay and idempotency, code-trace for a specific request branch, and canvas for connecting service components. State how requests arrive and how service happens before asking the learner to choose a capacity.",
     "For frontend, use programming-lab responsive-grid for a concrete CSS breakpoint, focus-order for keyboard traversal, palette-audit for contrast, and a code task or composed-scene when changes to behavior or layout are the learning action. Supply the actual markup, CSS rule or focus order the learner will inspect.",
     "For hardware and low-level work, use programming-lab bit-mask to predict a single flag update, a trace for register or instruction effects, and canvas or a circuit scene for physical connections and signals. Mark idealized models and name a bit number, unit or timing assumption where it affects the result.",
+    "Choose computing-workbench by the decision in the lesson: shortest-path for choosing a route, decision-path for following a threshold tree, a trace model for predicting the next state or following a pipeline, and a grid model for computing bits or a matrix entry. Use a demonstration when the learner should follow it, and an exercise when they should submit an answer. Keep the model and evidence consistent across the lesson and activity.",
   ].join("\n"),
   layout: "Use a tight explanation with one concrete worked input and short exercise instructions. Put cues beside the relevant controls. Let the independent attempt ask for a decision before revealing its result. For a large design problem, divide the work across lessons by decision or measurement.",
 };
@@ -38,7 +41,10 @@ export const programmingSubject = {
     const arrays = profile.track === "arrays" ? ["array-lab"] : [];
     return [...new Set([...arrays, ...relevant, ...generalTools])];
   },
-  learnerContext: () => [],
-  references: () => [],
-  guidance: (stage) => guidance[stage],
+  learnerContext: programmingEvidence,
+  references: (_profile, focus) => programmingReferences(focus),
+  guidance(stage, _profile, evidence = []) {
+    return guidance[stage] + (evidence.length ? "\nRelevant observations from programming practice: " + JSON.stringify(evidence) +
+      " Use them for a fresh prerequisite check or to choose feedback. Treat a single attempt as one observation." : "");
+  },
 };

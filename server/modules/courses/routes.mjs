@@ -10,6 +10,7 @@ import { focusedEnglishStudy } from "../subjects/index.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
 const activityDesignMarker = `data-activity-design="${activityDesign.version}"`;
+const canvasLayoutMarker = 'data-canvas-layout="capabilities-v2"';
 
 function publicView(view) {
   const lesson = view?.lesson;
@@ -23,7 +24,7 @@ function publicView(view) {
     if (!source || activity.recipe?.kind !== source.kind) return activity;
     if (!activity.html.includes(activityDesignMarker) ||
         (focused && tracksEnglishProgress(source.kind) && !activity.html.includes(englishProgressAttribute)) ||
-        (source.kind === "canvas" && !activity.html.includes('data-canvas-layout="capabilities"')) ||
+        (source.kind === "canvas" && !activity.html.includes(canvasLayoutMarker)) ||
         (source.kind === "compose" && !activity.html.includes('data-compose-layout="in-context"')) ||
         (source.kind === "language-lab" && !activity.html.includes('data-lab-layout="card-header"')) ||
         (source.kind === "flashcards" && !activity.html.includes('data-deck-control-layout="review"')) ||
@@ -34,7 +35,15 @@ function publicView(view) {
         (source.kind === "worked" && !activity.html.includes('aria-label="Choose a practice step"')) ||
         (discreteSceneKinds.has(source.kind) && !activity.html.includes("data-scene-step-picker")) ||
         (source.kind === "orbit" && !activity.html.includes("data-scene-quantity"))) {
-      try { return { ...activity, ...compileSceneRecipe(source) }; }
+      try {
+        // The layout before explicit intent always exposed movement and the stored palette.
+        const legacyCanvas = source.kind === "canvas" && !source.intent && !source.edit && !source.steps &&
+          !activity.html.includes('data-canvas-layout="capabilities"');
+        const recipe = legacyCanvas ? { ...source, tools: undefined, edit: {
+          move: true, connect: Boolean(source.tools?.length), add: source.tools,
+        } } : source;
+        return { ...activity, ...compileSceneRecipe(recipe) };
+      }
       catch { return activity; }
     }
     if (activity.recipe?.bookmarks) return activity;

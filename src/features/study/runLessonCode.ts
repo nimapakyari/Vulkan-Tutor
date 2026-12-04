@@ -1,20 +1,12 @@
 import { maxCodeSourceBytes, type CodeRunResult, type RunnableCodeLanguage } from "../../../shared/contracts/codeRuntime";
 import { json, post } from "../../app/apiClient";
 
-export async function runLessonCode(language: RunnableCodeLanguage, source: string, signal: AbortSignal): Promise<{ stdout: string; stderr: string }> {
+export async function runLessonCode(language: RunnableCodeLanguage, source: string, signal: AbortSignal): Promise<CodeRunResult> {
   if (language === "python" || language === "javascript") {
-    return { stdout: await runBrowserCode(language, source, signal), stderr: "" };
+    return runBrowserCode(language, source, signal);
   }
   if (new TextEncoder().encode(source).byteLength > maxCodeSourceBytes) throw new Error("This code is too large to run. Shorten it and try again.");
-  const result = await json<CodeRunResult>("/api/code-run", post({ language, source }, signal));
-  const messages = {
-    "compile-error": "The compiler found an error.",
-    "runtime-error": "The program exited with an error.",
-    timeout: "Time limit reached. Check the loop or try a smaller input.",
-    "output-limit": "Output limit reached. Print fewer values and try again.",
-  };
-  if (result.status !== "ok") throw new Error([messages[result.status], result.stderr || result.stdout].filter(Boolean).join("\n"));
-  return result;
+  return json<CodeRunResult>("/api/code-run", post({ language, source }, signal));
 }
 
 // The opaque iframe owns the browser worker and gives it no access to the app or its storage.
@@ -29,12 +21,21 @@ function pythonAssets() {
   return assets;
 }
 
-async function runBrowserCode(language: "python" | "javascript", source: string, signal: AbortSignal): Promise<string> {
+async function runBrowserCode(language: "python" | "javascript", source: string, signal: AbortSignal): Promise<CodeRunResult> {
   const blobs = language === "python" ? await pythonAssets() : [];
+  const capture = `
+    const result = {status:"ok",stdout:"",stderr:""};
+    const append = channel => (...args) => {
+      const line = args.map(String).join(" ") + "\\n";
+      if (result[channel].length + line.length > 8000) result.status = "output-limit";
+      result[channel] += line.slice(0, Math.max(0, 8000 - result[channel].length));
+    };
+    const stdout = append("stdout"), stderr = append("stderr");
+    const runtimeError = error => { stderr(String(error)); result.status = "runtime-error"; };
+  `;
   const workerSource = language === "python" ? `
     self.onmessage = async ({data}) => {
-      let text = "";
-      const append = line => { if (text.length < 12000) text += line.slice(0,12000) + "\\n"; };
+      ${capture}
       try {
         const [loader, glue, wasm, lock, stdlib] = data.blobs;
         const moduleURL = blob => URL.createObjectURL(new Blob([blob], {type:"text/javascript"}));
@@ -50,20 +51,20 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
         const py = await loadPyodide({
           indexURL:base, packageBaseUrl:base, lockFileContents:await lock.text(),
           createPyodideModule:createModule,
-          stdout:append, stderr:append, stdin:()=>null
+          stdout, stderr, stdin:()=>null
         });
         await py.runPythonAsync(data.source);
-      } catch (error) { append(String(error)); }
-      self.postMessage(text.slice(0,16000));
+      } catch (error) { runtimeError(error); }
+      self.postMessage(result);
     };
   ` : `
     self.onmessage = async ({data}) => {
-      let text = "";
-      const append = (...args) => { if (text.length < 12000) text += args.map(String).join(" ").slice(0,12000) + "\\n"; };
-      console.log = console.error = console.warn = append;
+      ${capture}
+      console.log = stdout;
+      console.error = console.warn = stderr;
       try { await import(URL.createObjectURL(new Blob([data.source], {type:"text/javascript"}))); }
-      catch (error) { append(String(error)); }
-      self.postMessage(text.slice(0,16000));
+      catch (error) { runtimeError(error); }
+      self.postMessage(result);
     };
   `;
   return new Promise((resolve, reject) => {
@@ -79,13 +80,18 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
     };
     const fail = (message: string) => { cleanup(); reject(new Error(message)); };
     const cancel = () => fail("Run stopped.");
-    const timer = setTimeout(() => fail("Time limit reached. Check the loop or try a smaller input."), 20000);
+    const timer = setTimeout(() => { cleanup(); resolve({ status: "timeout", stdout: "", stderr: "" }); }, 20000);
     if (signal.aborted) return cancel();
     signal.addEventListener("abort", cancel, {once:true});
     channel.port1.onmessage = ({ data }) => {
       if (typeof data.error === "string") return fail(data.error);
       cleanup();
-      resolve(String(data.output ?? "").slice(0,16000));
+      const result = data.output;
+      if (!result || !["ok", "output-limit", "runtime-error"].includes(result.status)) {
+        reject(new Error("The runtime could not return a result."));
+        return;
+      }
+      resolve({ status: result.status, stdout: String(result.stdout ?? "").slice(0, 8000), stderr: String(result.stderr ?? "").slice(0, 8000) });
     };
     frame.onload = () => frame.contentWindow?.postMessage({workerSource,source,blobs}, "*", [channel.port2]);
     frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:;">

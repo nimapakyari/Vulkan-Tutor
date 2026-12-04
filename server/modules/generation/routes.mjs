@@ -44,7 +44,7 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
     const incoming = selection.provider === "demo" || (outline?.references?.length && !newSource) ? [] :
       await researchCourse(question, { signal, metrics: research, discover: options?.research !== false && !outline?.references?.length,
         suppliedBy: refinement ? [refinement.instruction] : [] });
-    const references = mergeSubjectReferences(options.subjectModule, incoming, outline?.references);
+    const references = mergeSubjectReferences(options.subjectModule, incoming, outline?.references, question);
     signal.throwIfAborted();
     const context = { subjectVocabulary: subjectVocabulary(options.subjectModule, store, question),
       compilerLanguages: await codeRunner?.languagesFor(question) ?? [] };

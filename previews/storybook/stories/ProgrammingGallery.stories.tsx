@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { Activity } from "../../../src/types";
 import { InteractionCard, InteractionHeader } from "../../../src/features/practice/InteractionCard";
@@ -7,17 +7,28 @@ import { Sandbox } from "../../../src/features/practice/Sandbox";
 import { programmingActivityIcon } from "../../../src/features/programming/ProgrammingActivityIcon";
 import { ProgrammingWorkshop } from "../../../src/features/programming/ProgrammingWorkshop";
 import { arrayGallery, canvasGallery, computingGallery, labGallery } from "./programmingGalleryData.mjs";
+import { workbenchGallery } from "./computingWorkbenchData.mjs";
 import "../../../src/ui/practice.css";
 import "./programmingGallery.css";
 
 const meta = { title: "Vulkan/Programming", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;
 
-function Example({ activity, id, language = "en" }: { activity: Activity; id: string; language?: TeachingLanguage }) {
-  return <InteractionCard lang={language} dir={language === "fa" ? "rtl" : "ltr"}>
-    <InteractionHeader title={activity.title} icon={programmingActivityIcon(activity.recipe?.kind)} />
-    <Sandbox activity={activity} activityId={"programming-gallery/" + id} teachingLanguage={language} embedded
-      onAnswer={() => {}} onSpeak={() => {}} onCoach={async () => ({ verdict: "unscored", feedback: "", hint: "" })} />
+function Example({ activity, id, language = "en", nested = false }: { activity: Activity; id: string; language?: TeachingLanguage; nested?: boolean }) {
+  const card = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const element = card.current;
+    if (!element || visible) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setVisible(true); }, { rootMargin: "280px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible]);
+  return <InteractionCard ref={card} lang={language} dir={language === "fa" ? "rtl" : "ltr"}>
+    <InteractionHeader title={activity.title} heading={nested ? "h4" : "h3"} icon={programmingActivityIcon(activity.recipe?.kind)} />
+    {visible ? <Sandbox activity={activity} activityId={"programming-gallery/" + id} teachingLanguage={language} embedded
+      onAnswer={() => {}} onSpeak={() => {}} onCoach={async () => ({ verdict: "unscored", feedback: "", hint: "" })} /> :
+      <div className="programming-gallery-placeholder" aria-hidden="true" />}
   </InteractionCard>;
 }
 
@@ -27,6 +38,7 @@ function Gallery() {
   const canvases = useMemo(() => canvasGallery(chapterLanguage), [chapterLanguage]);
   const labs = useMemo(() => labGallery(chapterLanguage), [chapterLanguage]);
   const tools = useMemo(() => computingGallery(chapterLanguage), [chapterLanguage]);
+  const workbench = useMemo(() => workbenchGallery(chapterLanguage), [chapterLanguage]);
   const persian = chapterLanguage === "fa";
   return <main className="programming-gallery" lang={chapterLanguage} dir={persian ? "rtl" : "ltr"}>
     <header className="programming-gallery-header">
@@ -39,12 +51,20 @@ function Gallery() {
         </select>
       </label>
       <nav aria-label={persian ? "بخش‌های نمونه‌ها" : "Gallery sections"}>
+        <a href="#computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable tools"}</a>
         <a href="#canvas">{persian ? "بوم" : "Canvas"}</a>
         <a href="#programming-labs">{persian ? "آزمایشگاه‌ها" : "Programming labs"}</a>
         <a href="#computing-tools">{persian ? "ابزارهای برنامه‌نویسی" : "Computing tools"}</a>
         <a href="#array-chapter">{persian ? "فصل آرایه" : "Array chapter"}</a>
       </nav>
     </header>
+    <section aria-labelledby="computing-workbench">
+      <h2 id="computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable computing tools"}</h2>
+      <div className="programming-gallery-grid">
+        {workbench.map((activity, index) => <Example key={activity.title} activity={activity}
+          id={chapterLanguage + "/workbench/" + index} language={chapterLanguage} />)}
+      </div>
+    </section>
     <section aria-labelledby="canvas" lang={chapterLanguage} dir={persian ? "rtl" : "ltr"}>
       <h2 id="canvas">{persian ? "بوم" : "Canvas"}</h2>
       <div className="programming-gallery-grid">
@@ -76,8 +96,8 @@ function Gallery() {
       <div className="programming-gallery-grid">
         {lessons.map(({ title, activities }, index) => <div key={index} className="programming-gallery-lesson">
           <h3>{title}</h3>
-          <ProgrammingWorkshop key={chapterLanguage} language={chapterLanguage} activities={activities.map((activity, round) =>
-            <Example key={round} activity={activity} id={chapterLanguage + "/" + index + "/" + round} language={chapterLanguage} />)} />
+          <ProgrammingWorkshop key={chapterLanguage} language={chapterLanguage} title={title} activities={activities.map((activity, round) =>
+            <Example key={round} activity={activity} id={chapterLanguage + "/" + index + "/" + round} language={chapterLanguage} nested />)} />
         </div>)}
       </div>
     </section>

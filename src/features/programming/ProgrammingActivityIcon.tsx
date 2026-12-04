@@ -13,6 +13,7 @@ const activityIcons: Record<string, LucideIcon> = {
   "code-trace": GitBranch,
   "event-lab": Workflow,
   "programming-lab": CircuitBoard,
+  "computing-workbench": Blocks,
 };
 
 export function programmingActivityIcon(kind: NonNullable<Activity["recipe"]>["kind"] | undefined) {

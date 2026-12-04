@@ -3,6 +3,7 @@ import { canvasSchema } from "./canvas.ts";
 export { canvasTools } from "./canvas.ts";
 import { arrayLabSchema } from "./arrayLab.ts";
 import { programmingLabSchema } from "./programmingLab.ts";
+import { computingWorkbenchSchema } from "./computingWorkbench.ts";
 import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
@@ -185,6 +186,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   composedSceneSchema,
   arrayLabSchema,
   programmingLabSchema,
+  computingWorkbenchSchema,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),

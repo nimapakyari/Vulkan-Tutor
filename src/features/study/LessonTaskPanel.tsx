@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, CircleAlert } from "lucide-react";
 import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/reviewControl";
 import { lessonAnswerNumber, runnableLessonLanguage, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
-import { containerCodeLanguage, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
+import { containerCodeLanguage, type CodeRunResult, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
 import { json } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LessonMarkdown } from "./Markdown";
@@ -103,9 +103,9 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   </form>;
 }
 
-export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false }: {
+export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en" }: {
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
-  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean;
+  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa";
 }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
   const promptId = useId();
@@ -128,13 +128,16 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const runtime = runnableLessonLanguage(task);
   const compiler = containerCodeLanguage(runtime);
   const code = Boolean(runtime) || task.kind === "code";
+  const persianCode = teachingLanguage === "fa" && code;
+  const t = (en: string, fa: string) => persianCode ? fa : en;
   const capabilities = useQuery({ queryKey: ["code-runtimes"],
     queryFn: ({ signal }) => json<CodeRuntimeAvailability>("/api/code-runtimes", { signal }),
     enabled: Boolean(compiler) && !offlinePreview, staleTime: 10_000, retry: false });
   const capability = compiler && capabilities.data?.runtimes[compiler];
   const canRun = Boolean(runtime && (!compiler || capability?.available));
-  const unavailable = compiler && !canRun ? offlinePreview ? "Compiled code is available in the connected app." :
-    capability?.reason || (capabilities.isFetching ? "Checking the local compiler…" : "The local compiler is unavailable.") : undefined;
+  const unavailable = compiler && !canRun ? offlinePreview ? t("Compiled code is available in the connected app.", "اجرای کامپایلر در برنامهٔ متصل در دسترس است.") :
+    (!persianCode && capability?.reason) || (capabilities.isFetching ? t("Checking the local compiler…", "در حال بررسی کامپایلر محلی…") :
+      t("The local compiler is unavailable.", "کامپایلر محلی در دسترس نیست.")) : undefined;
   const codeLanguage = task.kind === "code" ? task.language ?? "" : task.kind;
   const speaking = task.kind === "speak";
   const rewrite = task.rewrite;
@@ -142,9 +145,19 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const numeric = task.answer !== undefined;
   const enteredNumber = lessonAnswerNumber(work.draft);
   const correct = numeric && work.checked === true && enteredNumber === task.answer;
-  const showReview = Boolean(onReview && !numeric && !task.choice && !task.cases);
+  const showReview = Boolean(onReview && !numeric && !task.choice && (!task.cases || compiler && !canRun));
   const reviewed = inlineFeedback && work.review?.draft === work.draft && work.review.answer;
   const passed = caseResults.length > 0 && caseResults.every(result => result.passed);
+  function executionMessage(result: CodeRunResult) {
+    const titles = {
+      "compile-error": t("The compiler found an error.", "کامپایلر خطا پیدا کرد."),
+      "runtime-error": t("The program exited with an error.", "برنامه با خطا متوقف شد."),
+      timeout: t("Time limit reached. Try a smaller input.", "مهلت اجرا تمام شد. ورودی کوچک‌تری امتحان کن."),
+      "output-limit": t("Output limit reached. Print fewer values.", "خروجی بیش از حد طولانی است. مقدارهای کمتری چاپ کن."),
+    };
+    if (result.status === "ok") return "";
+    return [titles[result.status], result.stderr.trim() || result.stdout.trim()].filter(Boolean).join("\n");
+  }
   async function review() {
     if (!onReview || busy) return;
     setBusy(true);
@@ -169,19 +182,24 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
       if (mode === "cases" && task.cases) {
         const results: CaseResult[] = [];
         for (const { name, check, expected } of task.cases) {
-          const { stdout } = await runLessonCode(runtime, work.draft + "\n\n" + check, controller.signal);
-          const actual = stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
-          results.push({ name, expected, actual, passed: actual === expected });
+          const result = await runLessonCode(runtime, work.draft + "\n\n" + check, controller.signal);
+          const actual = result.stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
+          const passed = result.status === "ok" && actual === expected;
+          results.push({ name, expected, actual: executionMessage(result).slice(0, 220) || actual, passed });
         }
         if (!controller.signal.aborted) setCaseResults(results);
       } else {
-        const { stdout, stderr } = await runLessonCode(runtime, work.draft, controller.signal);
-        if (!controller.signal.aborted) setOutput([stdout.trimEnd(), stderr.trimEnd()].filter(Boolean).join("\n") || "Finished without printed output.");
+        const result = await runLessonCode(runtime, work.draft, controller.signal);
+        if (!controller.signal.aborted) {
+          if (result.status === "ok") setOutput([result.stdout.trimEnd(), result.stderr.trimEnd()].filter(Boolean).join("\n") ||
+            t("Finished without printed output.", "برنامه بدون چاپ خروجی تمام شد."));
+          else setError(executionMessage(result));
+        }
       }
     } catch (reason) { if (!controller.signal.aborted) setError((reason as Error).message); }
     finally { if (execution.current === controller) { execution.current = null; setRunning(null); } }
   }
-  const label = code ? ("Your code") : speaking ? ("Your transcript for feedback") :
+  const label = code ? t("Your code", "کد تو") : speaking ? ("Your transcript for feedback") :
     rewrite ? "Your revision" : "Your answer";
   function changeDraft(draft: string) {
     setWork((previous) => ({ ...previous, draft, checked: false }));
@@ -196,12 +214,13 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     aria-describedby={rewrite ? `${promptId} ${sourceId}${rewrite.pattern ? ` ${patternId}` : ""}` : undefined}
     dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
     spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
-  const title = numeric ? "Calculate the answer" : code ? "Code practice" : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
+  const title = numeric ? "Calculate the answer" : code ? t("Code practice", "تمرین کدنویسی") : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
     task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
-  return <InteractionCard variant={inlineFeedback ? "language" : "general"} className="lesson-task" dir="ltr" data-task-kind={task.kind}>
+  return <InteractionCard variant={inlineFeedback ? "language" : "general"} className="lesson-task" dir={persianCode ? "rtl" : "ltr"}
+    lang={persianCode ? "fa" : undefined} data-task-kind={task.kind}>
     <InteractionHeader title={title}
       status={reviewed ? <span className="english-activity-status" data-status="complete">Reviewed</span> : undefined} />
-    <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction="ltr" /></div>
+    <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction={persianCode ? "rtl" : "ltr"} /></div>
     {rewrite && <div className="lesson-rewrite-source">
       <blockquote id={sourceId} lang="en" dir="auto">{rewrite.source}</blockquote>
       {rewrite.pattern && <p id={patternId}><span>Pattern</span> <bdi lang="en">{rewrite.pattern}</bdi></p>}
@@ -234,24 +253,25 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     </details>}
     {(runtime && !passed || showReview && !reviewed) && <InteractionActions>
       {runtime && !task.cases && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
-        {running === "code" ? ("Running…") : ("Run code")}</button>}
+        {running === "code" ? t("Running…", "در حال اجرا…") : t("Run code", "اجرای کد")}</button>}
       {task.cases && !passed && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
-        {running === "cases" ? ("Testing…") : ("Run test cases")}</button>}
-      {compiler && running && <button type="button" onClick={() => execution.current?.abort()}>Stop</button>}
-      {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>Check again</button>}
+        {running === "cases" ? t("Testing…", "در حال آزمون…") : t("Run test cases", "اجرای آزمون‌ها")}</button>}
+      {runtime && running && <button type="button" onClick={() => execution.current?.abort()}>{t("Stop", "توقف")}</button>}
+      {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>{t("Check again", "بررسی دوباره")}</button>}
       {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
         disabled={!work.draft.trim() || busy}
-        onClick={() => void review()}>{busy ? "Reviewing…" : inlineFeedback ? focusedReviewLabel : reviewLabel}</button>}
+        onClick={() => void review()}>{busy ? t("Reviewing…", "در حال بررسی…") : inlineFeedback ? focusedReviewLabel : t(reviewLabel, "بازخورد روی کد")}</button>}
     </InteractionActions>}
     {unavailable && <p role="status">{unavailable}</p>}
     {reviewed && <div className="lesson-task-review" role="status"><LessonMarkdown body={reviewed} direction="ltr" /></div>}
-    {output && <div className="task-output" role="status"><span>Output</span><pre dir="auto">{output}</pre></div>}
+    {output && <div className="task-output" role="status"><span>{t("Output", "خروجی")}</span><pre dir="auto">{output}</pre></div>}
     {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
-      {`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`}</strong>
+      {t(`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`,
+        `${caseResults.filter(({ passed }) => passed).length} آزمون از ${caseResults.length} موفق بود`)}</strong>
       <ul>{caseResults.map(({ name, actual, expected, passed }) => <li key={name}>
-        <bdi>{name}</bdi><span data-passed={passed}>{passed ? ("Passed") : ("Needs work")}</span>
-        {!passed && <span className="task-case-values">{"Expected"} <code dir="auto">{expected}</code>
-          {"Got"} <code dir="auto">{actual || ("No output")}</code></span>}
+        <bdi>{name}</bdi><span data-passed={passed}>{passed ? t("Passed", "موفق") : t("Needs work", "نیاز به بررسی")}</span>
+        {!passed && <span className="task-case-values">{t("Expected", "مقدار مورد انتظار")} <code dir="auto">{expected}</code>
+          {t("Got", "مقدار به‌دست‌آمده")} <code dir="auto">{actual || t("No output", "بدون خروجی")}</code></span>}
       </li>)}</ul>
     </div>}
     {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}

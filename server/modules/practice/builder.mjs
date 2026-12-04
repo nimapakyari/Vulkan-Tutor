@@ -291,6 +291,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
         const context = store.context(lesson.courseId, lesson.objective || lesson.title, lesson.id, undefined, quiz.lessonIds);
         const language = teachingLanguage;
         const course = { ...quiz.course, teachingLanguage };
+        if (course.subjectModule?.id === "programming") context.subjectVocabulary = subjectVocabulary(course.subjectModule, store,
+          quiz.lessons.map(({ title, objective }) => title + " " + (objective ?? "")).join(" ").slice(0, 3200));
         const englishReview = quiz.options.englishStudyPurpose === "practice" ? subjectVocabulary(course.subjectModule, store,
           quiz.lessons.map(({ title, objective }) => title + " " + (objective ?? "")).join(" ").slice(0, 3200))?.due : undefined;
         const checkReadingKeys = quiz.options.english?.skill === "reading" && selectedModel().provider !== "demo";

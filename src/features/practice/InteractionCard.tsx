@@ -13,19 +13,20 @@ export function InteractionCard({ as: Element = "section", variant = "general", 
     className={`interaction-card ${className}`} data-interaction-variant={variant} />;
 }
 
-export function InteractionHeader({ title, titleId, progress, status, action, icon }: {
+export function InteractionHeader({ title, titleId, progress, status, action, icon, heading: Heading = "h2" }: {
   title: string;
   titleId?: string;
   progress?: { current: number; total: number };
   status?: ReactNode;
   action?: ReactNode;
   icon?: ReactNode;
+  heading?: "h2" | "h3" | "h4";
 }) {
   return <header className="interaction-header" data-activity-region="header">
-    <h2 className="interaction-title" id={titleId} dir="auto">
+    <Heading className="interaction-title" id={titleId} dir="auto">
       {icon && <span className="interaction-title-icon" aria-hidden="true">{icon}</span>}
       <span className="interaction-title-text"><BidiText text={title} /></span>
-    </h2>
+    </Heading>
     {(progress || status || action) && <div className="interaction-header-meta">
       {progress && <span className="interaction-count" dir="ltr" role="status"
         aria-label={`Example ${progress.current} of ${progress.total}`}>{progress.current} / {progress.total}</span>}

@@ -5,9 +5,10 @@ import type { CourseOutline } from "../../../shared/contracts/course";
 import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "./BidiText";
 
-export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, assessmentAction, chapterTotal, teachingLanguage = "en" }: {
+export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, assessmentAction, chapterTotal, teachingLanguage = "en", finishLabel }: {
   title: string; lessons: number; motion: boolean; celebrate: boolean;
   followUps?: CourseOutline["followUps"]; suggestion?: string; assessmentAction?: ReactNode; chapterTotal?: number; teachingLanguage?: TeachingLanguage; onFollowUp?: (goal?: string) => void; onFinish: () => void;
+  finishLabel?: string;
 }) {
   const persian = teachingLanguage === "fa";
   const numbers = new Intl.NumberFormat(teachingLanguage);
@@ -84,7 +85,7 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
       </div>}
       <div className="chapter-actions">
         {assessmentAction}
-        <button type="button" className="primary-button" onClick={onFinish}>{persian ? "پایان" : "Finish"}
+        <button type="button" className="primary-button" onClick={onFinish}>{finishLabel ?? (persian ? "پایان" : "Finish")}
           <ArrowRight className="course-directional-icon" size={17} aria-hidden="true" /></button>
         {onFollowUp && !followUps?.length && <button type="button" className="subtle-button" onClick={() => onFollowUp(suggestion)}>
           <GitBranch size={16} aria-hidden="true" /> {persian ? "ساخت دورهٔ بعدی" : "Plan a follow-up"}

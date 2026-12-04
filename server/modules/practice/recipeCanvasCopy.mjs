@@ -9,6 +9,8 @@ export function canvasCopy(lang) {
   const labels = fa ? {
     connect: "اتصال", left: "لبهٔ چپ", right: "لبهٔ راست",
     ports: "ابتدا مبدأ و سپس مقصد را انتخاب کن. انتخاب دوبارهٔ یک مسیر، آن را حذف می‌کند.",
+    linkPorts: "ابتدا مبدأ و سپس مقصد را انتخاب کن. برای حذف مسیر، آن را از فهرست اتصال‌ها انتخاب کن.",
+    chooseLink: "انتخاب اتصال", deleteLink: "حذف اتصال انتخاب‌شده", undoLink: "واگردانی تغییر اتصال", restored: "اتصال قبلی بازیابی شد",
     destination: "لبه یا قطعهٔ مقصد را انتخاب کن", added: "متصل شد", removed: "مسیر حذف شد",
     limit: "برای اتصال تازه، یک مسیر را حذف کن.", pause: "توقف جریان", play: "پخش جریان",
     add: "افزودن", addPiece: "افزودن قطعه", tool: "نوع قطعه", reset: "بازنشانی", area: "مساحت",
@@ -21,6 +23,8 @@ export function canvasCopy(lang) {
   } : {
     connect: "Connect", left: "left edge", right: "right edge",
     ports: "Select a source, then a destination. Select the same pair again to remove a link.",
+    linkPorts: "Select a source, then a destination. To remove a route, choose it from the connections list.",
+    chooseLink: "Choose a connection", deleteLink: "Remove selected connection", undoLink: "Undo connection edit", restored: "Previous connection restored",
     destination: "Choose a destination edge or block", added: "Connected", removed: "Connection removed",
     limit: "Remove a path to make a new connection.", pause: "Pause flow", play: "Play flow",
     add: "Add", addPiece: "Add piece", tool: "Piece type", reset: "Reset", area: "Area", base: "Base",

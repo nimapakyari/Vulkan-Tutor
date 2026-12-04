@@ -3,7 +3,7 @@ import { z } from "zod";
 export const arrayAssessmentVersion = 1;
 export const arrayAssessmentSize = 5;
 
-const answer = z.union([
+export const arrayAssessmentAnswerSchema = z.union([
   z.number().int().min(-100).max(100),
   z.string().regex(/^[a-z][a-z-]{0,20}$/),
   z.array(z.number().int().min(0).max(7)).min(1).max(8)
@@ -14,12 +14,12 @@ export const arrayAssessmentUpdate = z.strictObject({
   version: z.literal(arrayAssessmentVersion),
   revision: z.number().int().nonnegative(),
   position: z.number().int().min(0).max(arrayAssessmentSize - 1),
-  answers: z.array(answer.nullable()).length(arrayAssessmentSize),
+  answers: z.array(arrayAssessmentAnswerSchema.nullable()).length(arrayAssessmentSize),
   submit: z.boolean(),
 });
 
 export type ArrayAssessmentUpdate = z.infer<typeof arrayAssessmentUpdate>;
-export type ArrayAssessmentAnswer = z.infer<typeof answer>;
+export type ArrayAssessmentAnswer = z.infer<typeof arrayAssessmentAnswerSchema>;
 
 type Option = { id: string; label: string };
 type Task = { id: string; skill: string; prompt: string; lessonPosition?: number };
