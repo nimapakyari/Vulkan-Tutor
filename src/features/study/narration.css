@@ -1,0 +1,28 @@
+.narrated-block, .narrated-heading { position:relative; padding-inline-end:calc(var(--space-6, 32px) + 4px); }
+.narration-button {
+  display:inline-grid; place-items:center; inline-size:32px; block-size:32px; padding:0;
+  color:var(--muted); background:transparent; border:1px solid transparent; border-radius:var(--radius-control);
+  opacity:.72; cursor:pointer; vertical-align:middle; flex:none;
+  transition:opacity var(--press-duration) var(--ease-out), color var(--press-duration) var(--ease-out),
+    background-color var(--press-duration) var(--ease-out), scale var(--press-duration) var(--ease-out);
+}
+:is(.narrated-block,.narrated-heading) > .narration-button { position:absolute; inset-inline-end:0; inset-block-start:0; }
+.narrated-block > .narration-button { margin-block-start:-3px; }
+.narration-button:is(:hover,:focus-visible,[aria-pressed=true]) { opacity:1; color:var(--focus); background:var(--accent); }
+.narration-button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+.narration-button:active:not([aria-disabled=true]) { scale:.94; }
+.narration-button[aria-disabled=true] { opacity:.5; cursor:default; }
+.narration-button[data-speech-phase=loading] svg { animation:narration-loading .9s linear infinite; }
+@keyframes narration-loading { to { rotate:1turn; } }
+.lesson-narration-header { display:flex; justify-content:flex-start; margin-block-end:var(--space-2); }
+.narration-table-heading { display:flex; justify-content:flex-end; }
+@media (pointer:coarse) {
+  .narration-button { inline-size:40px; block-size:40px; }
+  .narrated-block, .narrated-heading { padding-inline-end:43px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .narration-button, .narration-button[data-speech-phase=loading] svg { transition:none; animation:none; }
+}
+
+.tutor-lesson-context { margin:0 0 var(--space-3); font-size:.8rem; color:var(--muted); }
+.tutor-panel[dir=rtl] .tutor-composer { padding-inline:var(--space-4) var(--composer-button-inset); }

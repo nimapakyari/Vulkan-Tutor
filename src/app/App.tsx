@@ -6,6 +6,7 @@ import { json, post } from "./apiClient";
 import {
   ArrowLeft, Bookmark, ChartNoAxesColumn, CircleAlert, ListChecks, X,
 } from "lucide-react";
+import { NarrationPlayer } from "../features/study/Narration";
 import { useSpeech } from "../features/study/useSpeech";
 import { newCourseKey, useWorkspace } from "./useWorkspace";
 import { useGlassChrome } from "../ui/useGlassChrome";
@@ -352,7 +353,7 @@ export function App() {
     setDeleteTarget(null);
     if (!focusAfterDeletion.current) return;
     focusAfterDeletion.current = false;
-    const next = document.querySelector<HTMLButtonElement>(".library-course:not(:disabled)")
+    const next = document.querySelector<HTMLButtonElement>(".library-collection:not([inert]) .library-course:not(:disabled)")
       ?? document.querySelector<HTMLButtonElement>(".new-course");
     next?.focus({ preventScroll: true });
   }
@@ -479,7 +480,7 @@ export function App() {
         onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} />);
   const lessonPractice = arrayWorkshop && practice ?
     [<ProgrammingWorkshop key="array-workshop" language={teachingLanguage} activities={practice} />] : practice;
-  return <OutputMuted.Provider value={!sound.enabled}><div className="app-shell" ref={glass.shell} data-page={page}
+  return <OutputMuted.Provider value={!sound.enabled}><NarrationPlayer value={voice}><div className="app-shell" ref={glass.shell} data-page={page}
     data-language-workspace={focusedEnglish && work.studying ? studyLanguage : undefined}
     data-english-focus={focusedLesson ? "" : undefined} data-tutor-open={chatOpen || undefined}>
     <style>{reviewActionStyle}</style>
@@ -501,6 +502,7 @@ export function App() {
           chapterPractice={focusedEnglish ? englishStudy.data?.chapters : undefined}
           onProgress={focusedLesson ? () => setEnglishProgressOpen(true) : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
+          activityRevisions={activityRevisions} revisionBusy={work.practice.busy}
           onQuiz={canCreate && !arrayChapterId ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
           onAdd={canCreate && !work.queuedExtension ? chapter => { setAddChapter(chapter); setAddOpen(true); } : undefined}
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
@@ -562,7 +564,7 @@ export function App() {
                   buildingNext={!next && !finishable && (slot.busy || work.queuedExtension)}
                   next={next ?? finishEnglishCourse}
                   nextLabel={canOpenNextChapter ? "Next chapter" : next || !finishEnglishCourse ? undefined : allOtherLessonsComplete ? "Finish course" : "Back to courses"}
-                  introduction={{ lessonId: readyLesson.id, title: readyLesson.title, body: readyLesson.body, direction: lessonDirection,
+                  introduction={{ lessonId: readyLesson.id, title: readyLesson.title, body: readyLesson.body, direction: lessonDirection, studyLanguage,
                     references: slot.data?.references, target: savedTarget, onSave: save, onQuickSave: quickSave,
                     onEnglishSave: englishNotebook ? saveEnglish : undefined, onEnglishEncounter: englishNotebook ? englishEncounter : undefined,
                     onReview: (prompt, answer, output) => work.reviewTask(readyLesson, prompt, answer, output) }}
@@ -769,5 +771,5 @@ export function App() {
       </div>
     </Dialog>
     </>}
-  </div></OutputMuted.Provider>;
+  </div></NarrationPlayer></OutputMuted.Provider>;
 }

@@ -43,7 +43,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await expect(frame.locator("#word-example-1")).toBeVisible();
   const saved = page.waitForResponse(response => response.url().endsWith("/saved") && response.request().method() === "POST");
   await clickActivity(cards.first().getByRole("button", { name: "Save word" }));
-  expect((await (await saved).json()).item).toMatchObject({ category: "vocabulary", excerpt: "ticket", blockId: "activity-0",
+  expect((await (await saved).json()).item).toMatchObject({ category: "note", excerpt: "ticket", blockId: "activity-0",
     note: expect.stringContaining("I need a ticket to York.") });
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();
   await page.reload();

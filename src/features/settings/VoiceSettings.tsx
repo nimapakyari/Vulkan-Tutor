@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { defaultVoiceSettings, voiceSettingsSchema, type VoiceSettings } from "../../../shared/contracts/voice";
 import { json, post } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 import { useVoiceSettings, voiceSettingsKey } from "../study/voiceSettings";
 
 type HttpConnection = { endpoint: string; tokenVariable?: string; model?: string; voice?: string };
@@ -12,8 +13,13 @@ const clearEmpty = (value: string) => value.trim() || undefined;
 export function VoiceSettingsPanel() {
   const voice = useVoiceSettings();
   if (offlinePreview) return null;
-  if (voice.isPending) return <section className="settings-group"><h3>Voice services</h3><p role="status">Loading voice settings…</p></section>;
-  return <VoiceForm key={JSON.stringify(voice.data)} saved={voice.data ?? defaultVoiceSettings} loadError={voice.error?.message} />;
+  if (!voice.data && voice.isPending) return <section className="settings-group" aria-labelledby="voice-heading">
+    <h3 id="voice-heading">Voice services</h3>
+    <p className="settings-status" role="status"><LoaderGrid />Loading voice settings…</p>
+  </section>;
+  return <VoiceForm saved={voice.data ?? defaultVoiceSettings}
+    loadError={!voice.data ? voice.error?.message ?? "Voice settings couldn’t load." : undefined}
+    retry={() => void voice.refetch()} retrying={voice.isFetching} />;
 }
 
 function ServiceFields({ value, onChange, model = true, voice = false }: {
@@ -37,15 +43,19 @@ function ServiceFields({ value, onChange, model = true, voice = false }: {
   </div>;
 }
 
-function VoiceForm({ saved, loadError }: { saved: VoiceSettings; loadError?: string }) {
+function VoiceForm({ saved, loadError, retry, retrying }: {
+  saved: VoiceSettings; loadError?: string; retry: () => void; retrying: boolean;
+}) {
   const client = useQueryClient();
-  const [draft, setDraft] = useState(saved);
+  const [edited, setDraft] = useState<VoiceSettings>();
+  const draft = edited ?? saved;
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(loadError ?? "");
+  const [error, setError] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
   const changed = Boolean(loadError) || JSON.stringify(draft) !== JSON.stringify(saved);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || retrying || !changed) return;
     const parsed = voiceSettingsSchema.safeParse(draft);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Check the voice settings."); return; }
     setSubmitting(true);
@@ -53,14 +63,20 @@ function VoiceForm({ saved, loadError }: { saved: VoiceSettings; loadError?: str
     try {
       const updated = await json<VoiceSettings>("/api/voice/settings", post(parsed.data));
       client.setQueryData(voiceSettingsKey, updated);
-      setDraft(updated);
+      setDraft(undefined);
+      setConfirmed(true);
     } catch (reason) { setError((reason as Error).message); }
     finally { setSubmitting(false); }
   }
   const { playback, transcription } = draft;
   return <section className="settings-group" aria-labelledby="voice-heading">
     <h3 id="voice-heading">Voice services</h3>
-    <form className="voice-settings" onSubmit={save}>
+    {loadError && <p className="settings-status" role="alert">{loadError}
+      <button type="button" className="text-button" disabled={retrying || submitting} onClick={retry}>
+        {retrying ? "Trying again…" : "Try again"}
+      </button>
+    </p>}
+    <form className="voice-settings" onSubmit={save} aria-busy={submitting || undefined}>
       <fieldset disabled={submitting}>
         <label className="voice-provider">Read text aloud (TTS)
           <select value={playback.provider} onChange={event => setDraft({ ...draft, playback:
@@ -99,7 +115,12 @@ function VoiceForm({ saved, loadError }: { saved: VoiceSettings; loadError?: str
         Use a local HTTP or remote HTTPS endpoint. Requested audio or text goes to the service you configure.
       </p>}
       {error && <p className="settings-status" role="alert">{error}</p>}
-      {changed && <button className="primary-button" type="submit" disabled={submitting}>{submitting ? "Saving…" : "Save voice settings"}</button>}
+      {(changed || confirmed) && <div className="voice-save-actions">
+        <button className="primary-button" type="submit" aria-disabled={submitting || retrying || !changed || undefined}>
+          {submitting && <LoaderGrid />}{submitting ? "Saving…" : "Save voice settings"}
+        </button>
+        <span className="settings-save-status" role="status">{confirmed && !changed ? "Saved" : ""}</span>
+      </div>}
     </form>
   </section>;
 }

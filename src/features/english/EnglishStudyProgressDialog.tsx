@@ -32,6 +32,7 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
   const [failure, setFailure] = useState("");
   const totals = study?.totals;
   const returnFocus = useRef<string>(null);
+  const saving = useRef(false);
 
   useLayoutEffect(() => {
     if (pending || editing || !returnFocus.current) return;
@@ -41,6 +42,8 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
   }, [editing, id, pending]);
 
   async function changeMemory(action: () => Promise<void>, failureMessage: string, focusId: string) {
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
     setFailure("");
     try {
@@ -48,10 +51,20 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
       returnFocus.current = focusId;
       setEditing(undefined);
     } catch { setFailure(failureMessage); }
-    finally { setPending(false); }
+    finally {
+      saving.current = false;
+      setPending(false);
+    }
   }
 
-  return <Dialog title={languageName + " progress"} open={open} onClose={onClose} className="english-progress-dialog"
+  function cancelNote(entry: string) {
+    if (saving.current) return;
+    returnFocus.current = id + entry;
+    setFailure("");
+    setEditing(undefined);
+  }
+
+  return <Dialog title={languageName + " progress"} open={open} onClose={onClose} className="english-progress-dialog" busy={pending}
     onAfterClose={() => { setTab("Overview"); setEditing(undefined); setFailure(""); }}>
     <div className="english-progress-body">
       <div className="language-progress-tabs" role="tablist" aria-label="Learning progress" onKeyDown={event => {
@@ -106,7 +119,13 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                 <p dir="auto"><BidiText text={entry.question || entry.skill} /></p>
                 <span className="english-evidence-result" data-outcome={entry.outcome}>{outcomes[entry.outcome]}</span>
                 {support[entry.help] && <span>{support[entry.help]}</span>}
-                {editing === entry.id ? <form className="language-memory-editor" onSubmit={event => {
+                {editing === entry.id ? <form className="language-memory-editor" onKeyDown={event => {
+                  if (event.key === "Escape" && !event.nativeEvent.isComposing && !pending) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelNote(entry.id);
+                  }
+                }} onSubmit={event => {
                   event.preventDefault();
                   const fields = new FormData(event.currentTarget);
                   void changeMemory(() => onEdit(entry.id, String(fields.get("note") ?? "").trim()),
@@ -114,10 +133,7 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                 }}>
                   <label>Your note<textarea name="note" dir="auto" rows={2} maxLength={500} defaultValue={entry.note} autoFocus /></label>
                   <div className="dialog-actions">
-                    <button className="subtle-button" type="button" disabled={pending} onClick={() => {
-                      returnFocus.current = id + entry.id;
-                      setEditing(undefined);
-                    }}>Cancel</button>
+                    <button className="subtle-button" type="button" disabled={pending} onClick={() => cancelNote(entry.id)}>Cancel</button>
                     <button className="primary-button" type="submit" disabled={pending}>Save note</button>
                   </div>
                 </form> : entry.note && <p className="english-evidence-note" dir="auto"><BidiText text={entry.note} /></p>}

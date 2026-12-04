@@ -45,6 +45,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const [opened, setOpened] = useState(false);
   const [turnIndex, setTurnIndex] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
   const mounted = !deferred || opened;
   const openActivity = useCallback(() => {
     const button = openButton.current;
@@ -113,15 +114,19 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const canBookmark = (onQuickSave || onEnglishSave) && Boolean(saveTerm) && mounted;
   const labTurns = inlineReview && lab ? bookmarks?.length ?? 0 : 0;
   const savedHere = (onEnglishSave ? known.data : saved.data) === true;
-  const bookmarkLabel = saving ? "Saving…" : savedHere ? "Saved" : onEnglishSave ? "Save to notebook" : "Save note";
+  const bookmarkLabel = saving ? (persian ? "در حال ذخیره…" : "Saving…") : savedHere ? (persian ? "ذخیره شد" : "Saved") :
+    onEnglishSave ? (persian ? "ذخیره در دفتر" : "Save to notebook") : word ? (persian ? "ذخیرهٔ واژه" : "Save word") :
+      (persian ? "ذخیرهٔ یادداشت" : "Save note");
   async function bookmark(value: string) {
     setSaving(true);
+    setSaveError(undefined);
     try {
-      if (onEnglishSave) await onEnglishSave({ lessonId: lesson.id, text: value, kind: inferEnglishNotebookKind(value),
-        note: current?.note?.slice(0, 800), blockId });
-      else await onQuickSave?.({ kind: "quote", category: "note", lessonId: lesson.id,
+      const ok = onEnglishSave ? await onEnglishSave({ lessonId: lesson.id, text: value, kind: inferEnglishNotebookKind(value),
+        note: current?.note?.slice(0, 800), blockId }) : await onQuickSave?.({ kind: "quote", category: "note", lessonId: lesson.id,
         blockId, heading: value, excerpt: value, note: current?.note });
-    } finally { setSaving(false); }
+      if (!ok) setSaveError(value);
+    } catch { setSaveError(value); }
+    finally { setSaving(false); }
   }
   const bookmarkButton = canBookmark && saveTerm && <button className="practice-bookmark icon-button" type="button"
     aria-label={bookmarkLabel} title={bookmarkLabel} aria-disabled={savedHere || saving} data-saved={savedHere || undefined}
@@ -155,6 +160,8 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const content = <>
     <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
       progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />
+    {saveError && saveError === saveTerm && !savedHere && <small className="interaction-save-status" role="status">
+      {persian ? "ذخیره نشد. دوباره امتحان کن." : "Couldn’t save. Try again."}</small>}
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
       {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <RelativityScene example={example} /> :
       <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}

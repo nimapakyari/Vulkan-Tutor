@@ -1,5 +1,6 @@
 import { deriveComputingWorkbench } from "../../../../../shared/contracts/computingWorkbench.ts";
 import { actionButton, html } from "../../recipeVisuals.mjs";
+import { computingExperiment } from "./experiments.mjs";
 
 const copy = {
   en: {
@@ -193,12 +194,15 @@ function mountTrace(data, mount) {
   const frames = trace.frames;
   const measureScale = Math.max(0.0001, ...frames.flatMap(frame => (frame.series ?? []).map(entry => Math.abs(entry.value))));
   const target = prediction?.frame;
+  const trend = get("trend");
+  const matrix = get("trace-grid");
   const options = Array.from(document.querySelectorAll("[data-workbench-option]"));
   const savedTrace = saved?.v === 1 && saved.trace;
   let passed = Boolean(prediction && savedTrace?.passed);
   let frame = Number.isInteger(savedTrace?.frame) && savedTrace.frame >= 0 && savedTrace.frame < frames.length ? savedTrace.frame : 0;
   if (prediction && !passed) frame = Math.min(frame, target - 1);
   let selected = Number.isInteger(savedTrace?.selected) && options[savedTrace.selected] ? savedTrace.selected : -1;
+  let chartFrame = -1;
   const store = () => preserve("trace", { frame, selected, passed });
   function render() {
     const current = frames[frame];
@@ -208,21 +212,22 @@ function mountTrace(data, mount) {
     get("note").textContent = current.note;
     const series = get("trace-series");
     if (series) drawMeasures(series, current.series, measureScale);
-      const trend = get("trend");
-      if (trend && current.series) {
-        const history = frames.slice(0, frame + 1);
-        const span = Math.max(...history.flatMap(step => step.series.map(reading => reading.value)), 0.0001);
-        trend.querySelectorAll("[data-trend-path]").forEach((line, seriesIndex) => {
-          const points = history.map((step, index) => {
-            const x = 14 + index * 292 / (frames.length - 1);
-            const y = 93 - step.series[seriesIndex].value * 78 / span;
-            return `${x},${y}`;
-          });
-          line.setAttribute("points", points.length === 1 ? [points[0], points[0]].join(" ") : points.join(" "));
-        });
-      }
-    const matrix = get("trace-grid");
-    if (matrix) {
+    if (trend && current.series && chartFrame !== frame) {
+      const point = (index, seriesIndex) => {
+        const x = 14 + index * 292 / (frames.length - 1);
+        const y = 93 - frames[index].series[seriesIndex].value * 78 / measureScale;
+        return [x, y];
+      };
+      trend.querySelectorAll("[data-trend-path]").forEach((line, seriesIndex) => {
+        const points = frames.map((_, index) => (index ? "L" : "M") + point(Math.min(index, frame), seriesIndex).join(",")).join(" ");
+        line.setAttribute("d", points);
+        if (CSS.supports("d", 'path("M0,0 L1,1")')) line.style.d = 'path("' + points + '")';
+        const marker = trend.querySelector('[data-trend-marker="' + seriesIndex + '"]');
+        const [x, y] = point(frame, seriesIndex);
+        marker.style.transform = "translate(" + x + "px," + y + "px)";
+      });
+    }
+    if (matrix && chartFrame !== frame) {
       matrix.hidden = !current.matrix;
       matrix.replaceChildren();
       if (current.matrix) {
@@ -239,6 +244,7 @@ function mountTrace(data, mount) {
         matrix.append(table);
       }
     }
+    chartFrame = frame;
     current.values.forEach((value, i) => {
       const cell = get("value-" + i);
       cell.textContent = value;
@@ -399,7 +405,8 @@ function graphFigure(model, exercise, labels, structureOnly = false) {
 function traceFigure(model, labels) {
   const chart = model.trend ? `<svg id="workbench-trend" class="workbench-trend" viewBox="0 0 320 105" role="img" aria-label="${html(labels.trend)}">
     <path d="M14 12V93H308"/><path class="workbench-trend-line" d="M14 54H308"/>
-    ${model.fields.map((label, index) => `<polyline data-trend-path="${index}"><title>${html(label)}</title></polyline>`).join("")}</svg>` : "";
+    ${model.fields.map((label, index) => `<path data-trend-path="${index}"><title>${html(label)}</title></path>`).join("")}
+    ${model.fields.map((_, index) => `<circle data-trend-marker="${index}" cx="0" cy="0" r="3.5"/>`).join("")}</svg>` : "";
   return `<div id="workbench-view" data-any-object class="workbench-trace">
     <strong id="workbench-frame"></strong><dl>${model.fields.map((field, i) => `<div><dt>${html(field)}</dt><dd id="workbench-value-${i}" dir="auto"></dd></div>`).join("")}</dl>
     <p id="workbench-note" dir="auto"></p>
@@ -469,8 +476,11 @@ const workbenchStyle = `
     .workbench-trend { inline-size:100%; min-inline-size:0; max-block-size:12rem; }
     .workbench-trend path { stroke:var(--interaction-outline); fill:none; }
     .workbench-trend-line { stroke-dasharray:3 3; }
-    .workbench-trend polyline { stroke:var(--canvas-blue); stroke-width:2.5; stroke-linecap:round; fill:none; vector-effect:non-scaling-stroke; }
-    .workbench-trend polyline[data-trend-path="1"] { stroke:var(--canvas-copper); stroke-dasharray:7 4; }
+    .workbench-trend [data-trend-path] { stroke:var(--canvas-blue); stroke-width:2.5; stroke-linecap:round; fill:none; vector-effect:non-scaling-stroke;
+      transition:d var(--disclosure-duration) var(--ease-out); }
+    .workbench-trend [data-trend-path="1"] { stroke:var(--canvas-copper); stroke-dasharray:7 4; }
+    .workbench-trend [data-trend-marker] { fill:var(--canvas-blue); transition:transform var(--disclosure-duration) var(--ease-out); }
+    .workbench-trend [data-trend-marker="1"] { fill:var(--canvas-copper); }
     .workbench-option-set { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
     .recipe #workbench-check:not([aria-disabled=true]) { background:var(--interaction-accent); color:var(--on-primary); border-color:var(--interaction-accent); }
     #workbench-result:not([hidden]) { display:grid; gap:var(--space-1); margin-block-start:var(--space-1); }
@@ -488,6 +498,7 @@ const workbenchStyle = `
 
 export function computingWorkbench(recipe) {
   const model = deriveComputingWorkbench(recipe.model, recipe.lang);
+  if (model.view === "experiment") return computingExperiment(recipe, model);
   const labels = copy[recipe.lang];
   const exercise = recipe.mode === "exercise";
   const figure = markup => `<figcaption>${html(recipe.prompt)}</figcaption>${markup}`;

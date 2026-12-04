@@ -15,6 +15,8 @@ const nonTechnical = /\b(?:monty python|python snake|swift bird|taylor swift|(?:
 const computingSpecialties = [
   /\b(?:frontend|front[- ]end (?:architecture|design|development|engineering|layout|testing)|responsive (?:design|layout|web))\b/iu,
   /\b(?:artificial intelligence|generative ai|ai (?:engineering|models?|programming)|model fitting|course on ai)\b|\b(?:learn|study|teach)(?: me)? ai\b/iu,
+  /\bRAG\b/u,
+  /\b(?:mcp|llms?|model context protocol|retrieval[- ]augmented generation|embeddings?|vector search|model (?:training|evaluation)|rag (?:systems?|architecture|from scratch|for (?:complete )?beginners))\b|پروتکل بافت مدل|پروتکل زمینه مدل|تولید افزوده با بازیابی|جستجوی برداری|ارزیابی مدل[ -]?های زبانی/iu,
   /\b(?:computer hardware|digital logic|assembly language|machine code|processor registers?|register bits?|bit[- ]?masks?|bitwise operations?)\b|سخت[ -]?افزار|منطق دیجیتال|ماسک بیتی/iu,
   /\bgo (?:language|programming|compiler|syntax|generics|goroutines?)\b|\b(?:learn|study|teach me) go(?=$|[.!?]| (?:from scratch|for (?:complete )?beginners)\b)|(?:زبان|گرامر) گو(?![\p{L}\p{M}])/iu,
 ];

@@ -10,10 +10,11 @@ import { createPracticeValidator } from "../server/adapters/browser/validatePrac
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { canvasGoalReady } from "../server/modules/practice/recipeCanvas.mjs";
 import { sceneRecipeDirections } from "../server/modules/practice/recipePrompt.mjs";
-import { workbenchGallery } from "../previews/storybook/stories/computingWorkbenchData.mjs";
+import { aiEngineeringGallery, workbenchGallery } from "../previews/storybook/stories/computingWorkbenchData.mjs";
 import { canvasGallery } from "../previews/storybook/stories/programmingGalleryData.mjs";
 import { programmingSubject } from "../server/modules/subjects/programming/index.mjs";
 import { programmingEvidence, programmingReferences } from "../server/modules/subjects/programming/learningContext.mjs";
+import { programmingRequest } from "../shared/subjectModules/programming.ts";
 
 const graph = { type: "shortest-path", nodes: [["A", 16, 50], ["B", 50, 22], ["C", 50, 78], ["D", 83, 50]],
   edges: [[0, 3, 9], [0, 1, 2], [1, 3, 3], [0, 2, 1], [2, 3, 4]],
@@ -58,6 +59,41 @@ it("offers the same schema during lesson authoring", () => {
   const kinds = programmingSubject.toolKinds({ track: "general" }, "graphs and matrices");
   expect(kinds).toContain("computing-workbench");
   expect(sceneRecipeDirections(["computing-workbench"])).toContain("decision-path");
+});
+
+it("routes explicit AI engineering topics into programming without treating ordinary rag as an acronym", () => {
+  for (const topic of ["MCP from scratch", "Teach me RAG", "Vector search and embeddings", "ارزیابی مدل‌های زبانی"]) {
+    expect(programmingRequest(topic)).toMatchObject({ id: "programming", track: "general" });
+  }
+  expect(programmingRequest("How should I wash a rag?")).toBeUndefined();
+  expect(programmingReferences("MCP").some(reference => reference.url.includes("2026-07-28"))).toBe(true);
+});
+
+it("includes scores exactly at the evaluation threshold and separates false positives from false negatives", () => {
+  const model = {
+    type: "evaluation-experiment", thresholds: [0.5, 0.6],
+    examples: [["positive", 0.6, true], ["negative", 0.5, false], ["miss", 0.4, true], ["reject", 0.3, false]]
+      .map(([label, score, positive]) => ({ label, score, positive })),
+    goal: { minRecall: 0.5, maxFalsePositives: 0 },
+  };
+  const { trials } = deriveComputingWorkbench(model, "en");
+  expect(trials.map(run => run.trials[0].goalMet)).toEqual([false, true]);
+  expect(trials[1].trials[0].metrics.map(({ value }) => value)).toEqual([1, 0.5, 1, 0, 1, 2]);
+});
+
+it("shows matching JSON-RPC messages only after the learner approves the simulated tool call", () => {
+  const model = {
+    type: "mcp-experiment", target: "tool",
+    resource: { uri: "learning://readings", title: "Readings", text: "12, 14, 19" },
+    prompt: { name: "mean_explanation", title: "Explain the mean", text: "Explain how averages work." },
+    tool: { name: "mean_readings", title: "Calculate the mean", operation: "mean", inputs: [12, 14, 19] },
+  };
+  const [blocked, approved] = deriveComputingWorkbench(model, "en").trials[2].trials;
+  expect(blocked).toMatchObject({ metrics: [{ value: 0 }], goalMet: false });
+  expect(blocked.packets.every(({ to }) => to !== "server")).toBe(true);
+  const [request, result] = approved.packets.slice(1).map(({ payload }) => JSON.parse(payload));
+  expect(request).toMatchObject({ method: "tools/call", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } });
+  expect(result).toMatchObject({ id: request.id, result: { resultType: "complete", content: [{ text: "15" }] } });
 });
 
 it("builds one programming chapter with two workbench models through the course API", async () => {
@@ -165,7 +201,7 @@ describe("compiled workbench activities", () => {
   const validator = createPracticeValidator(process.cwd());
   afterAll(() => validator.close());
   for (const language of ["en", "fa"]) {
-    for (const activity of [...workbenchGallery(language), ...canvasGallery(language).slice(1, 3)]) {
+    for (const activity of [...aiEngineeringGallery(language), ...workbenchGallery(language), ...canvasGallery(language).slice(1, 3)]) {
       it(`solves ${activity.title} in the course sandbox`, async () => {
         expect(() => checkTeachingScene(activity)).not.toThrow();
         expect(await validator.validate(activity)).toBeTruthy();

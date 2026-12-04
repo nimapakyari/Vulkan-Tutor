@@ -1,7 +1,7 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert, FlaskConical, Play, Square } from "lucide-react";
 import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/reviewControl";
 import { lessonAnswerNumber, runnableLessonLanguage, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
 import { containerCodeLanguage, type CodeRunResult, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
@@ -127,6 +127,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState<"code" | "cases" | null>(null);
   const [output, setOutput] = useState("");
+  const [resultView, setResultView] = useState<"output" | "cases">("output");
   const [caseResults, setCaseResults] = useState<CaseResult[]>([]);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
@@ -157,7 +158,6 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const correct = numeric && work.checked === true && enteredNumber === task.answer;
   const showReview = Boolean(onReview && !numeric && !task.choice && (!task.cases || compiler && !canRun));
   const reviewed = inlineFeedback && work.review?.draft === work.draft && work.review.answer;
-  const passed = caseResults.length > 0 && caseResults.every(result => result.passed);
   function executionMessage(result: CodeRunResult) {
     const titles = {
       "compile-error": t("The compiler found an error.", "کامپایلر خطا پیدا کرد."),
@@ -187,7 +187,10 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     if (!runtime || !canRun || execution.current) return;
     const controller = new AbortController();
     execution.current = controller;
-    setRunning(mode); setOutput(""); setCaseResults([]); setError("");
+    setRunning(mode); setResultView(mode === "cases" ? "cases" : "output");
+    if (mode === "cases") setCaseResults([]);
+    else setOutput("");
+    setError("");
     try {
       if (mode === "cases" && task.cases) {
         const results: CaseResult[] = [];
@@ -224,6 +227,16 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     aria-describedby={rewrite ? `${promptId} ${sourceId}${rewrite.pattern ? ` ${patternId}` : ""}` : undefined}
     dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
     spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
+  const runnable = canRun && work.draft.trim() && !running;
+  const codeActions = runtime && <>
+    <button type="button" className={task.cases ? undefined : "code-run-primary"} disabled={!runnable} onClick={() => void run("code")}>
+      <Play size={14} aria-hidden="true" /> {running === "code" ? t("Running…", "در حال اجرا…") : t("Run code", "اجرای کد")}
+    </button>
+    {task.cases && <button type="button" className="code-run-primary" disabled={!runnable} onClick={() => void run("cases")}>
+      <FlaskConical size={14} aria-hidden="true" /> {running === "cases" ? t("Testing…", "در حال آزمون…") : t("Run test cases", "اجرای آزمون‌ها")}
+    </button>}
+    {running && <button type="button" onClick={() => execution.current?.abort()}><Square size={13} aria-hidden="true" /> {t("Stop", "توقف")}</button>}
+  </>;
   const title = numeric ? "Calculate the answer" : code ? t("Code practice", "تمرین کدنویسی") : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
     task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
   return <InteractionCard variant={inlineFeedback ? "language" : "general"} className="lesson-task" dir={persianCode ? "rtl" : "ltr"}
@@ -258,16 +271,13 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
         {work.checked && (correct ? <><Check size={17} aria-hidden="true" /> Correct</> :
           <><CircleAlert size={16} aria-hidden="true" /> {enteredNumber === undefined ? "Enter a number." : "Check your calculation and try again."}</>)}
       </div>
-    </form> : code ? <Suspense fallback={textarea}><CodeEditor label={label} language={codeLanguage} value={work.draft} onChange={changeDraft} /></Suspense> : textarea}
+    </form> : code ? <Suspense fallback={textarea}><CodeEditor label={label} language={codeLanguage} value={work.draft} starter={task.starter} onChange={changeDraft}
+      onExecute={runnable ? () => void run(task.cases ? "cases" : "code") : undefined}
+      actions={codeActions} locale={teachingLanguage} /></Suspense> : textarea}
     {rewrite && firstVersion && <details className="lesson-rewrite-history">
       <summary>First reviewed version</summary><p dir="auto">{firstVersion}</p>
     </details>}
-    {(runtime && !passed || showReview && !reviewed) && <InteractionActions>
-      {runtime && !task.cases && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
-        {running === "code" ? t("Running…", "در حال اجرا…") : t("Run code", "اجرای کد")}</button>}
-      {task.cases && !passed && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
-        {running === "cases" ? t("Testing…", "در حال آزمون…") : t("Run test cases", "اجرای آزمون‌ها")}</button>}
-      {runtime && running && <button type="button" onClick={() => execution.current?.abort()}>{t("Stop", "توقف")}</button>}
+    {(unavailable || showReview && !reviewed) && <InteractionActions>
       {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>{t("Check again", "بررسی دوباره")}</button>}
       {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
         disabled={!work.draft.trim() || busy}
@@ -275,8 +285,13 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     </InteractionActions>}
     {unavailable && <p role="status">{unavailable}</p>}
     {reviewed && <div className="lesson-task-review" role="status"><LessonMarkdown body={reviewed} direction="ltr" /></div>}
-    {output && <div className="task-output" role="status"><span>{t("Output", "خروجی")}</span><pre dir="auto">{output}</pre></div>}
-    {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
+    {output && caseResults.length > 0 && <div className="code-result-controls" role="group" aria-label={t("Execution result", "نتیجهٔ اجرا")}>
+      <button type="button" aria-pressed={resultView === "output"} onClick={() => setResultView("output")}>{t("Console", "کنسول")}</button>
+      <button type="button" aria-pressed={resultView === "cases"} onClick={() => setResultView("cases")}>{t("Test cases", "آزمون‌ها")}</button>
+    </div>}
+    {output && <div className="task-output code-result-panel" role="status" hidden={resultView !== "output" && caseResults.length > 0}>
+      <span>{t("Output", "خروجی")}</span><pre dir="auto">{output}</pre></div>}
+    {caseResults.length > 0 && <div className="task-output task-case-results code-result-panel" role="status" hidden={resultView !== "cases" && Boolean(output)}><strong>
       {t(`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`,
         `${caseResults.filter(({ passed }) => passed).length} آزمون از ${caseResults.length} موفق بود`)}</strong>
       <ul>{caseResults.map(({ name, actual, expected, passed }) => <li key={name}>

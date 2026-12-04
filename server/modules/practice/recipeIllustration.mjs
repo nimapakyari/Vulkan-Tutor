@@ -74,7 +74,7 @@ function mountFrames({ frames, adjust, box, basePoses }, transform) {
   const get = (id) => document.getElementById(id);
   const buttons = [...document.querySelectorAll(".pose-button")];
   const play = get("pose-play");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   const dial = get("pose-dial");
   const saved = window.any?.initialState;
   const edits = frames.map((_, i) => {

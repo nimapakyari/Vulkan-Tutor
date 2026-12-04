@@ -1,18 +1,21 @@
 .english-progress-dialog { --font-heading: var(--font-language-heading); }
-.language-progress-tabs { display: flex; gap: var(--space-1); padding: 3px; inline-size: fit-content; border-radius: var(--radius-pill); background: var(--rail); }
+.language-progress-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 3px; inline-size: fit-content; max-inline-size: 100%; border-radius: var(--radius-pill); background: var(--rail); }
 .language-progress-tabs button {
-  min-block-size: 41px;
+  min-block-size: var(--control-size);
   padding-inline: var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
   font-weight: 720;
+  transition: background-color var(--press-duration) var(--ease-out), color var(--press-duration) var(--ease-out);
 }
 .language-progress-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgb(22 57 43 / 12%); }
 .language-progress-content:not([hidden]) { display: grid; gap: var(--space-5); min-inline-size: 0; }
 .language-progress-content .english-chapter-totals dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.language-progress-content .english-evidence-actions { gap: 1px; }
+.language-progress-content .english-evidence-actions { gap: 1px; display: flex; flex-wrap: wrap; justify-content: flex-end; max-inline-size: 100%; }
+.language-progress-content .english-evidence-list li { flex-wrap: wrap; }
+.language-progress-content .english-evidence-copy { flex: 1 1 11rem; }
 .language-memory-editor { display: grid; gap: var(--space-2); flex-basis: 100%; }
 .language-memory-editor label { display: grid; gap: var(--space-1); }
 .language-memory-editor textarea {
@@ -27,3 +30,4 @@
   resize: vertical;
 }
 .language-memory-editor .dialog-actions { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .language-progress-tabs button { transition: none; } }

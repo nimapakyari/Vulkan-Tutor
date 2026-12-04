@@ -47,11 +47,7 @@
   inset: -10% -12% 2%;
   background: radial-gradient(ellipse at 83% 23%, color-mix(in srgb, var(--language-tint) 78%, transparent), transparent 55%),
     radial-gradient(ellipse at 17% 28%, color-mix(in srgb, var(--page) 66%, transparent), transparent 50%);
-  animation: english-background 17s ease-in-out infinite alternate;
 }
-
-.lesson-pane:has(.english-focus :is(input, textarea, [contenteditable=true]):focus)::before,
-.lesson-pane:has(.english-focus:is([data-frame-focused], [data-page-inactive], [data-keyboard]))::before { animation-play-state: paused; }
 
 .english-focus-stage {
   display: grid;
@@ -121,7 +117,20 @@
 }
 
 .english-focus-tools { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.english-focus-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-inline-size: 0; }
+.english-focus-tabs { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-inline-size: 0; }
+.english-selected-tab {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  inline-size: var(--control-size);
+  block-size: var(--control-size);
+  border-radius: var(--radius-pill);
+  background: var(--english-deep);
+  pointer-events: none;
+  translate: var(--active-tab-offset, 0 0);
+  transition: translate var(--disclosure-duration) var(--ease-spring);
+}
+.english-focus-tabs:not([data-indicator-ready]) .english-selected-tab { display: none; }
 .english-focus-tabs button {
   position: relative;
   display: grid;
@@ -143,6 +152,9 @@
 .english-focus-tabs button[data-status=complete] { background: var(--english-cue); }
 .english-focus-tabs button[data-status=skipped] { border-style: dashed; }
 .english-focus-tabs button[aria-selected=true] { border-color: var(--english-deep); background: var(--english-deep); color: white; }
+.english-focus-tabs[data-indicator-ready] button[aria-selected=true] { background: transparent; }
+.english-focus-activity[role=tabpanel]:not([hidden]) { transition: opacity var(--disclosure-duration) var(--ease-out); }
+@starting-style { .english-focus-activity[role=tabpanel]:not([hidden]) { opacity: .75; } }
 .english-focus-tabs button:focus-visible, .english-focus-activity:focus-visible { outline: 2px solid var(--english-ink); outline-offset: 2px; }
 .english-tab-check {
   position: absolute;
@@ -238,17 +250,17 @@
 .english-focus-next:dir(rtl) svg, .english-chapter-finish:dir(rtl) :is(.primary-button,.english-chapter-back) svg { scale: -1 1; }
 .english-progress-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  inset-inline: 0 auto;
+  inset: 0;
   z-index: -1;
-  border-start-end-radius: 40% 86%;
-  border-end-end-radius: 0;
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
   background: #2b7056;
+  transform: scaleX(var(--english-progress, 0));
   transform-origin: left center;
+  transition: transform var(--page-duration) var(--ease-out);
   pointer-events: none;
 }
 .english-progress-fill:dir(rtl) { transform-origin: right center; }
-.english-progress-fill[data-wave] { animation: english-advance-fill 210ms var(--ease-out) both; }
 .english-skip {
   display: flex;
   align-items: center;
@@ -261,7 +273,7 @@
   color: var(--ink);
   font-size: .88rem;
   transform-origin: bottom right;
-  animation: english-reveal 170ms var(--ease-out) both;
+  animation: english-reveal var(--disclosure-duration) var(--ease-out) both;
 }
 .english-skip > p { flex: 1 1 18rem; padding-inline: var(--space-1); }
 .english-skip-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -317,8 +329,6 @@
 .english-evidence-actions { display: flex; align-items: center; flex-shrink: 0; }
 .english-evidence-actions button { inline-size: var(--control-size); block-size: var(--control-size); }
 
-@keyframes english-background { from { transform: translate3d(-4%, -2%, 0); } to { transform: translate3d(4%, 4%, 0); } }
-@keyframes english-advance-fill { from { transform: scaleX(.86); } to { transform: scaleX(1); } }
 @keyframes english-reveal { from { opacity: 0; transform: translateY(3px) scale(.985); } to { opacity: 1; transform: none; } }
 
 @media (hover: hover) and (pointer: fine) {
@@ -342,12 +352,12 @@
 
 @media (max-height: 480px) { .english-focus-dock { position: relative; inset: auto; } }
 @media (prefers-reduced-motion: reduce) {
-  .lesson-pane:has(.english-focus)::before, .english-focus :is(.english-progress-fill,.english-skip) { animation: none; }
-  .english-focus :is(.english-focus-next,.english-focus-tabs button) { transition: none; }
+  .english-focus .english-skip { animation: none; }
+  .english-focus :is(.english-focus-next,.english-focus-tabs button,.english-selected-tab,.english-focus-activity,.english-progress-fill) { transition: none; }
   .english-focus-next:active { transform: none; }
 }
-.lesson-pane:has(.english-focus[data-motion=off])::before, .english-focus[data-motion=off] :is(.english-progress-fill,.english-skip) { animation: none; }
-.english-focus[data-motion=off] :is(.english-focus-next,.english-focus-tabs button) { transition: none; }
+.english-focus[data-motion=off] .english-skip { animation: none; }
+.english-focus[data-motion=off] :is(.english-focus-next,.english-focus-tabs button,.english-selected-tab,.english-focus-activity,.english-progress-fill) { transition: none; }
 .english-focus[data-motion=off] .english-focus-next:active:not(:disabled) { transform: none; }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -357,6 +367,8 @@ html[data-workspace-transparency=reduced] .lesson-pane:has(.english-focus)::befo
 
 @media (forced-colors: active) {
   .lesson-pane:has(.english-focus)::before { display: none; }
+  .english-focus-tabs .english-selected-tab { display: none; }
+  .english-focus-tabs[data-indicator-ready] button[aria-selected=true] { background: Highlight; color: HighlightText; }
   .english-focus-next, .english-focus-tabs button[aria-selected=true] { border-color: ButtonText; }
   .english-progress-fill { display: none; }
 }

@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type RefObject } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { BookOpen, ChartNoAxesColumn, ChevronRight, Check, ChevronDown, ClipboardList, Library, Plus } from "lucide-react";
+import { BookOpen, ChartNoAxesColumn, ChevronRight, Check, ChevronDown, ClipboardList, Library, Plus, RefreshCw } from "lucide-react";
 import { BidiText } from "./BidiText";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { LessonSummary } from "../../types";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { LessonChapter } from "../../../shared/practice/courseChapters";
@@ -10,7 +11,8 @@ type UpcomingLesson = { title: string; chapter?: LessonChapter };
 type LessonRow = UpcomingLesson & { number: number; id?: string; completed?: boolean; status?: string };
 
 export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuildStatus, courseTitle, buildActions, notice, triggerRef,
-  onNext, nextLabel, onOpen, onCourses, onQuiz, onAdd, chapterPractice, onProgress, compactNumber, teachingLanguage = "en" }: {
+  onNext, nextLabel, onOpen, onCourses, onQuiz, onAdd, chapterPractice, onProgress, compactNumber, teachingLanguage = "en",
+  activityRevisions = [], revisionBusy }: {
   lessons: LessonSummary[]; upcoming: UpcomingLesson[]; lessonId?: string; chapterId?: string;
   nextBuildStatus?: string; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
@@ -22,11 +24,14 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
   onProgress?: () => void;
   compactNumber?: boolean;
   teachingLanguage?: TeachingLanguage;
+  activityRevisions?: { title: string; run: () => void }[];
+  revisionBusy?: boolean;
 }) {
   const persian = teachingLanguage === "fa";
   const label = (english: string, farsi: string) => persian ? farsi : english;
   const nextName = nextLabel ?? label("Next lesson", "درس بعد");
   const notBuilt = label("Not built yet", "هنوز آماده نشده");
+  const revise = label("Revise interactive", "بازبینی تعامل");
   const format = new Intl.NumberFormat(teachingLanguage);
   const completedSummary = (done: number, total: number) => persian
     ? `${format.format(done)} از ${format.format(total)} تکمیل شد` : `${done} of ${total} completed`;
@@ -37,7 +42,9 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
   const actionAfterClose = useRef<(() => void) | null>(null);
   const [open, setOpen] = useState(false);
   const [disclosures, setDisclosures] = useState<Record<string, boolean>>({});
-  const [pendingAction, setPendingAction] = useState(false);
+  const [pendingAction, setPendingAction] = useState<string>();
+  const [actionError, setActionError] = useState("");
+  const actionRunning = useRef(false);
   const entries: Omit<LessonRow, "number">[] = lessons.toReversed();
   for (const [index, lesson] of upcoming.entries()) {
     const anchor = lesson.chapter ? entries.findLastIndex(row => row.chapter?.id === lesson.chapter?.id) : -1;
@@ -76,10 +83,24 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
     </Dropdown.Item>;
   }
 
-  return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root dir={direction} open={open} onOpenChange={value => {
-    if (value) setDisclosures({});
-    setOpen(value);
-  }}>
+  async function runBuildAction(name: string, run: () => Promise<string | undefined>) {
+    if (actionRunning.current) return;
+    actionRunning.current = true;
+    setPendingAction(name);
+    setActionError("");
+    try {
+      const message = await run();
+      if (message) setActionError(message);
+      else setOpen(false);
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : label("The build action failed.", "عملیات ساخت انجام نشد."));
+    } finally {
+      actionRunning.current = false;
+      setPendingAction(undefined);
+    }
+  }
+
+  return <div className="lesson-navigation" data-expanded={open || undefined}><Dropdown.Root dir={direction} open={open} onOpenChange={setOpen}>
     <Dropdown.Trigger ref={trigger} className="lesson-picker-trigger glass-surface" data-glass
       data-compact-number={compactNumber || undefined} aria-label={label("Choose lesson", "انتخاب درس")}
       aria-describedby={current ? descriptionId : undefined} disabled={!rows.length && !buildActions.length && !notice}>
@@ -114,16 +135,35 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
           {onProgress && <Dropdown.Item className="lesson-build-action lesson-picker-language-progress lesson-picker-add" onSelect={() => { actionAfterClose.current = onProgress; }}>
             <ChartNoAxesColumn size={17} aria-hidden="true" />{label("Language progress", "پیشرفت زبان")}
           </Dropdown.Item>}
+          {activityRevisions.length === 1 && <Dropdown.Item className="lesson-build-action lesson-picker-add lesson-picker-revision"
+            disabled={revisionBusy} onSelect={() => { actionAfterClose.current = activityRevisions[0].run; }}>
+            <RefreshCw size={17} aria-hidden="true" />{revise}
+          </Dropdown.Item>}
+          {activityRevisions.length > 1 && <Dropdown.Sub>
+            <Dropdown.SubTrigger className="lesson-build-action lesson-picker-add lesson-picker-revision" disabled={revisionBusy}>
+              <RefreshCw size={17} aria-hidden="true" /><span>{revise}</span><ChevronRight className="course-directional-icon" size={16} aria-hidden="true" />
+            </Dropdown.SubTrigger>
+            <Dropdown.Portal>
+              <Dropdown.SubContent className="lesson-create-menu lesson-example-menu glass-surface lesson-revision-menu" aria-label={revise} collisionPadding={12}>
+                {activityRevisions.map(({ title, run }, index) => <Dropdown.Item key={index} onSelect={() => { actionAfterClose.current = run; }}>
+                  <span className="lesson-step-number" aria-hidden="true">{format.format(index + 1)}</span>
+                  <bdi>{title}</bdi>
+                </Dropdown.Item>)}
+              </Dropdown.SubContent>
+            </Dropdown.Portal>
+          </Dropdown.Sub>}
           <Dropdown.Item className="lesson-build-action lesson-picker-courses" onSelect={() => {
             navigating.current = true;
             onCourses();
           }}><Library size={17} aria-hidden="true" />{label("Browse courses", "مرور دوره‌ها")}</Dropdown.Item>
           {notice && <Dropdown.Label className="lesson-picker-notice" role="status">{notice}</Dropdown.Label>}
-          {buildActions.map(({ label, run }) => <Dropdown.Item key={label} className="lesson-build-action" disabled={pendingAction}
-            onSelect={() => {
-              setPendingAction(true);
-              void run().finally(() => setPendingAction(false));
-            }}>{label}</Dropdown.Item>)}
+          {actionError && <p className="lesson-picker-notice" data-outcome="error" role="alert">{actionError}</p>}
+          {buildActions.map(({ label, run }) => <Dropdown.Item key={label} className="lesson-build-action lesson-picker-add"
+            aria-disabled={Boolean(pendingAction) || undefined} aria-busy={pendingAction === label || undefined}
+            onSelect={event => {
+              event.preventDefault();
+              void runBuildAction(label, run);
+            }}>{label}{pendingAction === label && <LoaderGrid />}</Dropdown.Item>)}
           {!chaptered && onAdd && <Dropdown.Item className="lesson-build-action lesson-picker-add" onSelect={() => { actionAfterClose.current = () => onAdd(); }}>
             <Plus size={17} aria-hidden="true" />{label("Add lesson", "افزودن درس")}
           </Dropdown.Item>}
@@ -137,6 +177,14 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
               label("Add lesson", "افزودن درس");
             return <div key={key} className="lesson-picker-chapter">
               <div className="lesson-picker-chapter-header"><Dropdown.Item className="lesson-picker-chapter-toggle" aria-expanded={expanded} aria-controls={panelId}
+                onKeyDown={event => {
+                  const forward = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+                  const backward = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+                  if (event.key === forward || event.key === backward) {
+                    event.preventDefault();
+                    setDisclosures(values => ({ ...values, [key]: event.key === forward }));
+                  }
+                }}
                 onSelect={event => {
                   event.preventDefault();
                   setDisclosures(values => ({ ...values, [key]: !expanded }));

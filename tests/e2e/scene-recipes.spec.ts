@@ -17,8 +17,14 @@ async function planAndOpen(page: Page, question: string, course: RegExp) {
   return page.frameLocator("iframe.activity-frame");
 }
 
-test("keeps a reading gist and heading on their own paragraph", async ({ page }) => {
+test("keeps a reading gist and heading on their own paragraph in the general workspace", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
+  await page.route("**/api/subject-modules", async (route) => {
+    const response = await route.fetch();
+    const { modules } = await response.json();
+    await route.fulfill({ response, json: { modules: modules.map((module: { id: string }) =>
+      module.id === "english" ? { ...module, capabilities: { focusedStudy: false } } : module) } });
+  });
   const scene = await planAndOpen(page, "Practise IELTS matching headings", /^IELTS Matching Headings/);
   const first = scene.getByRole("button", { name: "Paragraph A", exact: true });
   const draft = scene.getByRole("textbox", { name: "Main idea in your own words (optional)" });
@@ -77,29 +83,37 @@ test("lets the learner see a clause change scope and answer the new notice indep
 
 test("organizes twenty language targets into four labs and keeps a draft when changing turns", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 790 });
-  await planAndOpen(page, "Practise 20 English sentence patterns in four situations.", /^Twenty Patterns in Use/);
-  await expect(page.locator(".inline-practice")).toHaveCount(4);
-  const first = page.frameLocator("iframe.activity-frame").first();
-  const progress = first.getByRole("progressbar");
-  await expect(progress).toHaveAttribute("aria-valuemax", "5");
+  const first = await planAndOpen(page, "Practise 20 English sentence patterns in four situations.", /^Twenty Patterns in Use/);
+  const tabs = page.getByRole("tablist", { name: "Lesson activities" }).getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  await expect(page.locator("iframe.activity-frame")).toHaveCount(1);
+  const secondExample = page.getByRole("status", { name: "Example 2 of 5" });
+  await expect(page.getByRole("status", { name: "Example 1 of 5" })).toBeVisible();
   await first.getByRole("textbox").fill("Could you send the file please?");
-  await first.getByRole("button", { name: "See a sample" }).press("Enter");
-  await expect(first.locator("#lab-reply")).toBeVisible();
-  await expect(first.locator("#lab-reply")).toHaveText("Sure, I'll forward it now.");
-  await first.getByRole("button", { name: "Next" }).press("Enter");
-  await expect(progress).toHaveAttribute("aria-valuenow", "2");
-  await expect(first.locator("#lab-clock-row")).toBeVisible();
+  await first.getByRole("button", { name: "Send reply" }).press("Enter");
+  await expect(first.locator("#lab-follow-up-text")).toHaveText("Sure, I'll forward it now.");
+  await first.getByRole("button", { name: "Next turn" }).press("Enter");
+  await expect(secondExample).toBeVisible();
+  await expect(first.locator("#lab-clock-row")).toBeHidden();
   await expect(first.getByRole("textbox")).toHaveValue("");
-  const savedPhrase = page.waitForResponse(response => response.url().endsWith("/saved") && response.request().method() === "POST");
-  await clickActivity(page.locator(".inline-practice").first().getByRole("button", { name: "Save phrase" }));
-  expect((await (await savedPhrase).json()).item).toMatchObject({
-    category: "structure", excerpt: "Do you mean…?", note: "Do you mean noon today or tomorrow?",
+  const [savedPhrase] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/english-notebook") && response.request().method() === "POST"),
+    page.getByRole("button", { name: "Save to notebook" }).click(),
+  ]);
+  expect((await savedPhrase.json()).entry).toMatchObject({
+    text: "Do you mean...?", sources: expect.arrayContaining([expect.objectContaining({ note: "Do you mean noon today or tomorrow?" })]),
   });
+  await tabs.nth(0).press("ArrowRight");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(first.locator("#lab-task")).toHaveText("Join the delay and its real cause.");
+  await tabs.nth(1).press("ArrowLeft");
+  await expect(secondExample).toBeVisible();
   await page.reload();
-  await expect(progress).toHaveAttribute("aria-valuenow", "2");
-  await first.getByRole("button", { name: "Previous" }).press("Enter");
+  await expect(secondExample).toBeVisible();
+  await first.getByRole("button", { name: "Previous turn" }).press("Enter");
   await expect(first.getByRole("textbox")).toHaveValue("Could you send the file please?");
-  await expect(first.locator("#lab-reply")).toBeVisible();
+  await expect(first.locator("#lab-follow-up-text")).toBeVisible();
 });
 
 test("reframes the same grammar events and keeps both drafts separate", async ({ page }) => {
@@ -185,7 +199,7 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
   const scene = await planAndOpen(page, "Write a full IELTS Task 1 report from a line chart.", /^IELTS Task 1 Report/);
   const draft = scene.locator("#scene-draft");
   const count = scene.locator("#writing-count");
-  const compare = scene.getByRole("button", { name: "Compare with a model" });
+  const compare = scene.getByRole("button", { name: "Sample", exact: true });
   await expect(scene.locator("html")).toHaveCSS("overflow-y", "hidden");
   await expect(scene.locator(".scene-chart")).toBeVisible();
   await expect(scene.locator("#writing-drill-pattern")).toHaveText("overtook … / remained below …");
@@ -202,7 +216,7 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
   await clickActivity(scene.getByRole("button", { name: "Previous", exact: true }));
   await expect(miniDraft).toHaveValue("Overall, tram trips overtook bus trips.");
   await expect(draft).toBeEmpty();
-  await expect(compare).toBeDisabled();
+  await expect(compare).toBeHidden();
   const first = "Tram journeys increased. ".repeat(50).trim();
   await draft.fill(first);
   await expect(count).toHaveText("150 / 150 words");
@@ -215,7 +229,7 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
 
 test("opens a full Task 2 draft after the position and support turns", async ({ page }) => {
   const scene = await planAndOpen(page, "Train IELTS Task 2 on whether public transport should be free.", /^IELTS Task 2 Argument/);
-  const next = scene.getByRole("button", { name: "Next", exact: true });
+  const next = scene.getByRole("button", { name: "Next turn" });
   await expect(scene.locator("#lab-target")).toHaveText("Position");
   await expect(scene.locator("#lab-patterns")).toContainText("fare revenue");
   await next.press("Enter");
@@ -226,12 +240,20 @@ test("opens a full Task 2 draft after the position and support turns", async ({ 
   await next.press("Enter");
   await expect(scene.locator("#lab-task")).toContainText("250 words");
   await scene.getByRole("textbox").fill("Reliable buses make work more accessible.");
-  await expect(scene.locator("#lab-words")).toHaveText("6 words");
-  const sample = scene.getByRole("button", { name: "See a sample" });
-  const review = scene.getByRole("button", { name: "Review my answer" });
+  await expect(scene.locator("#lab-words")).toHaveText("6 / 250 words");
+  const sample = scene.getByRole("button", { name: "Sample", exact: true });
+  const review = scene.getByRole("button", { name: "Review answer" });
   await page.setViewportSize({ width: 320, height: 800 });
-  await expect(scene.locator("html")).toHaveCSS("color-scheme", "light");
-  await expect(scene.getByRole("textbox")).toHaveCSS("background-color", "rgb(251, 250, 248)");
+  await expect(scene.getByRole("textbox")).toHaveCSS("color-scheme", "light");
+  const fieldColor = await scene.getByRole("textbox").evaluate((field) => {
+    const swatch = document.createElement("span");
+    swatch.style.color = "var(--interaction-field)";
+    document.body.append(swatch);
+    const color = getComputedStyle(swatch).color;
+    swatch.remove();
+    return { color, background: getComputedStyle(field).backgroundColor };
+  });
+  expect(fieldColor.background).toBe(fieldColor.color);
   const [reviewBox, sampleBox] = await Promise.all([review.boundingBox(), sample.boundingBox()]);
   expect(Math.abs(reviewBox!.y - sampleBox!.y)).toBeLessThan(1);
   expect(sampleBox!.x - reviewBox!.x - reviewBox!.width).toBeGreaterThanOrEqual(7);
@@ -253,39 +275,40 @@ test("reviews a long draft and keeps feedback attached to the version submitted"
     } } });
   });
   const scene = await planAndOpen(page, "Train IELTS Task 2 on whether public transport should be free.", /^IELTS Task 2 Argument/);
-  for (let i = 0; i < 3; i++) await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  for (let i = 0; i < 3; i++) await scene.getByRole("button", { name: "Next turn" }).press("Enter");
   const draft = scene.getByRole("textbox");
   await expect(draft).toHaveAttribute("data-mode", "essay");
-  const revision = scene.getByRole("button", { name: "Review my answer" });
+  const revision = scene.getByRole("button", { name: "Review answer" });
   await expect(revision).toBeDisabled();
   const answer = "I think free buses helps. " + "This is supporting evidence. ".repeat(120).trim();
   expect(answer.length).toBeGreaterThan(3200);
   await draft.fill(answer);
   await expect(revision).toBeEnabled();
   await revision.press("Enter");
-  const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
-  await expect(tutor.getByLabel("Tutor answer")).toContainText("free buses helps → free buses help");
-  await expect(tutor.locator(".learner-question")).toHaveText(answer);
-  await expect(scene.locator("body")).not.toContainText("Use a plural verb.");
-  await tutor.getByRole("button", { name: "Close dialog" }).click();
+  const feedback = scene.locator(".draft-review-feedback");
+  await expect(feedback).toContainText("free buses helps → free buses help");
+  await expect(feedback).toContainText("Use a plural verb.");
   expect(submitted).toBe(answer);
   await expect(draft).toHaveValue(answer);
-  await expect(revision).toBeDisabled();
+  await expect(revision).toBeHidden();
   await draft.fill(answer.replace("buses helps", "buses help"));
+  await expect(feedback).toBeHidden();
   await expect(revision).toBeEnabled();
 });
 
 test("uses a two-minute timer for the IELTS Speaking long turn", async ({ page }) => {
   const scene = await planAndOpen(page, "Practice IELTS Speaking about learning a skill.", /^IELTS Speaking Practice/);
   await expect(scene.locator("#lab-target")).toHaveText("Part 1");
-  await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  await scene.getByRole("button", { name: "Next turn" }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 2");
-  await expect(scene.locator("#lab-clock")).toHaveText("2:00");
-  await scene.getByRole("button", { name: "Time preparation" }).press("Enter");
-  await expect(scene.locator("#lab-clock")).toHaveText(/^0:5[5-9]$/);
+  await expect(scene.locator("#lab-clock")).toHaveText("1:00");
+  await page.clock.install();
   await scene.getByRole("button", { name: "Start timer" }).press("Enter");
-  await expect(scene.locator("#lab-clock")).toHaveText(/^1:5[5-9]$/);
-  await scene.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  await expect(scene.locator("#lab-clock-guide")).toHaveText("Preparation");
+  await page.clock.fastForward(61_000);
+  await expect(scene.locator("#lab-clock-guide")).toHaveText("Response time");
+  await expect(scene.locator("#lab-clock")).toHaveText(/^(2:00|1:59)$/);
+  await scene.getByRole("button", { name: "Next turn" }).press("Enter");
   await expect(scene.locator("#lab-target")).toHaveText("Part 3");
   await expect(scene.locator("#lab-clock")).toHaveText("0:45");
 });

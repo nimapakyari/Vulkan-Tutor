@@ -1,8 +1,10 @@
-import { createContext, use, useContext, useState } from "react";
+import { createContext, use, useContext, useId, useState } from "react";
 import { Bookmark, Check } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ElementContent, Root, RootContent } from "hast";
+import { NarrationButton, NarrationLanguage, readNarration } from "./Narration";
+import { attachNarration } from "./narrationText";
 import { lessonBidi } from "./lessonBidi";
 import type { ReadingDirection } from "./bidi";
 import type { SavedCategory } from "../../../shared/contracts/study";
@@ -82,12 +84,42 @@ function ReferenceLink({ children, href }: { children?: React.ReactNode; href?: 
     ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
 }
 
+function NarratedMarkdownBlock({ tag: Tag, node, children, className, ...props }: React.HTMLAttributes<HTMLElement> & {
+  tag: "p" | "h2" | "h3" | "li" | "div"; node?: Extract<RootContent, { type: "element" }>;
+}) {
+  const labelId = useId();
+  const language = useContext(NarrationLanguage);
+  const text = node?.properties.dataNarrationText;
+  const locale = node?.properties.dataNarrationLang;
+  if (!language || typeof text !== "string" || typeof locale !== "string") {
+    return <Tag className={className} {...props}>{children}</Tag>;
+  }
+  const heading = Tag === "h2" || Tag === "h3";
+  const fa = language.startsWith("fa");
+  const kind = heading ? (fa ? "خواندن این بخش" : "Read this section") :
+    Tag === "div" ? (fa ? "خواندن این جدول" : "Read this table") : (fa ? "خواندن این بند" : "Read this paragraph");
+  return <Tag {...props} aria-labelledby={heading ? labelId : props["aria-labelledby"]} className={[className, heading ? "narrated-heading" : "narrated-block"].filter(Boolean).join(" ")}
+    data-narration-text={text} data-narration-lang={locale}>
+    {heading ? <span id={labelId}>{children}</span> : children}
+    <NarrationButton label={kind} content={button => {
+      const section = heading && button.closest("[data-lesson-section]");
+      return section ? readNarration(section, button.parentElement) : [{ text, language: locale }];
+    }} />
+  </Tag>;
+}
+
 const components: Components = {
-  h1: ({ node: _node, ...props }) => <h2 {...props} />,
-  h3: ({ node: _node, ...props }) => <h2 {...props} />,
-  h4: ({ node: _node, ...props }) => <h3 {...props} />,
-  table: ({ node: _node, dir, ...props }) => <div className="lesson-table" dir={dir}
-    role="region" aria-label="Lesson table" tabIndex={0}><table dir={dir} {...props} /></div>,
+  p: props => <NarratedMarkdownBlock tag="p" {...props} />,
+  li: props => <NarratedMarkdownBlock tag="li" {...props} />,
+  h1: props => <NarratedMarkdownBlock tag="h2" {...props} />,
+  h2: props => <NarratedMarkdownBlock tag="h2" {...props} />,
+  h3: props => <NarratedMarkdownBlock tag="h2" {...props} />,
+  h4: props => <NarratedMarkdownBlock tag="h3" {...props} />,
+  h5: props => <NarratedMarkdownBlock tag="h3" {...props} />,
+  h6: props => <NarratedMarkdownBlock tag="h3" {...props} />,
+  table: ({ node, dir, ...props }) => <NarratedMarkdownBlock tag="div" node={node} className="narration-table">
+    <div className="lesson-table" dir={dir} role="region" aria-label="Lesson table" tabIndex={0}><table dir={dir} {...props} /></div>
+  </NarratedMarkdownBlock>,
   th: ({ node: _node, ...props }) => <th scope="col" {...props} />,
   td: GlossaryCell,
   a: ReferenceLink,
@@ -160,8 +192,10 @@ function MathMarkdown({ text, direction }: { text: string; direction: ReadingDir
 }
 
 function Markdown({ text, direction, math }: { text: string; direction: ReadingDirection; math?: MathPlugins | null }) {
+  const locale = useContext(NarrationLanguage);
+  const narration = locale ? [() => attachNarration(locale)] : [];
   return <ReactMarkdown skipHtml components={components}
     remarkPlugins={math ? [[remarkGfm, { singleTilde: false }], math.remarkMath] : [[remarkGfm, { singleTilde: false }]]}
-    rehypePlugins={math ? [markGlossaryCells, lessonHighlights, [lessonBidi, direction], [math.rehypeKatex, { strict: "ignore" }]]
-      : [markGlossaryCells, lessonHighlights, [lessonBidi, direction]]}>{text}</ReactMarkdown>;
+    rehypePlugins={math ? [markGlossaryCells, lessonHighlights, ...narration, [lessonBidi, direction], [math.rehypeKatex, { strict: "ignore" }]]
+      : [markGlossaryCells, lessonHighlights, ...narration, [lessonBidi, direction]]}>{text}</ReactMarkdown>;
 }

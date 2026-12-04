@@ -12,6 +12,7 @@ import { readingPractice } from "../../../shared/practice/fallback";
 import { practiceDocument } from "../../../shared/practice/frame";
 import { loadActivityLibraries } from "./loadActivityLibraries";
 import { ActivityLoading } from "./ActivityLoading";
+import "./activityMotion.css";
 import palette from "../../theme.css?raw";
 import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
 import { OutputMuted } from "../../ui/WorkspaceSound";
@@ -326,7 +327,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     <div className="activity-view">
       {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :
         (waitingForTools ? "Loading activity tools…" : "Opening activity…")} />}
-      <div className="activity-mount" aria-busy={!ready}>
+      <div className="activity-mount" aria-busy={!ready} data-activity-ready={ready && motion ? "" : undefined}>
         {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
           aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
           title={fallback ? (persian ? "توضیح مفهوم" : "Explain the idea") : activity.title} />}

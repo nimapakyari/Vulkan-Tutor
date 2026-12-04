@@ -6,6 +6,7 @@ import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebo
 import { SelectionBookmark } from "./SelectionBookmark";
 import { lessonPracticeParts, type LessonPracticePart } from "../../../shared/practice/slots";
 import { lessonLayout, lessonSections } from "../../../shared/practice/lessonSections";
+import { NarrationButton, NarrationLanguage, readNarration } from "./Narration";
 import { BidiText } from "./BidiText";
 import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 
@@ -57,6 +58,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
 }) {
 
   const focusedIntro = Boolean(renderFocusedLayout);
+  const locale = teachingLanguage === "fa" ? "fa-IR" : "en-US";
 
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -94,8 +96,9 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     const lead = opening?.[0];
     if (first && openingPractice !== undefined && opening && lead && "body" in lead &&
         !lessonTaskParts(lead.body).some(piece => "kind" in piece) && !englishLessonParts(lead.body).some(piece => "kind" in piece)) {
-      const separator = /\r?\n[ \t]*\r?\n/.exec(lead.body);
-      const at = separator?.index ?? lead.body.length;
+      const preamble = /^(?:\s*<!-- any:tts[^\r\n]*-->\s*)/u.exec(lead.body)?.[0].length ?? 0;
+      const separator = /\r?\n[ \t]*\r?\n/.exec(lead.body.slice(preamble));
+      const at = separator ? preamble + separator.index : lead.body.length;
       const remaining = lead.body.slice(at).trimStart();
       opening.splice(0, 1, { body: lead.body.slice(0, at) }, { practiceIndex: openingPractice },
         ...(remaining ? [{ body: remaining }] : []));
@@ -170,7 +173,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
             englishLessonParts(piece.body).forEach((part, blockIndex) => {
               const key = `${slot}/${blockIndex}`;
               if (!("body" in part)) {
-                items.push(<EnglishLessonBlock key={key} block={part} onSave={onEnglishSave && ((text, note) =>
+                items.push(<EnglishLessonBlock key={key} block={part} studyLanguage={studyLanguage} onSave={onEnglishSave && ((text, note) =>
                   onEnglishSave({ lessonId, blockId, kind: "pattern", text, note }))} />);
                 return;
               }
@@ -225,7 +228,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
       <LessonGlossary value={onEnglishSave ? { englishNotebook: true,
         save: (text, _category, kind, note) => onEnglishSave({ lessonId, text, kind, note, blockId: section.id }) } :
-        onQuickSave && { save: (excerpt) => onQuickSave({ lessonId, kind: "quote", excerpt, category: "note",
+        onQuickSave && { save: (excerpt, _category, _kind, note) => onQuickSave({ lessonId, kind: "quote", excerpt, category: "note", note,
           blockId: section.id, heading: section.title || title }) }}>
       {section.layout.map((part, partIndex) => part.columns ?
         <div key={partIndex} className="lesson-columns">
@@ -239,6 +242,11 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const articleNode = <article className="lesson-copy lesson-layout"
     data-two-column={primaryVisuals.size > 0 || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
     <LessonTarget key={`target:${lessonId}`} target={target} />
+    <div className="lesson-narration-header"><NarrationButton label={teachingLanguage === "fa" ? "خواندن کل درس" : "Read entire lesson"}
+      content={() => {
+        const parts = readNarration(article.current);
+        return parts.length ? parts : [{ text: title, language: locale }];
+      }} /></div>
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
       {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">
         <BidiText text={section.title} />
@@ -250,6 +258,6 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
   </article>;
   return <LessonReferences value={references?.map(({ url }) => url) ?? []}>
-    {renderFocusedLayout ? renderFocusedLayout(articleNode, supplemental) : articleNode}
+    <NarrationLanguage value={locale}>{renderFocusedLayout ? renderFocusedLayout(articleNode, supplemental) : articleNode}</NarrationLanguage>
   </LessonReferences>;
 }

@@ -119,6 +119,15 @@ export const recipeStyle = `
     min-block-size:var(--interaction-control-size,var(--control-size)); padding:var(--space-2) var(--space-3);
     font-size:var(--interaction-label-size,.875rem);
   }
+  .recipe .chart-playback { display:flex; align-items:center; gap:var(--space-2); inline-size:100%; min-inline-size:0; }
+  .recipe .chart-playback input { flex:1; min-inline-size:0; }
+  .recipe[data-scene-kind="chart"]:has(.chart-playback) .scene-selectable { touch-action:pan-y; }
+  .recipe .chart-data { min-inline-size:0; max-inline-size:100%; font-size:var(--interaction-label-size); }
+  .recipe .chart-data summary { min-block-size:var(--interaction-control-size); align-content:center; cursor:pointer; }
+  .recipe .chart-table-scroll { max-inline-size:100%; overflow:auto; }
+  .recipe .chart-table-scroll table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .recipe .chart-table-scroll :is(th,td) { padding:var(--space-1) var(--space-2); border-block-end:1px solid var(--interaction-outline); text-align:start; }
+  .recipe .chart-table-scroll td { text-align:end; }
   .recipe .chart-reading,.recipe .chart-values {
     display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--space-1) var(--space-3); min-inline-size:0;
   }

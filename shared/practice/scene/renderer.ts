@@ -758,6 +758,9 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       (!parent || nodeVisible(parent));
   }
 
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const motionOff = () => motion.matches || document.documentElement.dataset.practiceMotion === "reduced";
+
   function refresh(snapshot: SceneSnapshot) {
     for (const sync of syncFields) sync(snapshot);
     for (const panel of chartBrushes.values()) panel.sync(snapshot);
@@ -811,10 +814,11 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       if (back.disabled && document.activeElement === back) next.focus({ preventScroll: true });
       if (next.disabled && document.activeElement === next) (play.isConnected ? play : reset).focus({ preventScroll: true });
       const resume = atMarkedMoment || (pausedAt > 0 && pausedAt < currentHold());
-      const playLabel = playing ? "Pause demonstration" : resume ? "Resume demonstration" :
+      const playLabel = motionOff() ? (next.disabled ? "Replay from first step" : "Next demonstration step") :
+        playing ? "Pause demonstration" : resume ? "Resume demonstration" :
         next.disabled ? "Replay demonstration" : "Play demonstration";
       if (play.getAttribute("aria-label") !== playLabel) {
-        showIcon(play, playing ? "pause" : "play", playLabel);
+        showIcon(play, motionOff() ? "next" : playing ? "pause" : "play", playLabel);
       }
       play.dataset.playing = String(playing);
       if (displayedStep !== snapshot.step) {
@@ -874,6 +878,12 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   }
 
   function togglePlay() {
+    if (motionOff()) {
+      if (playing) pause();
+      const last = engine.getState().step >= spec.timeline.length - 1;
+      perform(last ? { type: "seek", step: 0 } : { type: "next" });
+      return;
+    }
     if (playing) { pause(); return; }
     const atEnd = engine.getState().step >= spec.timeline.length - 1;
     if (atEnd && !atMarkedMoment && (pausedAt === 0 || pausedAt >= currentHold())) {
@@ -934,9 +944,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     if (!perform({ type: connected ? "disconnect" : "connect", from, to })) showStatus("Those points cannot be connected.");
   }
 
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); }, { signal });
-  motion.addEventListener("change", () => pause(), { signal });
+  motion.addEventListener("change", () => { pause(); refresh(engine.getState()); }, { signal });
 
   function bindPointers(viewport: HTMLElement, getSurface: () => Surface | null, orbit = false) {
     let pointer: { id: number; x: number; y: number; hit: Hit | null; moving: boolean; ruler?: boolean; brushStart?: number;

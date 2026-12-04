@@ -1,6 +1,7 @@
 import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowDownRight, ArrowRight, Check, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ArrowRight, Check, Ellipsis, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, LazyMotion, MotionConfig, useIsPresent, useReducedMotion } from "motion/react";
 import * as Motion from "motion/react-m";
 import type { CourseSubject } from "../../../shared/contracts/course";
@@ -56,6 +57,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
 }) {
   const [search, setSearch] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
+  const jumpFrame = useRef(0);
   const reduce = useReducedMotion() || !motion;
   const plans = drafts.filter(({ id }) => !courses.some((course) => course.id === id));
   const nodes: LibraryNode[] = [
@@ -80,13 +82,15 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   useEffect(() => {
     if (empty) setSearch("");
   }, [empty]);
+  useEffect(() => () => cancelAnimationFrame(jumpFrame.current), []);
 
   function jump(id: string) {
     if (!visibleIds.has(id)) setSearch("");
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(jumpFrame.current);
+    jumpFrame.current = requestAnimationFrame(() => {
       const card = document.getElementById(cardId(id));
       card?.scrollIntoView({ block: "center", behavior: reduce ? "instant" : "smooth" });
-      card?.querySelector<HTMLElement>(".library-course:not(:disabled), .course-retry, .course-delete")?.focus({ preventScroll: true });
+      card?.querySelector<HTMLElement>(".library-course:not(:disabled), .course-retry, .course-card-more")?.focus({ preventScroll: true });
     });
   }
 
@@ -134,10 +138,15 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
       </div> : <AnimatePresence initial={false} mode="popLayout">
         {!empty && <CourseCollection key="courses" animate={!reduce}>
         <div className="course-library-toolbar">
-          <h2 id="library-collection-title" className="screen-reader-only">Your courses</h2>
+          <h2 id="library-collection-title" className="library-shelf-title">{offlinePreview ? "Sample courses" : "Your courses"}</h2>
           <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
             <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder={offlinePreview ? "Search sample courses" : "Search your courses"}
-              value={search} onChange={(event) => setSearch(event.target.value)} />
+              value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={event => {
+                if (event.key === "Escape" && search && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  setSearch("");
+                }
+              }} />
             {search && <button type="button" className="icon-button" aria-label="Clear search" onClick={() => {
               setSearch("");
               searchField.current?.focus();
@@ -149,7 +158,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
             <LibraryCard node={node} parent={node.parent ? byId.get(node.parent) : undefined} onJump={jump} {...actions} />
           </li>)}
         </ul>
-        {!visible.length && <p className="library-search-empty" role="status">No courses match this search.</p>}
+        {!visible.length && <p className="library-search-empty" role="status">No courses match <bdi>{search.trim()}</bdi>.</p>}
         </CourseCollection>}
       </AnimatePresence>}
     </main>
@@ -161,6 +170,8 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
   Actions & { node: LibraryNode; parent?: LibraryNode; onJump: (id: string) => void }) {
   const [pending, setPending] = useState(false);
   const entry = useRef<HTMLButtonElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const menuAction = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
   const course = node.kind === "course" ? node.course : null;
   const plan = node.kind === "plan" ? node.draft : null;
@@ -194,7 +205,8 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
     data-plan-phase={plan && (plan.pending ?? (plan.outline ? "approval" : "retry")) || undefined}
     onClick={(event) => {
       if (!locked && !event.defaultPrevented && event.target instanceof Element &&
-          !event.target.closest("a,button,input,select,textarea")) entry.current?.click();
+          event.currentTarget.contains(event.target) && !event.target.closest("a,button,input,select,textarea,[role=menuitem]") &&
+          document.getSelection()?.isCollapsed !== false) entry.current?.click();
     }}>
     <div className="course-card-art" aria-hidden="true">
       <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
@@ -218,7 +230,10 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
         <ArrowRight size={17} className="library-chevron" aria-hidden="true" />
       </button>
       <div className="course-card-footer">
-        {total > 0 && <progress className="resume-steps course-row-meter" aria-label="Lessons completed" max={total} value={completed} />}
+        {total > 0 && <div className="course-card-progress">
+          <progress className="resume-steps course-row-meter" aria-label="Lessons completed" max={total} value={completed} />
+          <span aria-hidden="true">{completed}/{total}</span>
+        </div>}
         {!offlinePreview && <div className="course-row-actions">
           {course && (paused || emptyAfterLeaving) && <button type="button" className="icon-button course-retry" title={resumeAction} disabled={pending}
             aria-label={`${resumeAction} for ${node.title}`} onClick={() => void apply(onRetry)}>
@@ -227,17 +242,38 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
           {course && (building || (waiting && !emptyAfterLeaving && !course.buildChapterMode)) && <button type="button" className="icon-button" title="Stop build"
             aria-label={`Stop build for ${node.title}`} disabled={pending || !course.buildId || course.buildMessage === "Saving your request"}
             onClick={() => void apply(onStop)}><Pause size={16} /></button>}
-          {course && !locked && course.lessonCount > 0 && <>
-            <button type="button" className="icon-button" data-tooltip="Create a follow-up course" aria-haspopup="dialog"
-              aria-label={`Create a follow-up course from ${node.title}`} onClick={(event) => openFromButton(event, () => onNew(node.id))}><GitBranch size={17} /></button>
-            <button type="button" className="icon-button" title={!revising && unfinished ? "Finish building this course to revise it" : "Revise course"} aria-haspopup="dialog"
-              aria-label={`Revise course: ${node.title}`} disabled={building || waiting || (!revising && unfinished)}
-              onClick={(event) => openFromButton(event, () => onRevise(course))}><PencilLine size={16} /></button>
-          </>}
-          <button type="button" className="icon-button course-delete" title={plan ? "Discard plan" : "Delete course"} aria-haspopup="dialog"
-            aria-label={`${plan ? "Discard plan" : "Delete course"}: ${node.title}`}
-            disabled={plan?.pending === "build" || course?.buildMessage === "Saving your request"}
-            onClick={(event) => openFromButton(event, () => plan ? onDeletePlan(plan) : course && onDelete(course))}><Trash2 size={16} /></button>
+          <Dropdown.Root>
+            <Dropdown.Trigger ref={menuTrigger} className="icon-button course-card-more"
+              data-tooltip="Course actions" aria-label={`Actions for ${node.title}`}><Ellipsis size={18} aria-hidden="true" /></Dropdown.Trigger>
+            <Dropdown.Portal>
+              <Dropdown.Content className="library-card-menu lesson-create-menu glass-surface" aria-label="Course actions" data-glass
+                sideOffset={5} align="end" collisionPadding={12} onCloseAutoFocus={event => {
+                  const action = menuAction.current;
+                  menuAction.current = null;
+                  if (action) {
+                    event.preventDefault();
+                    menuTrigger.current?.focus({ preventScroll: true });
+                    action();
+                  }
+                }}>
+                {course && !locked && course.lessonCount > 0 && <>
+                  <Dropdown.Item onSelect={() => { menuAction.current = () => onNew(node.id); }}>
+                    <GitBranch size={16} aria-hidden="true" />Create a follow-up course
+                  </Dropdown.Item>
+                  <Dropdown.Item disabled={building || waiting || (!revising && unfinished)} onSelect={() => {
+                    menuAction.current = () => onRevise(course);
+                  }}>
+                    <PencilLine size={16} aria-hidden="true" />Revise course
+                  </Dropdown.Item>
+                  <Dropdown.Separator className="library-card-menu-divider" />
+                </>}
+                <Dropdown.Item data-destructive="" disabled={plan?.pending === "build" || course?.buildMessage === "Saving your request"}
+                  onSelect={() => { menuAction.current = () => plan ? onDeletePlan(plan) : course && onDelete(course); }}>
+                  <Trash2 size={16} aria-hidden="true" />{plan ? "Discard plan" : "Delete course"}
+                </Dropdown.Item>
+              </Dropdown.Content>
+            </Dropdown.Portal>
+          </Dropdown.Root>
         </div>}
       </div>
       {(plan || building) && <span className="screen-reader-only" role="status">{phase}</span>}

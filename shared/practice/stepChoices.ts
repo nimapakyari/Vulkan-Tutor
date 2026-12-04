@@ -19,7 +19,7 @@ export function installStepChoices() {
 
   document.addEventListener("DOMContentLoaded", () => {
     for (const input of document.querySelectorAll<HTMLInputElement>("[data-any-controls] input[type=range]")) {
-      if (input.hidden || input.step === "any") continue;
+      if (input.hidden || input.step === "any" || input.hasAttribute("data-keep-range")) continue;
       const min = Number(input.min || 0);
       const max = Number(input.max || 100);
       const step = Number(input.step || 1);

@@ -26,8 +26,6 @@
 .plan-row-status .loader-grid { scale: .72; transform-origin: left; margin-inline-end: -3px; }
 .library-row[data-plan-phase="approval"] .plan-row-status { color: var(--on-accent); }
 .library-row[data-plan-phase="retry"] .plan-row-status { color: var(--notice-ink); }
-.course-delete { min-inline-size: 44px; min-block-size: 44px; color: var(--muted); }
-.course-delete:hover:not(:disabled) { background: var(--error-fill); color: var(--error-ink); }
 
 .new-course-dialog:not(.course-plan-dialog) { inline-size: min(calc(100% - 2 * var(--dialog-inset)), 37rem); }
 .course-builder-input { display: grid; gap: var(--space-2); min-inline-size: 0; }

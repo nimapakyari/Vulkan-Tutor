@@ -7,7 +7,7 @@ import { Sandbox } from "../../../src/features/practice/Sandbox";
 import { programmingActivityIcon } from "../../../src/features/programming/ProgrammingActivityIcon";
 import { ProgrammingWorkshop } from "../../../src/features/programming/ProgrammingWorkshop";
 import { arrayGallery, canvasGallery, computingGallery, labGallery } from "./programmingGalleryData.mjs";
-import { spatialComputingGallery, workbenchGallery } from "./computingWorkbenchData.mjs";
+import { aiEngineeringGallery, spatialComputingGallery, workbenchGallery } from "./computingWorkbenchData.mjs";
 import "../../../src/ui/practice.css";
 import "./programmingGallery.css";
 
@@ -37,6 +37,7 @@ function Gallery() {
   const lessons = useMemo(() => arrayGallery(chapterLanguage), [chapterLanguage]);
   const canvases = useMemo(() => canvasGallery(chapterLanguage), [chapterLanguage]);
   const labs = useMemo(() => labGallery(chapterLanguage), [chapterLanguage]);
+  const aiEngineering = useMemo(() => aiEngineeringGallery(chapterLanguage), [chapterLanguage]);
   const tools = useMemo(() => computingGallery(chapterLanguage), [chapterLanguage]);
   const workbench = useMemo(() => workbenchGallery(chapterLanguage), [chapterLanguage]);
   const spatial = useMemo(() => spatialComputingGallery(chapterLanguage), [chapterLanguage]);
@@ -52,6 +53,7 @@ function Gallery() {
         </select>
       </label>
       <nav aria-label={persian ? "بخش‌های نمونه‌ها" : "Gallery sections"}>
+        <a href="#ai-engineering">{persian ? "مهندسی هوش مصنوعی" : "AI engineering"}</a>
         <a href="#computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable tools"}</a>
         <a href="#spatial-computing">{persian ? "مدل‌های فضایی" : "Spatial models"}</a>
         <a href="#canvas">{persian ? "بوم" : "Canvas"}</a>
@@ -60,6 +62,13 @@ function Gallery() {
         <a href="#array-chapter">{persian ? "فصل آرایه" : "Array chapter"}</a>
       </nav>
     </header>
+    <section aria-labelledby="ai-engineering">
+      <h2 id="ai-engineering">{persian ? "آزمایش‌های مهندسی هوش مصنوعی" : "AI engineering experiments"}</h2>
+      <div className="programming-gallery-grid">
+        {aiEngineering.map((activity, index) => <Example key={activity.title} activity={activity}
+          id={chapterLanguage + "/ai-engineering/" + index} language={chapterLanguage} />)}
+      </div>
+    </section>
     <section aria-labelledby="computing-workbench">
       <h2 id="computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable computing tools"}</h2>
       <div className="programming-gallery-grid">

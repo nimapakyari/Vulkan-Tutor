@@ -1,15 +1,17 @@
 import { useState } from "react";
+import { NarrationParagraph } from "./Narration";
 import { Bookmark, Check } from "lucide-react";
 import type { EnglishLessonBlock as Block } from "../../../shared/practice/englishLessonBlocks";
 
-export function EnglishLessonBlock({ block, onSave }: {
+export function EnglishLessonBlock({ block, onSave, studyLanguage = "en" }: {
   block: Block;
+  studyLanguage?: string;
   onSave?: (pattern: string, note?: string) => Promise<boolean>;
 }) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   if (block.kind === "reading") return <section className="english-lesson-block english-lesson-reading" aria-label="Reading passage">
     {block.focus && <p className="english-reading-focus" dir="auto">{block.focus}</p>}
-    <div lang="en" dir="ltr">{block.passages.map((passage, index) => <p key={index}>{passage}</p>)}</div>
+    <div lang={studyLanguage} dir="auto">{block.passages.map((passage, index) => <NarrationParagraph key={index} text={passage} language={studyLanguage} />)}</div>
   </section>;
 
   const savable = Boolean(onSave && /\p{L}/u.test(block.pattern));
@@ -31,7 +33,7 @@ export function EnglishLessonBlock({ block, onSave }: {
     </div>
     {block.note && <p className="english-pattern-note" dir="auto">{block.note}</p>}
     <ul className="english-pattern-examples">{block.examples.map(({ sentence, why }) => <li key={sentence}>
-      <p lang="en" dir="ltr">{sentence}</p>{why && <small dir="auto">{why}</small>}
+      <NarrationParagraph text={sentence} language={studyLanguage} />{why && <small dir="auto">{why}</small>}
     </li>)}</ul>
     {state === "error" && <p className="english-pattern-error" role="status">Couldn’t save this pattern. Try again.</p>}
   </section>;

@@ -12,6 +12,12 @@
   background: var(--interaction-surface);
   color: var(--interaction-ink);
 }
+.lesson-inline-slot[data-compact] .interaction-card.inline-practice {
+  background:transparent;
+  border-color:transparent;
+  padding-inline:0;
+  gap:var(--space-2);
+}
 .interaction-header {
   display: flex;
   flex-wrap: wrap;
@@ -75,3 +81,6 @@
   background: var(--interaction-field);
   font-size: var(--interaction-label-size);
 }
+
+
+.interaction-save-status { color:var(--muted); }

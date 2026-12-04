@@ -372,7 +372,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   }).refine(({ states }) => new Set(states.map(({ name }) => name)).size === states.length &&
     new Set(states.map(({ objects }) => JSON.stringify(objects))).size === states.length,
   "Each state needs a different name and a visible change in the diagram."),
-  z.object({ ...common, kind: z.literal("chart"), control: text(31), graph: chartEvidenceSchema }),
+  z.object({ ...common, kind: z.literal("chart"), control: text(31), graph: chartEvidenceSchema, playback: z.literal(true).optional() }),
   z.strictObject({
     ...common, kind: z.literal("notation"), prompt: text(120), clef: z.enum(["treble", "bass"]).default("treble"),
     beats: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(4), tempo: z.number().int().min(45).max(160).optional(),

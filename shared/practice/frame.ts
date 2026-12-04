@@ -56,6 +56,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     '@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important;animation-duration:0.01ms !important;transition:none !important}}',
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',
+    'const motionQuery=matchMedia("(prefers-reduced-motion: reduce)");const activityMotion=Object.freeze({get matches(){return motionQuery.matches||document.documentElement.dataset.practiceMotion==="reduced"},addEventListener:motionQuery.addEventListener.bind(motionQuery),removeEventListener:motionQuery.removeEventListener.bind(motionQuery)});',
     // Transfer the private port before any activity code can run.
     'const {port1,port2}=new MessageChannel();const post=port1.postMessage.bind(port1);',
     'parent.postMessage({app:"any-practice",token:' + JSON.stringify(token) + '},"*",[port2]);',
@@ -79,7 +80,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',
-    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
+    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,markHelp,answer:(data)=>afterGesture("answer",{...data,help:help==="none"?"unknown":help}),check:(data)=>check(data,grade=>afterGesture("answer",{...grade,help})),speak:(text,language)=>{if(!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
     'addEventListener("error", event=>{if(event.message)send("error",String(event.message).slice(0,280))});',
     'addEventListener("unhandledrejection", event=>send("error",String(event.reason).slice(0,280)));',
     'document.addEventListener("click",event=>{if(event.target.closest?.("a[href]"))event.preventDefault()},true);',

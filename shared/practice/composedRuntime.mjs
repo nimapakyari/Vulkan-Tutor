@@ -33,7 +33,7 @@ export function mount(scene) {
   const playRange = controls.find(control => control.id === playback?.control);
   const scorePlayer = playback?.cues ? createPluckPlayer() : undefined;
   const audioStatus = get("composition-audio-status");
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   let live;
   let pointer;
   let focusFrame;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Minus, Plus } from "lucide-react";
 import { defaultQuizOptions, maxQuizQuestions, quizDifficulties, quizFormats, type QuizOptions } from "../../../shared/contracts/course";
@@ -59,6 +59,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   const [score, setScore] = useState<{ activityId: string; value: QuizScore } | null>(null);
   const [showResult, setShowResult] = useState(true);
   const request = useRef<AbortController>(null);
+  const focusMode = useRef<"quiz" | "setup" | null>(null);
+  const panelTitle = useRef<HTMLDivElement>(null);
   const reported = useRef(new Set<string>());
   const purpose = chapter?.purpose;
   const key = purpose ? ["course-quiz", courseId, purpose] : ["course-quiz", courseId];
@@ -131,6 +133,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
       const committedSelection = result.quiz?.lessonNumbers ?? input.lessonNumbers;
       client.setQueryData([...key, committedSelection.join(",")], result);
       setScore(null);
+      focusMode.current = "quiz";
       setShowResult(true);
     },
   });
@@ -138,6 +141,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   useEffect(() => () => request.current?.abort(), []);
   function dismiss() {
     request.current?.abort();
+    focusMode.current = null;
     build.reset();
     setSelection(null);
     setOptionsChoice(null);
@@ -184,9 +188,14 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
 
   const showingQuiz = Boolean(showResult && matching && quiz && evidence);
   const draft = useEnglishQuizDraft(durable && open && showingQuiz ? courseId : undefined, quiz?.lessonId, quiz?.activity.id);
+  useLayoutEffect(() => {
+    if (!open || focusMode.current !== (showingQuiz ? "quiz" : "setup")) return;
+    focusMode.current = null;
+    panelTitle.current?.focus({ preventScroll: true });
+  }, [open, showingQuiz]);
   const activeDialog = showingQuiz ? " quiz-dialog--active" : "";
   const actions = <div className="quiz-actions">
-    {matching && <button type="button" className="secondary-button" disabled={build.isPending} onClick={() => setShowResult(true)}>{labels.resume}</button>}
+    {matching && <button type="button" className="secondary-button" disabled={build.isPending} onClick={() => { focusMode.current = "quiz"; setShowResult(true); }}>{labels.resume}</button>}
     <button type="button" className="primary-button" disabled={build.isPending || !lessonNumbers.length || query.isPending || !validCount}
       onClick={() => generate(Boolean(quiz))}>
       {build.isPending ? labels.busy : matching ? activated && baseline ? "Build a fresh retest" : labels.newQuiz :
@@ -202,9 +211,9 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     open={open} onClose={dismiss} footer={showingQuiz || lessonOnlyPractice ? null : actions}>
     {open && (lessonOnlyPractice ? <p className="dialog-empty">Use the audio exercises inside this course to practise Listening.</p> :
       showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
-    <div className="quiz-session-toolbar">
+    <div className="quiz-session-toolbar" ref={panelTitle} tabIndex={-1}>
         <span>{chapter?.title ?? scopeLabel}</span>
-        <button type="button" className="subtle-button" onClick={() => { setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
+        <button type="button" className="subtle-button" onClick={() => { focusMode.current = "setup"; setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
       </div>
       {session && <p className="quiz-assessment-note">{session.fullReading ? "Full Academic Reading · 40 questions · 60 minutes" :
         session.fullWriting ? "Full Academic Writing · 2 tasks · 60 minutes" :
@@ -219,10 +228,10 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           languageTheme={activated}
           initialState={draft.saved?.draft} initialStateUpdatedAt={draft.saved?.updatedAt} onStateChange={draft.save}
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
-          onSpeak={speak} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
+          onSpeak={speak} teachingLanguage={language} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
       </Suspense>}
-    </div> : <div className="course-quiz quiz-config">
-      <fieldset className="quiz-lesson-range" disabled={build.isPending || (lessonNumbers.length > 0 && query.isPending)}>
+    </div> : <div className="course-quiz quiz-config" ref={panelTitle} tabIndex={-1}>
+      <fieldset className="quiz-lesson-range" disabled={build.isPending}>
         <legend>{chapter?.title ?? labels.scope}</legend>
         <div className="quiz-lesson-picks">
           {availableLessons.map(number => <button type="button" key={number}

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 type Props = {
@@ -20,11 +20,13 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
   }, [desktopPanel]);
   const modeless = desktopPanel && wide;
   const trigger = useRef<HTMLElement>(null);
-  const [visible, setVisible] = useState<{ title: ReactNode; children: ReactNode; className: string; footer?: ReactNode } | null>(null);
-  const actions = open ? footer : visible?.footer;
+  const backdropPress = useRef(false);
+  const snapshot = useRef<{ title: ReactNode; children: ReactNode; className: string; footer?: ReactNode } | null>(null);
+  const [retainContent, setRetainContent] = useState(false);
+  const visible = open ? { title, children, className, footer } : retainContent ? snapshot.current : null;
 
   useLayoutEffect(() => {
-    if (open) setVisible({ title, children, className, footer });
+    if (open) snapshot.current = { title, children, className, footer };
   }, [open, title, children, className, footer]);
 
   useLayoutEffect(() => {
@@ -32,13 +34,16 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     if (!dialog) return;
 
     if (open) {
+      setRetainContent(true);
       delete dialog.dataset.closing;
       if (dialog.open && dialog.matches(":modal") === !modeless) return;
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const restore = dialog.open && focused && dialog.contains(focused) ? focused : null;
       if (dialog.open) dialog.close();
-      else trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      else trigger.current = focused;
       if (modeless) dialog.show();
       else dialog.showModal();
-      dialog.querySelector<HTMLElement>("[data-initial-focus]")?.focus({ preventScroll: true });
+      (restore ?? dialog.querySelector<HTMLElement>("[data-initial-focus]"))?.focus({ preventScroll: true });
       return;
     }
 
@@ -57,20 +62,24 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     return () => { interrupted = true; };
   }, [open, modeless, desktopPanel]);
 
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || busy) return;
+    const activeLayer = (event.target as Element | null)?.closest?.('[role="menu"], dialog[open]');
+    if (!activeLayer || activeLayer === ref.current) {
+      event.preventDefault();
+      onClose();
+    }
+  });
   useLayoutEffect(() => {
     if (!open || !modeless) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const activeLayer = (event.target as Element | null)?.closest?.('[role="menu"], dialog[open]');
-      if (!activeLayer || activeLayer === ref.current) onClose();
-    };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [open, modeless, onClose]);
+  }, [open, modeless]);
 
   function finish() {
     if (ref.current?.open) return;
-    setVisible(null);
+    snapshot.current = null;
+    setRetainContent(false);
     const focused = document.activeElement;
     if (trigger.current?.isConnected && (!focused || focused === document.body || ref.current?.contains(focused)) &&
         !document.querySelector("dialog[open]")) {
@@ -80,18 +89,23 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     onAfterClose?.();
   }
 
-  return <dialog ref={ref} className={"dialog glass-surface " + (open ? className : visible?.className ?? className)} data-glass
+  return <dialog ref={ref} className={"dialog glass-surface " + (visible?.className ?? className)} data-glass
     lang={lang} dir={lang === "fa" ? "rtl" : undefined}
     aria-labelledby={titleId} aria-describedby={descriptionId} onClose={finish}
     onCancel={(event) => { event.preventDefault(); if (!busy && open) onClose(); }}
-    onClick={(event) => { if (!desktopPanel && !busy && open && event.target === event.currentTarget) onClose(); }}>
+    onPointerDown={(event) => { backdropPress.current = event.isPrimary && event.target === event.currentTarget; }}
+    onClick={(event) => {
+      const outside = backdropPress.current && event.target === event.currentTarget;
+      backdropPress.current = false;
+      if (!desktopPanel && !busy && open && outside) onClose();
+    }}>
     <div className="dialog-content" inert={!open}>
       <div className="dialog-header">
-        <h2 id={titleId}>{open ? title : visible?.title}</h2>
+        <h2 id={titleId}>{visible?.title}</h2>
         <button className="icon-button" type="button" aria-label={closeLabel ?? (lang === "fa" ? "بستن پنجره" : "Close dialog")} onClick={onClose} disabled={busy}><X size={19} /></button>
       </div>
-      <div className="dialog-body">{open ? children : visible?.children}</div>
-      {actions && <footer className="dialog-footer">{actions}</footer>}
+      <div className="dialog-body">{visible?.children}</div>
+      {visible?.footer && <footer className="dialog-footer">{visible.footer}</footer>}
     </div>
   </dialog>;
 }

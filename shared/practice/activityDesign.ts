@@ -1,7 +1,7 @@
 import { isActivityLibrary } from "./libraries.ts";
 
 export const activityDesign = {
-  version: 2,
+  version: 3,
   slots: [
     { field: "figure", region: "content", tag: "figure", marker: "data-any-figure" },
     { field: "controls", region: "actions", tag: "div", marker: "data-any-controls" },

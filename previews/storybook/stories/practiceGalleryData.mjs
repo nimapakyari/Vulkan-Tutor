@@ -31,8 +31,17 @@ const volume = {
   tests: [{ control: "side", action: "max", reading: 0, expect: 64 }],
 };
 
+const playbackRecipe = {
+  ...common, kind: "chart", title: "Inspect training and validation loss", playback: true,
+  control: "Epoch", graph: { type: "line", unit: "Loss", labels: ["0", "1", "2", "3", "4", "5", "6"],
+    series: [{ name: "Training", values: [.69, .6, .48, .37, .28, .22, .17] },
+      { name: "Validation", values: [.71, .64, .54, .49, .48, .51, .58] }] },
+};
+export const playbackChart = compileSceneRecipe(playbackRecipe);
+
 export const practiceGalleryActivities = [
   ["Compare a chart", demoRecipe("chart")],
+  ["Play a chart", playbackRecipe],
   ["Adjust a diagram", demoRecipe("refraction")],
   ["Build a worked solution", demoRecipe("worked")],
   ["Explore a model", volume],

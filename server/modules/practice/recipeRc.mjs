@@ -86,7 +86,7 @@ function mountRc({ scale, states, labels }, voltageAt) {
   const play = byId("rc-play");
   const plot = byId("rc-plot");
   const result = byId("scene-result");
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   const { x, right, top, bottom, minV, maxV, maxTime } = scale;
   const plotX = (time) => x + (right - x) * time / maxTime;
   const plotY = (volts) => bottom - (bottom - top) * (volts - minV) / (maxV - minV);

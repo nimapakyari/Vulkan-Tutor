@@ -39,7 +39,7 @@ function mountWorked({ steps, transfer, labels }) {
     return { draft, cue: Boolean(item.hint && previous?.cue),
       revealed: Boolean(previous?.revealed && (item.hint || draft.trim())) };
   });
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   let index = Number.isInteger(saved?.index) && cases[saved.index] ? saved.index : 0;
   let animation;
   let reviewing = false;

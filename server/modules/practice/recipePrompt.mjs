@@ -35,7 +35,7 @@ const actionMenu = [
   [["listening-set"], "Follow one spoken passage and answer several questions"],
   [["event-lab", "code-trace"], "Follow a code trace or replay effects of events"],
   [["classifier", "algorithm-sort", "binary-search", "buffer-trace"], "Explore a computed algorithm or data structure"],
-  [["computing-workbench"], "Follow a directed graph, compute a state transition, predict a trace step or matrix cell, or vary a parameter and inspect the resulting readings"],
+  [["computing-workbench"], "Change retrieval strategy and context depth, compare threshold errors, tune training updates, inspect a simulated MCP exchange, or follow a computed graph, trace or matrix"],
   [["array-lab"], "Predict or perform one array operation and compare its state trace"],
   [["programming-lab"], "Compare a fitted slope, queue service rate, responsive CSS breakpoint, or register bit mask against a computed outcome"],
 ];

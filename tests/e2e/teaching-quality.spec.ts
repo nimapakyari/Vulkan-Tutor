@@ -72,11 +72,12 @@ test("keeps a plotted comparison and its feedback in reach at either width", asy
   const layout = () => frame.locator("main").evaluate(main => {
     const visual = main.querySelector("[data-any-figure]")!.getBoundingClientRect();
     const feedback = main.querySelector("[data-any-result]")!.getBoundingClientRect();
-    return { beside: feedback.left >= visual.right, fits: main.scrollWidth <= main.clientWidth };
+    return { below: feedback.top >= visual.bottom, fits: main.scrollWidth <= main.clientWidth };
   });
-  await expect.poll(layout).toEqual({ beside: true, fits: true });
+  await expect(page.locator(".lesson-inline-slot")).toHaveAttribute("data-primary-visual", "true");
+  await expect.poll(layout).toEqual({ below: true, fits: true });
   await page.setViewportSize({ width: 360, height: 800 });
-  await expect.poll(layout).toEqual({ beside: false, fits: true });
+  await expect.poll(layout).toEqual({ below: true, fits: true });
   await expect(frame.locator("#workshop-checkpoint-result")).toBeVisible();
 });
 
@@ -316,7 +317,8 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   await expect(board).not.toHaveAttribute("data-paused", "");
   const offset = await packet.evaluate((node) => getComputedStyle(node).strokeDashoffset);
   await expect.poll(() => packet.evaluate((node) => getComputedStyle(node).strokeDashoffset)).not.toBe(offset);
-  await clickActivity(frame.getByRole("button", { name: "Add", exact: true }));
+  await clickActivity(frame.getByRole("button", { name: "Add piece", exact: true }));
+  await clickActivity(frame.getByRole("button", { name: "Queue", exact: true }));
   const queue = frame.getByRole("button", { name: "Queue 1", exact: true });
   const initial = await queue.getAttribute("data-position");
   await queue.press("ArrowDown");
@@ -541,7 +543,7 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   await expect(search.getByText("Simulated results")).toBeVisible();
 });
 
-test("aligns a wider chart and a responsive table with the lesson text", async ({ page }) => {
+test("places a wide chart beside the reading and keeps the table responsive", async ({ page }) => {
   const scene = compileSceneRecipe({ v: 1, kind: "chart", lang: "en", title: "Travel figures", control: "Choose a year",
     graph: { labels: ["2020", "2022", "2024"], unit: "thousand trips", series: [{ name: "Rail", values: [20, 30, 42] }] } });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -555,15 +557,14 @@ test("aligns a wider chart and a responsive table with the lesson text", async (
   const frame = page.frameLocator('iframe[title="Travel figures"]');
   const chart = frame.locator("svg.scene-chart");
   await expect(chart).toBeVisible();
-  expect((await chart.boundingBox())!.width).toBeGreaterThan(560);
-  expect((await chart.boundingBox())!.width).toBeLessThanOrEqual(736);
-  const title = (await page.locator(".lesson-flow h1").boundingBox())!;
-  const stage = (await frame.locator("main.recipe").boundingBox())!;
-  expect(Math.abs(title.x - stage.x)).toBeLessThanOrEqual(1);
   const table = page.locator(".lesson-table");
   await expect(table).toBeVisible();
-  expect(Math.abs(title.x - (await table.boundingBox())!.x)).toBeLessThanOrEqual(1);
-  expect((await table.boundingBox())!.width).toBeCloseTo(title.width, 0);
+  const stage = (await chart.boundingBox())!;
+  const reading = (await page.getByText(figures[0], { exact: true }).boundingBox())!;
+  const tableBox = (await table.boundingBox())!;
+  expect(stage.width).toBeGreaterThan(420);
+  expect(stage.x).toBeGreaterThanOrEqual(tableBox.x + tableBox.width);
+  expect(Math.abs(reading.x - tableBox.x)).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 350, height: 740 });
   await expect.poll(async () => (await chart.boundingBox())!.width).toBeLessThan(350);
   const tableOverflow = await table.evaluate((element) => element.scrollWidth - element.clientWidth);
@@ -593,9 +594,12 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   await input.fill("A round-trip ticket.");
   await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
-  await clickActivity(frame.getByRole("button", { name: "Next", exact: true }));
-  await expect(frame.getByRole("button", { name: "Review my answer" })).toBeVisible();
-  await clickActivity(frame.getByRole("button", { name: "Previous", exact: true }));
+  await clickActivity(frame.getByRole("button", { name: "Next turn", exact: true }));
+  await expect(input).toHaveValue("");
+  await input.fill("Does the ticket reserve a seat?");
+  await clickActivity(frame.getByRole("button", { name: "See a sample", exact: true }));
+  await expect(frame.getByText("Does the ticket include a seat?", { exact: true })).toBeVisible();
+  await clickActivity(frame.getByRole("button", { name: "Previous turn", exact: true }));
   await expect(input).toHaveValue("A round-trip ticket.");
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
 });

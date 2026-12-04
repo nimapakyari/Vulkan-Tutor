@@ -644,6 +644,17 @@ const compositionStyle = `
     grid-template-rows:auto auto;
   }
 }
+@media (min-width: 440px) and (max-width: 719px) {
+  .recipe[data-figure-panel]:has(.composition-choice-actions) {
+    grid-template-columns: minmax(0, 3fr) minmax(9.75rem, 2fr);
+    grid-template-areas: "figure controls" "figure result";
+    column-gap:var(--space-3);
+    align-items:start;
+  }
+  .recipe[data-figure-panel]:has(.composition-choice-actions) > [data-any-figure] { grid-area:figure; }
+  .recipe[data-figure-panel]:has(.composition-choice-actions) > [data-any-controls] { grid-area:controls; }
+  .recipe[data-figure-panel]:has(.composition-choice-actions) > [data-any-result] { grid-area:result; }
+}
 .recipe[data-figure-panel] > [data-any-result]:has(.composition-readings) {
   padding:0; background:transparent; color:var(--ink);
 }

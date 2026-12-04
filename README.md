@@ -62,6 +62,8 @@ Providers can stream plain text. Vulkan parses the plan and scene descriptions, 
 
 ## Inside a lesson
 
+Use the speaker beside a paragraph, section, or tutor reply to read it aloud. The lesson-level speaker reads the lesson in order, and activating the playing speaker stops it. Newly authored lessons can include hidden spoken alternatives for formulas and technical terms. Existing lessons use their visible text. The voice comes from **Settings → Voice services**.
+
 Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
 <p>

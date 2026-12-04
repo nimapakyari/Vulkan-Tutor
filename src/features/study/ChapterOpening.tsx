@@ -1,5 +1,5 @@
-import { ArrowRight, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronUp, Pencil } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { LessonChapter } from "../../../shared/practice/courseChapters";
 import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "./BidiText";
@@ -10,6 +10,8 @@ export function ChapterOpening({ chapter, total, motion, onStart, onBuild, build
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const disclosure = useRef<HTMLButtonElement>(null);
+  const instructionsId = useId();
   const [customizing, setCustomizing] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -31,17 +33,28 @@ export function ChapterOpening({ chapter, total, motion, onStart, onBuild, build
         catch (reason) { setError((reason as Error).message); }
         finally { setSubmitting(false); }
       }}>
-        {customizing && <label className="prompt-field"><span>Instructions <small className="field-optional">Optional</small></span>
-          <textarea ref={field} rows={2} placeholder="What would you like to change or practise more?" dir="auto"
-            maxLength={1800} value={instruction} disabled={busy} onChange={(event) => setInstruction(event.target.value)} />
-        </label>}
+        <div className="chapter-instructions" id={instructionsId} hidden={!customizing}>
+          <label className="prompt-field"><span>Instructions <small className="field-optional">Optional</small></span>
+            <textarea ref={field} rows={2} placeholder="What would you like to change or practise more?" dir="auto"
+              maxLength={1800} value={instruction} disabled={busy} onChange={event => setInstruction(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && !busy) {
+                  event.preventDefault();
+                  setCustomizing(false);
+                  disclosure.current?.focus({ preventScroll: true });
+                }
+              }} />
+          </label>
+        </div>
         <div className="chapter-actions">
           <button type="submit" className="primary-button" disabled={busy}>
             {busy ? "Building…" : total > 1 ? "Build chapter" : "Build lessons"} <ArrowRight size={17} aria-hidden="true" />
           </button>
-          {!customizing && <button type="button" className="subtle-button" disabled={busy} onClick={() => setCustomizing(true)}>
-            <Pencil size={15} aria-hidden="true" /> Add instructions
-          </button>}
+          <button ref={disclosure} type="button" className="subtle-button" disabled={busy} aria-controls={instructionsId}
+            aria-expanded={customizing} onClick={() => setCustomizing(open => !open)}>
+            {customizing ? <><ChevronUp size={15} aria-hidden="true" />Hide instructions</> :
+              <><Pencil size={15} aria-hidden="true" />Add instructions</>}
+          </button>
           {onBack && <button type="button" className="subtle-button" onClick={onBack}>Back to lesson</button>}
         </div>
         {busy && <p className="chapter-build-status" role="status">Preparing the first lesson</p>}

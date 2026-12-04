@@ -1,0 +1,5 @@
+.activity-mount[data-activity-ready] .activity-frame { animation:activity-ready var(--disclosure-duration) var(--ease-out) both; }
+@keyframes activity-ready { from { opacity:.62; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) {
+  .activity-mount[data-activity-ready] .activity-frame { animation:none; }
+}

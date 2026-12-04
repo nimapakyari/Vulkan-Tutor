@@ -268,7 +268,7 @@ export function parameterLab({ prompt, visual, operation, inputs, result }) {
 
 function mountMotion({ tracks, links, frames, angle }) {
   const get = (id) => document.getElementById(id);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   const play = get("workshop-motion-play");
   let active = 0;
   let animation = null;

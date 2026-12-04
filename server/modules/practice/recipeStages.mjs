@@ -41,18 +41,40 @@ export function diagram(recipe) {
   };
 }
 
-function mountChart({ xs, ys, labels, series, gaps, bars, short }, gapPath) {
+function mountChart({ xs, ys, labels, series, gaps, bars, short, controls }, gapPath) {
   const get = (id) => document.getElementById(id);
   const plot = get("scene-visual");
   const input = get("scene-control");
   const buttons = short ? labels.map((_, i) => get("scene-choice-" + i)) : [];
   const groups = bars ? [...plot.querySelectorAll("[data-chart-index]")] : [];
+  const scrubber = get("chart-scrubber");
+  const play = get("chart-play");
+  const motion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   let current = -1;
+  let timer;
+  let pointer;
+  function setPlaying(active) {
+    if (!play) return;
+    if (timer !== undefined) window.clearInterval(timer);
+    timer = undefined;
+    play.setAttribute("aria-label", active ? controls.pause : controls.play);
+    play.title = active ? controls.pause : controls.play;
+    play.dataset.action = active ? "pause" : "play";
+    if (active) timer = window.setInterval(() => {
+      if (current >= labels.length - 1) setPlaying(false);
+      else render(current + 1);
+    }, 750);
+  }
+  function select(index) { syncMotion(); render(index); }
   function render(index) {
     if (index === current) return;
     current = index;
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
     if (input) input.value = index;
+    if (scrubber) {
+      scrubber.value = index;
+      scrubber.setAttribute("aria-valuetext", labels[index]);
+    }
     if (bars) {
       groups.forEach((group, i) => group.toggleAttribute("data-chart-active", i === index));
       plot.dataset.chartSelected = String(index);
@@ -78,22 +100,54 @@ function mountChart({ xs, ys, labels, series, gaps, bars, short }, gapPath) {
     });
     if (gaps) get("scene-gap").textContent = gaps[index];
   }
-  input?.addEventListener("change", () => render(Number(input.value)));
-  buttons.forEach((button, index) => button.addEventListener("click", () => render(index)));
+  input?.addEventListener("change", () => select(Number(input.value)));
+  scrubber?.addEventListener("input", () => select(scrubber.valueAsNumber));
+  buttons.forEach((button, index) => button.addEventListener("click", () => select(index)));
+  function syncMotion() {
+    setPlaying(false);
+    if (!play) return;
+    if (motion.matches) {
+      play.dataset.action = "step";
+      play.setAttribute("aria-label", controls.step);
+      play.title = controls.step;
+    }
+  }
+  play?.addEventListener("click", () => {
+    if (motion.matches) { render((current + 1) % labels.length); return; }
+    if (timer !== undefined) { setPlaying(false); return; }
+    if (current >= labels.length - 1) render(0);
+    setPlaying(true);
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) syncMotion(); });
+  if (play && typeof IntersectionObserver !== "undefined") new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) syncMotion();
+  }).observe(plot);
   function choosePoint(event) {
     const screen = plot.getScreenCTM();
     if (!screen) return;
     const x = new DOMPoint(event.clientX, event.clientY).matrixTransform(screen.inverse()).x;
-    render(Math.min(xs.length - 1, Math.max(0, Math.round((x - xs[0]) / (xs[1] - xs[0])))));
+    select(Math.min(xs.length - 1, Math.max(0, Math.round((x - xs[0]) / (xs[1] - xs[0])))));
   }
   plot.addEventListener("click", choosePoint);
-  if (!bars) plot.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse" && event.buttons === 1) choosePoint(event);
-  });
+  if (!bars || scrubber) {
+    plot.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      pointer = event.pointerId;
+      plot.setPointerCapture(pointer);
+    });
+    plot.addEventListener("pointermove", (event) => {
+      if (pointer === event.pointerId) choosePoint(event);
+    });
+    plot.addEventListener("lostpointercapture", () => { pointer = undefined; });
+  }
+  motion.addEventListener("change", syncMotion);
+  syncMotion();
   render(0);
 }
 
-export function chart({ graph, control, lang }) {
+export function chart({ graph, control, lang, playback }) {
+  const t = (en, fa) => lang === "fa" ? fa : en;
+  const controlLabels = { pause: t("Pause chart", "توقف نمودار"), play: t("Play chart", "پخش نمودار"), step: t("Next chart point", "نقطهٔ بعدی نمودار") };
   const { graphic, xs, ys } = chartVisual(graph, true);
   const { labels, series, unit } = graph;
   const bars = graph.type === "bar";
@@ -107,6 +161,7 @@ export function chart({ graph, control, lang }) {
       ...(gaps ? [target("scene-gap", gaps[index])] : [])];
     verify.push(bars ? target("scene-visual", String(index), "data-chart-selected") :
       target("scene-dot-0", String(xs[index]), "cx"));
+    if (playback) return { action: "key", control: "chart-scrubber", key: index === 0 ? "Home" : "End", verify };
     return short ? click("scene-choice-" + index, ...verify) :
       { action: "select", control: "scene-control", value: String(index), verify };
   };
@@ -119,10 +174,20 @@ export function chart({ graph, control, lang }) {
       <span class="chart-spoken">minus</span> <bdi>${html(series[0].name)}</bdi>
       <strong id="scene-gap" dir="ltr">${gaps[0]}</strong></span>` : ""}
   </div>`;
-  const controls = short ? `<div data-scene-step-picker class="chart-choices" role="group" aria-label="${html(control)}">${choices(labels, 0)}</div>` :
+  const picker = playback ? "" : short ? `<div data-scene-step-picker class="chart-choices" role="group" aria-label="${html(control)}">${choices(labels, 0)}</div>` :
     sceneSelect("scene-control", control, labels);
-  return { figure: graphic, controls, result, steps: [step(labels.length - 1), step(0)], mount: mountChart,
-    data: { xs, ys, labels, series, gaps, bars, short }, helper: chartGapPath };
+  const scrubber = playback ? `<div class="chart-playback" data-scene-controls>
+    ${playbackButton("chart-play", controlLabels.play)}
+    <input id="chart-scrubber" type="range" data-keep-range dir="ltr" min="0" max="${labels.length - 1}" step="1" value="0"
+      aria-label="${html(t("Chart position", "موقعیت در نمودار"))}" aria-valuetext="${html(labels[0])}">
+  </div>` : "";
+  const data = `<details class="chart-data"><summary>${html(t("Data table", "جدول داده‌ها"))}</summary>
+    <div class="chart-table-scroll"><table><thead><tr><th scope="col">${html(control)}</th>
+    ${series.map(item => `<th scope="col" dir="auto">${html(item.name)}</th>`).join("")}</tr></thead>
+    <tbody>${labels.map((label, index) => `<tr><th scope="row" dir="auto">${html(label)}</th>
+    ${series.map(item => `<td dir="ltr">${item.values[index]}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+  return { figure: graphic + data, controls: picker + scrubber, result, steps: [step(labels.length - 1), step(0)], mount: mountChart,
+    data: { xs, ys, labels, series, gaps, bars, short: short && !playback, controls: controlLabels }, helper: chartGapPath };
 }
 
 function mountRefraction({ from, to, reflected }, trace) {
@@ -197,7 +262,7 @@ function mountOrbit({ play, pause, step }, solve) {
   const path = get("scene-orbit-ring");
   const planet = get("scene-orbit-planet");
   const elapsed = get("scene-orbit-elapsed");
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   let orbit = solve(Number(range.value));
   let frame = 0;
   let fraction = 0;

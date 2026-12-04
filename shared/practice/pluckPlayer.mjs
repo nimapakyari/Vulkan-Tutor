@@ -67,11 +67,10 @@ export function createPluckPlayer() {
   }
 
   function schedule(notes, interval, startsAt) {
-    const offset = startsAt === undefined ? 0 : (startsAt - performance.now()) / 1000;
-    return notes.flatMap((note, index) => {
-      const time = offset + (note.at ?? index * interval);
-      return time >= -.08 ? [{ ...note, at: Math.max(0, time) }] : [];
-    }).sort((a, b) => a.at - b.at);
+    // AudioContext startup can miss the planned start. Preserve the opening cue and the rhythm.
+    const offset = startsAt === undefined ? 0 : Math.max(0, (startsAt - performance.now()) / 1000);
+    return notes.map((note, index) => ({ ...note, at: offset + (note.at ?? index * interval) }))
+      .sort((a, b) => a.at - b.at);
   }
 
   async function playMedia(notes, next, interval, startsAt, level) {

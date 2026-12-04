@@ -38,7 +38,8 @@ test("continues across subjects, links cards in the flat library and keeps the c
   await parent.locator(".course-card-art").click();
   await expect(page.getByRole("button", { name: "Choose lesson" })).toBeVisible();
   await page.getByRole("link", { name: "Back to dashboard" }).click();
-  await parent.getByRole("button", { name: /^Create a follow-up course from/ }).press("Enter");
+  await parent.getByRole("button", { name: /^Actions for / }).press("Enter");
+  await page.getByRole("menuitem", { name: "Create a follow-up course" }).press("Enter");
   const builder = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await expect(builder.getByLabel("Continue from")).toHaveValue(id);
   await builder.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach me IELTS chart writing for the usability study");
@@ -97,16 +98,23 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await page.goto("/?course=" + id);
   const opening = page.getByRole("region", { name: "Chapter overview" });
   await expect(opening.getByRole("heading", { name: "Light", exact: true })).toBeVisible();
-  await expect(opening).toContainText("Chapter 1 of 2");
+  await expect(opening).toContainText("Follow a ray through a model.");
   await expect(page.getByRole("heading", { name: "Trace the ray" })).toHaveCount(0);
   await opening.getByRole("button", { name: "Start chapter" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Trace the ray" })).toBeFocused();
   await page.getByRole("button", { name: "Choose lesson" }).click();
   const menu = page.getByRole("menu", { name: "Choose lesson" });
-  await expect(menu.locator(".lesson-picker-chapter-label")).toHaveText(["Light", "Lenses"]);
+  await expect(menu.getByRole("menuitem", { name: /^Light/ })).toHaveAttribute("aria-expanded", "true");
+  const lenses = menu.getByRole("menuitem", { name: /^Lenses/ });
+  await expect(lenses).toHaveAttribute("aria-expanded", "false");
+  await lenses.press("ArrowRight");
+  await expect(lenses).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Choose lesson" }).click();
+  await expect(lenses).toHaveAttribute("aria-expanded", "true");
   await menu.getByRole("menuitem", { name: /Focus an image/ }).click();
   await expect(opening.getByRole("heading", { name: "Lenses" })).toBeVisible();
-  await expect(opening).toContainText("Chapter 2 of 2");
+  await expect(opening).toContainText("Focus detail at different distances.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await opening.getByRole("button", { name: "Start chapter" }).click();
   const scopedQuiz = page.waitForRequest(request => request.url().includes("/quiz?"));
@@ -260,7 +268,9 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   await page.setViewportSize({ width: 390, height: 810 });
   const card = page.locator(`[data-course-id="${id}"]`);
-  await card.getByRole("button", { name: /^Revise course:/ }).press("Enter");
+  const actions = card.getByRole("button", { name: /^Actions for / });
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Revise course", exact: true }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Revise course" });
   await expect.poll(() => dialog.evaluate((node) => {
     const { left, right, bottom } = node.getBoundingClientRect();
@@ -275,11 +285,13 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   await expect(dialog).toBeHidden();
   const proposal = await (await proposalResponse).json() as CourseRevisionProposal;
   expect(proposal.targets.map(({ id }) => id)).toEqual([original.id]);
-  await card.getByRole("button", { name: /^Revise course:/ }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Revise course", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Proposed changes" })).toBeFocused();
   await expect(dialog.getByText(instruction, { exact: true })).toBeVisible();
   await page.reload();
-  await card.getByRole("button", { name: /^Revise course:/ }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Revise course", exact: true }).click();
   await expect(dialog.getByText(instruction, { exact: true })).toBeVisible();
   expect((await read(request, id, original.id)).lesson?.body).toBe(original.body);
   const stale = await request.post("/api/course/" + id + "/revisions/apply", { headers, data: {

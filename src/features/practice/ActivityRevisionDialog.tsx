@@ -13,7 +13,7 @@ export function ActivityRevisionButton({ activities, busy }: {
   const actionAfterClose = useRef<(() => void) | null>(null);
   if (!activities.length) return null;
 
-  const button = <button ref={trigger} type="button" className="icon-button glass-surface" data-control="glass" data-glass
+  const button = <button ref={trigger} type="button" className="icon-button glass-surface workspace-revision-trigger" data-control="glass" data-glass
     aria-label={revisionLabel} title={revisionLabel} disabled={busy}
     onClick={activities.length === 1 ? event => openFromButton(event, activities[0].run) : undefined}>
     <RefreshCw size={18} aria-hidden="true" />

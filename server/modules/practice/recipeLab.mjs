@@ -13,7 +13,7 @@ function mountLab({ rows }) {
   const forward = get("lab-next");
   const stage = get("lab-stage");
   const result = get("lab-meter");
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   let current = -1;
   let animations = [];
   motion.addEventListener("change", () => animations.forEach((animation) => animation.cancel()));

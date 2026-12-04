@@ -1,5 +1,5 @@
 
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, Bookmark, FileText, MessageCircle, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { json, post } from "../../app/apiClient";
@@ -30,21 +30,41 @@ type Language = "en";
 type Category = typeof categories[number];
 type Fields = { note: string };
 
-function SaveFields({ note, onSave, pending, error, editing = false }: {
+function SaveFields({ note, onSave, onCancel, pending, error }: {
   note?: string; onSave: (fields: Fields) => void; pending: boolean; error?: Error | null;
-  editing?: boolean;
+  onCancel?: () => void;
 }) {
+  const editing = Boolean(onCancel);
   const [noteOpen, setNoteOpen] = useState(Boolean(note) || editing);
-  return <form className="study-form notebook-save-form" onSubmit={(event) => {
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const focusNote = useRef(editing);
+  useLayoutEffect(() => {
+    if (noteOpen && focusNote.current) {
+      noteField.current?.focus({ preventScroll: true });
+      focusNote.current = false;
+    }
+  }, [noteOpen]);
+  return <form className="study-form notebook-save-form" onKeyDown={event => {
+    if (event.key === "Escape" && onCancel && !pending && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel();
+    }
+  }} onSubmit={(event) => {
     event.preventDefault();
+    if (pending) return;
     const fields = new FormData(event.currentTarget);
     onSave({ note: String(fields.get("note") ?? "").trim() });
   }}>
     {noteOpen && <label className="notebook-note-input"><span>{labels.note} <small className="field-optional">{labels.optional}</small></span>
-      <textarea name="note" dir="auto" maxLength={4000} defaultValue={note} rows={2} /></label>}
+      <textarea ref={noteField} name="note" dir="auto" maxLength={4000} defaultValue={note} rows={2} /></label>}
     {error && <p className="error-text" role="alert">{error.message}</p>}
     <div className="dialog-actions notebook-save-actions">
-      {!noteOpen && <button type="button" className="subtle-button" onClick={() => setNoteOpen(true)}><Pencil size={15} />{labels.addNote}</button>}
+      {!noteOpen && <button type="button" className="subtle-button" onClick={() => {
+        focusNote.current = true;
+        setNoteOpen(true);
+      }}><Pencil size={15} aria-hidden="true" />{labels.addNote}</button>}
+      {onCancel && <button type="button" className="subtle-button" disabled={pending} onClick={onCancel}>{labels.cancel}</button>}
       <button type="submit" className="primary-button" disabled={pending}>{pending ? labels.saving : editing ? labels.changes : labels.save}</button>
     </div>
   </form>;
@@ -93,7 +113,10 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   onAsk: (item: SavedItem) => void; lang?: Language;
 }) {
   const query = useQueryClient();
+  const rowPrefix = useId();
   const search = useRef<HTMLInputElement>(null);
+  const archiveBack = useRef<HTMLButtonElement>(null);
+  const restore = useRef<string | null>(null);
   const [filter, setFilter] = useState<Category | "all" | "notebook">(language ? "notebook" : "all");
   const [term, setTerm] = useState("");
   const [editing, setEditing] = useState<string>();
@@ -109,8 +132,22 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   const change = useMutation({
     mutationFn: ({ id, fields }: { id: string; fields?: Fields }) => json(path(courseId) + "/" + id,
       fields ? { ...post(fields), method: "PATCH" } : { method: "DELETE" }),
-    onSuccess: () => { setEditing(undefined); void query.invalidateQueries({ queryKey: savedItemsKey(courseId) }); },
+    onSuccess: (_, { id, fields }) => {
+      if (fields) {
+        restore.current = rowPrefix + id + "-edit";
+        setEditing(undefined);
+      } else search.current?.focus({ preventScroll: true });
+      void query.invalidateQueries({ queryKey: savedItemsKey(courseId) });
+    },
   });
+  useLayoutEffect(() => {
+    if (archivedId) archiveBack.current?.focus({ preventScroll: true });
+    else if (!editing && restore.current) {
+      const target = document.getElementById(restore.current) ?? search.current;
+      target?.focus({ preventScroll: true });
+      restore.current = null;
+    }
+  }, [archivedId, editing]);
   const normalized = term.trim().normalize("NFKC").toLocaleLowerCase();
   const ordered = lessons.toReversed();
   const lessonById = new Map(ordered.map((lesson, index) => [lesson.id, { ...lesson, number: index + 1 }]));
@@ -121,7 +158,10 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   const grouped = groupItems(visible.toSorted((a, b) => (lessonById.get(a.lessonId)?.number ?? Number.MAX_SAFE_INTEGER) -
     (lessonById.get(b.lessonId)?.number ?? Number.MAX_SAFE_INTEGER)), item => showChapters ? lessonById.get(item.lessonId)?.chapter?.id : undefined);
   if (archivedId) return <div className="study-list">
-    <button type="button" className="subtle-button notebook-back" onClick={() => setArchivedId(undefined)}><ArrowLeft size={16} />{labels.back}</button>
+    <button ref={archiveBack} type="button" className="subtle-button notebook-back" onClick={() => {
+      restore.current = rowPrefix + archivedId + "-open";
+      setArchivedId(undefined);
+    }}><ArrowLeft size={16} aria-hidden="true" />{labels.back}</button>
     {archive.isPending && <p role="status">{labels.opening}</p>}
     {archive.error && <p role="alert" className="error-text">{archive.error.message}</p>}
     {archive.data?.activity && <Suspense fallback={<p role="status">{labels.opening}</p>}>
@@ -133,9 +173,15 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   </div>;
   return <div className="notebook" data-language-notebook={language || undefined} lang={lang} dir="ltr">
     <div className="notebook-tools">
-      <div className="library-search notebook-search">
+      <div className="library-search notebook-search" role="search">
         <Search size={17} aria-hidden="true" /><input ref={search} type="search" dir="auto" aria-label={labels.search}
-          placeholder={labels.search} value={term} onChange={(event) => setTerm(event.target.value)} />
+          placeholder={labels.search} value={term} onChange={event => setTerm(event.target.value)} onKeyDown={event => {
+            if (event.key === "Escape" && term && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.stopPropagation();
+              setTerm("");
+            }
+          }} />
         {term && <button type="button" className="icon-button" aria-label={labels.clear} onClick={() => {
           setTerm(""); search.current?.focus({ preventScroll: true });
         }}><X size={15} /></button>}
@@ -169,8 +215,13 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
               </div>
               {(!excerpt || item.heading && item.heading !== item.lessonTitle) &&
                 <strong dir="auto"><BidiText text={item.heading || item.lessonTitle} /></strong>}
-              {editing === item.id ? <SaveFields key={item.id} note={item.note} editing
-                onSave={(fields) => change.mutate({ id: item.id, fields })} pending={change.isPending} error={change.error} /> :
+              {editing === item.id ? <SaveFields key={item.id} note={item.note}
+                onSave={fields => change.mutate({ id: item.id, fields })} pending={change.isPending} error={change.error}
+                onCancel={() => {
+                  restore.current = rowPrefix + item.id + "-edit";
+                  change.reset();
+                  setEditing(undefined);
+                }} /> :
                 item.note && <div className="notebook-note">
                   {item.note.split(/\r?\n[ \t]*\r?\n/).map((block, index) => <div key={index}>
                     {block.split(/\r?\n/).map((line, index) => <p key={index} dir="auto"><BidiText text={line} /></p>)}
@@ -182,21 +233,21 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
               </details> : <SavedExcerpt text={excerpt} />)}
               <div className="notebook-item-actions">
                 <div className="notebook-item-links">
-                  <button type="button" className="subtle-button" onClick={() => item.kind === "practice" ? setArchivedId(item.id) : onOpenLesson(item)}>
+                  <button type="button" className="subtle-button" id={rowPrefix + item.id + "-open"} onClick={() => item.kind === "practice" ? setArchivedId(item.id) : onOpenLesson(item)}>
                     {item.kind === "practice" ? labels.open : labels.go}<ArrowUpRight size={15} aria-hidden="true" />
                   </button>
                   <button type="button" className="subtle-button notebook-ask" onClick={() => onAsk(item)}>
                     <MessageCircle size={16} aria-hidden="true" />Ask Vulcan
                   </button>
                 </div>
-                <div className="notebook-item-tools">
-                  {editing === item.id ? <button type="button" className="subtle-button" onClick={() => setEditing(undefined)}>{labels.cancel}</button> :
-                    <button type="button" className="icon-button" aria-label={labels.edit} title={labels.edit} onClick={() => {
+                {editing !== item.id && <div className="notebook-item-tools">
+                  <button type="button" className="icon-button" id={rowPrefix + item.id + "-edit"} aria-label={labels.edit} title={labels.edit}
+                    disabled={change.isPending} onClick={() => {
                       change.reset(); setEditing(item.id);
-                    }}><Pencil size={16} /></button>}
+                    }}><Pencil size={16} aria-hidden="true" /></button>
                   <button type="button" className="icon-button notebook-remove" aria-label={labels.remove} title={labels.remove}
                     disabled={change.isPending} onClick={() => change.mutate({ id: item.id })}><Trash2 size={16} /></button>
-                </div>
+                </div>}
               </div>
             </li>;
           })}

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
+import {
+  retrievalExperimentSchema, evaluationExperimentSchema, groundingExperimentSchema, trainingExperimentSchema, protocolExperimentSchema,
+  retrievalExperiment, evaluationExperiment, groundingExperiment, trainingExperiment, protocolExperiment, type ExperimentView,
+} from "./computingExperiments.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const integer = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -88,7 +92,9 @@ const decoder = z.strictObject({
   temperature: z.number().min(0.1).max(5), topK: integer(1, 5), seed: integer(0, 4_294_967_295),
 });
 
-const modelSchema = z.discriminatedUnion("type", [graph, tree, trace, transitions, queue, optimizer, binary, product, tokenizer, attention, neuron, network, training, sampling, decoder]);
+const modelSchema = z.discriminatedUnion("type", [graph, tree, trace, transitions, queue, optimizer, binary, product, tokenizer,
+  attention, neuron, network, training, sampling, decoder, retrievalExperimentSchema, evaluationExperimentSchema,
+  groundingExperimentSchema, trainingExperimentSchema, protocolExperimentSchema]);
 type Model = z.infer<typeof modelSchema>;
 type Graph = z.infer<typeof graph>;
 type Tree = z.infer<typeof tree>;
@@ -103,7 +109,7 @@ type Measure = { label: string; value: number };
 type ParameterView = { view: "parameter"; input: string; metric: string; target: [number, number];
   structure?: { nodes: Graph["nodes"]; edges: Edge[] };
   runs: { value: number; reading: number; measures: Measure[]; allowed: boolean; note: string; nodeValues?: string[] }[] };
-type Workbench = GraphView | TraceView | GridView | ParameterView;
+type Workbench = GraphView | TraceView | GridView | ParameterView | ExperimentView;
 type Locale = z.infer<typeof teachingLanguageSchema>;
 
 function graphView(model: Graph): GraphView {
@@ -364,6 +370,11 @@ export function deriveComputingWorkbench(model: Model, lang: Locale): Workbench 
   switch (model.type) {
     case "shortest-path": return graphView(model);
     case "decision-path": return treeView(model, t);
+    case "retrieval-experiment": return retrievalExperiment(model, lang);
+    case "evaluation-experiment": return evaluationExperiment(model, lang);
+    case "grounding-experiment": return groundingExperiment(model, lang);
+    case "training-experiment": return trainingExperiment(model, lang);
+    case "mcp-experiment": return protocolExperiment(model, lang);
     case "state-trace":
       if (model.frames.some(frame => frame.values.length !== model.fields.length) ||
           model.frames.every(frame => frame.values.join("\n") === model.frames[0].values.join("\n"))) {
@@ -482,9 +493,9 @@ const prediction = z.strictObject({ frame: index, field: integer(0, 4), options:
 export const computingWorkbenchSchema = z.strictObject({
   v: z.literal(1), kind: z.literal("computing-workbench"), lang: teachingLanguageSchema, title: text(72), prompt: text(165),
   mode: z.enum(["demonstrate", "exercise"]).default("exercise"), model: modelSchema, prediction: prediction.optional(),
-}).superRefine(({ model, mode, prediction }, context) => {
+}).superRefine(({ model, mode, prediction, lang }, context) => {
   try {
-    const result = deriveComputingWorkbench(model, "en");
+    const result = deriveComputingWorkbench(model, lang);
     if (result.view === "trace" && mode === "exercise") {
       const frame = prediction && result.frames[prediction.frame];
       const answer = frame && frame.values[prediction.field];
@@ -497,6 +508,10 @@ export const computingWorkbenchSchema = z.strictObject({
     }
     if (mode === "exercise" && result.view === "parameter" && (!result.runs.some(run => run.allowed) || !result.runs.some(run => !run.allowed))) {
       throw new Error("Choose a target reached by only some of the available settings.");
+    }
+    if (mode === "exercise" && result.view === "experiment") {
+      const outcomes = result.trials.flatMap(run => run.trials.map(trial => trial.goalMet));
+      if (!outcomes.includes(true) || !outcomes.includes(false)) throw new Error("The experiment needs a reachable goal and a setting that fails it.");
     }
   } catch (error) {
     context.addIssue({ code: "custom", path: ["model"], message: error instanceof Error ? error.message : "Invalid workbench model." });

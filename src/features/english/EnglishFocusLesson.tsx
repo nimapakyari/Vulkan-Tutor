@@ -1,5 +1,5 @@
 import { ArrowRight, Check } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "../study/BidiText";
@@ -49,23 +49,12 @@ export function EnglishFocusLesson(props: FocusLessonProps) {
   const { chapter, completed } = props;
   const count = chapter?.count ?? 1;
   const complete = Math.min(count, chapter?.completed ?? Number(completed));
-  const progress = useRef<{ id: string; count: number } | null>(null);
-  const [wave, setWave] = useState(false);
-  const id = chapter?.id ?? props.lessonId;
-  useLayoutEffect(() => {
-    const increased = progress.current?.id === id && complete > progress.current.count;
-    setWave(Boolean(increased));
-    progress.current = { id, count: complete };
-    if (!increased) return;
-    const timer = window.setTimeout(() => setWave(false), 240);
-    return () => clearTimeout(timer);
-  }, [complete, id]);
-  return <LessonStep key={props.lessonId} {...props} count={count} complete={complete} wave={wave} />;
+  return <LessonStep key={props.lessonId} {...props} count={count} complete={complete} />;
 }
 
 function LessonStep({ lessonId, title, direction = "ltr", headingRef, motion, introduction, targetActivityId, activities, completed, chapter,
   buildingNext, next, nextLabel, onComplete, onSkip, onSelectActivity, onPractice, onQuiz, onCelebrate, autoAdvance,
-  count, complete, wave }: FocusLessonProps & { count: number; complete: number; wave: boolean }) {
+  count, complete }: FocusLessonProps & { count: number; complete: number }) {
   const uid = useId();
   const activityKey = `english-active-activity/${lessonId}`;
   const [activityId, setActivityId] = useState(() => {
@@ -105,33 +94,30 @@ function LessonStep({ lessonId, title, direction = "ltr", headingRef, motion, in
     if (targetActivityId) setActivityId(targetActivityId);
   }, [targetActivityId]);
 
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const selected = list?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!list || !selected) return;
+    function align() {
+      const { offsetLeft, offsetTop } = selected!;
+      list!.style.setProperty("--active-tab-offset", `${offsetLeft}px ${offsetTop}px`);
+      list!.setAttribute("data-indicator-ready", "");
+    }
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(list);
+    observer.observe(selected);
+    return () => observer.disconnect();
+  }, [chosenIndex, multipleActivities]);
+
   useEffect(() => {
-    const update = () => { surface.current?.toggleAttribute("data-page-inactive", document.hidden); };
-    const updateFrameFocus = () => {
-      const root = surface.current;
-      const focused = document.activeElement;
-      // The browsing context has focus even when the sandboxed iframe does not match :focus.
-      root?.toggleAttribute("data-frame-focused", focused instanceof HTMLIFrameElement && root.contains(focused));
-    };
     const viewport = window.visualViewport;
     const updateViewport = () => {
       surface.current?.toggleAttribute("data-keyboard", Boolean(viewport && viewport.scale === 1 && window.innerHeight - viewport.height > 100));
     };
-    update();
-    updateFrameFocus();
     updateViewport();
-    document.addEventListener("visibilitychange", update);
-    document.addEventListener("focusin", updateFrameFocus);
-    window.addEventListener("blur", updateFrameFocus);
-    window.addEventListener("focus", updateFrameFocus);
     viewport?.addEventListener("resize", updateViewport);
-    return () => {
-      document.removeEventListener("visibilitychange", update);
-      document.removeEventListener("focusin", updateFrameFocus);
-      window.removeEventListener("blur", updateFrameFocus);
-      window.removeEventListener("focus", updateFrameFocus);
-      viewport?.removeEventListener("resize", updateViewport);
-    };
+    return () => viewport?.removeEventListener("resize", updateViewport);
   }, []);
 
   const previous = useRef<{ id: string; outcome: EnglishFocusActivity["outcome"] } | null>(null);
@@ -164,7 +150,7 @@ function LessonStep({ lessonId, title, direction = "ltr", headingRef, motion, in
     try { workspaceStorage.setItem(activityKey, activity.id); }
     catch { /* Tab navigation is available without browser storage. */ }
     onSelectActivity?.(activity.id);
-    if (focus) tabList.current?.querySelector<HTMLButtonElement>(`[data-english-tab="${index}"]`)?.focus();
+    if (focus) tabList.current?.querySelector<HTMLButtonElement>(`[data-english-tab="${index}"]`)?.focus({ preventScroll: true });
   }
 
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -238,6 +224,7 @@ function LessonStep({ lessonId, title, direction = "ltr", headingRef, motion, in
           {chosen && <InteractionCard variant="language" className="english-focus-work" label={multipleActivities ? "Activities" : "Activity"}>
           {multipleActivities && <div className="english-focus-tools">
             <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
+              <span className="english-selected-tab" aria-hidden="true" />
               {activities.map((item, index) => <button key={item.id} id={`${uid}-tab-${index}`} type="button" role="tab"
                 data-english-tab={index} data-status={item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
                 aria-label={`${index + 1}. ${item.title}${item.status === "complete" ? ", complete" : item.status === "skipped" ? ", skipped" : ""}`}
@@ -277,8 +264,8 @@ function LessonStep({ lessonId, title, direction = "ltr", headingRef, motion, in
             aria-label={label} aria-describedby={`${uid}-progress`}
             aria-expanded={confirm || undefined} aria-controls={confirm ? `${uid}-skip` : undefined} aria-busy={pending || undefined}
             onClick={() => { if (confirm) closeConfirm(true); else void advance(); }}>
-            <i key={progressCount} className="english-progress-fill" aria-hidden="true" data-wave={wave || localComplete || undefined}
-              style={{ inlineSize: `${100 * progressCount / count}%` }} />
+            <i className="english-progress-fill" aria-hidden="true"
+              style={{ "--english-progress": progressCount / count } as CSSProperties} />
             <span>{label}</span>
             {count > 1 && <span className="english-next-count" dir="ltr" aria-hidden="true">{progressCount} / {count}</span>}
             <span className="screen-reader-only" id={`${uid}-progress`}>{progressCount} of {count} lessons complete</span>

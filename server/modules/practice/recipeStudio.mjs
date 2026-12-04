@@ -135,7 +135,7 @@ export function studioModel(preset, [a, b], progress = 0) {
 function mountStudio({ preset, ranges, playLabel, stopLabel, stepLabel }, model) {
   const get = (id) => document.getElementById(id);
   const inputs = ranges.map((_, index) => get("studio-control-" + index));
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   const motionButton = get("studio-play");
   let progress = 0;
   let frame = 0;

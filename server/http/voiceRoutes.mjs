@@ -108,7 +108,7 @@ export function createVoiceRoutes(directory) {
         if (typeof text !== "string" || !text.trim() || text.length > 1800) throw new InputError("Enter text up to 1,800 characters.");
         const audio = playback.provider === "http" ? await remoteAudio(playback, text, locale, signal) :
           playback.provider === "automatic" && hasLocalVoice && languageBase(locale) === "en" ?
-            { type: "audio/mp4", bytes: await speech(text) } : null;
+            { type: "audio/mp4", bytes: await speech(text, locale) } : null;
         if (!audio?.bytes.length) throw new InputError("The selected voice could not play on the server.");
         response.writeHead(200, { "Content-Type": audio.type, "Content-Length": audio.bytes.length, "Cache-Control": "no-store" });
         response.end(audio.bytes);

@@ -25,6 +25,7 @@ type Props = {
 
 export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, teachingLanguage = "en", onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
   const { draft, pending, preview, error, savedMaterial } = conversation;
+  const t = (en: string, fa: string) => teachingLanguage === "fa" ? fa : en;
   const dictation = useVoiceSettings().data?.transcription.provider === "http";
   const capture = useVoiceCapture(open && dictation);
   const request = useRef<AbortController | null>(null);
@@ -58,7 +59,7 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       try {
         const { text } = await transcribeRecording(audio, teachingLanguage, controller.signal);
         if (controller.signal.aborted) return;
-        if (!text) setVoiceError("No speech was detected. Record again or type your question.");
+        if (!text) setVoiceError(t("No speech was detected. Record again or type your question.", "صدایی تشخیص داده نشد. دوباره ضبط کن یا سؤال را بنویس."));
         else startDraft([lastDraft.current.trimEnd(), text].filter(Boolean).join(" ").slice(0, 3500));
       } catch (reason) {
         if (!controller.signal.aborted) setVoiceError((reason as Error).message);
@@ -70,24 +71,24 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       }
     });
   }
-  return <Dialog desktopPanel title={`Ask Vulcan about Lesson ${lessonNumber}`}
+  return <Dialog desktopPanel lang={teachingLanguage} title={t("Ask Vulcan", "از ولکان بپرس")}
     className="tutor-panel" open={open} onClose={onClose} onAfterClose={onAfterClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
     {savedMaterial && <div className="tutor-saved-context">
       <Bookmark size={15} aria-hidden="true" />
       <span dir="auto" title={savedMaterial.heading}>Saved · {savedMaterial.heading}</span>
-      <button type="button" className="icon-button" aria-label="Remove saved context" title="Remove saved context" onClick={() => {
+      <button type="button" className="icon-button" aria-label={t("Remove saved context", "حذف یادداشت از سؤال")} title={t("Remove saved context", "حذف یادداشت از سؤال")} onClick={() => {
         onRemoveSavedMaterial();
         composer.current?.focus({ preventScroll: true });
       }}><X size={15} aria-hidden="true" /></button>
     </div>}
     {dictation && (voiceError || capture.error || transcribing) && <p className="tutor-voice-status" role="status">
-      {voiceError || capture.error || "Transcribing…"}
+      {voiceError || capture.error || t("Transcribing…", "در حال تبدیل گفتار به متن…")}
     </p>}
     <form className="composer tutor-composer" onSubmit={event => { event.preventDefault(); onSend(); }}>
       <div className="tutor-composer-viewport" ref={composerViewport}>
         <TextareaAutosize ref={composer} data-initial-focus minRows={1} maxRows={5} dir="auto"
-          aria-label="Ask about this lesson" placeholder="Ask about this lesson…" maxLength={3500} value={draft}
+          aria-label={t("Ask about this lesson", "دربارهٔ این درس بپرس")} placeholder={t("Ask about this lesson…", "دربارهٔ این درس بپرس…")} maxLength={3500} value={draft}
           onHeightChange={height => composerViewport.current?.style.setProperty("--draft-height", height + "px")}
           onChange={event => onChange(event.target.value)} onKeyDown={event => {
             if (event.altKey && event.key === "ArrowRight" && onNext && !loading) {
@@ -101,11 +102,11 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       </div>
       {dictation && <button className="icon-button tutor-mic" type="button" onClick={dictate}
         disabled={capture.status === "requesting" || transcribing}
-        aria-label={capture.status === "recording" ? "Stop dictation" : "Dictate question"}
-        title={capture.status === "recording" ? "Stop dictation" : "Dictate question"} aria-pressed={capture.status === "recording"}>
+        aria-label={capture.status === "recording" ? t("Stop dictation", "توقف ضبط") : t("Dictate question", "ضبط سؤال")}
+        title={capture.status === "recording" ? t("Stop dictation", "توقف ضبط") : t("Dictate question", "ضبط سؤال")} aria-pressed={capture.status === "recording"}>
         {capture.status === "recording" ? <Square size={16} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
       </button>}
-      <button className="send-button" data-control="primary" type="submit" aria-label="Send lesson question" disabled={loading || !!pending || !draft.trim()}>
+      <button className="send-button" data-control="primary" type="submit" aria-label={t("Send lesson question", "ارسال سؤال")} disabled={loading || !!pending || !draft.trim()}>
         <ArrowUp size={20} />
       </button>
     </form>
@@ -114,12 +115,13 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       <span className="tutor-aura-edge" />
       <span className="tutor-aura-halo" />
     </span>
+    <p className="tutor-lesson-context" dir="auto">{t(`Lesson ${lessonNumber}`, `درس ${lessonNumber.toLocaleString("fa")}`)} · {lesson.title}</p>
     {empty && !draft && <div className="tutor-start">
-      <div className="tutor-starters" role="group" aria-label="Suggested questions">
-        {["Can you show me another example?", "Where should I start?", "Can you give me a short practice question?"].map(question =>
+      <div className="tutor-starters" role="group" aria-label={t("Suggested questions", "سؤال‌های پیشنهادی")}>
+        {[t("Can you show me another example?", "یک مثال دیگر نشان می‌دهی؟"), t("Where should I start?", "از کجا شروع کنم؟"), t("Can you give me a short practice question?", "یک تمرین کوتاه می‌دهی؟")].map(question =>
           <button type="button" key={question} onClick={() => startDraft(question)}>{question}</button>)}
       </div>
     </div>}
-    <LessonQuestions lesson={lesson} language="en" pending={pending} preview={preview} anchor={anchor} />
+    <LessonQuestions lesson={lesson} language={teachingLanguage} pending={pending} preview={preview} anchor={anchor} />
   </Dialog>;
 }

@@ -13,18 +13,25 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
     catch { return true; }
   });
   const score = useRef<AmbientScore | null>(null);
+
+  function startScore() {
+    if (score.current) return;
+    const AudioEngine = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioEngine) return;
+    let context: AudioContext | undefined;
+    try {
+      context = new AudioEngine();
+      score.current = new AmbientScore(mode, context);
+      score.current.setMode(mode, followPage);
+    } catch { void context?.close().catch(() => {}); }
+  }
+
   useEffect(() => {
     score.current?.setMode(mode, followPage);
     function sync(event?: Event) {
       if (event?.target instanceof Element && event.target.closest(".workspace-sound")) return;
       const audible = enabled && !document.hidden;
-      if (audible && !score.current) {
-        const AudioEngine = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioEngine) return;
-        let context: AudioContext | undefined;
-        try { context = new AudioEngine(); score.current = new AmbientScore(mode, context); }
-        catch { void context?.close().catch(() => {}); }
-      }
+      if (audible && event?.isTrusted && (event.type === "pointerup" || event.type === "keydown")) startScore();
       score.current?.setAudible(audible);
     }
     sync();
@@ -41,6 +48,10 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
 
   function toggle() {
     const next = !enabled;
+    if (next && !document.hidden) {
+      startScore();
+      score.current?.setAudible(true);
+    }
     setEnabled(next);
     try { workspaceStorage.setItem(soundPreference, next ? "enabled" : "muted"); }
     catch { /* The preference still applies for this session. */ }
@@ -52,6 +63,7 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
 export function SoundButton({ enabled, onClick }: { enabled: boolean; onClick: () => void }) {
   const label = enabled ? "Mute sound" : "Unmute sound";
   return <button className="icon-button workspace-sound glass-surface" data-control="glass" data-glass data-sound-enabled={enabled || undefined} type="button" aria-label={label} title={label} onClick={onClick}>
-    {enabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+    <Volume2 className="workspace-sound-on" aria-hidden="true" />
+    <VolumeX className="workspace-sound-off" aria-hidden="true" />
   </button>;
 }

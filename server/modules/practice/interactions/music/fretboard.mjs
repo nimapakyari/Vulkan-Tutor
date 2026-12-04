@@ -11,7 +11,7 @@ function mountFretboard({ positions, start, labels, locale }, createPlayer) {
   const audioStatus = get("guitar-audio-status");
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const player = createPlayer();
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
   const saved = window.any.initialState;
   const valid = (index) => Number.isInteger(index) && index >= 0 && index < positions.length;
   let selected = valid(saved?.selected) ? saved.selected : -1;

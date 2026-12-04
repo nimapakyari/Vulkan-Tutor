@@ -1,10 +1,67 @@
 import { compileSceneRecipe } from "../../../server/modules/practice/recipe.mjs";
 
+export function aiEngineeringGallery(lang) {
+  const t = (en, fa) => lang === "fa" ? fa : en;
+  const example = (title, prompt, model) => compileSceneRecipe({ v: 1, kind: "computing-workbench", lang, title, prompt, model });
+  return [
+    example(t("Build a better retrieval context", "ساخت بافت بهتر برای بازیابی"),
+      t("Compare rankings for the same question. Include the evidence the answer needs within the token budget.",
+        "رتبه‌بندی‌های یک سؤال را مقایسه کن. شواهد لازم برای پاسخ را در بودجهٔ توکن جا بده."),
+      { type: "retrieval-experiment", query: t("When is a transaction commit durable?", "ثبت تراکنش چه زمانی ماندگار است؟"),
+        terms: ["commit", "durable"], queryVector: [1, 0],
+        documents: [
+          { title: t("Interface glossary", "واژه‌نامهٔ رابط"), excerpt: t("The Commit button saves changes to the draft view.", "دکمهٔ Commit تغییرات نما را در پیش‌نویس ثبت می‌کند."),
+            terms: ["commit", "durable", "ui"], vector: [0.2, 0.8], relevant: false, tokens: 14 },
+          { title: t("Crash recovery", "بازیابی پس از خرابی"), excerpt: t("Recovery replays recorded journal entries after a restart.", "بازیابی پس از راه‌اندازی دوباره، ورودی‌های ثبت‌شدهٔ ژورنال را بازپخش می‌کند."),
+            terms: ["journal", "fsync"], vector: [1, 0.03], relevant: true, tokens: 26 },
+          { title: t("Acknowledgement order", "ترتیب تأیید تراکنش"), excerpt: t("The service acknowledges the transaction after the write-ahead log is flushed.", "سرویس پس از ثبت پایدار لاگ پیش‌نوشت، ثبت تراکنش را تأیید می‌کند."),
+            terms: ["commit", "flush"], vector: [0.85, 0.25], relevant: true, tokens: 22 },
+          { title: t("Button placement", "محل دکمه"), excerpt: t("The dialog puts its primary button next to Cancel.", "پنجره دکمهٔ اصلی را کنار لغو قرار می‌دهد."),
+            terms: ["placement", "ui"], vector: [-0.5, 0.8], relevant: false, tokens: 18 },
+        ], strategies: ["lexical", "semantic", "hybrid"], depths: [1, 2, 3], goal: { minRecall: 1, maxTokens: 52 } }),
+    example(t("Choose a decision threshold", "انتخاب آستانهٔ تصمیم"),
+      t("Change the threshold for review flags. Find a threshold that catches most positives without flooding the review queue.",
+        "آستانهٔ پرچم بازبینی را تغییر بده. آستانه‌ای پیدا کن که بیشتر مثبت‌ها را بگیرد و صف بازبینی را پر نکند."),
+      { type: "evaluation-experiment", thresholds: [0.25, 0.45, 0.6, 0.75, 0.9],
+        examples: [
+          ["A", 0.95, true], ["B", 0.82, true], ["C", 0.66, true], ["D", 0.42, true],
+          ["E", 0.63, false], ["F", 0.47, false], ["G", 0.3, false], ["H", 0.15, false],
+        ].map(([label, score, positive]) => ({ label, score, positive })), goal: { minRecall: 0.75, maxFalsePositives: 1 } }),
+    example(t("Check answer grounding", "بررسی پشتوانهٔ پاسخ"),
+      t("Compare the candidate answers. Pick the one that supports its claims and covers both required facts.",
+        "پاسخ‌های پیشنهادی را مقایسه کن. پاسخی را انتخاب کن که ادعاهایش پشتوانه دارند و هر دو نکتهٔ لازم را پوشش می‌دهد."),
+      { type: "grounding-experiment", question: t("When is a database commit durable, and what happens after a crash?", "ثبت پایگاه داده چه زمانی ماندگار است و پس از خرابی چه اتفاقی می‌افتد؟"),
+        sources: [
+          { title: t("Acknowledgement policy", "سیاست تأیید"), excerpt: t("The caller receives acknowledgement after the transaction log is flushed.", "درخواست‌کننده پس از ثبت پایدار لاگ تراکنش، تأیید دریافت می‌کند.") },
+          { title: t("Recovery policy", "سیاست بازیابی"), excerpt: t("Restart recovery replays durable log records.", "بازیابی پس از راه‌اندازی دوباره، رکوردهای پایدار لاگ را بازپخش می‌کند.") },
+        ], requiredFacts: [t("Durable log before acknowledgement", "ثبت پایدار لاگ پیش از تأیید"), t("Replay after restart", "بازپخش پس از راه‌اندازی")],
+        answers: [
+          { label: t("Brief", "کوتاه"), claims: [{ text: t("Acknowledgement follows a log flush.", "تأیید پس از ثبت پایدار لاگ می‌آید."), citation: 0, supported: true, fact: 0 }] },
+          { label: t("Complete", "کامل"), claims: [{ text: t("Acknowledgement follows a log flush.", "تأیید پس از ثبت پایدار لاگ می‌آید."), citation: 0, supported: true, fact: 0 },
+            { text: t("Recovery replays durable log records.", "بازیابی رکوردهای پایدار لاگ را بازپخش می‌کند."), citation: 1, supported: true, fact: 1 }] },
+          { label: t("Overconfident", "بیش‌ازحد مطمئن"), claims: [{ text: t("Acknowledgement is sent before writing the log.", "تأیید پیش از نوشتن لاگ فرستاده می‌شود."),
+            citation: 0, supported: false }] },
+        ], goal: { minSupport: 1, minCoverage: 1 } }),
+    example(t("Tune training within a step budget", "تنظیم آموزش با بودجهٔ گام محدود"),
+      t("Compare learning rates on the same initial model. Choose a rate and stop where validation error meets the goal.",
+        "نرخ‌های یادگیری را روی یک مدل آغازین مقایسه کن. نرخ را انتخاب کن و جایی توقف کن که خطای اعتبارسنجی به هدف برسد."),
+      { type: "training-experiment", train: [[-1, -2], [0, 0], [1, 2]], validation: [[-2, -4], [-0.5, -1], [0.5, 1], [2, 4]],
+        rates: [0.05, 0.2, 0.4], steps: 8, goal: { maxValidationLoss: 0.3, maxSteps: 4 } }),
+    example(t("Read an MCP exchange", "خواندن یک تبادل MCP"),
+      t("The user asks to compute the mean of three readings. Choose the server capability and confirm the host's decision.",
+        "کاربر میانگین سه خوانش را می‌خواهد. قابلیت سرور را انتخاب کن و تصمیم میزبان را تأیید کن."),
+      { type: "mcp-experiment",
+        resource: { uri: "learning://measurements/example", title: t("Recorded readings", "خوانش‌های ثبت‌شده"), text: "12, 14, 19" },
+        prompt: { name: "mean_explanation", title: t("Explanation template", "الگوی توضیح"),
+          text: t("Explain what the mean tells us about these readings.", "توضیح بده میانگین دربارهٔ این خوانش‌ها چه می‌گوید.") },
+        tool: { name: "mean_readings", title: t("Calculate a mean", "محاسبهٔ میانگین"), operation: "mean", inputs: [12, 14, 19] }, target: "tool" }),
+  ];
+}
+
 export function workbenchGallery(lang) {
   const t = (en, fa) => lang === "fa" ? fa : en;
   const example = (title, prompt, model, options = {}) =>
     compileSceneRecipe({ v: 1, kind: "computing-workbench", lang, title, prompt, model, ...options });
-
   return [
     example(t("Find the least-cost route", "مسیر کم‌هزینه را پیدا کن"),
       t("Start at A and reach D. Minimize total weight.", "از A به D برس و مجموع وزن مسیر را کمینه کن."),

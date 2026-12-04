@@ -87,22 +87,21 @@ function planFor(prompt) {
   const refinement = prompt.match(/^Refinement: ([\s\S]+)$/m)?.[1]?.trim();
   if (current && refinement) {
     const plan = JSON.parse(current);
-    const selected = prompt.match(/^Revise only lesson numbers ([\d, ]+)\./m)?.[1].split(",").map((number) => Number(number) - 1);
     const revise = (step) => {
       const skip = /(?:no|without|remove) (?:the )?(?:practice|interaction|scene)/i.test(refinement);
       return { ...step, objective: refinement.slice(0, 400), practiceBrief: skip ? "" : step.practiceBrief,
         scenePlan: skip ? undefined : step.scenePlan };
     };
-    if (selected) for (const index of selected) plan.lessons[index] = revise(plan.lessons[index]);
-    else {
-      const limit = /(?:in|to|exactly|only)\s+(\d+)\s+lessons\b/i.exec(refinement)?.[1];
-      if (limit) {
-        const lessons = plan.lessons.slice(0, Math.max(1, Number(limit)));
-        if (lessons.length !== plan.lessons.length) delete plan.chapters;
-        plan.lessons = lessons;
-      }
-      else plan.lessons[0] = revise(plan.lessons[0]);
+    if (/^Revise only lesson numbers [\d, ]+\./m.test(prompt)) {
+      return { title: plan.title, goal: plan.goal, lessons: plan.lessons.map(revise) };
     }
+    const limit = /(?:in|to|exactly|only)\s+(\d+)\s+lessons\b/i.exec(refinement)?.[1];
+    if (limit) {
+      const lessons = plan.lessons.slice(0, Math.max(1, Number(limit)));
+      if (lessons.length !== plan.lessons.length) delete plan.chapters;
+      plan.lessons = lessons;
+    }
+    else plan.lessons[0] = revise(plan.lessons[0]);
     return plan;
   }
   const studyCode = demoMultilingualCode(prompt);

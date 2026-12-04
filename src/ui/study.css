@@ -217,13 +217,13 @@
     --lesson-visual-gap: var(--space-4);
     position: relative;
     min-block-size: var(--lesson-visual-height, 0px);
-    padding-right: calc(var(--lesson-visual-width) + var(--lesson-column-gap));
+    padding-inline-end: calc(var(--lesson-visual-width) + var(--lesson-column-gap));
   }
   /* Keep the same activity and focus order when the visual column folds into the lesson. */
   .lesson-layout [data-primary-visual] {
     position: absolute;
     inset-block-start: var(--lesson-visual-offset, 0px);
-    right: 0;
+    inset-inline-end: 0;
     inline-size: var(--lesson-visual-width);
   }
   .lesson-layout[data-two-column] [data-primary-visual] > .inline-practice { max-inline-size: none; margin-block: 0; }
