@@ -18,12 +18,12 @@
     "predev": "npm run build:activities",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "storybook": "storybook dev -p 6006",
-    "storybook:build": "storybook build",
+    "storybook": "storybook dev --config-dir previews/storybook -p 6006",
+    "storybook:build": "storybook build --config-dir previews/storybook --output-dir .demo-state/builds/storybook",
     "benchmark": "node scripts/benchmark.mjs",
     "build:preview": "tsc --noEmit && npm run build:activities -- --offline && vite build --mode offline",
     "preview:offline": "vite preview --mode offline --host 127.0.0.1",
-    "showcase:capture": "node scripts/capture-showcase.mjs"
+    "showcase:capture": "node previews/offline/capture-showcase.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.112",

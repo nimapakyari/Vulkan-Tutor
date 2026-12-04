@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useMemo, useState } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
-import type { Activity } from "../../types";
-import { InteractionCard, InteractionHeader } from "../practice/InteractionCard";
-import { Sandbox } from "../practice/Sandbox";
-import { ProgrammingWorkshop } from "./ProgrammingWorkshop";
+import type { Activity } from "../../../src/types";
+import { InteractionCard, InteractionHeader } from "../../../src/features/practice/InteractionCard";
+import { Sandbox } from "../../../src/features/practice/Sandbox";
+import { ProgrammingWorkshop } from "../../../src/features/programming/ProgrammingWorkshop";
 import { arrayGallery, computingGallery } from "./programmingGalleryData.mjs";
-import "../../ui/practice.css";
+import "../../../src/ui/practice.css";
 import "./programmingGallery.css";
 
 const meta = { title: "Vulkan/Programming", parameters: { layout: "fullscreen" } } satisfies Meta;

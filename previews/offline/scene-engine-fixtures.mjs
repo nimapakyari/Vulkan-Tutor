@@ -1,4 +1,4 @@
-import { breadboardConductors, breadboardSocket } from "../shared/contracts/breadboard.ts";
+import { breadboardConductors, breadboardSocket } from "../../shared/contracts/breadboard.ts";
 
 export const graphScene = {
   v: 1, title: "Shape a parabola",

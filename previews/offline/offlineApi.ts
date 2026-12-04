@@ -1,6 +1,6 @@
 import { offlineCourses } from "virtual:vulkan-offline-courses";
-import type { CourseView, LessonQuestion, Memory, QuestionEvent } from "../types";
-import { sourceRepository } from "./offlinePreview";
+import type { CourseView, LessonQuestion, Memory, QuestionEvent } from "../../src/types";
+import { sourceRepository } from "../../src/app/offlinePreview";
 
 const memory: Memory = { notes: [], skills: [], profile: [] };
 const complete = new Set<string>();

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { activityDesign } from "../../../shared/practice/activityDesign";
-import { InteractionActions, InteractionCard, InteractionHeader } from "./InteractionCard";
+import { InteractionActions, InteractionCard, InteractionHeader } from "../../../src/features/practice/InteractionCard";
 
 const meta = { title: "Vulkan/Design System", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;

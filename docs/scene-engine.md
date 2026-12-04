@@ -90,4 +90,4 @@ npm run test:e2e -- --project=chromium tests/e2e/composed-scenes.spec.ts tests/e
 ANY_TEST_WEBKIT=1 npm run test:e2e -- --project=webkit tests/e2e/composed-scenes.spec.ts tests/e2e/scene-recipes.spec.ts
 ```
 
-Tests exercise the course HTTP route with a deterministic provider and load real scenes through the activity sandbox. The gallery fixtures in [scene-engine-fixtures.mjs](../scripts/scene-engine-fixtures.mjs) supply consistent assets and interactions for sandbox and visual checks. Production readiness still depends on a broader live-model quality panel and assets beyond the bundled catalog.
+Tests exercise the course HTTP route with a deterministic provider and load real scenes through the activity sandbox. The gallery fixtures in [scene-engine-fixtures.mjs](../previews/offline/scene-engine-fixtures.mjs) supply consistent assets and interactions for sandbox and visual checks. Production readiness still depends on a broader live-model quality panel and assets beyond the bundled catalog.

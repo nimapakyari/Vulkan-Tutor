@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { once } from "node:events";
+import { fileURLToPath } from "node:url";
 
 import { demoPort } from "./demo-origin.mjs";
 
-const state = await mkdtemp(join(tmpdir(), "any-e2e-"));
+const scratch = fileURLToPath(new URL("../.demo-state/e2e", import.meta.url));
+await mkdir(scratch, { recursive: true, mode: 0o700 });
+const state = await mkdtemp(join(scratch, "state-"));
 const child = spawn(process.execPath, ["server/start.mjs"], {
   env: { ...process.env, ANY_DEMO: "1", ANY_DEMO_DELAY_MS: "440", ANY_STATE_DIR: state, PORT: demoPort },
   stdio: "inherit",

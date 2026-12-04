@@ -8,6 +8,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
 
 export default defineConfig({
   testDir: "tests/e2e",
+  outputDir: ".demo-state/e2e/results",
   use: { baseURL: url, trace: "retain-on-failure" },
   workers: 1,
   projects: [

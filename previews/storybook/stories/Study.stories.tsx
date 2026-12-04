@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { Component as AiLoader } from "../components/ui/ai-loader";
-import { Dialog } from "./Dialog";
-import { CourseOptionsPanel } from "../features/settings/CourseOptionsPanel";
-import { LessonSkeleton } from "../features/study/StudyFeedback";
-import type { CourseOptions } from "../../shared/contracts/course";
+import { Component as AiLoader } from "../../../src/components/ui/ai-loader";
+import { Dialog } from "../../../src/ui/Dialog";
+import { CourseOptionsPanel } from "../../../src/features/settings/CourseOptionsPanel";
+import { LessonSkeleton } from "../../../src/features/study/StudyFeedback";
+import type { CourseOptions } from "../../../shared/contracts/course";
 
 function CourseOptionsPreview() {
   const [options, setOptions] = useState<CourseOptions>({ size: "short" });

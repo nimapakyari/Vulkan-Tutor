@@ -1,4 +1,4 @@
-import type { Activity } from "../../types";
+import type { Activity } from "../../../src/types";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 
 export const computingGallery: Activity[];

@@ -15,7 +15,7 @@ npm run build:preview
 
 CI also tests WebKit. Install it with `npx playwright install webkit` and set `ANY_TEST_WEBKIT=1` when running the browser suite. On a minimal Linux system, use `npx playwright install --with-deps chromium webkit`.
 
-Use a small, synthetic example when you report a bug or add a fixture. Keep API keys and personal course databases on your machine. The screenshot generator opens the static offline preview.
+Use a small, synthetic example when you report a bug or add a public fixture. Keep local scripts, experiments, screenshots and demo databases under `.demo-state/`. See [the workspace rules](AGENTS.md) for directory ownership and what belongs in Git.
 
 For a pull request, describe the learner-visible change and how you checked it. Include a screenshot for a visual change or an example input and expected output for a change to generation. When adding an asset, record its source, license and any required attribution.
 

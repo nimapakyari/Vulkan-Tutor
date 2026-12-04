@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { InteractionCard, InteractionHeader } from "./InteractionCard";
-import { Sandbox } from "./Sandbox";
+import { InteractionCard, InteractionHeader } from "../../../src/features/practice/InteractionCard";
+import { Sandbox } from "../../../src/features/practice/Sandbox";
 import { practiceGalleryActivities } from "./practiceGalleryData.mjs";
-import "../../ui/practice.css";
+import "../../../src/ui/practice.css";
 
 const meta = { title: "Vulkan/Practice", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;

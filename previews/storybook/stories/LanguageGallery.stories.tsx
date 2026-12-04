@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Bookmark, BookmarkCheck, Check } from "lucide-react";
 import { useState } from "react";
 import type { EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
-import { Sandbox } from "../practice/Sandbox";
-import { InteractionCard, InteractionHeader } from "../practice/InteractionCard";
+import { Sandbox } from "../../../src/features/practice/Sandbox";
+import { InteractionCard, InteractionHeader } from "../../../src/features/practice/InteractionCard";
 import { galleryActivities } from "./languageGalleryData.mjs";
-import "../../ui/practice.css";
-import "./englishFocus.css";
+import "../../../src/ui/practice.css";
+import "../../../src/features/english/englishFocus.css";
 
 const meta = { title: "Vulkan/Language", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;

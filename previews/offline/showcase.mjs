@@ -1,6 +1,6 @@
-import { demoArtScene } from "../server/adapters/ai/demoArtScene.mjs";
-import { readPractice } from "../server/modules/practice/artifact.mjs";
-import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
+import { demoArtScene } from "../../server/adapters/ai/demoArtScene.mjs";
+import { readPractice } from "../../server/modules/practice/artifact.mjs";
+import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 
 const scene = (slug, kind, title, fields, shot = {}) => ({ slug, recipe: { v: 1, lang: "en", kind, title, ...fields }, shot });
 

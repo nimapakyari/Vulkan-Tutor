@@ -30,7 +30,7 @@ export function resolveStateDirectory(directory, stateDir) {
   const location = resolve(stateDir);
   mkdirSync(location, { recursive: true, mode: 0o700 });
   const data = realpathSync(location);
-  for (const name of ["public", "dist", "storybook-static"]) {
+  for (const name of ["public", "dist", "dist-preview", "storybook-static", ".demo-state/builds"]) {
     const path = resolve(directory, name);
     const served = existsSync(path) ? realpathSync(path) : path;
     if (inside(served, data)) throw new Error("Set ANY_STATE_DIR outside the app’s static directories.");
@@ -38,8 +38,9 @@ export function resolveStateDirectory(directory, stateDir) {
   return data;
 }
 
-export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR || join(directory, ".any-state"), providerAdapters }) {
-  const data = resolveStateDirectory(directory, stateDir);
+export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, providerAdapters }) {
+  const defaultState = process.env.ANY_DEMO === "1" ? join(directory, ".demo-state", "connected") : join(directory, ".any-state");
+  const data = resolveStateDirectory(directory, stateDir || defaultState);
   const agentDir = join(data, "agent");
   mkdirSync(agentDir, { recursive: true, mode: 0o700 });
   const store = createStore(join(data, "any.sqlite"));

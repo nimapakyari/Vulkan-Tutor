@@ -1,5 +1,5 @@
 import { flow, gravity, music, orbit, painting, sorting, writing, showcaseActivity } from "./showcase.mjs";
-import { compileSceneArtifact } from "../server/modules/practice/scene/artifact.mjs";
+import { compileSceneArtifact } from "../../server/modules/practice/scene/artifact.mjs";
 import { atlasScene, calibrationScene, circuitScene, graphScene, hingeScene, linkedSolidScene, terrainScene } from "./scene-engine-fixtures.mjs";
 
 const scene = (kind, title, fields) => ({ recipe: { v: 1, lang: "en", kind, title, ...fields } });

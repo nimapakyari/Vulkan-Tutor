@@ -29,7 +29,7 @@ function offlineCoursesPlugin(offline) {
     async load(id) {
       if (id !== "\0" + virtual) return;
       if (!offline) return "export const offlineCourses = [];";
-      const { offlineCourses } = await import("./scripts/offline-courses.mjs");
+      const { offlineCourses } = await import("./previews/offline/offline-courses.mjs");
       return "export const offlineCourses = " + JSON.stringify(offlineCourses()) + ";";
     },
     writeBundle({ dir }) {

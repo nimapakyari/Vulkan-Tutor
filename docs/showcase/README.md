@@ -19,4 +19,4 @@ The dashboard, lesson, and mobile screenshots show sample courses in the static 
 | [UX alignment canvas](isolated/layout-canvas.png) | Move content and action blocks and measure their alignment. |
 | [Language and audience](isolated/audience-and-tone.png) | Write the same request for two audiences and compare your draft with examples. |
 
-With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to regenerate the gallery and the opaque interaction previews used in the project README. To refresh just those three previews, run `npm run showcase:capture -- --readme`.
+With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to capture the gallery in `.demo-state/showcase/`. Add `-- --docs-assets` when you intend to refresh the published screenshots. Add `--readme` after that flag to render only the three interaction previews used in the project README.

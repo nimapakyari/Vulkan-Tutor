@@ -2,7 +2,7 @@ import { offlinePreview } from "./offlinePreview";
 
 export async function apiRequest(path: string, init?: RequestInit): Promise<Response> {
   if (!offlinePreview) return fetch(path, init);
-  const { offlineRequest } = await import("./offlineApi");
+  const { offlineRequest } = await import("../../previews/offline/offlineApi");
   return offlineRequest(path, init);
 }
 

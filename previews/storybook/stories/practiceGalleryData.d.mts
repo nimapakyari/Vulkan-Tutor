@@ -1,3 +1,3 @@
-import type { Activity } from "../../types";
+import type { Activity } from "../../../src/types";
 
 export const practiceGalleryActivities: { label: string; activity: Activity }[];

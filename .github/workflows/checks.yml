@@ -40,4 +40,5 @@ jobs:
         if: failure()
         with:
           name: browser-test-results-${{ matrix.browser }}
-          path: test-results
+          path: .demo-state/e2e/results
+          include-hidden-files: true
