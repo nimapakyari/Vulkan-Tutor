@@ -5,7 +5,13 @@
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2.5rem);
 }
-.programming-gallery-header, .programming-gallery-section-heading {
+.programming-gallery-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+}
+.programming-gallery-section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,7 +22,14 @@
   font-size: clamp(1.75rem, 4vw, 3rem);
   line-height: 1.15;
 }
-.programming-gallery nav { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.programming-gallery nav {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--interaction-outline);
+}
 .programming-gallery nav a {
   display: inline-flex;
   align-items: center;
@@ -25,6 +38,7 @@
   text-underline-offset: .25em;
 }
 .programming-gallery h2 { margin-block-end: var(--space-3); font-size: 1.4rem; }
+.programming-gallery section > h2 { scroll-margin-block-start: var(--space-4); }
 .programming-gallery h3 { margin: 0; font-size: 1.05rem; }
 .programming-gallery-grid {
   display: grid;
@@ -32,6 +46,7 @@
   align-items: start;
   gap: var(--interaction-section-gap);
 }
+:is(#canvas, #programming-labs) + .programming-gallery-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 33rem), 1fr)); }
 .programming-gallery-chapter {
   display: grid;
   gap: var(--interaction-section-gap);
@@ -49,3 +64,7 @@
   background: var(--interaction-field);
 }
 .programming-gallery-lesson { display: grid; gap: var(--space-2); min-inline-size: 0; }
+@media (width <= 33rem) {
+  .programming-gallery-header { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .programming-gallery nav { justify-self: stretch; }
+}

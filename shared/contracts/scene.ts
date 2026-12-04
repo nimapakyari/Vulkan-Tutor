@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { canvasSchema } from "./canvas.ts";
+export { canvasTools } from "./canvas.ts";
 import { arrayLabSchema } from "./arrayLab.ts";
+import { programmingLabSchema } from "./programmingLab.ts";
 import { composedSceneSchema } from "./composedScene.ts";
 import { guitarPositions } from "../practice/fretboard.ts";
 import { lessonMediaIds } from "./lessonMedia.ts";
@@ -106,24 +109,9 @@ const readingItem = z.object({
 export const studioPresets = ["target-acquisition", "visual-hierarchy", "feedback-flow", "contrast", "type-measure", "color-mix",
   "ellipse", "trajectory", "triangle", "curve"] as const;
 
-export const canvasTools = ["client", "server", "database", "cloud", "queue", "lock", "code", "person", "image", "text",
-  "button", "box", "circle", "triangle", "star", "bolt", "point"] as const;
-const canvasNode = z.tuple([text(22), z.enum(canvasTools), z.number().int().min(16).max(84), z.number().int().min(13).max(87),
-  z.enum(["mint", "iris", "peach", "sky", "stone"]).optional()]);
-const canvasLink = z.tuple([z.number().int().min(0).max(7), z.number().int().min(0).max(7),
-  z.enum(["flow", "line"]).optional()]);
 const markCheckpoint = z.object({
   index: z.number().int().min(0).max(7), reason: text(165), retry: text(115),
 });
-const canvasPiece = z.union([z.number().int().min(0).max(7), z.enum(canvasTools)]);
-const canvasGoalRule = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("link"), from: canvasPiece, to: canvasPiece, present: z.boolean().default(true) }),
-  z.object({ op: z.literal("align"), a: canvasPiece, b: canvasPiece, axis: z.enum(["x", "y"]), tolerance: z.number().int().min(1).max(20).default(3) }),
-  z.object({ op: z.literal("place"), piece: canvasPiece, at: z.tuple([z.number().int().min(16).max(84), z.number().int().min(13).max(87)]),
-    tolerance: z.number().int().min(1).max(20).default(5) }),
-  z.object({ op: z.literal("count"), shape: z.enum(canvasTools), count: z.number().int().min(0).max(10) }),
-  z.object({ op: z.literal("quantity"), min: z.number().min(0).max(500), max: z.number().min(0).max(500) }).refine(({ min, max }) => min < max),
-]);
 const registerContext = z.object({ person: text(28), relationship: text(36), cue: text(76), sample: text(190), why: text(125) });
 
 // A layer has a 100 × 100 local drawing space inside the 200 × 120 stage.
@@ -196,6 +184,7 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   composedSceneSchema,
   arrayLabSchema,
+  programmingLabSchema,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),
@@ -300,32 +289,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
         return next > index && next < nodes.length;
       })));
   }, "Make each decision lead forward to a different reachable node."),
-  z.object({ ...common, kind: z.literal("canvas"), mode: z.enum(["arrange", "flow", "layout", "triangle", "field"]),
-    task: text(115), nodes: z.array(canvasNode).min(2).max(8), links: z.array(canvasLink).max(12).optional(),
-    tools: z.array(z.enum(canvasTools)).min(1).max(8).optional(),
-    edit: z.object({ move: z.boolean().default(true), connect: z.boolean().default(false), remove: z.boolean().default(false),
-      label: z.boolean().default(false), add: z.array(z.enum(canvasTools)).min(1).max(8).optional() }).optional(),
-    goal: z.object({ rules: z.array(canvasGoalRule).min(1).max(5), success: text(155), hint: text(150) }).optional(),
-  }).refine(({ mode, nodes, links = [], tools = [], edit, goal }) => {
-    const geometric = mode === "triangle" || mode === "field";
-    const palette = edit?.add ?? tools;
-    const validPiece = (piece: number | string) => typeof piece === "number" ? piece < nodes.length
-      : nodes.some(([, shape]) => shape === piece) || palette.includes(piece as typeof canvasTools[number]);
-    return new Set(nodes.map(([label]) => label.toLocaleLowerCase())).size === nodes.length &&
-      new Set(links.map(([from, to]) => `${from}:${to}`)).size === links.length && new Set(palette).size === palette.length &&
-      !(edit && tools.length) && links.every(([from, to]) => from !== to && from < nodes.length && to < nodes.length) &&
-      (mode !== "triangle" || (nodes.length === 3 && nodes.every(([, tool]) => tool === "point"))) &&
-      (mode !== "field" || (nodes.length === 2 && nodes[0].slice(2, 4).join() !== nodes[1].slice(2, 4).join())) &&
-      (!geometric || (!links.length && !palette.length && !edit?.connect && !edit?.remove && edit?.move !== false)) &&
-      (!goal || (edit?.move !== false || edit.connect || edit.remove || palette.length) && goal.rules.every(rule => {
-        if (rule.op === "quantity") return geometric;
-        if (rule.op === "count") return true;
-        if (rule.op === "place") return validPiece(rule.piece);
-        if (rule.op === "link") return validPiece(rule.from) && validPiece(rule.to) &&
-          (rule.from !== rule.to || typeof rule.from === "string");
-        return validPiece(rule.a) && validPiece(rule.b) && (rule.a !== rule.b || typeof rule.a === "string");
-      }));
-  }, "Use distinct labels, valid references and a unique palette. Geometry requires movable points and fixed topology. Put the available edit operations in edit."),
+  canvasSchema,
   z.object({ ...common, kind: z.literal("register-shift"), situation: text(85), intent: text(100), exampleLang: languageTagSchema,
     contexts: z.tuple([registerContext, registerContext]),
   }).refine(({ contexts: [a, b] }) => words(a.person) !== words(b.person) && words(a.sample) !== words(b.sample),

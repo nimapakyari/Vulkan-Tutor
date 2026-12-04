@@ -2,7 +2,7 @@ import { outlineSchema } from "../../../shared/contracts/course.ts";
 import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
 import { courseLength, courseLengthIssue } from "../../../shared/course/length.ts";
 import { numberedSceneAnchors, singleSceneAnchor } from "../../../shared/practice/slots.ts";
-import { lessonTaskParts } from "../../../shared/practice/lessonTasks.ts";
+import { lessonTaskParts, runnableLessonLanguage } from "../../../shared/practice/lessonTasks.ts";
 import { hasAuthoredScene } from "../../../shared/practice/plannedScene.mjs";
 import { randomUUID } from "node:crypto";
 import { researchCourse } from "../sources/research.mjs";
@@ -27,7 +27,8 @@ const storageRetryDelay = 8_000;
 const storageFull = error => error?.code === "ENOSPC" ||
   (error?.code === "ERR_SQLITE_ERROR" && (error.errcode & 255) === 13);
 const validBlock = (planned, block) => block && !planned.deferred && (!planned.learning?.runnableExercise ||
-  lessonTaskParts(block.body).some((piece) => piece.kind === planned.learning.runnableExercise && piece.starter && piece.cases?.length));
+  lessonTaskParts(block.body).some(piece => "kind" in piece && runnableLessonLanguage(piece) === planned.learning.runnableExercise &&
+    piece.starter && piece.cases?.length));
 
 function authoredLesson(job, planned, block, id) {
   const { body, scenes } = block;
@@ -77,7 +78,7 @@ function authoredLesson(job, planned, block, id) {
   };
 }
 
-export function startCourseWorker(store, registry, preparePractice) {
+export function startCourseWorker(store, registry, preparePractice, codeRunner) {
   const owner = randomUUID();
   const active = new Map();
   let closed = false;
@@ -103,12 +104,12 @@ export function startCourseWorker(store, registry, preparePractice) {
       { signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), maxOutputTokens: 480 }), signal);
   }
 
-  async function expandChapter(job, outline, chapter, ready, selection, abortSignal) {
+  async function expandChapter(job, outline, chapter, ready, selection, abortSignal, compilerLanguages) {
     const indices = [];
     for (let index = chapter.start; index < chapter.end; index++) {
       if (outline.lessons[index].deferred) indices.push(index);
     }
-    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter));
+    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = attempt ? prompt + "\nThe previous plan was incomplete. Keep the listed titles and return a full lesson object for each one." : prompt;
@@ -176,6 +177,7 @@ export function startCourseWorker(store, registry, preparePractice) {
 
   async function runRevision(job, selection, signal) {
     const { outline } = job;
+    const compilerLanguages = await codeRunner?.languagesFor(`${outline.title} ${outline.goal}`) ?? [];
     const fullPath = store.courseView(job.courseId).lessons.toReversed();
     for (let index = job.ready; index < job.options.revision.length; index++) {
       const { id, version } = job.options.revision[index];
@@ -186,6 +188,7 @@ export function startCourseWorker(store, registry, preparePractice) {
       const previous = fullPath[position - 1];
       const planned = outline.lessons[index];
       const context = store.context(job.courseId, planned.objective, id);
+      context.compilerLanguages = compilerLanguages;
       context.subjectVocabulary = subjectVocabulary(outline.subjectModule, store, planned.objective);
       store.builds.progress(job, owner, `Revising lesson ${index + 1} of ${outline.lessons.length}`);
       const prompt = buildCourseSectionPrompt(job, outline, index + 1, index + 1, previous, context.sourcePassages, context) +
@@ -268,6 +271,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const subjectOptions = courseSubjectOptions(job.question, job.options, persistedProfile, persistedLanguage);
       if (outline && !outline.language) outline = { ...outline, language: subjectOptions.language };
       const profile = subjectOptions.subjectModule;
+      const compilerLanguages = await codeRunner?.languagesFor(`${job.question} ${currentCourse?.title ?? ""}`) ?? [];
+      abort.signal.throwIfAborted();
       const focusedEnglish = focusedEnglishStudy(profile);
       const legacyFirstPractice = Boolean(!focusedEnglish && !paced && preparePractice && job.id === job.courseId);
       const research = {};
@@ -328,7 +333,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const { min, max } = courseLength(subjectOptions);
       if (!outline && (job.options.chapterSteps || focusedEnglish)) {
         const context = store.context(job.courseId, job.question);
-        const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null,
+        const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null, compilerLanguages,
           subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
           undefined, undefined, openingReferences, predecessor);
         for (let attempt = 0; attempt < 2 && !outline; attempt++) {
@@ -353,7 +358,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const target = paced ? currentBuild?.targetReady ?? 0 : Infinity;
         if (outline && ready >= Math.min(target, outline.lessons.length)) break;
         const chapter = outline && courseChapters(outline).find(({ start, end }) => ready >= start && ready < end);
-        if (outline?.lessons[ready]?.deferred && chapter) outline = await expandChapter(job, outline, chapter, ready, selection, abort.signal);
+        if (outline?.lessons[ready]?.deferred && chapter) outline = await expandChapter(job, outline, chapter, ready, selection, abort.signal, compilerLanguages);
         const before = ready;
         const beforeOutline = outline;
         const limit = chapter?.end ?? outline?.lessons.length ?? 1;
@@ -365,6 +370,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const previous = previousId ? store.read(previousId) : null;
         const objectives = outline?.lessons.slice(ready, focusedEnglish && chapter ? chapter.end : through).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
+        context.compilerLanguages = compilerLanguages;
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
         if (!previousId) context.course = null;
         const buildSection = (from, end) => buildCourseSectionPrompt(job, outline, from, end, previous && {

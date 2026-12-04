@@ -72,9 +72,9 @@ export function subjectAuthoring(stage, profile) {
   return active && implementations[active.id].authoring(stage, active);
 }
 
-export function subjectToolKinds(profile) {
+export function subjectToolKinds(profile, focus) {
   const active = activeSubjectProfile(profile);
-  return active && implementations[active.id].toolKinds(active);
+  return active && implementations[active.id].toolKinds(active, focus);
 }
 
 export function mergeSubjectReferences(profile, incoming = [], previous = []) {

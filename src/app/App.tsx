@@ -39,6 +39,7 @@ import type { Activity, Course } from "../types";
 import { coursePlanTitle, useCoursePlans } from "../features/courses/useCoursePlans";
 import { CourseQuiz } from "../features/practice/CourseQuiz";
 import { ArrayAssessmentAction, ArrayChapterAssessment } from "../features/programming/ArrayChapterAssessment";
+import { programmingActivityIcon } from "../features/programming/ProgrammingActivityIcon";
 import { ProgrammingWorkshop } from "../features/programming/ProgrammingWorkshop";
 import { useEnglishStudy } from "../features/english/useEnglishStudy";
 import { workspaceStorage } from "./workspaceStorage";
@@ -460,6 +461,7 @@ export function App() {
     label={teachingLanguage === "fa" ? "در حال ساخت تمرین…" : "Building this activity…"} />] :
     readyLesson?.activities.map((activity, activityIndex) =>
       <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
+        headerIcon={programmingCourse && programmingActivityIcon(activity.recipe?.kind)}
         onCoach={(target, index, input, signal) => {
           setChatLesson(target.id);
           return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
@@ -693,7 +695,11 @@ export function App() {
       subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language="en" open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
       onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
     {course && arrayChapterId && <ArrayChapterAssessment key={arrayChapterId} courseId={course.id} chapterId={arrayChapterId}
-      language={teachingLanguage} open={work.studying && arrayAssessmentOpen} onClose={() => setArrayAssessmentOpen(false)} />}
+      language={teachingLanguage} open={work.studying && arrayAssessmentOpen} onClose={() => setArrayAssessmentOpen(false)}
+      onReviewLesson={position => {
+        const target = lessons.find(step => step.chapter?.id === arrayChapterId && step.chapter.position === position);
+        if (target) open(course.id, target.id, null, preferences.motion);
+      }} />}
     <Dialog title={englishNotebook ? languageName + " notebook" : "Saved"} lang={lessonLanguage}
       className={englishNotebook ? "saved-dialog language-saved-dialog" : "saved-dialog"} open={Boolean(course && savedOpen)} onClose={() => setSavedOpen(false)}
       onAfterClose={() => runDialogAction(savedAction)}>

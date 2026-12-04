@@ -50,6 +50,16 @@ const depthAndPrerequisites = "For each later lesson list up to three prerequisi
 const programmingTasks = "For task-code put language: <name> before the prompt and editable starter code after the --- starter --- divider. For every bounded implement-or-debug exercise in Python or JavaScript, include one task-python or task-javascript fence with the actual editable starter and 2–4 runnable cases. Append --- cases --- on its own line, then one JSON array of {name,check,expected}. A check prints one small function call's result; expected is the exact one-line stdout string. Cover a typical input and a boundary or counterexample and mentally verify them against a correct implementation. Never substitute a code scene or a prose checklist for these cases. Give the learner runnable partial or buggy code without the solution.";
 const codeGuidance = (subject, approved = false) =>
   approved || subject === "computing" || subject === "ai" ? programmingTasks + "\n" : "";
+function compilerGuidance(languages = [], writing = false) {
+  if (!languages.length) return "Rust and Go can use task-code for editable examples. Do not promise compilation or set their runnableExercise when a local compiler is unavailable.";
+  const guidance = [`Local compilers available: ${languages.join(", ")}. Use learning.runnableExercise only for installed compilers, Python or JavaScript. Compiled exercises use one source file, the standard library, and no interactive stdin.`];
+  if (writing) {
+    guidance.push("Use task-rust or task-go for the corresponding compiler. Supply a complete program for Run code, or pair a starter without main with two to four cases. Each appended check supplies one complete main function and prints exactly one result. A case is {name,check,expected}; write the JSON array after a line containing exactly --- cases ---.");
+    if (languages.includes("rust")) guidance.push('Rust: use `fn main() { println!("{}", solve(...)); }` as an example check; the starter defines solve.');
+    if (languages.includes("go")) guidance.push('Go: put `package main` and any `import "fmt"` in the starter. A case can append `func main() { fmt.Println(solve(...)) }`; stdout is used to check the answer.');
+  }
+  return guidance.join("\n");
+}
 const lessonLayout = `Use short, concrete ## headings only when the topic changes. Open with the explanation when a heading would repeat the lesson title. Keep short passages and inline exercises in the normal flow. Use ### only to orient the learner in a long section and **bold** for the key idea. Avoid generic labels like “The Key Insight”, “Your Turn”, or “What to Notice”. Use TeX for formulas, with standard digits inside $inline$ or separate $$ display blocks. Write definitions outside the equation. For parallel material put <!-- any:columns -->, <!-- any:column --> and <!-- /any:columns --> on their own lines around the two Markdown parts. Columns stack in reading order. Keep a sequence in one column. Use ==mint|text==, ==blue|text==, ==violet|text==, ==amber|text== or ==rose|text== for meaningful highlights. Name the distinction too. Use <!-- any:practice 1 compact --> for a short first interaction. Adjacent numbered markers group multiple interactions into one exercise. Give each instruction once.`;
 const blockFormat = `For each requested lesson put :::lesson N on its own line (N is the exact numeric position), then the Markdown body, then :::end on its own line. A completed block is saved immediately. Do not include narration between blocks.`;
 const subjectPath = `Choose the primary subject actually being learned, even if the lesson uses a tool or example from another field. Return subject as one of ${courseSubjects.join(", ")} when it fits. Use arts for UX, HCI and visual design; computing for implementing an interface. Use humanities for history, literature, social sciences and philosophy. Omit subject for a course outside these ten. End a broad course with an independent task and explicit success criteria.`;
@@ -108,6 +118,7 @@ ${selected?.length ? `Return exactly ${selected.length} replacement ${selected.l
 ${outlineFormat()}
 ${selected?.length ? "" : chapterFormat + "\n" + courseFollowUps}
 ${activityPlanning(profile)}
+${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages) : ""}
 ${depthAndPrerequisites}
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
@@ -138,6 +149,7 @@ ${coursePlanningPreferences(options)}
 ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject)}${lessonLayout}
+${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages, true) : ""}
 ${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
 
 ${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
@@ -151,7 +163,7 @@ Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}`;
 }
 
-export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options) {
+export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options, compilerLanguages = []) {
   const profile = activeSubjectProfile(current.subjectModule ?? options?.subjectModule);
   const subject = inferCourseSubject(current.title, current.goal, current.subject);
   const language = current.language ?? options?.language ?? "en";
@@ -165,6 +177,7 @@ Preserve the role of every selected lesson in the full path and its bridge to th
 ${all ? "Preserve the course title and goal unless the learner explicitly asks to change them." : "Preserve the course title and goal."}
 ${outlineFormat()}
 ${activityPlanning(profile)}
+${profile?.id === "programming" || compilerLanguages.length ? compilerGuidance(compilerLanguages) : ""}
 ${courseLanguageFor(profile, language)}
 Full ordered course path: ${JSON.stringify(path)}
 Selected lesson excerpts in order: ${JSON.stringify(excerpts)}
@@ -204,7 +217,7 @@ export function chapterDirections(job, chapter) {
     chapter.number >= from + Number(scope === "later")).map(({ text }) => text);
 }
 
-export function buildChapterPlanPrompt(outline, chapter, indices, directions = []) {
+export function buildChapterPlanPrompt(outline, chapter, indices, directions = [], compilerLanguages = []) {
   const objective = chapter.objective;
   const surrounding = courseChapters(outline).filter(({ number }) => Math.abs(number - chapter.number) === 1)
     .map(({ title, objective }) => ({ title, objective }));
@@ -220,6 +233,7 @@ Explain one skill per lesson. Sequence prerequisites inside this chapter and let
 ${subjectGuidance("plan", outline.subjectModule)}
 ${outlineFormat()}
 ${activityPlanning(activeSubjectProfile(outline.subjectModule))}
+${outline.subjectModule?.id === "programming" || compilerLanguages.length ? compilerGuidance(compilerLanguages) : ""}
 ${courseLanguageFor(outline.subjectModule, outline.language)}
 Course goal: ${outline.goal}
 Chapter objective: ${objective}
@@ -267,6 +281,7 @@ Subject teaching method: ${subjectGuidance("write", profile, context?.subjectVoc
 ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)))}${lessonLayout}
+${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages, true) : ""}
 ${flexible ? "For an unplanned practical opportunity, choose from the documented tools and include a scene and inline placement. Keep an explicitly text-only lesson or genuinely verbal task in words." : ""}
 ${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds,
   { focus: lessonFocus, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined }) : ""}

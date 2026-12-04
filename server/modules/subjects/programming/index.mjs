@@ -1,22 +1,42 @@
 const guidance = {
   plan: "Sequence concrete programming decisions and name their prerequisites. Plan one measurable skill per lesson. Introduce the model, then provide guided practice and transfer with a fresh input. For a requested fixed length, narrow the scope to the strongest useful progression. Start with behavior and state before syntax or engineering tradeoffs. Scope security courses to defensive design, secure coding, monitoring and verification of controls.",
-  write: "Open with one concrete input and decision. Explain the behavior in short prose. Give guided practice with feedback and independent transfer with new inputs or a new boundary case. Explain observable state changes, expected output and relevant invariants. Use runnable cases for implementation exercises supported by the lesson runner. For architecture, state workload assumptions and let learners inspect consequences. For security, use fictional systems and focus on defensive reasoning, safe configuration, and verifying controls.",
+  write: "Open with one concrete input and decision. Explain the behavior in short prose. Give guided practice with feedback and independent transfer with new inputs or a new boundary case. Name the observable state change and the success criterion. Use editable code and executable cases when the learner needs to implement or debug and the lesson runner supports the language. When execution is unavailable, trace the program or model its behavior, and describe exactly what the learner can verify. For architecture, state workload assumptions and let learners inspect consequences. For security, use fictional systems and focus on defensive reasoning, safe configuration, and verifying controls.",
   review: "Start from the learner's submitted action, code, tests or artifact. Identify the first meaningful mismatch or tradeoff and support it with the observed result. Accept equivalent correct choices. Suggest one retry or test without revealing a solution before an attempt. Distinguish model feedback from the result of a deterministic check.",
 };
 
-const computingTools = ["code-trace", "algorithm-sort", "binary-search", "buffer-trace", "event-lab", "classifier",
-  "canvas", "composed-scene", "diagram", "chart", "plot-lab", "step-motion"];
+const generalTools = ["programming-lab", "code-trace", "algorithm-sort", "binary-search", "buffer-trace",
+  "event-lab", "classifier", "canvas", "composed-scene", "diagram", "chart", "plot-lab", "step-motion"];
+
+const domainTools = [
+  [/\b(?:machine learning|neural|classifier|classification|regression|loss|model fitting|artificial intelligence|ai|ml)\b|یادگیری[\s‌]+ماشین|هوش[\s‌]+مصنوعی|رگرسیون|طبقه[\s‌]*بندی|خطای[\s‌]+مدل/iu,
+    ["programming-lab", "classifier", "plot-lab", "chart"]],
+  [/\b(?:backend|back-end|api|distributed|systems? design|queues?|backpressure|latency|observability|service)\b|بک[\s‌-]*اند|(?<![\p{L}\p{M}])صف(?![\p{L}\p{M}])|طراحی[\s‌]+سیستم|سامانه[\s‌]+توزیع|تأخیر|تاخیر/iu,
+    ["programming-lab", "canvas", "event-lab", "buffer-trace", "chart"]],
+  [/\b(?:frontend|front-end|html|css|layout|breakpoints?|responsive|accessibility|components?|design tokens?)\b|فرانت[\s‌-]*اند|رابط[\s‌]+کاربری|چیدمان|واکنش[\s‌]*گرا|دسترس[\s‌]*پذیری/iu,
+    ["programming-lab", "composed-scene", "focus-order", "palette-audit", "ux-scale", "inspect-lab"]],
+  [/\b(?:hardware|embedded|firmware|microcontrollers?|registers?|bit[- ]?mask|bitwise|assembly|logic gates?)\b|سخت[\s‌-]*افزار|میکروکنترلر|رجیستر|ثبات[\s‌]+پردازنده|ماسک[\s‌]+بیتی|اسمبلی/iu,
+    ["programming-lab", "code-trace", "canvas", "diagram", "rc", "step-motion"]],
+];
 
 const authoring = {
-  path: "Group micro-lessons into chapters with a practical outcome. Keep each page focused on one skill and sequence the decisions from prerequisites to transfer. Use visual placement, code tracing, testing, or observation when the skill benefits from seeing actual state.",
-  activities: "Plan a guided attempt and a fresh independent attempt around the same skill. For an array concept supported by array-lab, use two numbered slots of the same kind and name the action and visible consequence. For other skills select suitable available computing tools, a runnable inline code task, or an evidence-based decision. Use bounded examples with predictable outputs.",
-  layout: "Use a tight description, concrete worked input, and short task introductions. Put cues beside the relevant activity. Follow logical reading order and disclose a solution after the learner can try the fresh case.",
+  path: "Group micro-lessons around a practical chapter outcome. Keep each page focused on one decision. Progress from observing state to making predictions, applying the skill, and checking it on an unfamiliar case. Choose the simplest available tool that gives evidence of understanding. A chapter can use several formats as the decisions change. Reuse an effective interaction when fresh inputs test the same skill.",
+  activities: [
+    "Start with what the learner will do and what result they can inspect. Use a short check for one output, an editable code task for implementation, a trace for changing execution state, a chart for comparing measurements, or a canvas for changing relationships. Use numbered spots for two distinct activities when the learner benefits from both. The guided and independent cases need distinct inputs and a meaningful prediction or action.",
+    "For arrays, array-lab covers indexed access, traversal, search, shifts and growth. Use algorithm-sort or binary-search when the learner should step through and inspect which elements moved or which search interval remains. Compare operation counts under a named workload and unit.",
+    "For ML, use classifier for threshold and precision/recall, programming-lab linear-fit for choosing a slope and comparing mean squared error, and plot-lab for evidence in a recorded dataset. Label synthetic data. Treat an isolated trace as evidence for that case and metric.",
+    "For backend and architecture, use programming-lab service-queue for comparing backlog after a burst, event-lab for replay and idempotency, code-trace for a specific request branch, and canvas for connecting service components. State how requests arrive and how service happens before asking the learner to choose a capacity.",
+    "For frontend, use programming-lab responsive-grid for a concrete CSS breakpoint, focus-order for keyboard traversal, palette-audit for contrast, and a code task or composed-scene when changes to behavior or layout are the learning action. Supply the actual markup, CSS rule or focus order the learner will inspect.",
+    "For hardware and low-level work, use programming-lab bit-mask to predict a single flag update, a trace for register or instruction effects, and canvas or a circuit scene for physical connections and signals. Mark idealized models and name a bit number, unit or timing assumption where it affects the result.",
+  ].join("\n"),
+  layout: "Use a tight explanation with one concrete worked input and short exercise instructions. Put cues beside the relevant controls. Let the independent attempt ask for a decision before revealing its result. For a large design problem, divide the work across lessons by decision or measurement.",
 };
 
 export const programmingSubject = {
   authoring: stage => authoring[stage],
-  toolKinds(profile) {
-    return profile.track === "arrays" ? ["array-lab", ...computingTools] : computingTools;
+  toolKinds(profile, focus = "") {
+    const relevant = domainTools.flatMap(([cue, tools]) => cue.test(focus) ? tools : []);
+    const arrays = profile.track === "arrays" ? ["array-lab"] : [];
+    return [...new Set([...arrays, ...relevant, ...generalTools])];
   },
   learnerContext: () => [],
   references: () => [],

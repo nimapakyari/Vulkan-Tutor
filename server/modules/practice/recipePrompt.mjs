@@ -35,6 +35,8 @@ const actionMenu = [
   [["listening-set"], "Follow one spoken passage and answer several questions"],
   [["event-lab", "code-trace"], "Follow a code trace or replay effects of events"],
   [["classifier", "algorithm-sort", "binary-search", "buffer-trace"], "Explore a computed algorithm or data structure"],
+  [["array-lab"], "Predict or perform one array operation and compare its state trace"],
+  [["programming-lab"], "Compare a fitted slope, queue service rate, responsive CSS breakpoint, or register bit mask against a computed outcome"],
 ];
 
 export function sceneRecipeSelection(kinds) {
@@ -72,7 +74,7 @@ ${descriptions.join("\n")}`;
 }
 
 export function openingRecipeKinds(subject, goal = "", profile) {
-  const selected = subjectToolKinds(profile);
+  const selected = subjectToolKinds(profile, goal);
   if (selected) return availableInteractionKinds(selected);
   const portable = ["illustration", "plot-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
   const intent = [

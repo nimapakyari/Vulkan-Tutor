@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lessonTaskParts } from "../../../../shared/practice/lessonTasks.ts";
+import { lessonTaskParts, runnableLessonLanguage } from "../../../../shared/practice/lessonTasks.ts";
 
 const lessonBlock = /^:::lesson[ \t]+([1-9]\d*)[ \t]*\r?\n[\s\S]*?^:::end[ \t]*\r?$/gm;
 
@@ -22,7 +22,8 @@ function authoredFragments(text, first, last, outline, readBlocks, strict) {
     const plan = outline.lessons[position - 1];
     if (!lesson || plan?.deferred) continue;
     if (strict && plan.learning?.runnableExercise &&
-        !lessonTaskParts(lesson.body).some(part => part.kind === plan.learning.runnableExercise && part.starter && part.cases?.length)) continue;
+        !lessonTaskParts(lesson.body).some(part => "kind" in part && runnableLessonLanguage(part) === plan.learning.runnableExercise &&
+          part.starter && part.cases?.length)) continue;
     fragments.set(position, fragment);
   }
   return fragments;

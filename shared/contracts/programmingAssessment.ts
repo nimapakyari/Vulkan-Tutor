@@ -22,14 +22,14 @@ export type ArrayAssessmentUpdate = z.infer<typeof arrayAssessmentUpdate>;
 export type ArrayAssessmentAnswer = z.infer<typeof answer>;
 
 type Option = { id: string; label: string };
-type Task = { id: string; skill: string; prompt: string };
+type Task = { id: string; skill: string; prompt: string; lessonPosition?: number };
 
 export type ArrayAssessmentQuestion = Task & (
   | { kind: "cell" | "order" | "number"; values: number[] }
   | { kind: "choice"; options: Option[]; values?: number[] }
 );
 
-export type ArrayAssessmentResult = { correct: boolean; explanation: string };
+export type ArrayAssessmentResult = { correct: boolean; explanation: string; expected?: ArrayAssessmentAnswer };
 
 export type ArrayAssessmentSession = {
   revision: number;

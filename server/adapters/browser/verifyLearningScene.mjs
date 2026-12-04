@@ -31,7 +31,7 @@ function matches(actual, expected) {
   return Math.abs(asNumber(actual) - number) <= (expected.tolerance ?? numericTolerance);
 }
 
-export async function verifyLearningScene(page, frame, scene, { keyboard = false, signal } = {}) {
+export async function verifyLearningScene(page, frame, scene, { keyboard = false, signal, readOnlyCanvas = false } = {}) {
   let checkedCalculation = false;
   const element = (id) => frame.locator("#" + id);
   async function press({ control, key, count = 1 }) {
@@ -60,7 +60,13 @@ export async function verifyLearningScene(page, frame, scene, { keyboard = false
       const locator = element(target);
       return await locator.count() ? read(locator, attribute) : null;
     })) : [];
-    if (step.action === "drag" && !keyboard) {
+    if (step.action === "inspect") {
+      if (!readOnlyCanvas || scene.steps.length !== 1 || step.control !== "canvas-board") {
+        throw new Error("Observation-only verification is reserved for a static canvas.");
+      }
+      await control.waitFor({ state: "visible", timeout });
+      if (await control.getAttribute("data-readonly") !== "true") throw new Error("Verify the rendered static canvas.");
+    } else if (step.action === "drag" && !keyboard) {
       const end = await center(element(step.to));
       const start = await center(control);
       if (Math.hypot(end.x - start.x, end.y - start.y) < 4) throw new Error("The drag must move to a distinct point.");
@@ -91,7 +97,7 @@ export async function verifyLearningScene(page, frame, scene, { keyboard = false
       if (typeof expected !== "string") checkedCalculation = true;
       return actual;
     }));
-    if (index === 0 && after.every((value, position) => value === before[position])) {
+    if (step.action !== "inspect" && index === 0 && after.every((value, position) => value === before[position])) {
       throw new Error("The first action must cause a visible change in the scene.");
     }
   }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ListChecks, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ListChecks, RotateCcw } from "lucide-react";
 import type { ArrayAssessment, ArrayAssessmentAnswer, ArrayAssessmentQuestion, ArrayAssessmentUpdate } from "../../../shared/contracts/programmingAssessment";
 import { json, post } from "../../app/apiClient";
 import { Dialog, openFromButton } from "../../ui/Dialog";
@@ -14,6 +14,7 @@ const text = {
     array: "Array values and indices", index: "Index", answer: "Number of elements or comparisons",
     order: "Selection order", clear: "Clear selection", item: "Question", of: "of", correct: "Correct", review: "Review",
     outcome: "Assessment results", saving: "Saving…", earned: "correct",
+    submitted: "Your answer", expected: "Expected", reviewLesson: "Review lesson",
   },
   fa: {
     title: "ارزیابی فصل آرایه", loading: "در حال باز کردن ارزیابی…", retry: "بارگیری دوبارهٔ ارزیابی ذخیره‌شده",
@@ -22,6 +23,7 @@ const text = {
     array: "مقدارها و اندیس‌های آرایه", index: "اندیس", answer: "تعداد عنصر یا مقایسه",
     order: "ترتیب انتخاب", clear: "پاک کردن انتخاب", item: "سؤال", of: "از", correct: "درست", review: "نیاز به مرور",
     outcome: "نتیجهٔ ارزیابی", saving: "در حال ذخیره…", earned: "پاسخ درست",
+    submitted: "پاسخ تو", expected: "پاسخ مورد انتظار", reviewLesson: "مرور درس",
   },
 };
 
@@ -44,8 +46,10 @@ function ArrayQuestion({ question, answer, onAnswer, labels }: {
   return <>
     {question.values && <ol className="assessment-cells" aria-label={labels.array} dir="ltr">
       {question.values.map((value, index) => {
-        const picked = shape === "cell" ? answer === index : order.includes(index);
-        const cell = <><span className="assessment-cell-index">{index}</span><strong>{value}</strong></>;
+        const pickPosition = order.indexOf(index) + 1;
+        const picked = shape === "cell" ? answer === index : pickPosition > 0;
+        const cell = <><span className="assessment-cell-index">{index}</span><strong>{value}</strong>
+          {pickPosition > 0 && <span className="assessment-cell-order" aria-hidden="true">{pickPosition}</span>}</>;
         return <li key={index}>{selectable ? <button type="button" aria-pressed={picked}
           aria-label={labels.index + " " + index + ": " + value}
           onClick={() => {
@@ -57,8 +61,9 @@ function ArrayQuestion({ question, answer, onAnswer, labels }: {
     </ol>}
     {shape === "order" && <div className="assessment-order">
       <p aria-live="polite">{labels.order} <bdi dir="ltr">{order.length ? order.join(" → ") : "—"}</bdi></p>
-      <button className="secondary-button" type="button" disabled={!order.length} onClick={() => onAnswer(null)}>
-        <RotateCcw size={15} aria-hidden="true" />{labels.clear}
+      <button className="secondary-button assessment-clear" type="button" disabled={!order.length} onClick={() => onAnswer(null)}
+        aria-label={labels.clear} title={labels.clear}>
+        <RotateCcw size={16} aria-hidden="true" />
       </button>
     </div>}
     {shape === "choice" && <fieldset className="assessment-options" aria-label={question.skill}>
@@ -79,7 +84,14 @@ function ArrayQuestion({ question, answer, onAnswer, labels }: {
   </>;
 }
 
-export function ArrayChapterAssessment({ courseId, chapterId, language, open, onClose }: {
+function answerText(question: ArrayAssessmentQuestion, answer: ArrayAssessmentAnswer | null | undefined) {
+  if (Array.isArray(answer)) return answer.join(" → ");
+  if (question.kind === "choice") return question.options.find(option => option.id === answer)?.label ?? "—";
+  return answer == null ? "—" : String(answer);
+}
+
+export function ArrayChapterAssessment({ courseId, chapterId, language, open, onClose, onReviewLesson }: {
+  onReviewLesson?: (position: number) => void;
   courseId: string; chapterId: string; language: "en" | "fa"; open: boolean; onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -105,6 +117,7 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   const questions = assessment.data?.questions ?? [];
   const question = questions[position];
   const result = session?.result;
+  const firstReview = result?.findIndex(item => !item.correct);
   const ready = answers?.[position] != null;
   const error = save.error ?? assessment.error;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -145,9 +158,9 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
     {result || !question ?
       <button type="button" className="secondary-button" onClick={dismiss}>{labels.done}</button> :
       <>
-        <button type="button" className="secondary-button" disabled={save.isPending} onClick={dismiss}>{labels.save}</button>
-        {position > 0 && <button type="button" className="secondary-button" disabled={save.isPending} onClick={() => saveQuestion(position - 1)}>
-          <ArrowLeft size={16} aria-hidden="true" />{labels.back}
+        {position > 0 && <button type="button" className="secondary-button assessment-previous" disabled={save.isPending}
+          aria-label={labels.back} title={labels.back} onClick={() => saveQuestion(position - 1)}>
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>}
         <button type="button" className="primary-button" disabled={!ready || save.isPending} onClick={() => {
           const final = position === questions.length - 1;
@@ -159,7 +172,8 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   </div>;
 
   return <Dialog title={labels.title} open={open} onClose={dismiss} busy={save.isPending}
-    lang={assessmentLocale} className="programming-assessment" footer={footer}>
+    lang={assessmentLocale} closeLabel={question && !result ? labels.save : undefined}
+    className="programming-assessment" footer={footer}>
     <div className="assessment-body" dir={direction}>
       {question && result ? <>
         <div className="assessment-score">
@@ -167,14 +181,31 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
           <strong>{numbers.format(result.filter(item => item.correct).length)} {labels.of} {numbers.format(result.length)} {labels.earned}</strong>
         </div>
         <ol className="assessment-results">
-          {questions.map(({ id, skill }, index) => <li key={id}>
-            <strong>{skill}</strong>
-            <span data-correct={result[index].correct}>
-              {result[index].correct && <Check size={15} aria-hidden="true" />}
-              {result[index].correct ? labels.correct : labels.review}
-            </span>
-            <p>{result[index].explanation}</p>
-          </li>)}
+          {questions.map((item, index) => {
+            const verdict = result[index];
+            const lessonPosition = item.lessonPosition;
+            return <li key={item.id}>
+              <details open={index === firstReview ? true : undefined}>
+                <summary>
+                  <strong>{item.skill}</strong>
+                  <span className="assessment-verdict" data-correct={verdict.correct}>
+                    {verdict.correct && <Check size={15} aria-hidden="true" />}
+                    {verdict.correct ? labels.correct : labels.review}
+                  </span>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <div className="assessment-explanation">
+                  {!verdict.correct && verdict.expected !== undefined && <dl className="assessment-answer-pair">
+                    <div><dt>{labels.submitted}</dt><dd><bdi dir="ltr">{answerText(item, session?.answers[index])}</bdi></dd></div>
+                    <div><dt>{labels.expected}</dt><dd><bdi dir="ltr">{answerText(item, verdict.expected)}</bdi></dd></div>
+                  </dl>}
+                  <p>{verdict.explanation}</p>
+                  {!verdict.correct && lessonPosition && onReviewLesson && <button type="button" className="subtle-button"
+                    onClick={() => onReviewLesson(lessonPosition)}>{labels.reviewLesson}</button>}
+                </div>
+              </details>
+            </li>;
+          })}
         </ol>
       </> : question && answers ? <>
         <div className="assessment-progress">

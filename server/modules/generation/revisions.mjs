@@ -14,7 +14,7 @@ function unavailable(view) {
     (!Array.isArray(view.build.options.revision) && view.build.outline && view.build.ready < view.build.outline.lessons.length));
 }
 
-export async function reviseCourse({ id, action, request, response, registry, store, courseWorker, shutdownSignal }) {
+export async function reviseCourse({ id, action, request, response, registry, store, courseWorker, shutdownSignal, codeRunner }) {
   const input = action === "apply" ? courseRevisionApplySchema.parse(await readBody(request, 152_000)) :
     courseRevisionPreviewSchema.parse(await readBody(request));
   const view = sameCourse(store, id);
@@ -76,8 +76,9 @@ export async function reviseCourse({ id, action, request, response, registry, st
     const selection = registry.selectionFor(view.build?.options, view.build?.provider);
     const all = selected.length === lessons.length;
     const path = lessons.map(({ id, title, objective }, index) => ({ number: index + 1, title, selected: ids.has(id), objective: objective.slice(0, 150) }));
+    const compilerLanguages = await codeRunner?.languagesFor(`${course.title} ${course.goal}`) ?? [];
     const prompt = buildCourseRevisionPrompt(current, path, selected.map(({ body }) => body.slice(0, selected.length > 12 ? 420 : 1050)),
-      input.instruction, all, view.build?.options);
+      input.instruction, all, view.build?.options, compilerLanguages);
     const raw = await registry.generate(selection, "course-plan", prompt, () => {}, { signal, maxOutputTokens: 12_000 });
     signal.throwIfAborted();
     const plan = readCourseOutline(raw);

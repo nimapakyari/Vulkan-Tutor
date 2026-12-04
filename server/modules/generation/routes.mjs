@@ -16,7 +16,7 @@ import { arrayChapterVersion, referenceArrayChapter } from "../subjects/programm
 
 const planBodyLimit = 192_000;
 
-async function generatePlan({ request, response, registry, store, shutdownSignal }) {
+async function generatePlan({ request, response, registry, store, shutdownSignal, codeRunner }) {
   const { question, options: inputOptions, outline, refinement, parentCourseId } = coursePlanRequestSchema.parse(await readBody(request, planBodyLimit));
   const options = courseSubjectOptions(question, inputOptions, outline ? outline.subjectModule ?? null : undefined, outline?.language);
   const predecessor = predecessorContext(store, parentCourseId);
@@ -46,7 +46,8 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
         suppliedBy: refinement ? [refinement.instruction] : [] });
     const references = mergeSubjectReferences(options.subjectModule, incoming, outline?.references);
     signal.throwIfAborted();
-    const context = { subjectVocabulary: subjectVocabulary(options.subjectModule, store, question) };
+    const context = { subjectVocabulary: subjectVocabulary(options.subjectModule, store, question),
+      compilerLanguages: await codeRunner?.languagesFor(question) ?? [] };
     const prompt = buildCoursePlanPrompt(question, context, options, outline, refinement && { ...refinement, lessonIndices }, references, predecessor);
     let planIssue;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -84,7 +85,7 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
   }
 }
 
-export async function generationRoutes({ request, response, url, store, registry, courseWorker, shutdownSignal }) {
+export async function generationRoutes({ request, response, url, store, registry, courseWorker, shutdownSignal, codeRunner }) {
   const method = request.method;
   const pathname = url.pathname;
   if (method === "GET" && pathname === "/api/providers") return sendJson(response, 200, await registry.listModels());
@@ -93,10 +94,10 @@ export async function generationRoutes({ request, response, url, store, registry
       ...(focusedEnglishStudy({ id, version }) && { capabilities: { focusedStudy: true } }) })) });
   }
   if (method === "GET" && pathname === "/api/model-usage") return sendJson(response, 200, { usage: store.records.usage.summary() });
-  if (method === "POST" && pathname === "/api/course-plans") return generatePlan({ request, response, registry, store, shutdownSignal });
+  if (method === "POST" && pathname === "/api/course-plans") return generatePlan({ request, response, registry, store, shutdownSignal, codeRunner });
   const revisionPath = /^\/api\/course\/([^/]+)\/revisions\/(preview|apply)$/.exec(pathname);
   if (method === "POST" && revisionPath) return reviseCourse({ id: decodeURIComponent(revisionPath[1]), action: revisionPath[2],
-    request, response, registry, store, courseWorker, shutdownSignal });
+    request, response, registry, store, courseWorker, shutdownSignal, codeRunner });
   if (method === "GET" && pathname === "/api/generation/events") {
     streamGenerationEvents(request, response, url, store.records.events, shutdownSignal);
     return true;

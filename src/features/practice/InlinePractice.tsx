@@ -19,7 +19,7 @@ import { getRelativityExample, RelativityScene, relativityTitle } from "./Relati
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
 
 export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onEnglishSave, onEnglishEncounter, onSpeak,
-  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, teachingLanguage = "en" }: {
+  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, teachingLanguage = "en", headerIcon }: {
   lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
@@ -34,6 +34,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   timedLanguagePractice?: boolean;
   motion?: boolean;
   teachingLanguage?: TeachingLanguage;
+  headerIcon?: ReactNode;
 }) {
   const persian = teachingLanguage === "fa";
   const activity = lesson.activities[index];
@@ -152,7 +153,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
   };
   const content = <>
-    <InteractionHeader title={title} titleId={headingId}
+    <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
       progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
       {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <RelativityScene example={example} /> :

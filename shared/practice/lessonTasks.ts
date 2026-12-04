@@ -1,11 +1,17 @@
 import { markdownLines } from "./slots.ts";
 import { lessonSections } from "./lessonSections.ts";
+import { containerCodeLanguage, type RunnableCodeLanguage } from "../contracts/codeRuntime.ts";
 
-type TaskKind = "write" | "read" | "solve" | "speak" | "python" | "javascript" | "code" | "choice" | "rewrite";
+type TaskKind = "write" | "read" | "solve" | "speak" | RunnableCodeLanguage | "code" | "choice" | "rewrite";
 export type LessonCodeCase = { name: string; check: string; expected: string };
 export type LessonChoice = { options: string[]; answer: number; reason: string };
 export type LessonTask = { kind: TaskKind; prompt: string; starter: string; language?: string; cases?: LessonCodeCase[];
   answer?: number; choice?: LessonChoice; rewrite?: { source: string; pattern?: string } };
+
+export function runnableLessonLanguage(task: Pick<LessonTask, "kind" | "language">): RunnableCodeLanguage | undefined {
+  if (task.kind === "python" || task.kind === "javascript") return task.kind;
+  return containerCodeLanguage(task.kind === "code" ? task.language : task.kind);
+}
 
 export function lessonAnswerNumber(raw: string): number | undefined {
   const value = raw.trim().normalize("NFKC").replace(/−/g, "-")
@@ -48,8 +54,8 @@ function readChoice(raw: string | undefined): LessonChoice | undefined {
 export function olderLessonTask(markdown: string, title: string): LessonTask | undefined {
   if (lessonTaskParts(markdown).some((piece) => "kind" in piece) ||
       !/(?:^|\n)\s*(?:#{1,4}\s+|\*\*|\d+[.)]\s+|[-*]\s+)*(?:write|rewrite|draft|solve|implement|try it|your turn|exercise|practice)/imu.test(markdown)) return;
-  const sample = /^```(python|py|javascript|js)\s*\n([\s\S]*?)^```\s*$/m.exec(markdown);
-  const kind = sample ? (/^py/.test(sample[1]) ? "python" : "javascript") : "write";
+  const sample = /^```(python|py|javascript|js|rust|rs|go|golang)\s*\n([\s\S]*?)^```\s*$/m.exec(markdown);
+  const kind = sample ? containerCodeLanguage(sample[1]) ?? (/^py/.test(sample[1]) ? "python" : "javascript") : "write";
   return { kind, prompt: title, starter: sample?.[2].trimEnd() ?? "" };
 }
 
@@ -65,7 +71,7 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
   const parts: ({ body: string } | LessonTask)[] = [];
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
-    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|code|choice|rewrite)\s*$/.exec(lines[i].text);
+    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|rust|go|code|choice|rewrite)\s*$/.exec(lines[i].text);
     if (!match || !lines[i].opensFence) continue;
     const endPattern = new RegExp("^ {0,3}" + match[1][0] + "{" + match[1].length + ",}\\s*$");
     let end = i + 1;
@@ -105,7 +111,7 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
     if (!prompt.trim()) continue;
     if (i > start) parts.push({ body: lines.slice(start, i).map(line => line.text).join("\n") });
     const code = starter.join("--- starter ---");
-    const [source, rawCases] = kind === "python" || kind === "javascript" ? code.split(/^--- cases ---[^\S\r\n]*$/m, 2) : [code];
+    const [source, rawCases] = runnableLessonLanguage({ kind, language: languageLine?.[1] }) ? code.split(/^--- cases ---[^\S\r\n]*$/m, 2) : [code];
     const cases = readCases(rawCases);
     parts.push({ kind, prompt: prompt.trim(), starter: source.trim(), ...(cases ? { cases } : {}),
       ...(answer !== undefined ? { answer } : {}),

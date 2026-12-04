@@ -6,6 +6,7 @@ import { lessonMediaIds } from "./lessonMedia.ts";
 import { normalizeCourseChapters } from "../course/chapters.ts";
 import { subjectModuleSchema } from "../subjectModules/registry.ts";
 import { teachingLanguageSchema } from "../course/teachingLanguage.ts";
+import { runnableCodeLanguages } from "./codeRuntime.ts";
 import { courseSizeIds, courseSizes, lessonCountModes, maxChapterLessons, maxCourseChapters, maxCourseLessons } from "../course/length.ts";
 export { courseSizes, maxChapterLessons, maxCourseChapters, maxCourseLessons, type CourseSize } from "../course/length.ts";
 
@@ -101,7 +102,7 @@ const outlineLessonSchema = z.object({
     prerequisites: z.array(z.number().int().min(1).max(maxCourseLessons - 1)).max(3)
       .refine((items) => new Set(items).size === items.length).optional(),
     transfer: z.string().trim().min(8).max(200),
-    runnableExercise: z.enum(["python", "javascript"]).optional(),
+    runnableExercise: z.enum(runnableCodeLanguages).optional(),
     recallFrom: z.number().int().min(1).max(maxCourseLessons - 1).optional(),
     languageTargets: z.array(z.string().trim().min(1).max(60)).min(2).max(12)
       .refine((targets) => new Set(targets.map((target) => target.normalize("NFKC").toLowerCase())).size === targets.length).optional(),

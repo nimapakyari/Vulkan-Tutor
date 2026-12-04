@@ -1,8 +1,12 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, CircleAlert } from "lucide-react";
 import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/reviewControl";
-import { lessonAnswerNumber, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
+import { lessonAnswerNumber, runnableLessonLanguage, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
+import { containerCodeLanguage, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
+import { json } from "../../app/apiClient";
+import { offlinePreview } from "../../app/offlinePreview";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
 import { OutputMuted } from "../../ui/WorkspaceSound";
@@ -121,8 +125,16 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   useEffect(() => {
     try { workspaceStorage.setItem(key, JSON.stringify(work)); setStorageError(false); } catch { setStorageError(true); }
   }, [key, work]);
-  const runnable = task.kind === "python" || task.kind === "javascript";
-  const code = runnable || task.kind === "code";
+  const runtime = runnableLessonLanguage(task);
+  const compiler = containerCodeLanguage(runtime);
+  const code = Boolean(runtime) || task.kind === "code";
+  const capabilities = useQuery({ queryKey: ["code-runtimes"],
+    queryFn: ({ signal }) => json<CodeRuntimeAvailability>("/api/code-runtimes", { signal }),
+    enabled: Boolean(compiler) && !offlinePreview, staleTime: 10_000, retry: false });
+  const capability = compiler && capabilities.data?.runtimes[compiler];
+  const canRun = Boolean(runtime && (!compiler || capability?.available));
+  const unavailable = compiler && !canRun ? offlinePreview ? "Compiled code is available in the connected app." :
+    capability?.reason || (capabilities.isFetching ? "Checking the local compiler…" : "The local compiler is unavailable.") : undefined;
   const codeLanguage = task.kind === "code" ? task.language ?? "" : task.kind;
   const speaking = task.kind === "speak";
   const rewrite = task.rewrite;
@@ -149,23 +161,22 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     finally { setBusy(false); }
   }
   async function run(mode: "code" | "cases") {
-    if (!runnable || execution.current) return;
+    if (!runtime || !canRun || execution.current) return;
     const controller = new AbortController();
     execution.current = controller;
     setRunning(mode); setOutput(""); setCaseResults([]); setError("");
     try {
-      const language = task.kind as "python" | "javascript";
       if (mode === "cases" && task.cases) {
         const results: CaseResult[] = [];
         for (const { name, check, expected } of task.cases) {
-          const printed = await runLessonCode(language, work.draft + "\n\n" + check, controller.signal);
-          const actual = printed.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
+          const { stdout } = await runLessonCode(runtime, work.draft + "\n\n" + check, controller.signal);
+          const actual = stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
           results.push({ name, expected, actual, passed: actual === expected });
         }
         if (!controller.signal.aborted) setCaseResults(results);
       } else {
-        const value = await runLessonCode(language, work.draft, controller.signal);
-        if (!controller.signal.aborted) setOutput(value.trimEnd() || ("Finished without printed output."));
+        const { stdout, stderr } = await runLessonCode(runtime, work.draft, controller.signal);
+        if (!controller.signal.aborted) setOutput([stdout.trimEnd(), stderr.trimEnd()].filter(Boolean).join("\n") || "Finished without printed output.");
       }
     } catch (reason) { if (!controller.signal.aborted) setError((reason as Error).message); }
     finally { if (execution.current === controller) { execution.current = null; setRunning(null); } }
@@ -221,15 +232,18 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     {rewrite && firstVersion && <details className="lesson-rewrite-history">
       <summary>First reviewed version</summary><p dir="auto">{firstVersion}</p>
     </details>}
-    {(runnable && !passed || showReview && !reviewed) && <InteractionActions>
-      {runnable && !task.cases && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
+    {(runtime && !passed || showReview && !reviewed) && <InteractionActions>
+      {runtime && !task.cases && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("code")}>
         {running === "code" ? ("Running…") : ("Run code")}</button>}
-      {task.cases && !passed && <button type="button" className="task-primary" disabled={Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
+      {task.cases && !passed && <button type="button" className="task-primary" disabled={!canRun || Boolean(running) || !work.draft.trim()} onClick={() => void run("cases")}>
         {running === "cases" ? ("Testing…") : ("Run test cases")}</button>}
+      {compiler && running && <button type="button" onClick={() => execution.current?.abort()}>Stop</button>}
+      {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>Check again</button>}
       {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
         disabled={!work.draft.trim() || busy}
         onClick={() => void review()}>{busy ? "Reviewing…" : inlineFeedback ? focusedReviewLabel : reviewLabel}</button>}
     </InteractionActions>}
+    {unavailable && <p role="status">{unavailable}</p>}
     {reviewed && <div className="lesson-task-review" role="status"><LessonMarkdown body={reviewed} direction="ltr" /></div>}
     {output && <div className="task-output" role="status"><span>Output</span><pre dir="auto">{output}</pre></div>}
     {caseResults.length > 0 && <div className="task-output task-case-results" role="status"><strong>
@@ -240,7 +254,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
           {"Got"} <code dir="auto">{actual || ("No output")}</code></span>}
       </li>)}</ul>
     </div>}
-    {error && <p role="alert">{error}</p>}
+    {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}
     {storageError && <p role="status">Your browser could not save this draft.</p>}
   </InteractionCard>;
 }

@@ -28,6 +28,22 @@
   font: 730 var(--interaction-title-size)/1.35 var(--font-ui);
   overflow-wrap: anywhere;
 }
+.interaction-title:has(.interaction-title-icon) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.interaction-title-text { min-inline-size: 0; }
+.interaction-title-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  border-radius: var(--radius-chip);
+  background: var(--interaction-selection);
+  color: var(--interaction-accent);
+}
 .interaction-header-meta {
   display: flex;
   flex-wrap: wrap;

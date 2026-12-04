@@ -3,10 +3,10 @@ import { X } from "lucide-react";
 
 type Props = {
   title: ReactNode; open: boolean; onClose: () => void; onAfterClose?: () => void; children: ReactNode;
-  desktopPanel?: boolean; descriptionId?: string; busy?: boolean; className?: string; lang?: string; footer?: ReactNode;
+  desktopPanel?: boolean; descriptionId?: string; closeLabel?: string; busy?: boolean; className?: string; lang?: string; footer?: ReactNode;
 };
 
-export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, desktopPanel = false, busy = false, className = "", lang, footer }: Props) {
+export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, closeLabel, desktopPanel = false, busy = false, className = "", lang, footer }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [wide, setWide] = useState(() => matchMedia("(min-width: 716px)").matches);
@@ -88,7 +88,7 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     <div className="dialog-content" inert={!open}>
       <div className="dialog-header">
         <h2 id={titleId}>{open ? title : visible?.title}</h2>
-        <button className="icon-button" type="button" aria-label={lang === "fa" ? "بستن پنجره" : "Close dialog"} onClick={onClose} disabled={busy}><X size={19} /></button>
+        <button className="icon-button" type="button" aria-label={closeLabel ?? (lang === "fa" ? "بستن پنجره" : "Close dialog")} onClick={onClose} disabled={busy}><X size={19} /></button>
       </div>
       <div className="dialog-body">{open ? children : visible?.children}</div>
       {actions && <footer className="dialog-footer">{actions}</footer>}

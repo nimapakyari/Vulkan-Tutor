@@ -1,6 +1,6 @@
 import { scenePlanSchema } from "../../../shared/contracts/course.ts";
 import { singleSceneAnchor } from "../../../shared/practice/slots.ts";
-import { lessonTaskParts } from "../../../shared/practice/lessonTasks.ts";
+import { lessonTaskParts, runnableLessonLanguage } from "../../../shared/practice/lessonTasks.ts";
 import { sceneRecipeSelection } from "../practice/recipePrompt.mjs";
 import { checkTeachingScene } from "../practice/artifact.mjs";
 import { compileSceneRecipe } from "../practice/recipe.mjs";
@@ -32,7 +32,7 @@ export async function alignPractice(lesson, planned, review, signal) {
   // The trusted clip, playback and marking are checked by the media builder itself.
   if (plan?.chart || plan?.kind === "flashcards" || plan?.kind === "media") return lesson;
   const tasks = lessonTaskParts(lesson.body);
-  if (planned.learning?.runnableExercise && tasks.some(t => t.kind === planned.learning.runnableExercise && t.cases?.length)) return lesson;
+  if (planned.learning?.runnableExercise && tasks.some(task => runnableLessonLanguage(task) === planned.learning.runnableExercise && task.cases?.length)) return lesson;
   if (/^(?:write|draft|translate)\b/i.test(objective) && !plan && !tasks.some(t => t.kind === "write")) {
     const prompt = planned.learning?.transfer || lesson.practiceBrief || objective;
     return { ...lesson, body: lesson.body.trimEnd() + "\n\n```task-write\n" + prompt + "\n```" };

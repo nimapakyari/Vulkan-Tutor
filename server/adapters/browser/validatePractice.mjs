@@ -256,13 +256,14 @@ export function createPracticeValidator(directory) {
           if (issue) throw new Error(issue);
         }
         await checkLayout();
-        const result = await verifyLearningScene(page, frame, scene, { signal });
+        const readOnlyCanvas = activity.recipe?.kind === "canvas";
+        const result = await verifyLearningScene(page, frame, scene, { signal, readOnlyCanvas });
         await checkLayout();
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 320, height: 740 });
         await mount();
         await checkLayout();
-        await verifyLearningScene(page, frame, scene, { keyboard: true, signal });
+        await verifyLearningScene(page, frame, scene, { keyboard: true, signal, readOnlyCanvas });
         await checkLayout();
         const body = frame.locator("body");
         if (await body.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)) {

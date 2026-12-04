@@ -77,6 +77,7 @@ const sceneAssertion = z.object({
   expected: z.union([z.string().trim().min(1).max(220), numericResult]),
 });
 const sceneStep = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("inspect"), control: elementId }),
   z.object({ action: z.literal("key"), ...keyAction.shape }),
   z.object({ action: z.literal("click"), control: elementId }),
   z.object({ action: z.literal("select"), control: elementId, value: z.string().min(1).max(100) }),

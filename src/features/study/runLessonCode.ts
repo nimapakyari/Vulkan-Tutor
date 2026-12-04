@@ -1,4 +1,23 @@
-// The opaque iframe owns the worker. Learner code cannot access the app, its API or storage.
+import { maxCodeSourceBytes, type CodeRunResult, type RunnableCodeLanguage } from "../../../shared/contracts/codeRuntime";
+import { json, post } from "../../app/apiClient";
+
+export async function runLessonCode(language: RunnableCodeLanguage, source: string, signal: AbortSignal): Promise<{ stdout: string; stderr: string }> {
+  if (language === "python" || language === "javascript") {
+    return { stdout: await runBrowserCode(language, source, signal), stderr: "" };
+  }
+  if (new TextEncoder().encode(source).byteLength > maxCodeSourceBytes) throw new Error("This code is too large to run. Shorten it and try again.");
+  const result = await json<CodeRunResult>("/api/code-run", post({ language, source }, signal));
+  const messages = {
+    "compile-error": "The compiler found an error.",
+    "runtime-error": "The program exited with an error.",
+    timeout: "Time limit reached. Check the loop or try a smaller input.",
+    "output-limit": "Output limit reached. Print fewer values and try again.",
+  };
+  if (result.status !== "ok") throw new Error([messages[result.status], result.stderr || result.stdout].filter(Boolean).join("\n"));
+  return result;
+}
+
+// The opaque iframe owns the browser worker and gives it no access to the app or its storage.
 const files = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"];
 let assets: Promise<Blob[]> | undefined;
 function pythonAssets() {
@@ -10,7 +29,7 @@ function pythonAssets() {
   return assets;
 }
 
-export async function runLessonCode(language: "python" | "javascript", source: string, signal: AbortSignal): Promise<string> {
+async function runBrowserCode(language: "python" | "javascript", source: string, signal: AbortSignal): Promise<string> {
   const blobs = language === "python" ? await pythonAssets() : [];
   const workerSource = language === "python" ? `
     self.onmessage = async ({data}) => {

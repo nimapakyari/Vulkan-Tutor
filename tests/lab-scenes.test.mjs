@@ -42,6 +42,32 @@ test("compiles bounded canvas data with no external library and rejects broken a
   expect(sceneRecipeDirections(["canvas"])).not.toContain("register-shift");
 });
 
+test("checks static canvases without adding an edit control", () => {
+  const author = { v: 1, lang: "en", kind: "canvas", title: "Read a request route", mode: "flow",
+    task: "Observe the directed route.", nodes: [["App", "client", 24, 50], ["API", "server", 76, 50]],
+    links: [[0, 1, "line"]], tools: ["queue"] };
+  const display = compileSceneRecipe(author);
+  expect(display.interaction.steps[0].action).toBe("inspect");
+  expect(display.html).toContain('data-readonly="true"');
+  expect(display.html).not.toContain('id="canvas-add"');
+  expect(display.html).not.toContain('id="canvas-tool"');
+  expect(() => checkTeachingScene(display)).not.toThrow();
+  const modernDisplay = compileSceneRecipe({ ...author, tools: undefined, intent: "demonstrate", links: [[0, 1, "flow"]] });
+  expect(modernDisplay.html).not.toContain('id="canvas-packets"');
+  expect(compileSceneRecipe({ ...author, task: "Put a queue before the API." }).html).toContain('id="canvas-add"');
+});
+
+test("construction frames name visible nodes and links without editing the graph", () => {
+  const source = { v: 1, lang: "fa", kind: "canvas", title: "مسیر درخواست", mode: "flow", intent: "demonstrate",
+    task: "ساخت مسیر را دنبال کن.", nodes: [["برنامه", "client", 24, 50], ["پردازشگر", "server", 76, 50]], links: [[0, 1]],
+    steps: [{ label: "برنامهٔ کاربر", nodes: [0] }, { label: "اتصال به پردازشگر", nodes: [0, 1], links: [0] }] };
+  const scene = compileSceneRecipe(source);
+  expect(scene.html).toContain('lang="fa" dir="rtl"');
+  expect(scene.interaction.steps.map(step => step.control)).toEqual(["canvas-step-next", "canvas-step-previous"]);
+  expect(sceneRecipeSchema.safeParse({ ...source, edit: { add: ["queue"] } }).success).toBe(false);
+  expect(sceneRecipeSchema.safeParse({ ...source, steps: [{ ...source.steps[0], links: [0] }, source.steps[1]] }).success).toBe(false);
+});
+
 test("opens an existing canvas with new edge handles and the same activity identity", async () => {
   const recipe = { v: 1, kind: "canvas", mode: "flow", lang: "en", title: "Service flow", task: "Move the queue",
     nodes: [["API", "server", 20, 30], ["Queue", "queue", 70, 70]], edit: { connect: true } };

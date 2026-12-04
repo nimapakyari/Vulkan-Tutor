@@ -35,7 +35,7 @@ describe("optional array assessment", () => {
       expect(opened.status).toBe(200);
       const { version, questions, session } = opened.data;
       expect(questions.map(({ kind }) => kind)).toEqual(["cell", "choice", "order", "number", "number"]);
-      expect(questions.every(item => !("key" in item) && !("explanation" in item))).toBe(true);
+      expect(questions.every(item => !("key" in item) && !("explanation" in item) && !("expected" in item))).toBe(true);
       expect(session).toEqual({ revision: 0, position: 0, answers: [null, null, null, null, null], result: null });
 
       const draft = { version, revision: 0, position: 1, answers: [1, null, null, null, null], submit: false };
@@ -48,6 +48,9 @@ describe("optional array assessment", () => {
         version, revision: 1, position: 4, answers: [1, "exclusive", [3, 2, 1], 4, 5], submit: true,
       });
       expect(completed.data.session.result.map(({ correct }) => correct)).toEqual([true, true, true, false, true]);
+      expect(completed.data.session.result[3].expected).toBe(5);
+      expect(questions[3].lessonPosition).toBe(11);
+      expect(store.programmingAssessments.read(courseId, courseId + ":1", version).result[3]).not.toHaveProperty("expected");
       expect((await assess(store, courseId, { ...draft, revision: 2 })).status).toBe(409);
       expect((await assess(store, courseId)).data.session).toEqual(completed.data.session);
 

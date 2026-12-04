@@ -685,6 +685,63 @@ test("canvas add, label, and remove are independent and an edited board survives
   await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
 });
 
+test("a Persian canvas demonstration builds its route one frame at a time", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const scene = compileSceneRecipe({ v: 1, kind: "canvas", lang: "fa", mode: "flow", intent: "demonstrate", title: "مسیر درخواست",
+    task: "ساخت مسیر درخواست را دنبال کن.", nodes: [["برنامه", "client", 24, 44], ["سرویس", "server", 76, 44]], links: [[0, 1]],
+    steps: [{ label: "برنامهٔ کاربر", nodes: [0] }, { label: "اتصال به سرویس", nodes: [0, 1], links: [0] }] });
+  await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "canvas-construction" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const board = frame.locator("#canvas-board");
+  await expect(frame.locator("main")).toHaveAttribute("dir", "rtl");
+  await expect(board).toHaveAttribute("dir", "ltr");
+  await expect(board).toHaveAttribute("data-frame", "1");
+  await expect(board.locator("button")).toHaveCount(0);
+  await expect(frame.locator("#canvas-tool,#canvas-reset")).toHaveCount(0);
+  await expect(frame.locator("#canvas-step-play")).toBeHidden();
+  await frame.getByRole("button", { name: "گام بعد", exact: true }).press("Enter");
+  await expect(board).toHaveAttribute("data-link-count", "1");
+  await expect(board.locator(".canvas-wire")).toHaveAttribute("d", /^M/);
+  await expect(frame.locator("#canvas-reading")).toHaveText("اتصال به سرویس");
+  await frame.getByRole("button", { name: "گام قبل", exact: true }).press("Enter");
+  await expect(board).toHaveAttribute("data-node-count", "1");
+  expect(await frame.locator("body").evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("canvas checks the node name, shape and direction after contextual edits", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, lang: "en", kind: "canvas", mode: "flow", intent: "exercise",
+    title: "Prepare a worker", task: "Rename the service, choose a queue, and connect the client to it.",
+    nodes: [["Client", "client", 23, 45], ["Service", "server", 77, 45]],
+    edit: { connect: true, label: true, shape: ["queue"], add: ["code"], remove: true },
+    goal: { rules: [{ op: "link", from: 0, to: 1 }, { op: "name", piece: 1, name: "Worker" }, { op: "shape", piece: 1, shape: "queue" }],
+      success: "The directed worker route is ready.", hint: "Check the name, shape, and direction." } });
+  await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "canvas-worker-goal" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const check = frame.getByRole("button", { name: "Check", exact: true });
+  await expect(frame.locator("#canvas-selection")).toBeHidden();
+  await expect(frame.getByRole("combobox", { name: "Add piece" })).toHaveValue("");
+  await frame.getByRole("button", { name: "Service", exact: true }).click();
+  await frame.getByRole("combobox", { name: "Change shape" }).selectOption("queue");
+  await frame.getByRole("button", { name: "Edit label" }).click();
+  const field = frame.getByRole("textbox", { name: "Piece label" });
+  await field.fill("Worker");
+  await field.press("Enter");
+  const source = frame.getByRole("button", { name: "Connect Client · right edge" });
+  const destination = frame.getByRole("button", { name: "Connect Worker · left edge" });
+  await destination.press("Enter");
+  await source.press("Enter");
+  await check.click();
+  await expect(frame.locator("#canvas-feedback")).toHaveText("Check the name, shape, and direction.");
+  await source.press("Enter");
+  await destination.press("Enter");
+  await check.click();
+  await expect(frame.locator("#canvas-feedback")).toHaveText("The directed worker route is ready.");
+  await page.reload();
+  await expect(frame.getByRole("button", { name: "Worker", exact: true })).toHaveAttribute("data-shape", "queue");
+  await expect(frame.locator("#canvas-board")).toHaveAttribute("data-link-count", "2");
+});
+
 test("uses a custom pitched surface for a checkable phrase and replays its reference", async ({ page }) => {
   const activity = compileSceneRecipe({ v: 1, kind: "illustration", lang: "en", title: "Reproduce a phrase",
     task: "Listen to the three notes, then reproduce them on the pads.",

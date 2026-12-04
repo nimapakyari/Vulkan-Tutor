@@ -15,11 +15,13 @@ import { savedRoutes } from "./modules/saved/routes.mjs";
 import { sourceRoutes } from "./modules/sources/routes.mjs";
 import { englishStudyRoutes } from "./modules/subjects/english/routes.mjs";
 import { programmingAssessmentRoutes } from "./modules/subjects/programming/arrayAssessment.mjs";
+import { createContainerCodeRunner } from "./modules/codeRunner/dockerRunner.mjs";
+import { codeRunnerRoutes } from "./modules/codeRunner/routes.mjs";
 import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 const routes = [courseRoutes, generationRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes,
-  englishStudyRoutes, programmingAssessmentRoutes];
+  englishStudyRoutes, programmingAssessmentRoutes, codeRunnerRoutes];
 
 function inside(directory, location) {
   const path = relative(directory, location);
@@ -46,10 +48,11 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
   const store = createStore(join(data, "any.sqlite"));
   const registry = createProviderRegistry({ cwd: agentDir, usage: store.records.usage, adapters: providerAdapters });
   const validator = createPracticeValidator(directory);
+  const codeRunner = createContainerCodeRunner();
   const coaching = new Map();
   const practices = new Map();
   const preparePractice = createPracticeBuilder({ store, registry, validator, practices, resolvePhoto: scenePhoto });
-  const courseWorker = startCourseWorker(store, registry, preparePractice);
+  const courseWorker = startCourseWorker(store, registry, preparePractice, codeRunner);
   const conversations = new Map();
   const pending = new Set();
   const shutdown = new AbortController();
@@ -94,7 +97,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
   async function routeRequest(request, response) {
     try {
       const url = new URL(request.url, "http://localhost");
-      const context = { request, response, url, store, registry, courseWorker, coaching, practices, validator, preparePractice, conversations, findActivity, cancelStudy,
+      const context = { request, response, url, store, registry, courseWorker, coaching, practices, validator, preparePractice, conversations, findActivity, cancelStudy, codeRunner,
         shutdownSignal: shutdown.signal };
       for (const route of routes) {
         if (await route(context)) return;
@@ -114,7 +117,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
     for (const turn of [...practices.values(), ...conversations.values()]) turn.abort.abort();
     for (const controller of coaching.values()) controller.abort();
     await Promise.allSettled([courseWorker.close(), ...pending]);
-    try { await Promise.all([registry.close(), validator.close()]); }
+    try { await Promise.all([registry.close(), validator.close(), codeRunner.close()]); }
     finally { store.close(); }
   })();
   return api;

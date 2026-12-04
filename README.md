@@ -39,7 +39,18 @@ Set environment variables in the shell before starting the app. For example, Oll
 
 The connected app uses `.any-state/` by default and binds to loopback. Your chosen provider receives your prompt and the relevant learning context. When web research is on, Vulkan sends a bounded topic query to public reference services. The app is designed for one person on their own machine.
 
-Providers can stream plain text. Vulkan parses the plan and scene descriptions, renders built-in interactions locally and checks them in Chromium. A local model can use the same path. Its ability to follow the format, reason through examples and give accurate feedback determines how much of a lesson succeeds. If a practice scene fails its checks, the learner can continue reading and retry. Python and JavaScript exercises support local execution inside the lesson. Other programming languages have an editor and tutor feedback.
+### Optional Rust and Go execution
+
+With a local Linux Docker engine running, pull either official compiler image to enable the matching language. Vulkan uses the pinned images from the local cache.
+
+```sh
+docker pull docker.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915
+docker pull docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+```
+
+Compile and run single-file Rust or Go programs using the standard library. Each run uses a temporary non-root container with no network or access to host files, a read-only root filesystem, and a private in-memory scratch directory. The runner caps processor time, memory, processes and output. Use `ANY_CONTAINER_CODE=0` to disable Rust and Go execution. Python and JavaScript run in the browser. The static preview shows the Rust and Go editor and source. [Docker run options](https://docs.docker.com/reference/cli/docker/container/run/) · [Rust image](https://hub.docker.com/_/rust/) · [Go image](https://hub.docker.com/_/golang)
+
+Providers can stream plain text. Vulkan parses the plan and scene descriptions, renders built-in interactions locally and checks them in Chromium. A local model can use the same path. Its ability to follow the format, reason through examples and give accurate feedback determines how much of a lesson succeeds. If a practice scene fails its checks, the learner can continue reading and retry. Code exercises include an editor and tutor feedback.
 
 ## Inside a lesson
 

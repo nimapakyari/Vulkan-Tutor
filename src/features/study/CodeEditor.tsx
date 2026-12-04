@@ -21,7 +21,7 @@ async function languageExtension(language: string) {
 }
 
 const languageLabels: Record<string, string> = { python: "Python", py: "Python", javascript: "JavaScript", js: "JavaScript",
-  typescript: "TypeScript", ts: "TypeScript" };
+  typescript: "TypeScript", ts: "TypeScript", rust: "Rust", rs: "Rust", go: "Go", golang: "Go" };
 
 export default function CodeEditor({ label, language, value, onChange }: {
   label: string; language: string; value: string; onChange: (value: string) => void;
