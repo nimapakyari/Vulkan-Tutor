@@ -17,8 +17,9 @@ const visualRecipes = new Map([
 const spatialRequest = /\b(?:bread[ -]?board|three[ -]dimensional|3d)\b|سه[‌ -]?بعدی|برد[‌ -]?برد/iu;
 const flatRequest = /\b(?:two[ -]dimensional|2d)\b|دو[‌ -]?بعدی/iu;
 
-export const openingSceneRecipes = (kinds) => availableInteractionKinds(
-  sceneEngineEnabled() ? kinds.filter(kind => !visualRecipes.has(kind)) : kinds,
+export const authoredProgrammingVisual = kind => ["canvas", "composed-scene"].includes(kind);
+export const openingSceneRecipes = (kinds, profile) => availableInteractionKinds(
+  sceneEngineEnabled() ? kinds.filter(kind => !visualRecipes.has(kind) || profile?.id === "programming" && authoredProgrammingVisual(kind)) : kinds,
 );
 
 export function lessonChartIntent({ scenePlan, title, objective }) {

@@ -5,6 +5,7 @@ import { arrayChapterLessons } from "../server/modules/subjects/programming/arra
 import { arrayLabTopics, deriveArrayLab } from "../shared/contracts/arrayLab.ts";
 import { outlineSchema } from "../shared/contracts/course.ts";
 import { sceneRecipeSchema } from "../shared/contracts/scene.ts";
+import { activityDesign } from "../shared/practice/activityDesign.ts";
 
 const expectedAnswers = [
   ["2", "3"], ["14", "21"], ["2", "0"], ["4", "1"], ["none", "none"], ["3", "0"],
@@ -64,7 +65,7 @@ it.each([["en", "ltr", "a[0] = −2"], ["fa", "rtl", "a[0] = -2"]])(
     const transfer = recipes[1];
     const scene = parseFragment(compileSceneRecipe(transfer).html).childNodes.find(node => node.tagName === "main");
     const attr = (node, name) => node.attrs?.find(attribute => attribute.name === name)?.value;
-    expect([attr(scene, "lang"), attr(scene, "dir"), attr(scene, "data-activity-design")]).toEqual([lang, direction, "1"]);
+    expect([attr(scene, "lang"), attr(scene, "dir"), attr(scene, "data-activity-design")]).toEqual([lang, direction, String(activityDesign.version)]);
     const regions = scene.childNodes.filter(node => attr(node, "data-activity-region"));
     expect(regions.map(node => attr(node, "data-activity-region"))).toEqual(["content", "actions", "feedback"]);
     const prompt = regions[0].childNodes.find(node => node.tagName === "figcaption");

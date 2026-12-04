@@ -44,7 +44,7 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage }: {
+  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
@@ -53,6 +53,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   visualPractice?: readonly boolean[]; openingPractice?: number; references?: readonly Reference[];
   renderFocusedLayout?: (reading: ReactNode, exercises: ReactNode[]) => ReactNode;
   teachingLanguage?: "en" | "fa";
+  studyLanguage?: string;
 }) {
 
   const focusedIntro = Boolean(renderFocusedLayout);
@@ -193,7 +194,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
           seenPrompts.set(signature, occurrence + 1);
           const stable = signature + "/" + occurrence;
           const panel = <LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
-            previousSlot={slot} task={piece} inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} />;
+            previousSlot={slot} task={piece} inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />;
           (focusedIntro ? supplemental : items).push(panel);
         });
         continue;
@@ -218,7 +219,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     const legacy = section.legacy && <details className="section-practice" key={section.id + "/practice"}>
       <summary>Practise this section</summary>
       <LessonTaskPanel onReview={onReview} lessonId={lessonId} slot={section.id + "/practice"} task={section.legacy}
-        inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} />
+        inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />
     </details>;
     if (focusedIntro && legacy) supplemental.push(legacy);
     return <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>

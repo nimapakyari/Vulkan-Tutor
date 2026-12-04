@@ -57,8 +57,13 @@ function mountChart({ xs, ys, labels, series, gaps, bars, short }, gapPath) {
       groups.forEach((group, i) => group.toggleAttribute("data-chart-active", i === index));
       plot.dataset.chartSelected = String(index);
     } else {
-      get("scene-cursor").setAttribute("d", "M" + xs[index] + " 28V192");
-      if (gaps) get("chart-gap-marker").setAttribute("d", gapPath(xs[index] + 11, ys[0][index], ys[1][index]));
+      get("scene-cursor").style.transform = "translateX(" + (xs[index] - xs[0]) + "px)";
+      if (gaps) {
+        const path = gapPath(xs[index] + 11, ys[0][index], ys[1][index]);
+        const marker = get("chart-gap-marker");
+        marker.setAttribute("d", path);
+        marker.style.d = 'path("' + path + '")';
+      }
     }
     get("scene-category").textContent = labels[index];
     series.forEach(({ values }, position) => {
@@ -66,6 +71,8 @@ function mountChart({ xs, ys, labels, series, gaps, bars, short }, gapPath) {
         const dot = get("scene-dot-" + position);
         dot.setAttribute("cx", xs[index]);
         dot.setAttribute("cy", ys[position][index]);
+        dot.style.cx = xs[index] + "px";
+        dot.style.cy = ys[position][index] + "px";
       }
       get("scene-value-" + position).textContent = values[index];
     });

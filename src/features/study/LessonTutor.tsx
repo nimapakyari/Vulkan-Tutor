@@ -1,14 +1,17 @@
-import { useEffect, useRef } from "react";
-import { ArrowUp, Bookmark, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, Bookmark, Mic, Square, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import { Dialog } from "../../ui/Dialog";
 import type { Lesson } from "../../types";
 import { LessonQuestions } from "./StudyFeedback";
 import type { useLessonConversation } from "./useLessonConversation";
+import { useVoiceSettings } from "./voiceSettings";
+import { transcribeRecording, useVoiceCapture } from "./useVoiceCapture";
 
 type Props = {
   lesson: Lesson;
   lessonNumber: number;
+  teachingLanguage?: "en" | "fa";
   open: boolean;
   loading: boolean;
   conversation: ReturnType<typeof useLessonConversation>["conversation"];
@@ -20,8 +23,20 @@ type Props = {
   onNext?: () => void;
 };
 
-export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
+export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, teachingLanguage = "en", onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
   const { draft, pending, preview, error, savedMaterial } = conversation;
+  const dictation = useVoiceSettings().data?.transcription.provider === "http";
+  const capture = useVoiceCapture(open && dictation);
+  const request = useRef<AbortController | null>(null);
+  const lastDraft = useRef(draft);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  useLayoutEffect(() => { lastDraft.current = draft; }, [draft]);
+  useEffect(() => {
+    setTranscribing(false);
+    setVoiceError("");
+    return () => { request.current?.abort(); request.current = null; };
+  }, [open, dictation, lesson.id]);
   const composer = useRef<HTMLTextAreaElement>(null);
   const composerViewport = useRef<HTMLDivElement>(null);
   const empty = !pending && !lesson.questions?.length;
@@ -32,6 +47,28 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
   function startDraft(text: string) {
     onChange(text);
     composer.current?.focus({ preventScroll: true });
+  }
+  function dictate() {
+    if (capture.status === "recording") return capture.stop();
+    setVoiceError("");
+    void capture.record(async audio => {
+      const controller = new AbortController();
+      request.current = controller;
+      setTranscribing(true);
+      try {
+        const { text } = await transcribeRecording(audio, teachingLanguage, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!text) setVoiceError("No speech was detected. Record again or type your question.");
+        else startDraft([lastDraft.current.trimEnd(), text].filter(Boolean).join(" ").slice(0, 3500));
+      } catch (reason) {
+        if (!controller.signal.aborted) setVoiceError((reason as Error).message);
+      } finally {
+        if (request.current === controller) {
+          request.current = null;
+          setTranscribing(false);
+        }
+      }
+    });
   }
   return <Dialog desktopPanel title={`Ask Vulcan about Lesson ${lessonNumber}`}
     className="tutor-panel" open={open} onClose={onClose} onAfterClose={onAfterClose} footer={<>
@@ -44,6 +81,9 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
         composer.current?.focus({ preventScroll: true });
       }}><X size={15} aria-hidden="true" /></button>
     </div>}
+    {dictation && (voiceError || capture.error || transcribing) && <p className="tutor-voice-status" role="status">
+      {voiceError || capture.error || "Transcribing…"}
+    </p>}
     <form className="composer tutor-composer" onSubmit={event => { event.preventDefault(); onSend(); }}>
       <div className="tutor-composer-viewport" ref={composerViewport}>
         <TextareaAutosize ref={composer} data-initial-focus minRows={1} maxRows={5} dir="auto"
@@ -59,6 +99,12 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
             }
           }} />
       </div>
+      {dictation && <button className="icon-button tutor-mic" type="button" onClick={dictate}
+        disabled={capture.status === "requesting" || transcribing}
+        aria-label={capture.status === "recording" ? "Stop dictation" : "Dictate question"}
+        title={capture.status === "recording" ? "Stop dictation" : "Dictate question"} aria-pressed={capture.status === "recording"}>
+        {capture.status === "recording" ? <Square size={16} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+      </button>}
       <button className="send-button" data-control="primary" type="submit" aria-label="Send lesson question" disabled={loading || !!pending || !draft.trim()}>
         <ArrowUp size={20} />
       </button>

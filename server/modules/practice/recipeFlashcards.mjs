@@ -198,7 +198,7 @@ const style = `
 .deck-example { font-size:.94rem; margin-block-start:.18rem; }
 .deck-card[data-face=meaning] .deck-faces { transform:rotateY(180deg); }
 @media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
-  .deck-card[data-flip-motion] .deck-faces { transition:transform 180ms ease-in-out; }
+  .deck-card[data-flip-motion] .deck-faces { transition:transform var(--disclosure-duration) var(--ease-out); }
 }
 .deck-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
 .deck-tools,.deck-navigation { display:flex; align-items:center; gap:.25rem; }

@@ -2,7 +2,6 @@ import { beginStream, readBody, sendJson } from "../../http/transport.mjs";
 import { randomUUID } from "node:crypto";
 import { buildLessonQuestionPrompt, readLessonAnswer } from "./tutorPrompts.mjs";
 import { findLessonTask } from "../../../shared/practice/lessonTasks.ts";
-import { hasLocalVoice, speech } from "../../voice.mjs";
 import { englishNotebookAvailable } from "../saved/routes.mjs";
 import { focusedEnglishStudy, subjectVocabulary } from "../subjects/index.mjs";
 
@@ -102,13 +101,6 @@ export async function learnerRoutes({ request, response, url, store, registry, c
       if (emit) response.end();
     }
     return true;
-  }
-  if (method === "POST" && pathname === "/api/speak") {
-    const { text } = await readBody(request);
-    if (!hasLocalVoice || !content(text, 1800)) return sendJson(response, 400, { error: "Unable to play this text." });
-    const audio = await speech(text);
-    response.writeHead(200, { "Content-Type": "audio/mp4", "Content-Length": audio.length, "Cache-Control": "no-store" });
-    return response.end(audio);
   }
   return false;
 }

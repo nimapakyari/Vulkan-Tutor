@@ -7,6 +7,11 @@ const shapes = {
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 8h.01M7 17h.01m4-9h6m-6 9h6"/>',
   database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
   cloud: '<path d="M6 19a4 4 0 0 1-.5-8A6 6 0 0 1 17 9a5 5 0 1 1 2 10Z"/>',
+  api: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="m9 10-2 2 2 2m6-4 2 2-2 2"/>',
+  cache: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/>',
+  router: '<rect x="3" y="10" width="18" height="9" rx="3"/><path d="M7 10V5m10 5V5M7 15h.1m3.9 0h.1m3.9 0h3"/>',
+  terminal: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+  storage: '<path d="M3 9h18v10H3zM2 5h20v4H2zm8 8h4"/>',
   queue: '<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
   code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/>',
@@ -123,7 +128,8 @@ function solutionSteps(goal, nodes, links, capabilities) {
     if (action.op === "add") {
       if (!capabilities.add?.includes(action.shape) || pieces.length === 10) bad();
       pieces.push(["", action.shape, 0, 0, undefined, pieces.length]);
-      select("canvas-tool", action.shape, board("data-node-count", pieces.length));
+      click("canvas-add", check("canvas-add", "aria-expanded", true));
+      click("canvas-add-shape-" + action.shape, board("data-node-count", pieces.length));
     } else if (action.op === "link") {
       const { from, to, present } = action;
       if (!capabilities.connect || !pieces[from] || !pieces[to] || from === to) bad();
@@ -152,7 +158,8 @@ function solutionSteps(goal, nodes, links, capabilities) {
       } else {
         if (!capabilities.shape?.includes(action.shape)) bad();
         pieces[index][1] = action.shape;
-        select("canvas-shape", action.shape, check(target, "data-shape", action.shape));
+        click("canvas-shape", check("canvas-shape", "aria-expanded", true));
+        click("canvas-shape-option-" + action.shape, check(target, "data-shape", action.shape));
       }
     }
   }
@@ -166,6 +173,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   const board = get("canvas-board");
   const numbers = new Intl.NumberFormat(board.closest("[lang]").lang.split("-")[0], { maximumFractionDigits: mode === "field" ? 4 : 2 });
   const layer = get("canvas-nodes");
+  const world = get("canvas-world");
   const edgeLayer = get("canvas-edges");
   const routes = get("canvas-routes");
   const preview = get("canvas-preview");
@@ -173,12 +181,14 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   const hint = get("canvas-hint");
   const play = get("canvas-packets");
   const add = get("canvas-add");
-  const tool = get("canvas-tool");
+  const addPalette = get("canvas-add-palette");
+  const shapePalette = get("canvas-shape-palette");
   const editLabel = get("canvas-label");
   const rename = get("canvas-rename");
   const remove = get("canvas-remove");
   const reshape = get("canvas-shape");
   const selectedTools = get("canvas-selection");
+  const labelStatus = get("canvas-label-status");
   const reset = get("canvas-reset");
   const playSteps = get("canvas-step-play");
   const previousStep = get("canvas-step-previous");
@@ -243,6 +253,11 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   let movedIndex = 1;
   let dragging;
   let selected = -1;
+  let editing = -1;
+  let activePalette;
+  let pan = [0, 0];
+  let panGesture;
+  let skipBackgroundClick = false;
   let quantity;
   let playing = legacyFlow;
   let paths = [];
@@ -252,22 +267,113 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   const motionOff = () => media.matches || document.documentElement.dataset.practiceMotion === "reduced";
   const save = () => window.any?.saveState({ nodes: current, links: connections });
 
+  function placeObjectTools() {
+    if (!selectedTools || selected < 0) return;
+    const piece = layer.children[selected];
+    const box = piece.firstElementChild.getBoundingClientRect();
+    const stage = board.getBoundingClientRect();
+    const center = box.left - stage.left + box.width / 2;
+    const toolsWidth = selectedTools.offsetWidth;
+    const position = Math.max(toolsWidth / 2 + 5, Math.min(stage.width - toolsWidth / 2 - 5, center));
+    selectedTools.style.left = position + "px";
+    if (shapePalette) {
+      const half = shapePalette.offsetWidth / 2;
+      shapePalette.style.left = Math.max(half + 6 - position, Math.min(stage.width - half - 6 - position, 0)) + toolsWidth / 2 + "px";
+    }
+    const above = box.top - stage.top >= 37;
+    selectedTools.style.top = Math.max(3, Math.min(stage.height - 36, above ? box.top - stage.top - 5 : box.bottom - stage.top + 5)) + "px";
+    selectedTools.toggleAttribute("data-above", above);
+    selectedTools.toggleAttribute("data-palette-below", box.top - stage.top < stage.height / 2);
+  }
+
+  function closePalette(focus = false) {
+    if (!activePalette) return;
+    const { control, panel } = activePalette;
+    activePalette = undefined;
+    if (focus) control.focus({ preventScroll: true });
+    control.setAttribute("aria-expanded", "false");
+    panel.inert = true;
+    panel.setAttribute("aria-hidden", "true");
+  }
+
+  function togglePalette(control, panel) {
+    if (activePalette?.control === control) return closePalette(true);
+    closePalette();
+    activePalette = { control, panel };
+    control.setAttribute("aria-expanded", "true");
+    panel.inert = false;
+    panel.removeAttribute("aria-hidden");
+    panel.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  function endEdit({ commit = true, focus = false } = {}) {
+    if (editing < 0) return;
+    const index = editing;
+    editing = -1;
+    const piece = layer.children[index];
+    const node = piece.firstElementChild;
+    const label = editLabel.value.trim();
+    const valid = label && !current.some(([other], i) => i !== index && other.toLocaleLowerCase() === label.toLocaleLowerCase());
+    piece.removeAttribute("data-editing");
+    editLabel.hidden = true;
+    board.append(editLabel);
+    rename.setAttribute("aria-expanded", "false");
+    labelStatus.textContent = commit && !valid ? labels.invalidName : "";
+    if (commit && valid && label !== current[index][0]) {
+      current[index][0] = label;
+      node.lastElementChild.textContent = label;
+      node.title = label;
+      for (const port of piece.querySelectorAll(".canvas-port")) {
+        port.setAttribute("aria-label", labels.connect + " " + label + " · " + labels[port.dataset.side]);
+      }
+      updateLinkEditor();
+      clearFeedback();
+      render();
+      save();
+    }
+    if (focus) node.focus({ preventScroll: true });
+  }
+
+  function startEdit(index) {
+    if (!editLabel || editing === index || index < 0) return;
+    select(index);
+    const piece = layer.children[index];
+    const label = piece.firstElementChild.lastElementChild;
+    editLabel.style.top = label.offsetTop + "px";
+    editLabel.style.height = label.offsetHeight + "px";
+    editing = index;
+    labelStatus.textContent = "";
+    editLabel.value = current[index][0];
+    piece.append(editLabel);
+    piece.setAttribute("data-editing", "");
+    editLabel.hidden = false;
+    rename.setAttribute("aria-expanded", "true");
+    editLabel.focus({ preventScroll: true });
+    editLabel.select();
+  }
+
   function select(index, focus = false) {
-    if (index !== selected && editLabel) {
-      editLabel.hidden = true;
-      rename.setAttribute("aria-expanded", "false");
+    if (index !== selected) {
+      endEdit();
+      closePalette();
     }
     selected = index;
     [...layer.children].forEach((piece, i) => {
       piece.toggleAttribute("data-selected", i === selected);
       if (canSelect) piece.firstElementChild.setAttribute("aria-pressed", String(i === selected));
     });
-    if (selectedTools) selectedTools.hidden = selected < 0;
+    if (selectedTools) {
+      selectedTools.inert = selected < 0;
+      if (selected < 0) selectedTools.setAttribute("aria-hidden", "true");
+      else selectedTools.removeAttribute("aria-hidden");
+    }
     if (remove) remove.hidden = selected < 0 || current.length <= 1;
-    if (editLabel) editLabel.value = current[selected]?.[0] ?? "";
-    if (reshape) reshape.value = edit.shape?.includes(current[selected]?.[1]) ? current[selected][1] : "";
+    if (shapePalette) for (const option of shapePalette.querySelectorAll("button")) {
+      option.setAttribute("aria-pressed", String(option.dataset.shape === current[selected]?.[1]));
+    }
     board.dataset.selection = selected < 0 ? "" : String(selected);
-    if (focus && selected >= 0) layer.children[selected].firstElementChild.focus();
+    placeObjectTools();
+    if (focus && selected >= 0) layer.children[selected].firstElementChild.focus({ preventScroll: true });
   }
 
   function clearFeedback() {
@@ -433,7 +539,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
         : `${numbers.format(current.length)} ${labels.pieces}`;
     } else result.textContent = "";
     if (add) add.disabled = current.length >= maxNodes;
-    if (tool) tool.disabled = current.length >= maxNodes;
+    placeObjectTools();
     if (play) setPlaying(playing);
   }
 
@@ -595,17 +701,34 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
       node.id = "canvas-node-" + i;
       node.dataset.tone = tone ?? tones[i % tones.length];
       node.lastElementChild.textContent = label;
+      node.title = label;
       if (!edit.move && !canSelect && !edit.connect) return piece;
       if (edit.connect) {
         addPort(piece, i, "left", label);
         addPort(piece, i, "right", label);
       }
+      node.addEventListener("dblclick", (event) => {
+        if (source) return;
+        if (reshape && event.target.closest("svg")) {
+          select(i);
+          togglePalette(reshape, shapePalette);
+        } else if (editLabel && event.target.closest("bdi")) {
+          startEdit(i);
+        }
+      });
+      node.addEventListener("keydown", (event) => {
+        if (event.key === "F2" && editLabel) {
+          event.preventDefault();
+          startEdit(i);
+        }
+      });
       node.addEventListener("click", () => {
         if (source) finishLink({ i }, true);
         else if (canSelect) select(i);
       });
       if (!edit.move) {
-        node.removeAttribute("aria-keyshortcuts");
+        if (!editLabel) node.removeAttribute("aria-keyshortcuts");
+        else node.setAttribute("aria-keyshortcuts", "F2");
         return piece;
       }
       node.addEventListener("keydown", (event) => {
@@ -622,12 +745,19 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
         if (source || !event.isPrimary || event.button !== 0) return;
         const { width, height } = board.getBoundingClientRect();
         dragging = { id: event.pointerId, i, width, height, left: event.clientX, top: event.clientY, x: current[i][2], y: current[i][3] };
-        node.setPointerCapture(event.pointerId);
+        if (event.pointerType !== "mouse") node.setPointerCapture(event.pointerId);
       });
       node.addEventListener("pointermove", (event) => {
         if (dragging?.id !== event.pointerId || dragging.i !== i) return;
         const { x, y, left, top, width, height } = dragging;
+        if (!node.hasPointerCapture(event.pointerId)) {
+          if (Math.hypot(event.clientX - left, event.clientY - top) < 3) return;
+          node.setPointerCapture(event.pointerId);
+        }
         shiftNode(i, x + (event.clientX - left) / width * 100, y + (event.clientY - top) / height * 100);
+      });
+      node.addEventListener("pointerup", (event) => {
+        if (dragging?.id === event.pointerId && !node.hasPointerCapture(event.pointerId)) dragging = undefined;
       });
       node.addEventListener("lostpointercapture", (event) => {
         if (dragging?.id !== event.pointerId) return;
@@ -666,7 +796,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     setPlaying(playing);
     syncTimeline();
   }).observe(board);
-  if (routesVisible) new ResizeObserver(() => drawRoutes()).observe(layer);
+  new ResizeObserver(() => { drawRoutes(); placeObjectTools(); }).observe(layer);
   if (edit.connect) {
     document.addEventListener("keydown", (event) => { if (event.key === "Escape" && source) clearLink(); });
     board.addEventListener("click", (event) => { if (source && event.target === layer) clearLink(); });
@@ -691,42 +821,27 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     else if (edit.move || edit.connect) layer.lastElementChild.firstElementChild.focus();
     save();
   }
-  add?.addEventListener("click", () => addPiece(tool.value));
-  if (!add) tool?.addEventListener("change", () => {
-    addPiece(tool.value);
-    tool.value = "";
+  add?.addEventListener("click", () => togglePalette(add, addPalette));
+  addPalette?.addEventListener("click", (event) => {
+    const option = event.target.closest("button[data-shape]");
+    if (!option) return;
+    closePalette(true);
+    addPiece(option.dataset.shape);
   });
-  rename?.addEventListener("click", () => {
-    editLabel.hidden = !editLabel.hidden;
-    rename.setAttribute("aria-expanded", String(!editLabel.hidden));
-    if (!editLabel.hidden) editLabel.focus();
-  });
-  editLabel?.addEventListener("keydown", event => {
-    if (event.key !== "Enter" && event.key !== "Escape") return;
+  rename?.addEventListener("click", () => startEdit(selected));
+  editLabel?.addEventListener("blur", () => endEdit());
+  editLabel?.addEventListener("keydown", (event) => {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
     event.preventDefault();
-    if (event.key === "Escape") editLabel.value = current[selected]?.[0] ?? "";
-    rename.focus();
-    editLabel.hidden = true;
-    rename.setAttribute("aria-expanded", "false");
+    endEdit({ commit: event.key === "Enter", focus: true });
   });
-  editLabel?.addEventListener("change", () => {
-    if (selected < 0) return;
-    const label = editLabel.value.trim();
-    if (!label || current.some(([other], i) => i !== selected && other.toLocaleLowerCase() === label.toLocaleLowerCase())) {
-      editLabel.value = current[selected][0];
-      return;
-    }
-    current[selected][0] = label;
-    updateLinkEditor();
-    renderNodes();
-    select(selected);
-    clearFeedback();
-    render();
-    save();
-  });
-  reshape?.addEventListener("change", () => {
-    if (selected < 0 || !edit.shape.includes(reshape.value)) return;
-    current[selected][1] = reshape.value;
+  reshape?.addEventListener("click", () => togglePalette(reshape, shapePalette));
+  shapePalette?.addEventListener("click", (event) => {
+    const option = event.target.closest("button[data-shape]");
+    if (!option || selected < 0 || !edit.shape.includes(option.dataset.shape)) return;
+    closePalette(true);
+    if (current[selected][1] === option.dataset.shape) return;
+    current[selected][1] = option.dataset.shape;
     if (edit.connect) clearLink();
     renderNodes();
     select(selected);
@@ -734,6 +849,51 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     render();
     save();
   });
+  document.addEventListener("pointerdown", (event) => {
+    if (activePalette && !activePalette.panel.contains(event.target) && !activePalette.control.contains(event.target)) closePalette();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && activePalette) closePalette(true);
+  });
+  function background(target) { return target === layer || target === board || target === world; }
+  function panBoard(x, y) {
+    pan = [limit(x, -board.clientWidth * .19, board.clientWidth * .19), limit(y, -board.clientHeight * .19, board.clientHeight * .19)];
+    world.style.transform = "translate(" + pan[0] + "px," + pan[1] + "px)";
+    placeObjectTools();
+  }
+  board.addEventListener("click", (event) => {
+    if (background(event.target) && !skipBackgroundClick) select(-1);
+    skipBackgroundClick = false;
+  });
+  if (board.hasAttribute("data-pannable")) {
+    board.addEventListener("pointerdown", (event) => {
+      skipBackgroundClick = false;
+      if (!background(event.target) || source || !event.isPrimary || event.button !== 0) return;
+      panGesture = { id: event.pointerId, x: event.clientX - pan[0], y: event.clientY - pan[1] };
+    });
+    board.addEventListener("pointermove", (event) => {
+      if (panGesture?.id !== event.pointerId) return;
+      const x = event.clientX - panGesture.x;
+      const y = event.clientY - panGesture.y;
+      if (!skipBackgroundClick && Math.hypot(x - pan[0], y - pan[1]) < 4) return;
+      skipBackgroundClick = true;
+      if (!board.hasPointerCapture(event.pointerId)) board.setPointerCapture(event.pointerId);
+      panBoard(x, y);
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture", "pointerleave"]) {
+      board.addEventListener(event, (pointer) => {
+        if (panGesture?.id === pointer.pointerId && (event !== "pointerleave" || !board.hasPointerCapture(pointer.pointerId))) panGesture = undefined;
+      });
+    }
+    board.addEventListener("keydown", (event) => {
+      if (event.target !== board) return;
+      const delta = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[event.key];
+      if (!delta && event.key !== "Home") return;
+      event.preventDefault();
+      if (delta) panBoard(pan[0] + delta[0], pan[1] + delta[1]);
+      else panBoard(0, 0);
+    });
+  }
   remove?.addEventListener("click", () => {
     if (selected < 0 || current.length <= 1) return;
     const index = selected;
@@ -762,6 +922,9 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
       expected: goal.success, correct: success });
   });
   reset?.addEventListener("click", () => {
+    endEdit({ commit: false });
+    closePalette();
+    panBoard(0, 0);
     current = initial();
     connections = links.map(edge => [...edge]);
     edgeHistory.length = 0;
@@ -878,7 +1041,7 @@ export function canvasScene(recipe) {
   const hasFlow = !modern && !steps && (links.some(([, , kind]) => kind === "flow" || (!kind && mode === "flow")) ||
     (mode === "flow" && capabilities.connect));
   const tag = canMove || capabilities.connect || canSelect ? "button" : "div";
-  const attributes = tag === "button" ? 'type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"' : "";
+  const attributes = tag === "button" ? `type="button" aria-keyshortcuts="${canMove ? "ArrowUp ArrowDown ArrowLeft ArrowRight" : ""}${capabilities.label ? " F2" : ""}"` : "";
   const icons = [...new Set([...palette, ...reshape, ...nodes.map(([, type]) => type)])].map(type =>
     `<template id="canvas-tool-${type}"><${tag} ${attributes} class="canvas-node" data-shape="${type}">
       ${type === "text" ? "" : `<svg aria-hidden="true" viewBox="0 0 24 24">${shapes[type]}</svg>`}<bdi dir="auto"></bdi></${tag}></template>`).join("");
@@ -907,7 +1070,8 @@ export function canvasScene(recipe) {
       verify: [boardAttribute("data-first-position", position)] }];
   } else if (palette.length) {
     const verify = [boardAttribute("data-node-count", nodes.length + 1)];
-    testSteps = [modern ? { action: "select", control: "canvas-tool", value: palette[0], verify } : click("canvas-add", verify)];
+    testSteps = [click("canvas-add", [{ target: "canvas-add", attribute: "aria-expanded", expected: "true" }]),
+      click("canvas-add-shape-" + palette[0], verify)];
   } else if (capabilities.connect) {
     const connection = links.findIndex(([from, to]) => from === 0 && to === 1);
     const connected = connection >= 0;
@@ -922,8 +1086,8 @@ export function canvasScene(recipe) {
   } else {
     testSteps = [click("canvas-node-0", [boardAttribute("data-selection", 0)])];
     const variant = reshape.find(type => type !== nodes[0][1]);
-    if (variant) testSteps.push({ action: "select", control: "canvas-shape", value: variant,
-      verify: [{ target: "canvas-node-0", attribute: "data-shape", expected: variant }] });
+    if (variant) testSteps.push(click("canvas-shape", [{ target: "canvas-shape", attribute: "aria-expanded", expected: "true" }]),
+      click("canvas-shape-option-" + variant, [{ target: "canvas-node-0", attribute: "data-shape", expected: variant }]));
   }
   if (goal) {
     validateCanvasGoal(mode, goal, nodes, links, capabilities);
@@ -931,16 +1095,20 @@ export function canvasScene(recipe) {
     testSteps.unshift(click("canvas-check", [{ target: "canvas-feedback", expected: goal.hint }]));
   }
   if (editable) testSteps.push(click("canvas-reset", [boardAttribute("data-first-position", `${x},${y}`)]));
-  const shapeOptions = (items) => items.map(type => `<option value="${type}">${html(names[type])}</option>`).join("");
-  const addControl = !palette.length ? "" : modern
-    ? `<select id="canvas-tool" aria-label="${html(labels.addPiece)}"><option value="">${html(labels.addPiece)}</option>${shapeOptions(palette)}</select>`
-    : `<div class="canvas-add"><select id="canvas-tool" aria-label="${html(labels.tool)}">${shapeOptions(palette)}</select>
-      <button id="canvas-add" type="button">${svgIcon('<path d="M12 5v14M5 12h14"/>')}${html(labels.add)}</button></div>`;
-  const selectedControl = canSelect ? `<div id="canvas-selection" class="scene-actions" hidden>
+  const palettePanel = (key, prefix, items, label) => `<div id="canvas-${key}-palette" class="canvas-palette" role="group" aria-label="${html(label)}" aria-hidden="true" inert>
+      ${items.map(type => `<button id="canvas-${prefix}-${type}" type="button" data-shape="${type}" title="${html(names[type])}">
+        ${svgIcon(shapes[type])}<span>${html(names[type])}</span></button>`).join("")}</div>`;
+  const trash = svgIcon('<path d="M3 6h18m-15 0 1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/>');
+  const addControl = palette.length ? `<div class="canvas-add">
+      ${iconButton("add", labels.addPiece, svgIcon('<path d="M12 5v14M5 12h14"/>'), 'aria-expanded="false" aria-controls="canvas-add-palette"')}
+      ${palettePanel("add", "add-shape", palette, labels.addPiece)}</div>` : "";
+  const selectedControl = canSelect ? `<div id="canvas-selection" class="canvas-object-tools" aria-hidden="true" inert>
       ${capabilities.label ? iconButton("rename", labels.rename, svgIcon('<path d="m4 20 4-.8L20 7l-4-4L4 15zM13 6l4 4"/>'), 'aria-expanded="false" aria-controls="canvas-label"') : ""}
-      ${reshape.length ? `<select id="canvas-shape" aria-label="${html(labels.shape)}"><option value="">${html(labels.shape)}</option>${shapeOptions(reshape)}</select>` : ""}
-      ${capabilities.remove ? iconButton("remove", labels.remove, svgIcon('<path d="M3 6h18m-15 0 1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/>')) : ""}
-      ${capabilities.label ? `<input id="canvas-label" type="text" maxlength="22" aria-label="${html(labels.name)}" autocomplete="off" dir="auto" hidden>` : ""}</div>` : "";
+      ${reshape.length ? iconButton("shape", labels.shape, svgIcon('<circle cx="7" cy="7" r="4"/><path d="M13 13h8v8h-8z"/>'), 'aria-expanded="false" aria-controls="canvas-shape-palette"') : ""}
+      ${capabilities.remove ? iconButton("remove", labels.remove, trash) : ""}
+      ${reshape.length ? palettePanel("shape", "shape-option", reshape, labels.shape) : ""}</div>
+      ${capabilities.label ? `<input id="canvas-label" type="text" maxlength="22" aria-label="${html(labels.name)}" autocomplete="off" dir="auto" hidden>
+      <span id="canvas-label-status" class="canvas-route-text" role="status"></span>` : ""}` : "";
   const playback = steps ? `<div class="scene-actions canvas-timeline">
       ${playbackButton("canvas-step-play", labels.playSteps)}
       ${actionButton("canvas-step-previous", labels.previous, "previous", { iconOnly: true })}
@@ -949,9 +1117,9 @@ export function canvasScene(recipe) {
         <bdi dir="ltr">${new Intl.NumberFormat(lang).format(steps.length)}</bdi></span></div>` : "";
   const exercise = editable || hasFlow ? `<div class="canvas-toolbar">${goal ?
       `<button id="canvas-check" class="scene-action" type="button" data-any-primary data-practice-check data-scene-local-check>${html(labels.check)}</button>` : ""}
-      ${addControl}<div class="canvas-actions">
+      <div class="canvas-actions">
       ${hasFlow ? iconButton("packets", legacyFlow ? labels.pause : labels.play, svgIcon('<path class="canvas-play" d="m9 5 10 7-10 7z"/><path class="canvas-pause" d="M9 6v12m6-12v12"/>'), 'aria-pressed="false"') : ""}
-      ${editable ? actionButton("canvas-reset", labels.reset, "reset", { iconOnly: true }) : ""}</div>${selectedControl}
+      ${editable ? actionButton("canvas-reset", labels.reset, "reset", { iconOnly: true }) : ""}</div>
       ${explicitLinks ? `<div id="canvas-link-editor" class="scene-actions" hidden><select id="canvas-link-choice" aria-label="${html(labels.chooseLink)}"></select>
         ${iconButton("delete-link", labels.deleteLink, svgIcon('<path d="M3 6h18m-15 0 1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/>'))}
         ${actionButton("canvas-undo-link", labels.undoLink, "reset", { iconOnly: true })}</div>` : ""}</div>` : "";
@@ -959,12 +1127,13 @@ export function canvasScene(recipe) {
     figure: `<figcaption id="canvas-task">${html(task)}${hint && !fieldPlot ?
       `<span id="canvas-hint" aria-live="polite">${html(hint)}</span>` : ""}</figcaption>
       ${fieldPlot ? '<div class="gravity-model">' : ""}
-      <div id="canvas-board" data-mode="${mode}" data-canvas-layout="capabilities-v2" data-readonly="${!editable}" data-movable="${canMove}" data-any-object role="group" aria-labelledby="canvas-task" dir="ltr">
-        <svg class="canvas-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <div id="canvas-board" data-mode="${mode}" data-canvas-layout="object-tools" data-background="${recipe.background ?? (editable ? "dots" : "plain")}" data-readonly="${!editable}" data-movable="${canMove}" data-any-object role="group" aria-labelledby="canvas-task" dir="ltr"
+        ${mode !== "field" && mode !== "triangle" ? `tabindex="0" data-pannable aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" aria-description="${html(labels.pan)}"` : ""}>
+        <div id="canvas-world"><svg class="canvas-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           ${mode === "field" ? '<defs><radialGradient id="gravity-halo"><stop stop-color="#f8ad61" stop-opacity=".38"/><stop offset="1" stop-color="#fdab77" stop-opacity="0"/></radialGradient></defs><g id="canvas-field-rings"><circle class="gravity-halo" r="52" fill="url(#gravity-halo)"/><circle r="10"/><circle r="20"/><circle r="40"/><circle r="60"/></g><path id="canvas-vector"/>' : ""}
           <path id="canvas-polygon"/><path id="canvas-grid"/></svg>
         ${hasRoutes ? '<svg id="canvas-routes" class="canvas-lines" aria-hidden="true"><g id="canvas-edges"/><path id="canvas-preview"/></svg>' : ""}
-        <div id="canvas-nodes"></div></div>${fieldPlot ? gravityChart(fieldPlot, labels) + "</div>" : ""}
+        <div id="canvas-nodes"></div></div><div class="canvas-board-ui" dir="${lang === "fa" ? "rtl" : "ltr"}">${addControl}${selectedControl}</div></div>${fieldPlot ? gravityChart(fieldPlot, labels) + "</div>" : ""}
         ${hasRoutes ? `<div class="canvas-route-text" role="group" aria-label="${html(labels.routeNames)}"><span id="canvas-route-list"></span></div>` : ""}${icons}`,
     controls: playback + exercise,
     result: '<strong id="canvas-reading"></strong>' + (goal ? '<p id="canvas-feedback" hidden></p>' : ""),
@@ -983,11 +1152,24 @@ const canvasStyle = `
   .recipe #canvas-task span { color:var(--interaction-muted); font-size:var(--interaction-label-size); font-weight:580; margin-block-start:var(--space-1); }
   .recipe #canvas-board { position:relative; inline-size:100%; aspect-ratio:16/9; isolation:isolate; overflow:clip; border-radius:var(--radius-control);
     border:1px solid var(--interaction-outline); background:var(--interaction-surface); }
-  .recipe #canvas-board:not([data-readonly="true"]) {
+  .recipe #canvas-board[data-background="dots"] {
     background:radial-gradient(circle,var(--interaction-outline) .6px,transparent .9px) 6px 6px / 16px 16px,var(--interaction-surface);
   }
+  .recipe #canvas-board:is([data-background="grid"],[data-background="blueprint"]) {
+    background:linear-gradient(to right,var(--interaction-outline) 1px,transparent 1px),
+      linear-gradient(to bottom,var(--interaction-outline) 1px,transparent 1px),var(--interaction-surface);
+    background-size:24px 24px;
+  }
+  .recipe #canvas-board[data-background="blueprint"] {
+    --interaction-outline:color-mix(in srgb,var(--interaction-accent) 20%,transparent);
+    --interaction-surface:color-mix(in srgb,var(--interaction-accent) 9%,var(--interaction-field));
+  }
   .recipe #canvas-board:is([data-mode="triangle"],[data-mode="field"]) { aspect-ratio:1; background-size:10% 10%; }
-  .recipe :is(.canvas-lines,#canvas-nodes) { position:absolute; inset:0; width:100%; height:100%; }
+  .recipe #canvas-board[data-pannable] { touch-action:none; }
+  .recipe #canvas-board:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  .recipe #canvas-board[data-pannable] #canvas-nodes { cursor:grab; }
+  .recipe #canvas-board[data-pannable] #canvas-nodes:active { cursor:grabbing; }
+  .recipe :is(.canvas-lines,#canvas-nodes,#canvas-world) { position:absolute; inset:0; width:100%; height:100%; }
   .recipe .canvas-lines { pointer-events:none; }
   .recipe .canvas-lines path { vector-effect:non-scaling-stroke; stroke-linecap:round; stroke-linejoin:round; }
   .recipe :is(.canvas-wire,.canvas-tip) { stroke:var(--canvas-violet); stroke-width:1.8; fill:none; }
@@ -1003,7 +1185,7 @@ const canvasStyle = `
   @keyframes canvas-route { from { stroke-dashoffset:calc(var(--route-length) + 7px) } to { stroke-dashoffset:0 } }
   .recipe .canvas-piece { position:absolute; translate:-50% -50%; inline-size:clamp(44px,14%,98px); }
   .recipe .canvas-node { --piece:var(--interaction-field); --piece-line:var(--interaction-outline); --piece-ink:var(--interaction-ink);
-    display:grid; justify-items:center; align-content:center; gap:.22rem;
+    position:relative; display:grid; justify-items:center; align-content:center; gap:.22rem;
     inline-size:100%; min-block-size:46px; padding:.42rem .15rem; border:1px solid var(--piece-line);
     border-radius:var(--radius-control); background:var(--piece); color:var(--piece-ink);
     touch-action:auto; user-select:none; text-align:center; box-shadow:0 2px 6px color-mix(in srgb, var(--body-ink) 10%, transparent);
@@ -1030,7 +1212,13 @@ const canvasStyle = `
   .recipe .canvas-node[data-tone="peach"] { --piece:#ffeddf; --piece-line:#d9aa8d; --piece-ink:#794932; }
   .recipe .canvas-node[data-tone="stone"] { --piece:#f2f1ed; --piece-line:#c5c3c0; --piece-ink:#4d5666; }
   .recipe .canvas-node svg { inline-size:clamp(13px,3.5vw,22px); fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
-  .recipe .canvas-node bdi { max-inline-size:100%; font-size:clamp(.58rem,1.7vw,.76rem); font-weight:800; line-height:1.15; overflow-wrap:anywhere; }
+  .recipe .canvas-node bdi,.recipe #canvas-label { font-family:inherit; font-size:clamp(.66rem,1.8vw,.8rem); font-weight:800; line-height:1.25; }
+  .recipe .canvas-node bdi { display:block; max-inline-size:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .recipe .canvas-piece[data-editing] bdi { visibility:hidden; }
+  .recipe .canvas-piece #canvas-label {
+    position:absolute; inset-inline:3px; inline-size:calc(100% - 6px); min-block-size:0; max-block-size:none; box-sizing:border-box;
+    background:transparent; color:var(--interaction-ink); border:0; outline:0; box-shadow:none; padding:0; text-align:center;
+  }
   .recipe:has(.gravity-model) #canvas-task { margin:0; color:var(--body-ink); font-size:.875rem; font-weight:680; }
   .recipe .gravity-model {
     display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:clamp(.5rem,2vw,1.1rem);
@@ -1075,7 +1263,7 @@ const canvasStyle = `
   .recipe .canvas-node[data-shape="point"] svg { inline-size:12px; }
   .recipe :is(.canvas-actions,.canvas-add,.canvas-toolbar) { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
   .recipe .canvas-toolbar { inline-size:100%; }
-  .recipe :is(#canvas-selection,#canvas-link-editor):not([hidden]) {
+  .recipe #canvas-link-editor:not([hidden]) {
     flex-basis:100%; padding-block-start:var(--space-2); border-block-start:1px solid var(--interaction-outline);
   }
   .recipe #canvas-link-choice { max-inline-size:100%; min-inline-size:0; text-overflow:ellipsis; }
@@ -1084,19 +1272,60 @@ const canvasStyle = `
   .recipe .canvas-route-text { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
   .recipe[data-scene-kind="canvas"] > [data-any-controls]:empty { display:none; }
   .recipe #canvas-check { color:var(--on-primary); background:var(--interaction-accent); border-color:var(--interaction-accent); }
-  .recipe #canvas-label { inline-size:min(12rem,100%); min-inline-size:0; }
+  .recipe .canvas-board-ui { position:absolute; inset:0; pointer-events:none; z-index:3; }
+  .recipe .canvas-board-ui button { pointer-events:auto; }
+  .recipe .canvas-add { position:absolute; inset-inline-end:var(--space-2); inset-block-end:var(--space-2); }
+  .recipe #canvas-add { border-radius:50%; color:var(--on-primary); background:var(--interaction-accent); border-color:transparent; }
+  .recipe #canvas-add:hover:enabled { color:var(--on-primary); background:var(--primary-hover); }
+  .recipe #canvas-add svg { transition:transform var(--disclosure-duration,200ms) var(--ease-spring,ease-out); }
+  .recipe #canvas-add[aria-expanded="true"] svg { transform:rotate(45deg); }
+  .recipe .canvas-object-tools {
+    position:absolute; display:flex; gap:2px; translate:-50% 0; padding:2px; border-radius:var(--radius-control);
+    border:1px solid var(--interaction-outline); background:var(--paper); box-shadow:0 4px 14px #241e2922;
+  }
+  .recipe .canvas-object-tools[data-above] { translate:-50% -100%; }
+  .recipe .canvas-object-tools .canvas-icon-button {
+    inline-size:32px; min-inline-size:32px; block-size:30px; min-block-size:30px; border:0; background:transparent; padding:0;
+  }
+  .recipe .canvas-palette {
+    position:absolute; inset-block-end:calc(100% + 6px); inset-inline-end:0; display:grid; gap:2px;
+    grid-template-columns:repeat(2,minmax(0,1fr)); inline-size:min(10rem,58vw); max-block-size:9.25rem; overflow:auto;
+    padding:4px; background:var(--paper); border:1px solid var(--interaction-outline); border-radius:var(--radius-control);
+    box-shadow:0 6px 16px #241e2926; transform-origin:bottom right; z-index:1;
+  }
+  .recipe .canvas-object-tools .canvas-palette { inset-inline:auto; left:50%; translate:-50% 0; }
+  .recipe .canvas-object-tools[data-palette-below] .canvas-palette { inset-block:calc(100% + 5px) auto; transform-origin:top center; }
+  .recipe .canvas-palette button {
+    display:flex; gap:3px; flex-direction:column; align-items:center; justify-content:center;
+    padding:3px; min-block-size:42px; white-space:normal; font-size:.72rem; line-height:1.1;
+    background:transparent; color:var(--interaction-ink); border-color:transparent;
+  }
+  .recipe .canvas-palette button:is(:hover,[aria-pressed="true"]) { background:var(--disabled-fill); border-color:var(--interaction-outline); }
+  .recipe .canvas-palette svg,.recipe .canvas-icon-button svg { display:block; inline-size:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
+  .recipe :is(.canvas-palette,.canvas-object-tools) {
+    opacity:1; transform:none; visibility:visible;
+    transition:opacity var(--disclosure-duration,200ms) var(--ease-out,ease-out),transform var(--disclosure-duration,200ms) var(--ease-spring,ease-out),visibility 0s;
+  }
+  .recipe :is(.canvas-palette,.canvas-object-tools)[inert] {
+    opacity:0; transform:scale(.94); visibility:hidden; pointer-events:none;
+    transition-duration:var(--press-duration,140ms),var(--press-duration,140ms),0s;
+    transition-delay:0s,0s,var(--press-duration,140ms);
+  }
+  .recipe :is(.canvas-palette,.canvas-object-tools)[inert] button { pointer-events:none; }
+  html[data-practice-motion=reduced] .recipe :is(.canvas-palette,.canvas-object-tools,#canvas-add svg) { transition:none; }
+  @media(prefers-reduced-motion:reduce) {
+    .recipe :is(.canvas-palette,.canvas-object-tools,#canvas-add svg) { transition:none; }
+  }
+  @media(pointer:coarse) {
+    .recipe .canvas-object-tools .canvas-icon-button { min-inline-size:38px; min-block-size:36px; }
+  }
   .recipe #canvas-feedback { margin:var(--space-1) 0 0; font-size:.85rem; }
   .recipe #canvas-hint:empty,.recipe #canvas-reading:empty { display:none; }
   .recipe .canvas-actions { margin-inline-start:auto; }
-  .recipe .canvas-add svg,.recipe .canvas-icon-button svg { display:block; inline-size:17px; fill:none; stroke:currentColor; stroke-width:1.7;
-    stroke-linejoin:round; stroke-linecap:round; }
   .recipe .canvas-icon-button { display:grid; place-items:center; width:44px; border:1px solid var(--soft-line); background:var(--paper); color:var(--primary-hover); padding:0; }
   .recipe .canvas-icon-button:hover:enabled { background:var(--disabled-fill); border-color:var(--brand-mist); }
   .recipe #canvas-packets[aria-pressed="true"] .canvas-play,.recipe #canvas-packets[aria-pressed="false"] .canvas-pause { display:none; }
   .recipe #canvas-packets[hidden] { display:none; }
-  .recipe .canvas-add select { min-inline-size:0; padding-inline:.5rem; }
-  .recipe .canvas-add button { display:flex; align-items:center; gap:.28rem; border:1px solid var(--activity-line); background:var(--disabled-fill); color:var(--primary);
-    padding:.38rem .66rem; font-size:.8rem; font-weight:760; }
   html .recipe[data-scene-kind="canvas"] > output { min-block-size:2.25rem; background:transparent; border:0; padding:.35rem .15rem; }
   html .recipe[data-scene-kind="canvas"] > output:not(:has(#canvas-reading:not(:empty),#canvas-feedback:not([hidden]))) { display:none; }
   @media (max-width:500px) {

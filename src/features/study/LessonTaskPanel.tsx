@@ -6,6 +6,8 @@ import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/review
 import { lessonAnswerNumber, runnableLessonLanguage, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
 import { containerCodeLanguage, type CodeRunResult, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
 import { json } from "../../app/apiClient";
+import { useVoiceSettings } from "./voiceSettings";
+import { transcribeRecording, useVoiceCapture } from "./useVoiceCapture";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
@@ -25,45 +27,53 @@ function readWork(key: string, starter: string, previousKey?: string): Work {
   return { draft: starter };
 }
 
-function VoiceAttempt() {
+function VoiceAttempt({ language, onTranscript }: { language: string; onTranscript: (text: string) => void }) {
   const muted = useContext(OutputMuted);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const mounted = useRef(false);
-  const [recording, setRecording] = useState(false);
-  const [url, setUrl] = useState("");
+  const provider = useVoiceSettings().data?.transcription;
+  const capture = useVoiceCapture();
+  const request = useRef<AbortController | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [clip, setClip] = useState<{ audio: Blob; url: string } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { mounted.current = true; return () => {
-    mounted.current = false;
-    if (recorder.current?.state === "recording") recorder.current.stop();
-    recorder.current?.stream.getTracks().forEach(track => track.stop());
-  }; }, []);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  async function toggle() {
-    if (recording) { recorder.current?.stop(); return; }
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
+
+  function toggle() {
+    if (capture.status === "recording") return capture.stop();
     setError("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!mounted.current) { stream.getTracks().forEach(track => track.stop()); return; }
-      let next: MediaRecorder;
-      try { next = new MediaRecorder(stream); }
-      catch (reason) { stream.getTracks().forEach(track => track.stop()); throw reason; }
-      recorder.current = next;
-      const chunks: Blob[] = [];
-      next.ondataavailable = e => chunks.push(e.data);
-      next.onstop = () => {
-        stream.getTracks().forEach(track => track.stop());
-        if (!mounted.current) return;
-        setUrl(URL.createObjectURL(new Blob(chunks, { type: next.mimeType })));
-        setRecording(false);
-      };
-      next.start();
-      setRecording(true);
-    } catch { setError("Microphone unavailable. You can type what you said."); }
+    void capture.record(audio => {
+      setClip({ audio, url: URL.createObjectURL(audio) });
+      setTranscript("");
+    });
   }
-  return <div className="task-record"><button type="button" onClick={toggle}>{recording ? ("Stop recording") : ("Record my answer")}</button>
-    {url && <audio controls muted={muted} src={url} aria-label="Your recording"
+  async function transcribe() {
+    if (!clip?.audio.size || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setError("");
+    setTranscribing(true);
+    try {
+      const result = await transcribeRecording(clip.audio, language, controller.signal);
+      if (controller.signal.aborted) return;
+      setTranscript(result.text);
+      if (!result.text) setError("No speech was detected. Record again or type your answer.");
+    } catch (reason) {
+      if (!controller.signal.aborted) setError((reason as Error).message);
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setTranscribing(false);
+    }
+  }
+  return <div className="task-record"><button type="button" disabled={capture.status === "requesting" || transcribing} onClick={toggle}>
+    {capture.status === "recording" ? "Stop recording" : "Record my answer"}</button>
+    {clip && capture.status === "idle" && <audio controls muted={muted} src={clip.url} aria-label="Your recording"
       onVolumeChange={(event) => { if (muted && !event.currentTarget.muted) event.currentTarget.muted = true; }} />}
-    {error && <span role="alert">{error}</span>}</div>;
+    {provider?.provider === "http" && clip && capture.status === "idle" && <button type="button" disabled={transcribing} onClick={() => void transcribe()}>
+      {transcribing ? "Transcribing…" : "Transcribe recording"}</button>}
+    {transcript && <div className="task-transcript"><p dir="auto">{transcript}</p>
+      <button type="button" onClick={() => { onTranscript(transcript); setTranscript(""); }}>Use transcript</button></div>}
+    {(error || capture.error) && <span role="alert">{error || capture.error}</span>}</div>;
 }
 
 function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onCheck }: {
@@ -103,9 +113,9 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   </form>;
 }
 
-export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en" }: {
+export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en", studyLanguage }: {
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
-  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa";
+  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa"; studyLanguage?: string;
 }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
   const promptId = useId();
@@ -225,7 +235,8 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
       <blockquote id={sourceId} lang="en" dir="auto">{rewrite.source}</blockquote>
       {rewrite.pattern && <p id={patternId}><span>Pattern</span> <bdi lang="en">{rewrite.pattern}</bdi></p>}
     </div>}
-    {speaking && !inlineFeedback && <VoiceAttempt />}
+    {speaking && <VoiceAttempt language={studyLanguage ?? teachingLanguage} onTranscript={transcript => changeDraft(
+      [work.draft.trimEnd(), transcript].filter(Boolean).join("\n").slice(0, 20_000))} />}
     {task.choice ? <LessonChoiceForm choice={task.choice} promptId={promptId} feedbackId={feedbackId}
       work={work} onSelect={changeDraft} onCheck={() => setWork(previous => ({ ...previous, checked: true }))} />
     : numeric ? <form className="lesson-number-task" onSubmit={event => {

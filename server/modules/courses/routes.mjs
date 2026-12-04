@@ -10,7 +10,7 @@ import { focusedEnglishStudy } from "../subjects/index.mjs";
 
 const discreteSceneKinds = new Set(["chart", "algorithm-sort", "buffer-trace", "step-motion"]);
 const activityDesignMarker = `data-activity-design="${activityDesign.version}"`;
-const canvasLayoutMarker = 'data-canvas-layout="capabilities-v2"';
+const canvasLayoutMarker = 'data-canvas-layout="object-tools"';
 
 function publicView(view) {
   const lesson = view?.lesson;
@@ -38,7 +38,7 @@ function publicView(view) {
       try {
         // The layout before explicit intent always exposed movement and the stored palette.
         const legacyCanvas = source.kind === "canvas" && !source.intent && !source.edit && !source.steps &&
-          !activity.html.includes('data-canvas-layout="capabilities"');
+          !activity.html.includes('data-canvas-layout="capabilities');
         const recipe = legacyCanvas ? { ...source, tools: undefined, edit: {
           move: true, connect: Boolean(source.tools?.length), add: source.tools,
         } } : source;

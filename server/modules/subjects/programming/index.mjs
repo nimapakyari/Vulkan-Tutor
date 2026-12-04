@@ -7,7 +7,8 @@ const guidance = {
 };
 
 const generalTools = ["computing-workbench", "programming-lab", "code-trace", "algorithm-sort", "binary-search", "buffer-trace",
-  "event-lab", "classifier", "canvas", "composed-scene", "diagram", "chart", "plot-lab", "step-motion"];
+  "event-lab", "classifier", "canvas", "composed-scene", "diagram", "chart", "plot-lab", "step-motion", "decision-lab", "sequence-lab", "distribution",
+  "parameter-lab", "inspect-lab", "focus-order", "palette-audit", "ux-scale"];
 
 const domainTools = [
   [/\b(?:machine learning|neural|classifier|classification|regression|loss|model fitting|artificial intelligence|ai|ml)\b|یادگیری[\s‌]+ماشین|هوش[\s‌]+مصنوعی|رگرسیون|طبقه[\s‌]*بندی|خطای[\s‌]+مدل/iu,
@@ -29,7 +30,9 @@ const authoring = {
     "For backend and architecture, use programming-lab service-queue for comparing backlog after a burst, event-lab for replay and idempotency, code-trace for a specific request branch, and canvas for connecting service components. State how requests arrive and how service happens before asking the learner to choose a capacity.",
     "For frontend, use programming-lab responsive-grid for a concrete CSS breakpoint, focus-order for keyboard traversal, palette-audit for contrast, and a code task or composed-scene when changes to behavior or layout are the learning action. Supply the actual markup, CSS rule or focus order the learner will inspect.",
     "For hardware and low-level work, use programming-lab bit-mask to predict a single flag update, a trace for register or instruction effects, and canvas or a circuit scene for physical connections and signals. Mark idealized models and name a bit number, unit or timing assumption where it affects the result.",
-    "Choose computing-workbench by the decision in the lesson: shortest-path for choosing a route, decision-path for following a threshold tree, a trace model for predicting the next state or following a pipeline, and a grid model for computing bits or a matrix entry. Use a demonstration when the learner should follow it, and an exercise when they should submit an answer. Keep the model and evidence consistent across the lesson and activity.",
+    "Choose the representation after writing the learner action and the result a learner can inspect. Consider the full available tools menu for each lesson. Domain examples are starting points: a canvas can map recursion or signal dependencies; a state machine can test a tokenizer, an interface, an authorization policy, or a scheduler; a comparison can expose a cache or optimization tradeoff. Use several tools across a chapter when the evidence changes. Reuse an effective tool when a fresh input or constraint deepens the skill.",
+    "For spatial evidence use a general 3D scene or composed-scene when depth, layering, orientation, occlusion, or a slice changes what the learner can infer. Use a labeled approximation for abstract models, start in a useful view, and connect motion or layer changes to measured evidence. Example uses include access across tensor axes, modeled cache tiles, and layered network topology. A flat trace or graph is suitable when the same evidence is fully visible in two dimensions.",
+    "Choose computing-workbench by the decision in the lesson: shortest-path for choosing a route, decision-path for following a threshold tree, a state machine for testing reactions to events, a trace model for predicting the next state or following a pipeline, and a grid model for computing bits or a matrix entry. Use a demonstration when the learner should follow it, and an exercise when they should submit an answer. Keep the model and evidence consistent across the lesson and activity.",
   ].join("\n"),
   layout: "Use a tight explanation with one concrete worked input and short exercise instructions. Put cues beside the relevant controls. Let the independent attempt ask for a decision before revealing its result. For a large design problem, divide the work across lessons by decision or measurement.",
 };

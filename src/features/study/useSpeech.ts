@@ -1,8 +1,10 @@
 import { apiRequest } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { useRef, useState } from "react";
+import { useVoiceSettings } from "./voiceSettings";
 
 export function useSpeech(localVoice: boolean, muted = false) {
+  const provider = useVoiceSettings().data?.playback.provider ?? "automatic";
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const audio = useRef<{ element: HTMLAudioElement; url: string } | null>(null);
@@ -46,12 +48,15 @@ export function useSpeech(localVoice: boolean, muted = false) {
     const playback = new AbortController();
     controller.current = playback;
     try {
-      if (!localVoice || language.split("-")[0] !== "en") return browserSpeak(text, language, playback.signal);
+      if (provider === "browser" || (provider === "automatic" && (!localVoice || language.split("-")[0] !== "en"))) return browserSpeak(text, language, playback.signal);
       const response = await apiRequest("/api/speak", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }), signal: playback.signal,
+        body: JSON.stringify({ text, language }), signal: playback.signal,
       });
-      if (!response.ok) throw new Error("Local voice unavailable");
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        throw new Error(detail?.error || "The selected voice could not play.");
+      }
       const blob = await response.blob();
       if (playback.signal.aborted) return;
       const url = URL.createObjectURL(blob);
@@ -59,9 +64,13 @@ export function useSpeech(localVoice: boolean, muted = false) {
       audio.current = { element, url };
       element.onended = stop;
       await element.play();
-    } catch {
+    } catch (reason) {
       if (playback.signal.aborted) return;
       discardAudio();
+      if (provider === "http") {
+        setError(reason instanceof Error ? reason.message : "The selected voice could not play.");
+        return;
+      }
       try { browserSpeak(text, language, playback.signal); }
       catch { setError("Audio couldn’t play. Try again."); }
     }

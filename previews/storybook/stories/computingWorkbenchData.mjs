@@ -18,9 +18,25 @@ export function workbenchGallery(lang) {
           [t("Wait", "انتظار"), 55, 81], [t("Review", "بررسی"), 84, 81]],
         features: [[t("Cost", "هزینه"), 8], [t("Priority", "اولویت"), 4]], splits: [[0, 0, 5, 1, 2], [2, 1, 2, 3, 4]], start: 0 }),
     example(t("Predict a queue backlog", "ماندهٔ صف را پیش‌بینی کن"),
-      t("Advance two ticks, then predict the backlog after the third tick.", "دو گام جلو برو و ماندهٔ صف پس از گام سوم را پیش‌بینی کن."),
+      t("Review the first two ticks, then predict the backlog after the third.", "دو گام جلو برو و ماندهٔ صف پس از گام سوم را پیش‌بینی کن."),
       { type: "queue-trace", arrivals: [5, 1, 4, 0, 1], capacity: 2 },
       { prediction: { frame: 2, field: 2, options: ["2", "3", "4", "5"] } }),
+    example(t("Replay a deployment state machine", "ماشین حالت انتشار را بازپخش کن"),
+      t("A health check arrives after a failed deployment. Predict whether it can make the deployment live.", "بعد از انتشار ناموفق، نتیجهٔ سلامت می‌رسد. پیش‌بینی کن آیا انتشار فعال می‌شود."),
+      { type: "transition-trace", states: [t("Idle", "آماده"), t("Warming up", "در حال راه‌اندازی"), t("Live", "فعال"), t("Rolled back", "بازگردانی‌شده")],
+        events: [t("Deploy", "انتشار"), t("Health check", "بررسی سلامت"), t("Failure", "خطا")], initial: 0, inputs: [0, 2, 1],
+        rules: [{ from: 0, event: 0, to: 1, note: t("The new instance starts up.", "نمونهٔ جدید راه می‌افتد.") },
+          { from: 1, event: 2, to: 3, note: t("The controller rolls back to the previous version.", "کنترل‌گر به نسخهٔ قبلی برمی‌گردد.") },
+          { from: 3, event: 1, to: 3, note: t("A late health check cannot promote a rolled-back version.", "نتیجهٔ دیررس نمی‌تواند نسخهٔ بازگردانی‌شده را فعال کند.") }] },
+      { prediction: { frame: 3, field: 1, options: [t("Warming up", "در حال راه‌اندازی"), t("Live", "فعال"), t("Rolled back", "بازگردانی‌شده")] } }),
+    example(t("Trace a quoted comma", "ویرگول داخل نقل‌قول را دنبال کن"),
+      t("Follow the parser and predict its state when it sees a comma inside quotes.", "مراحل تجزیه را دنبال کن و وضعیت را هنگام دیدن ویرگول داخل نقل‌قول پیش‌بینی کن."),
+      { type: "transition-trace", states: [t("Outside quotes", "بیرون نقل‌قول"), t("Inside quotes", "داخل نقل‌قول")],
+        events: [t("Quote", "علامت نقل‌قول"), t("Comma", "ویرگول")], initial: 0, inputs: [0, 1, 0],
+        rules: [{ from: 0, event: 0, to: 1, note: t("An opening quote starts a quoted field.", "علامت آغاز، فیلد نقل‌قول‌شده را باز می‌کند.") },
+          { from: 1, event: 1, to: 1, note: t("The comma is part of the quoted field.", "ویرگول بخشی از متن داخل فیلد است.") },
+          { from: 1, event: 0, to: 0, note: t("The closing quote ends the field's quoted portion.", "علامت پایانی بخش نقل‌قول‌شدهٔ فیلد را می‌بندد.") }] },
+      { prediction: { frame: 2, field: 1, options: [t("Outside quotes", "بیرون نقل‌قول"), t("Inside quotes", "داخل نقل‌قول")] } }),
     example(t("Trace a gradient step", "یک گام گرادیان را ردگیری کن"),
       t("Predict the loss after one update of x.", "زیان پس از یک بار به‌روزرسانی x را پیش‌بینی کن."),
       { type: "descent-trace", start: 2, rate: 0.25, steps: 4 },
@@ -59,5 +75,53 @@ export function workbenchGallery(lang) {
     example(t("Step through a tiny decoder", "یک رمزگشای کوچک را گام‌به‌گام ببین"),
       t("Follow a single block with fixed example weights from the token IDs to the sampled token.", "یک بلوک با وزن‌های نمونهٔ ثابت را از شناسهٔ ورودی تا توکن نمونه‌گیری‌شده دنبال کن."),
       { type: "decoder-trace", prefix: [0, 1, 2], topK: 3, temperature: 0.8, seed: 11 }, { mode: "demonstrate" }),
+  ];
+}
+
+export function spatialComputingGallery(lang) {
+  const t = (en, fa) => lang === "fa" ? fa : en;
+  const example = recipe => compileSceneRecipe({ v: 1, lang, kind: "composed-scene", view: "3d", extent: 5, grid: false, ...recipe });
+  const planes = [0, 1, 2];
+  return [
+    example({
+      title: t("Slice a row-major tensor", "برش یک تنسور سطرمحور"),
+      prompt: t("Orbit the 3 × 2 × 3 tensor. Select a depth slice and compare its starting offset.",
+        "دور تنسور ۳ × ۲ × ۳ بچرخ. یک برش عمقی انتخاب کن و اندیس آغازش را مقایسه کن."),
+      controls: [{ type: "choice", id: "slice", label: t("Depth slice", "برش عمقی"), options: planes.map(value => ({
+        label: t("Slice " + value, "برش " + value), value,
+      })) }],
+      marks: planes.flatMap(layer => Array.from({ length: 6 }, (_, index) => ({
+        id: "cell" + layer + "-" + index, shape: "box",
+        at: [index % 3 - 1, (layer - 1) * 1.1, Math.floor(index / 3) - .5],
+        size: [.86, .32, .86], color: index === 0 ? "amber" : "teal",
+        opacity: "0.24 + 0.76 * (slice == " + layer + ")",
+      }))),
+      readings: [
+        { label: t("Starting offset", "اندیس آغاز"), value: "slice * 6", precision: 0 },
+        { label: t("Elements per slice", "تعداد عنصر هر برش"), value: 6, precision: 0 },
+      ],
+      tests: [{ control: "slice", action: "option", option: 2, reading: 0, expect: 12 }],
+    }),
+    example({
+      title: t("Compare local and cross-zone routes", "مقایسهٔ مسیر محلی و بین‌ناحیه‌ای"),
+      prompt: t("Orbit the two service zones. Compare a local route with the modeled failover path.",
+        "دور دو ناحیهٔ سرویس بچرخ. مسیر محلی را با مسیر جایگزین هنگام خرابی مقایسه کن."),
+      controls: [{ type: "choice", id: "route", label: t("Route", "مسیر"), options: [
+        { label: t("Local", "محلی"), value: 0 }, { label: t("Failover", "مسیر جایگزین"), value: 1 },
+      ] }],
+      marks: [
+        { id: "zoneA", shape: "box", at: [0, -.62, 1], size: [3.8, .12, 1.55], color: "teal", opacity: .28 },
+        { id: "zoneB", shape: "box", at: [0, .6, -1], size: [3.8, .12, 1.55], color: "violet", opacity: .3 },
+        { id: "entry", shape: "box", at: [-1.25, -.36, 1], size: [.55, .4, .55], color: "blue" },
+        { id: "local", shape: "box", at: [1.25, -.36, 1], size: [.55, .4, .55], color: "teal" },
+        { id: "failover", shape: "box", at: [1.25, .86, -1], size: [.55, .4, .55], color: "violet" },
+        { id: "direct", shape: "tube", points: [[-1.25, -.36, 1], [1.25, -.36, 1]], radius: .055, color: "teal", show: "route == 0" },
+        { id: "remote", shape: "tube", points: [[-1.25, -.36, 1], [0, .18, 0], [1.25, .86, -1]], radius: .06, color: "amber", show: "route == 1" },
+        { id: "zoneLabelA", shape: "label", at: [0, -.8, 1], label: t("Zone A", "ناحیهٔ A"), textScale: 1.1 },
+        { id: "zoneLabelB", shape: "label", at: [0, .45, -1], label: t("Zone B", "ناحیهٔ B"), textScale: 1.1 },
+      ],
+      readings: [{ label: t("Zone boundaries crossed", "تعداد مرزهای عبورشده"), value: "route", precision: 0 }],
+      tests: [{ control: "route", action: "option", option: 1, reading: 0, expect: 1 }],
+    }),
   ];
 }

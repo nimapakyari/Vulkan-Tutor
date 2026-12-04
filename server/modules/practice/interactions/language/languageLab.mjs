@@ -273,6 +273,10 @@ const style = `
   .recipe .lab-example span { display:block; overflow-wrap:anywhere; }
   .recipe .lab-check-status { font-size:.84rem; color:var(--notice-ink); }
   .recipe .lab-check-status[data-matched] { color:var(--success-ink); }
+  .recipe .lab-example:not([hidden]) { transition:opacity var(--disclosure-duration) var(--ease-out),transform var(--disclosure-duration) var(--ease-spring); }
+  @starting-style { .recipe .lab-example:not([hidden]) { opacity:0; transform:translateY(3px); } }
+  html[data-practice-motion=reduced] .recipe .lab-example { transition:none; }
+  @media(prefers-reduced-motion:reduce) { .recipe .lab-example { transition:none; } }
   .recipe .lab-check-status:empty, .recipe[data-scene-kind=language-lab] > output:not(:has(:is(.lab-example:not([hidden]),.lab-check-status:not(:empty)))) { display:none; }
   .recipe #lab-reason { font-size:.84rem; color:var(--muted); }
   .recipe #lab-reply { padding:.3rem .4rem; background:var(--success-fill); border-radius:5px; }

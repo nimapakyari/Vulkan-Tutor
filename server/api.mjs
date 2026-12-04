@@ -17,6 +17,7 @@ import { englishStudyRoutes } from "./modules/subjects/english/routes.mjs";
 import { programmingAssessmentRoutes } from "./modules/subjects/programming/arrayAssessment.mjs";
 import { createContainerCodeRunner } from "./modules/codeRunner/dockerRunner.mjs";
 import { codeRunnerRoutes } from "./modules/codeRunner/routes.mjs";
+import { createVoiceRoutes } from "./http/voiceRoutes.mjs";
 import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
@@ -43,6 +44,8 @@ export function resolveStateDirectory(directory, stateDir) {
 export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, providerAdapters }) {
   const defaultState = process.env.ANY_DEMO === "1" ? join(directory, ".demo-state", "connected") : join(directory, ".any-state");
   const data = resolveStateDirectory(directory, stateDir || defaultState);
+  const voiceRoutes = createVoiceRoutes(data);
+  const apiRoutes = [voiceRoutes, ...routes];
   const agentDir = join(data, "agent");
   mkdirSync(agentDir, { recursive: true, mode: 0o700 });
   const store = createStore(join(data, "any.sqlite"));
@@ -99,7 +102,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
       const url = new URL(request.url, "http://localhost");
       const context = { request, response, url, store, registry, courseWorker, coaching, practices, validator, preparePractice, conversations, findActivity, cancelStudy, codeRunner,
         shutdownSignal: shutdown.signal };
-      for (const route of routes) {
+      for (const route of apiRoutes) {
         if (await route(context)) return;
       }
       sendJson(response, 404, { error: "Page not found." });

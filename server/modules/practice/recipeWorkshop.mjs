@@ -216,6 +216,7 @@ function mountParameters({ operation, visual, inputs, labels }, calculate) {
       const maximum = Math.max(Math.abs(min), Math.abs(max));
       const size = visual === "vessel" ? (total ? 100 * value / total : 0) : 100 * Math.abs(value) / maximum;
       mark?.style.setProperty("--amount", size + "%");
+      mark?.style.setProperty("--fraction", size / 100);
       get("workshop-level-value-" + index).textContent = format(value);
     });
     if (visual === "dimension") {
@@ -544,7 +545,12 @@ const workshopStyle = `
   .recipe .workshop-credit { margin:.25rem 0 0; color:var(--muted); font-size:.74rem }
   .recipe .workshop-parameter { display:grid; gap:var(--space-2) }
   .recipe .workshop-parameter-track { height:1rem; border-radius:var(--radius-pill); background:var(--paper); overflow:hidden }
-  .recipe .workshop-parameter-track span { display:block; width:var(--amount); height:100%; background:var(--fill); transition:width var(--press-duration) ease }
+  .recipe .workshop-parameter-track span { display:block; height:100%; background:var(--fill); transform:scaleX(var(--fraction,0)); transform-origin:left;
+    transition:transform var(--disclosure-duration) var(--ease-spring); }
+  .recipe[dir=rtl] .workshop-parameter-track span { transform-origin:right; }
+  @starting-style { .recipe .workshop-parameter-track span { transform:scaleX(0); } }
+  html[data-practice-motion=reduced] .recipe :is(.workshop-parameter-track,.workshop-vessel) span { transition:none; }
+  @media(prefers-reduced-motion:reduce) { .recipe :is(.workshop-parameter-track,.workshop-vessel) span { transition:none; } }
   .recipe [data-visual="dimension"] svg { max-block-size:13rem; margin-inline:0 }
   .recipe #workshop-cut { fill:var(--notice-fill); stroke:var(--notice-line); stroke-width:1.5 }
   .recipe #workshop-stitch { fill:var(--accent); stroke:var(--canvas-blue); stroke-width:1.5; stroke-dasharray:3 2 }
@@ -555,7 +561,7 @@ const workshopStyle = `
   .recipe .workshop-dimension-legend span + span:before { background:var(--canvas-blue) }
   .recipe .workshop-vessel { display:flex; flex-direction:column-reverse; border:2px solid var(--soft-line); overflow:hidden; block-size:8.5rem;
     inline-size:clamp(4rem,24%,7rem); margin:.25rem; border-radius:12px 12px 28px 28px; background:var(--paper) }
-  .recipe .workshop-vessel span { height:var(--amount); background:var(--fill); transition:height var(--press-duration) ease }
+  .recipe .workshop-vessel span { height:var(--amount); background:var(--fill); transition:height var(--disclosure-duration) var(--ease-out) }
   .recipe .workshop-levels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr)); gap:var(--space-2); inline-size:100% }
   .recipe .workshop-levels label { display:grid; min-inline-size:0; font-size:.83rem }
   .recipe .workshop-levels label span { display:flex; justify-content:space-between; gap:.35rem }

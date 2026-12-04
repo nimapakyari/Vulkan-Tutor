@@ -39,6 +39,14 @@ Set environment variables in the shell before starting the app. For example, Oll
 
 The connected app uses `.any-state/` by default and binds to loopback. Your chosen provider receives your prompt and the relevant learning context. When web research is on, Vulkan sends a bounded topic query to public reference services. The app is designed for one person on their own machine.
 
+### Voice services
+
+Open **Settings → Voice services** to choose text-to-speech (TTS) and speech recognition (ASR) independently. Automatic speech uses the local macOS voice for English when available, with browser voices available on other platforms and for other languages. Choose **Custom HTTP service** to use an installed engine, a local adapter you run alongside Vulkan, or an online service. Voice settings are stored in the workspace state directory. Set an optional environment variable such as `ANY_VOICE_TOKEN_MY_SERVICE` on the Vulkan server and enter its name in Settings to use a bearer token. Use an HTTP endpoint on loopback or an HTTPS endpoint.
+
+- **Speech JSON** posts `input`, plus `model` and `voice` when supplied. **Plain text** posts UTF-8 text. Both send `Accept-Language` and expect playable audio with an audio content type.
+- **Multipart transcription** posts `file`, `language`, and an optional `model`. **Raw audio** posts the browser's recording with its audio content type and optional `X-Voice-Model` header. Both send `Accept-Language` and accept JSON with a `text` property or a plain-text transcript. Your adapter can convert the recording to your engine's preferred format.
+- In a speaking exercise, select **Transcribe recording** after recording. In **Ask Vulcan**, the microphone inserts a transcript into the editable question. Vulkan sends the audio or text only when you use the corresponding voice action.
+
 ### Optional Rust and Go execution
 
 With a local Linux Docker engine running, pull either official compiler image to enable the matching language. Vulkan uses the pinned images from the local cache.

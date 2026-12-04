@@ -477,6 +477,7 @@ function mountComposition(scene) {
 export function composedScene(recipe) {
   const { steps, controls, viewportHeight, playback, ...compiled } = compileComposition(recipe);
   const { view, extent, grid, backdrop } = recipe;
+  const t = (en, fa) => recipe.lang === "fa" ? fa : en;
   const guides = new Set(compiled.measures.filter(measure => measure.guide).map(measure => measure.id));
   const control = item => {
     if (item.type === "pad") return "";
@@ -500,25 +501,25 @@ export function composedScene(recipe) {
   const pad = controls.find(item => item.type === "pad");
   const compactChoices = controls.length === 1 && segmentChoice(controls[0]);
   const denseControls = controls.filter(item => item.type !== "pad").length >= 4;
-  const reset = actionButton("composition-reset", "Reset", "reset", { iconOnly: true });
-  const check = compiled.goal ? actionButton("composition-check", "Check", "check", { primary: true }) : "";
+  const reset = actionButton("composition-reset", t("Reset", "بازنشانی"), "reset", { iconOnly: true });
+  const check = compiled.goal ? actionButton("composition-check", t("Check", "بررسی"), "check", { primary: true }) : "";
   const camera = view !== "flat" ?
-    '<div class="scene-actions composition-views" aria-label="View" role="group">' +
-    ["Front", "Side", "Top", view === "3d" ? "Orbit" : "Angled"].map((label, index) => '<button type="button" data-composition-camera="' + index +
+    '<div class="scene-actions composition-views" aria-label="' + t("View", "نما") + '" role="group">' +
+    [t("Front", "روبه‌رو"), t("Side", "کنار"), t("Top", "بالا"), view === "3d" ? t("Orbit", "چرخش") : t("Angled", "مایل")].map((label, index) => '<button type="button" data-composition-camera="' + index +
       '" aria-pressed="' + (index === 3) + '">' + label + '</button>').join("") +
-      '<button type="button" class="composition-focus" id="composition-focus" aria-pressed="false" aria-label="Focus on model" title="Focus on model">' +
+      '<button type="button" class="composition-focus" id="composition-focus" aria-pressed="false" aria-label="' + t("Focus on model", "تمرکز روی مدل") + '" title="' + t("Focus on model", "تمرکز روی مدل") + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="3"/></svg></button></div>' : "";
   return {
     figure: '<figcaption>' + html(recipe.prompt) + '</figcaption><div class="composition-stage" data-composition-layout="adaptive-controls"' +
       ' data-composition-frame="adaptive" data-view="' + view + '" style="--composition-height:' + viewportHeight + '" data-any-object>' +
       '<svg id="composition-plane" viewBox="0 ' + (sceneDimensions.height - viewportHeight) / 2 + ' ' + sceneDimensions.width + ' ' + viewportHeight + '" ' +
       (pad || view !== "flat" ? 'tabindex="0" role="group"' : 'role="img"') + ' aria-label="' +
-      html(pad ? pad.label + ". Drag or use arrow keys." : recipe.title + (view !== "flat" ? ". Drag or use arrow keys to change the view." : "")) +
+      html(pad ? pad.label + t(". Drag or use arrow keys.", "، بکش یا از کلیدهای جهت استفاده کن.") : recipe.title + (view !== "flat" ? t(". Drag or use arrow keys to change the view.", "، برای تغییر نما بکش یا از کلیدهای جهت استفاده کن.") : "")) +
       '"><g id="composition-grid"></g><g id="composition-art"></g></svg><div id="composition-canvas" hidden></div></div>' + camera +
       (backdrop ? '<small class="composition-credit">Vincent van Gogh, The Bedroom (1889). Art Institute of Chicago.</small>' : ""),
     controls: '<div class="composition-controls"' + (denseControls ? ' data-compact-controls' : '') + '>' + controls.map(control).join("") + '</div>' +
       '<div class="scene-actions' + (compactChoices ? ' composition-choice-actions' : ' scene-actions--end') + '">' +
-      (playback ? playbackButton("composition-play", playback.cues ? "Play sequence" : "Play") : "") +
+      (playback ? playbackButton("composition-play", playback.cues ? t("Play sequence", "پخش توالی") : t("Play", "پخش")) : "") +
       (compactChoices ? check + reset : reset + check) + '</div>' +
       (playback?.cues ? '<p id="composition-audio-status" role="status" hidden></p>' : ''),
     result: '<dl class="composition-readings">' + compiled.readings.map(({ label, unit, value }, i) =>
@@ -528,7 +529,7 @@ export function composedScene(recipe) {
       '</dl><p id="composition-feedback" hidden></p>',
     style: compositionStyle, steps, mount: mountComposition,
     libraries: ["composed", ...(view === "3d" ? ["three"] : []), ...(backdrop ? ["art"] : [])],
-    data: { ...compiled, controls, view, extent, grid, backdrop, playback, prompt: recipe.prompt },
+    data: { ...compiled, controls, view, extent, grid, backdrop, playback, lang: recipe.lang, prompt: recipe.prompt },
   };
 }
 

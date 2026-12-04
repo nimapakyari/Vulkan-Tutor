@@ -8,7 +8,7 @@ import { studyLanguageName } from "../../../shared/subjectModules/studyLanguage.
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
 const actionMenu = [
   [["illustration"], "Make or inspect a recognizable object. Mix measured parts, drag precise curve handles, adjust a silhouette, or edit and replay poses"],
-  [["composed-scene"], "Combine shapes, curves, a drawing pad, a rig, selectable points and calculated feedback. Add depth where it conveys the idea"],
+  [["composed-scene"], "Compose geometric marks, selectable targets and linked readings. Use depth when viewing another layer or orientation exposes the evidence"],
   [["plot-lab"], "Read scatter coordinates, rank values, compare intervals, or compare paired changes with slopes"],
   [["chart"], "Inspect recorded values in a categorical bar chart or an evenly spaced time series"],
   [["distribution"], "Compare positions and spread in a numerical distribution"],
@@ -35,6 +35,7 @@ const actionMenu = [
   [["listening-set"], "Follow one spoken passage and answer several questions"],
   [["event-lab", "code-trace"], "Follow a code trace or replay effects of events"],
   [["classifier", "algorithm-sort", "binary-search", "buffer-trace"], "Explore a computed algorithm or data structure"],
+  [["computing-workbench"], "Follow a directed graph, compute a state transition, predict a trace step or matrix cell, or vary a parameter and inspect the resulting readings"],
   [["array-lab"], "Predict or perform one array operation and compare its state trace"],
   [["programming-lab"], "Compare a fitted slope, queue service rate, responsive CSS breakpoint, or register bit mask against a computed outcome"],
 ];

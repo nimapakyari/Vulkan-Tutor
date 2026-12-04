@@ -52,6 +52,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     embedded ? embeddedTeachingStage : "",
     writingFeedback ? writingFeedbackStyle : "",
     ':focus-visible{outline:2px solid var(--focus);outline-offset:-2px} svg,canvas,img,video{max-width:100%} :where(img,video){height:auto}',
+    'html[data-practice-motion=reduced] *,html[data-practice-motion=reduced] *::before,html[data-practice-motion=reduced] *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}',
     '@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto !important;animation-duration:0.01ms !important;transition:none !important}}',
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',

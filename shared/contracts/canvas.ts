@@ -6,7 +6,7 @@ const index = z.number().int().min(0).max(7);
 const x = z.number().int().min(16).max(84);
 const y = z.number().int().min(13).max(87);
 export const canvasTools = ["client", "server", "database", "cloud", "queue", "lock", "code", "person", "image", "text",
-  "button", "box", "circle", "triangle", "star", "bolt", "point"] as const;
+  "button", "box", "circle", "triangle", "star", "bolt", "point", "api", "cache", "router", "terminal", "storage"] as const;
 const shape = z.enum(canvasTools);
 const palette = z.array(shape).min(1).max(8);
 const node = z.tuple([text(22), shape, x, y, z.enum(["mint", "iris", "peach", "sky", "stone"]).optional()]);
@@ -49,6 +49,7 @@ const canvasFields = z.object({
   mode: z.enum(["arrange", "flow", "layout", "triangle", "field"]),
   intent: z.enum(["demonstrate", "exercise"]).optional(),
   task: text(115),
+  background: z.enum(["plain", "dots", "grid", "blueprint"]).optional(),
   nodes: z.array(node).min(2).max(8),
   links: z.array(link).max(12).optional(),
   tools: palette.optional(),
@@ -65,7 +66,7 @@ const legacyChange = /^(?:move|drag|connect|wire|rewire|route|align|adjust|chang
 
 export function canvasCapabilities({ mode, intent, steps, task, edit, tools, goal }: Canvas): CanvasCapabilities {
   if (intent === "demonstrate" || steps) return { move: false };
-  if (edit) return { ...edit, move: edit.move ?? !intent };
+  if (edit) return { ...edit, move: edit.move ?? true };
   if (intent === "exercise") return { move: true };
   const builds = mode !== "flow" || legacyBuild.test(task);
   const changes = builds || legacyChange.test(task) || Boolean(goal);

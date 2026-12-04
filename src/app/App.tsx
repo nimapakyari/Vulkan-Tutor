@@ -597,7 +597,7 @@ export function App() {
                 {lesson?.body && <LessonContent onReview={(prompt, answer, output) => {
                   setChatLesson(lesson.id);
                   return work.reviewTask(lesson, prompt, answer, output);
-                }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage}
+                }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage}
                   openingPractice={openingPractice < 0 ? undefined : openingPractice}
                   visualPractice={arrayWorkshop ? [true] : visualPractice}
                   references={slot.data?.references}
@@ -666,7 +666,7 @@ export function App() {
         </main>
       </div>
     </div>}
-    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
+    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} teachingLanguage={teachingLanguage} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
       onAfterClose={() => {
         const openedFromLauncher = tutorLaunchLesson.current === readyLesson.id;
         tutorLaunchLesson.current = null;

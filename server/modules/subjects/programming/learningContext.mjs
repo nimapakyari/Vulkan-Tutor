@@ -1,4 +1,8 @@
 const areas = [
+  { cue: /\b(?:runtime|execution|function calls?|recursion|heap|stack frames?|pointers?|debug(?:ging|ger)?)\b|پشتهٔ فراخوانی|اشاره.?گر|بازگشت|اشکال.?زدایی/iu,
+    references: [{ title: "Python Tutor · Code visualizer", url: "https://pythontutor.com/visualize.html",
+      excerpt: "An editable program can be stepped forward and backward to inspect variables, frame changes, references, and objects." }] },
+
   { cue: /\b(?:array|arrays|buffers?|index|indexes|stack|queue|backlog)\b|آرایه|اندیس|پشته|صف/iu,
     references: [{ title: "MIT 6.006 · Introduction to Algorithms",
       url: "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/",
@@ -22,6 +26,9 @@ const areas = [
       excerpt: "An interactive GPT-2 explanation connects tokenization, embedding, attention and the distribution for the next token." },
     { title: "Hugging Face LLM Course · Byte-Pair Encoding", url: "https://huggingface.co/learn/llm-course/chapter6/5",
       excerpt: "An introduction to learning BPE merge rules and applying learned rules to tokenize new text." }] },
+  { cue: /\b(?:tensor|transformer internals|spatial computing|three-dimensional)\b|تنسور|سه.?بعدی/iu,
+    references: [{ title: "LLM Visualization", url: "https://bbycroft.net/llm",
+      excerpt: "A composed spatial model follows data and intermediate states across a small language model. Use spatial views when distinguishing layers or tracing a path benefits from depth." }] },
   { cue: /\b(?:javascript|frontend|microtask|event loop)\b|جاوااسکریپت|حلقهٔ رویداد/iu,
     references: [{ title: "WHATWG HTML · Event loops", url: "https://html.spec.whatwg.org/multipage/webappapis.html#event-loops",
       excerpt: "The HTML standard specifies browser tasks, microtask checkpoints and the event loop." }] },

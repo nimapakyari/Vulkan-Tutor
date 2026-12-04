@@ -16,7 +16,7 @@ import { flashcardTermKey } from "../../../shared/contracts/scene.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { readingPractice } from "../../../shared/practice/fallback.ts";
 import { alignWordScenes, lessonPracticeParts, maxLessonScenes } from "../../../shared/practice/slots.ts";
-import { defaultSceneIntent, lessonChartIntent, missingAffordances, preferredSceneIntent, sceneEngineEnabled } from "./scene/rollout.mjs";
+import { authoredProgrammingVisual, defaultSceneIntent, lessonChartIntent, missingAffordances, preferredSceneIntent, sceneEngineEnabled } from "./scene/rollout.mjs";
 import { generateSceneActivity } from "./scene/generate.mjs";
 import { compileSceneArtifact } from "./scene/artifact.mjs";
 import { algorithmExhibitFor } from "./scene/algorithmExhibits.mjs";
@@ -99,13 +99,14 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     const useVisuals = !quiz && sceneEngineEnabled() && activeProvider !== "demo";
     const explicitIntent = !quiz && !demoFixture && count === 1 && current.scenePlan?.scene;
     const chartIntent = useVisuals && count === 1 && !explicitIntent && lessonChartIntent(current);
+    const preserveRecipe = course?.subjectModule?.id === "programming" && authoredProgrammingVisual(current.scenePlan?.kind);
     const exhibit = teachingLanguage === "en" && count === 1 && useVisuals && interactionModuleEnabled("computing") &&
-      !instructions && !explicitIntent && algorithmExhibitFor(current);
+      !instructions && !explicitIntent && !preserveRecipe && algorithmExhibitFor(current);
     const previousScene = !quiz && count === 1 && current.activities[0]?.scene;
     const genericBatch = !quiz && !demoFixture && count > 1 && !recipeBatch;
     const sceneIntent = !quiz && count === 1 && (exhibit?.intent || explicitIntent || chartIntent || (previousScene && !demoFixture ? {
       mode: previousScene.spec.presentation.mode, experience: previousScene.experience, medium: previousScene.medium, affordances: previousScene.affordances,
-    } : useVisuals && preferredSceneIntent(current)) || (!builtIn && !demoFixture && defaultSceneIntent(current)));
+    } : useVisuals && !preserveRecipe && preferredSceneIntent(current)) || (!builtIn && !demoFixture && defaultSceneIntent(current)));
     const sameRequest = task?.instructions === instructions && task?.lessonVersion === current.version;
     const requested = sceneIndex === undefined ? current.activities : [current.activities[sceneIndex]].filter(Boolean);
     if (!quiz && !instructions && requested.some((activity) =>

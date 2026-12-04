@@ -7,7 +7,7 @@ import { Sandbox } from "../../../src/features/practice/Sandbox";
 import { programmingActivityIcon } from "../../../src/features/programming/ProgrammingActivityIcon";
 import { ProgrammingWorkshop } from "../../../src/features/programming/ProgrammingWorkshop";
 import { arrayGallery, canvasGallery, computingGallery, labGallery } from "./programmingGalleryData.mjs";
-import { workbenchGallery } from "./computingWorkbenchData.mjs";
+import { spatialComputingGallery, workbenchGallery } from "./computingWorkbenchData.mjs";
 import "../../../src/ui/practice.css";
 import "./programmingGallery.css";
 
@@ -39,6 +39,7 @@ function Gallery() {
   const labs = useMemo(() => labGallery(chapterLanguage), [chapterLanguage]);
   const tools = useMemo(() => computingGallery(chapterLanguage), [chapterLanguage]);
   const workbench = useMemo(() => workbenchGallery(chapterLanguage), [chapterLanguage]);
+  const spatial = useMemo(() => spatialComputingGallery(chapterLanguage), [chapterLanguage]);
   const persian = chapterLanguage === "fa";
   return <main className="programming-gallery" lang={chapterLanguage} dir={persian ? "rtl" : "ltr"}>
     <header className="programming-gallery-header">
@@ -52,6 +53,7 @@ function Gallery() {
       </label>
       <nav aria-label={persian ? "بخش‌های نمونه‌ها" : "Gallery sections"}>
         <a href="#computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable tools"}</a>
+        <a href="#spatial-computing">{persian ? "مدل‌های فضایی" : "Spatial models"}</a>
         <a href="#canvas">{persian ? "بوم" : "Canvas"}</a>
         <a href="#programming-labs">{persian ? "آزمایشگاه‌ها" : "Programming labs"}</a>
         <a href="#computing-tools">{persian ? "ابزارهای برنامه‌نویسی" : "Computing tools"}</a>
@@ -63,6 +65,13 @@ function Gallery() {
       <div className="programming-gallery-grid">
         {workbench.map((activity, index) => <Example key={activity.title} activity={activity}
           id={chapterLanguage + "/workbench/" + index} language={chapterLanguage} />)}
+      </div>
+    </section>
+    <section aria-labelledby="spatial-computing">
+      <h2 id="spatial-computing">{persian ? "مدل‌های فضایی" : "Spatial computing models"}</h2>
+      <div className="programming-gallery-grid">
+        {spatial.map((activity, index) => <Example key={activity.title} activity={activity}
+          id={chapterLanguage + "/spatial/" + index} language={chapterLanguage} />)}
       </div>
     </section>
     <section aria-labelledby="canvas" lang={chapterLanguage} dir={persian ? "rtl" : "ltr"}>

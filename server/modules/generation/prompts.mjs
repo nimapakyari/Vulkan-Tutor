@@ -25,7 +25,7 @@ const pathStructure = profile => subjectAuthoring("path", profile) ?? courseStru
 const activityPlanning = profile => subjectAuthoring("activities", profile) ?? scenePlanningDirections();
 const subjectLessonLayout = profile => subjectAuthoring("layout", profile) ?? "";
 function courseSceneChoices(subject, goal, profile) {
-  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal, profile));
+  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal, profile), profile);
   return `${sceneEngineEnabled() ? "Use the general scene engine for newly composed visual material. " : ""}${sceneRecipeSelection(kinds)}
 For a requested flashcard deck use scenePlan.kind flashcards and one scene. Set deckSize to the exact number of cards requested and deckTerms to the ordered terms if supplied.`;
 }
@@ -150,7 +150,7 @@ ${lessonWriting}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject)}${lessonLayout}
 ${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages, true) : ""}
-${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile)), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
+${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile), profile), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
 
 ${outlineFormat()} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
 

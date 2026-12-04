@@ -186,7 +186,7 @@ export function mount(scene) {
   function setPlaybackState(active) {
     if (!playButton) return;
     const label = scorePlayer ? (reducedMotion.matches ? "sound" : "sequence") : "";
-    const action = active ? "Pause" : "Play";
+    const action = scene.lang === "fa" ? (active ? "توقف" : "پخش") : (active ? "Pause" : "Play");
     const name = label ? action + " " + label : action;
     playButton.setAttribute("aria-label", name);
     playButton.setAttribute("aria-pressed", String(active));

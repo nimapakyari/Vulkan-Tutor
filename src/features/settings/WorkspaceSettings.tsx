@@ -6,6 +6,8 @@ import type { useWorkspacePreferences } from "../../ui/useWorkspacePreferences";
 import type { CourseOptions, ProviderConnection } from "../../../shared/contracts/course";
 import { isSoundscapeChoice, soundscapeChoices } from "../../ui/ambientScore";
 
+import { VoiceSettingsPanel } from "./VoiceSettings";
+
 type Settings = ReturnType<typeof useWorkspacePreferences>[0];
 
 function SettingsRow({ icon: Icon, label, detail, children }: { icon: LucideIcon; label: string; detail?: string; children: ReactNode }) {
@@ -87,6 +89,7 @@ export function WorkspaceSettings({ settings, onChange }: { settings: Settings; 
           onChange={(event) => onChange({ ...settings, [key]: event.target.checked })} />
       </SettingsRow>)}
     </section>
+    <VoiceSettingsPanel />
     <section className="settings-group" aria-labelledby="sound-heading">
       <h3 id="sound-heading">Sound</h3>
       <SettingsRow icon={Headphones} label="Soundscape">

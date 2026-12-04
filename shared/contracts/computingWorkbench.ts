@@ -27,6 +27,14 @@ const trace = z.strictObject({
   fields: z.array(text(21)).min(1).max(5),
   frames: z.array(z.strictObject({ label: text(32), note: text(110), values: z.array(text(26)).min(1).max(5) })).min(2).max(8),
 });
+const transitions = z.strictObject({
+  type: z.literal("transition-trace"),
+  states: z.array(text(26)).min(2).max(8),
+  events: z.array(text(26)).min(2).max(8),
+  initial: index,
+  inputs: z.array(index).min(1).max(7),
+  rules: z.array(z.strictObject({ from: index, event: index, to: index, note: text(110) })).min(2).max(32),
+});
 const queue = z.strictObject({
   type: z.literal("queue-trace"), arrivals: z.array(integer(0, 30)).min(3).max(8), capacity: integer(1, 20),
 });
@@ -80,7 +88,7 @@ const decoder = z.strictObject({
   temperature: z.number().min(0.1).max(5), topK: integer(1, 5), seed: integer(0, 4_294_967_295),
 });
 
-const modelSchema = z.discriminatedUnion("type", [graph, tree, trace, queue, optimizer, binary, product, tokenizer, attention, neuron, network, training, sampling, decoder]);
+const modelSchema = z.discriminatedUnion("type", [graph, tree, trace, transitions, queue, optimizer, binary, product, tokenizer, attention, neuron, network, training, sampling, decoder]);
 type Model = z.infer<typeof modelSchema>;
 type Graph = z.infer<typeof graph>;
 type Tree = z.infer<typeof tree>;
@@ -362,6 +370,30 @@ export function deriveComputingWorkbench(model: Model, lang: Locale): Workbench 
         throw new Error("A trace needs one value per field and an observable change.");
       }
       return { view: "trace", fields: model.fields, frames: model.frames };
+    case "transition-trace": {
+      const { states, events, initial, inputs, rules } = model;
+      if (!states[initial] || inputs.some(event => !events[event]) ||
+          new Set(states).size !== states.length || new Set(events).size !== events.length) {
+        throw new Error("Use unique states and events with valid starting state and input indexes.");
+      }
+      const table = new Map(rules.map(rule => [rule.from + ":" + rule.event, rule]));
+      if (table.size !== rules.length || rules.some(rule => !states[rule.from] || !events[rule.event] || !states[rule.to])) {
+        throw new Error("Give each state and event pair a single transition with valid indexes.");
+      }
+      let state = initial;
+      const frames: Frame[] = [{
+        label: t("Initial state", "وضعیت آغازین"), note: t("The system is waiting for its first event.", "سامانه منتظر اولین رویداد است."),
+        values: ["—", states[state]],
+      }];
+      for (const event of inputs) {
+        const rule = table.get(state + ":" + event);
+        if (!rule) throw new Error("Define the transition for each event in the authored trace, including ignored events.");
+        state = rule.to;
+        frames.push({ label: events[event], note: rule.note, values: [events[event], states[state]] });
+      }
+      if (frames.every(frame => frame.values[1] === states[initial])) throw new Error("Include an event that changes the state.");
+      return { view: "trace", fields: [t("Event", "رویداد"), t("State", "وضعیت")], frames };
+    }
     case "queue-trace": {
       let pending = 0;
       const fields = [t("Arrivals", "ورودی"), t("Served", "پردازش"), t("Waiting", "در صف")];

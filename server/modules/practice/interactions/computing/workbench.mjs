@@ -51,24 +51,29 @@ function workbenchRuntime({ mode, labels, prompt }) {
   const preserve = (key, value) => window.any?.saveState({ v: 1, [key]: value });
   const button = (id, fn) => get(id)?.addEventListener("click", fn);
   const round = value => String(Math.round(value * 10_000) / 10_000);
-  function drawMeasures(container, series) {
+  function drawMeasures(container, series, scale) {
     container.hidden = !series?.length;
-    container.replaceChildren();
-    if (!series?.length) return;
-    const scale = Math.max(...series.map(entry => Math.abs(entry.value)), 0.0001);
-    series.forEach(({ label, value }) => {
-      const row = document.createElement("li");
-      const name = document.createElement("bdi");
-      const reading = document.createElement("bdi");
-      const bar = document.createElement("span");
+    if (!series?.length) {
+      container.replaceChildren();
+      return;
+    }
+    while (container.children.length > series.length) container.lastElementChild.remove();
+    series.forEach(({ label, value }, i) => {
+      let row = container.children[i];
+      if (!row) {
+        row = document.createElement("li");
+        const reading = document.createElement("bdi");
+        reading.dir = "ltr";
+        const bar = document.createElement("span");
+        bar.setAttribute("aria-hidden", "true");
+        row.append(document.createElement("bdi"), reading, bar);
+        container.append(row);
+      }
+      const [name, reading, bar] = row.children;
       name.textContent = label;
       reading.textContent = round(value);
-      reading.dir = "ltr";
-      bar.setAttribute("aria-hidden", "true");
-      bar.style.setProperty("--magnitude", 100 * Math.abs(value) / scale + "%");
+      bar.style.setProperty("--magnitude", Math.abs(value) / scale);
       bar.toggleAttribute("data-negative", value < 0);
-      row.append(name, reading, bar);
-      container.append(row);
     });
   }
   return { get, saved, board, exercise, setStatus, submit, preserve, button, round, drawMeasures };
@@ -79,6 +84,7 @@ function mountParameter(data, mount) {
   const { get, saved, board, exercise, setStatus, submit, preserve, button, round, drawMeasures } = mount(data);
   const buttons = Array.from(document.querySelectorAll("[data-workbench-parameter]"));
   const measures = get("measures");
+  const scale = Math.max(0.0001, ...parameter.runs.flatMap(run => run.measures.map(entry => Math.abs(entry.value))));
   const values = Array.from(board.querySelectorAll("[data-node-reading]"));
   const valid = value => Number.isInteger(value) && value >= 0 && value < parameter.runs.length;
   let active = saved?.v === 1 && valid(saved.parameter) ? saved.parameter : (exercise ? -1 : 0);
@@ -89,7 +95,7 @@ function mountParameter(data, mount) {
     const current = exposed && parameter.runs[active];
     get("measured").textContent = current ? round(current.reading) : "—";
     board.dataset.run = String(active);
-    drawMeasures(measures, current?.measures);
+    drawMeasures(measures, current?.measures, scale);
     values.forEach((element, index) => {
       element.textContent = current?.nodeValues?.[index] ?? "";
       element.hidden = !current?.nodeValues;
@@ -185,6 +191,7 @@ function mountTrace(data, mount) {
   const { get, saved, board, setStatus, submit, preserve, button, drawMeasures } = mount(data);
   const prediction = trace.prediction;
   const frames = trace.frames;
+  const measureScale = Math.max(0.0001, ...frames.flatMap(frame => (frame.series ?? []).map(entry => Math.abs(entry.value))));
   const target = prediction?.frame;
   const options = Array.from(document.querySelectorAll("[data-workbench-option]"));
   const savedTrace = saved?.v === 1 && saved.trace;
@@ -200,7 +207,7 @@ function mountTrace(data, mount) {
     get("frame").textContent = current.label;
     get("note").textContent = current.note;
     const series = get("trace-series");
-    if (series) drawMeasures(series, current.series);
+    if (series) drawMeasures(series, current.series, measureScale);
       const trend = get("trend");
       if (trend && current.series) {
         const history = frames.slice(0, frame + 1);
@@ -303,13 +310,27 @@ function mountGrid(data, mount) {
     board.dataset.answer = entries.map(n => n ?? "-").join("");
     get("check").setAttribute("aria-disabled", String(entries.includes(null)));
   }
-  bits.forEach((element, index) => element.addEventListener("click", () => {
-    entries[index] = entries[index] === 0 ? 1 : 0;
+  function setBit(index, value) {
+    entries[index] = value;
     showResult(false);
     setStatus("", "");
     renderBits();
     preserve("bits", entries);
-  }));
+  }
+  bits.forEach((element, index) => {
+    element.addEventListener("click", () => setBit(index, entries[index] === 0 ? 1 : 0));
+    element.addEventListener("keydown", event => {
+      if (event.key === "0" || event.key === "1") {
+        event.preventDefault();
+        setBit(index, Number(event.key));
+      }
+      const adjacent = event.key === "ArrowLeft" ? bits[index - 1] : event.key === "ArrowRight" ? bits[index + 1] : null;
+      if (adjacent) {
+        event.preventDefault();
+        adjacent.focus({ preventScroll: true });
+      }
+    });
+  });
   function renderInput() {
     get("check")?.setAttribute("aria-disabled", String(!/^-?\d+$/.test(input.value)));
   }
@@ -388,10 +409,15 @@ function traceFigure(model, labels) {
   </div><span id="workbench-progress" aria-label="${html(labels.progress)}"></span>`;
 }
 
-function gridFigure(model) {
+function gridFigure(model, exercise) {
+  const resultBits = exercise && model.bits ? `<tr class="workbench-bit-row" aria-label="${html(model.field)}">
+    ${Array.from({ length: model.bits }, (_, i) =>
+      `<td><button type="button" class="scene-action" id="workbench-bit-${i}" data-workbench-bit aria-keyshortcuts="0 1 ArrowLeft ArrowRight">–</button></td>`).join("")}</tr>` : "";
+  const resultCell = exercise && !model.bits ?
+    `<label class="workbench-number">${html(model.field)} <input id="workbench-number" inputmode="decimal" maxlength="5" dir="ltr"></label>` : "";
   return `<div id="workbench-view" data-any-object class="workbench-grids">${model.panels.map(({ label, rows }) =>
     `<table dir="ltr"><caption dir="auto">${html(label)}</caption><tbody>${rows.map(row =>
-      `<tr>${row.map(value => `<td>${html(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</div>`;
+      `<tr>${row.map(value => `<td>${html(value)}</td>`).join("")}</tr>`).join("")}${resultBits}</tbody></table>`).join("")}${resultCell}</div>`;
 }
 
 const workbenchStyle = `
@@ -433,17 +459,27 @@ const workbenchStyle = `
     .workbench-series { display:grid; gap:var(--space-2); margin:0; padding:0; list-style:none; }
     .workbench-series[hidden],.workbench-trace-grid[hidden],.workbench-graph [data-node-reading][hidden] { display:none; }
     .workbench-series li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-1) var(--space-3); align-items:baseline; }
-    .workbench-series li span { grid-column:1/-1; inline-size:var(--magnitude); block-size:.35rem; background:var(--canvas-blue); border-radius:var(--radius-control); }
+    .workbench-series li span { grid-column:1/-1; inline-size:100%; block-size:.35rem; background:var(--canvas-blue); border-radius:var(--radius-control);
+      transform:scaleX(var(--magnitude,0)); transform-origin:left; transition:transform var(--disclosure-duration) var(--ease-spring); }
+    .recipe[dir=rtl] .workbench-series li span { transform-origin:right; }
+    @starting-style { .workbench-series li span { transform:scaleX(0); } }
+    html[data-practice-motion=reduced] .workbench-series li span { transition:none; }
+    @media(prefers-reduced-motion:reduce) { .workbench-series li span { transition:none; } }
     .workbench-series li [data-negative] { background:var(--canvas-copper); }
     .workbench-trend { inline-size:100%; min-inline-size:0; max-block-size:12rem; }
     .workbench-trend path { stroke:var(--interaction-outline); fill:none; }
     .workbench-trend-line { stroke-dasharray:3 3; }
     .workbench-trend polyline { stroke:var(--canvas-blue); stroke-width:2.5; stroke-linecap:round; fill:none; vector-effect:non-scaling-stroke; }
     .workbench-trend polyline[data-trend-path="1"] { stroke:var(--canvas-copper); stroke-dasharray:7 4; }
-    .workbench-option-set, .workbench-bits { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
+    .workbench-option-set { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
     .recipe #workbench-check:not([aria-disabled=true]) { background:var(--interaction-accent); color:var(--on-primary); border-color:var(--interaction-accent); }
     #workbench-result:not([hidden]) { display:grid; gap:var(--space-1); margin-block-start:var(--space-1); }
-    .workbench-bits button { inline-size:var(--interaction-control-size); }
+    .recipe .workbench-bit-row td { padding:0; background:var(--interaction-selection); }
+    .recipe .workbench-bit-row button { inline-size:clamp(1.75rem,8vw,2.75rem); min-block-size:var(--interaction-control-size);
+      border:0; background:none; padding:0; }
+    .recipe .workbench-bit-row button:focus-visible { outline-offset:-3px; }
+    .recipe .workbench-number { display:grid; gap:var(--space-1); align-content:end; }
+    .recipe .workbench-number input { inline-size:6rem; }
     #workbench-prediction[hidden] { display:none; }
     #workbench-prediction { display:grid; inline-size:100%; gap:var(--space-2); }
     .recipe[dir=rtl] :is(#workbench-previous,#workbench-next) .scene-action-icon { transform:scaleX(-1); }
@@ -514,19 +550,17 @@ export function computingWorkbench(recipe) {
   let controls = reveal;
   let steps = [click("workbench-reveal", [reading("workbench-equation", model.equation)])];
   if (exercise && model.bits) {
-    const fields = Array.from({ length: model.bits }, (_, i) =>
-      `<button type="button" class="scene-action" id="workbench-bit-${i}" data-workbench-bit>–</button>`).join("");
-    controls = `<div class="workbench-bits" dir="ltr" role="group" aria-label="${html(model.field)}">${fields}</div>` + check(labels);
+    controls = check(labels);
     const presses = [...model.answer].flatMap((bit, i) => (bit === "1" ? [0, 1] : [0]).map(value =>
       click("workbench-bit-" + i, [reading("workbench-bit-" + i, value)])));
     const flipped = model.answer[0] === "0" ? 1 : 0;
     steps = [...presses, click("workbench-bit-0", [reading("workbench-bit-0", flipped)]), click("workbench-check", [status("incorrect")]),
       click("workbench-bit-0", [reading("workbench-bit-0", model.answer[0])]), click("workbench-check", [status("correct")])];
   } else if (exercise) {
-    controls = `<label class="workbench-number">${html(model.field)} <input id="workbench-number" inputmode="decimal" maxlength="5" dir="ltr"></label>` + check(labels);
+    controls = check(labels);
     const fill = value => ({ action: "input", control: "workbench-number", value: String(value), verify: [reading("workbench-number", value, "value")] });
     steps = [fill(Number(model.answer) + 1), click("workbench-check", [status("incorrect")]),
       fill(model.answer), click("workbench-check", [status("correct")])];
   }
-  return { figure: figure(gridFigure(model)), controls, ...shared, steps, data: { ...data, grid: model }, mount: mountGrid };
+  return { figure: figure(gridFigure(model, exercise)), controls, ...shared, steps, data: { ...data, grid: model }, mount: mountGrid };
 }

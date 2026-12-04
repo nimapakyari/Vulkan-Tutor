@@ -51,6 +51,16 @@ export const recipeStyle = `
       .recipe[data-figure-panel]:not(:has([data-compact-controls])) > figure > figcaption:first-child + :last-child { grid-row:span 2 }
     }
   }
+  .recipe .scene-chart :is(#scene-cursor,#chart-gap-marker,[id^="scene-dot-"],.chart-band) {
+    transition:transform var(--disclosure-duration) var(--ease-spring),cx var(--disclosure-duration) var(--ease-spring),
+      cy var(--disclosure-duration) var(--ease-spring),d var(--disclosure-duration) var(--ease-out),opacity var(--press-duration) var(--ease-out);
+  }
+  .recipe :is(.scene-action-icon-only,[id^="scene-choice-"]):active:enabled { scale:.97; }
+  .recipe :is(.scene-action-icon-only,[id^="scene-choice-"]) { transition:scale var(--press-duration) var(--ease-out); }
+  html[data-practice-motion=reduced] .recipe :is(.scene-chart *, .scene-action-icon-only,[id^="scene-choice-"]) { transition:none; }
+  @media(prefers-reduced-motion:reduce) {
+    .recipe :is(.scene-chart *, .scene-action-icon-only,[id^="scene-choice-"]) { transition:none; }
+  }
   .recipe .scene-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0 }
   .recipe .scene-actions--end { justify-content:flex-end; inline-size:100% }
   .recipe button.scene-action { display:inline-flex; align-items:center; gap:var(--space-2); justify-content:center;
