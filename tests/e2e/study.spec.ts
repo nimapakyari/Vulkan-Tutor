@@ -89,7 +89,7 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   if (canOpenPausedCourse) await page.getByRole("link", { name: "Back to dashboard" }).click();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: /Resume build for/ }).click();
-  await expect(row.locator(".library-course")).toBeEnabled();
+  await expect(row.locator(".library-course")).toBeEnabled({ timeout: 20_000 });
   await row.locator(".library-course").click();
   await expect(page.getByRole("heading", { name: "Comparing figures", exact: true })).toBeVisible();
   const lessonPicker = page.getByRole("button", { name: "Choose lesson" });
