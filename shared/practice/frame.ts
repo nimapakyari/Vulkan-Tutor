@@ -95,8 +95,9 @@ export function practiceDocument(source: string, token: string, initialState: un
     'function reportAnswer(data,assistance){if(!recentGesture())return;answerFeedback(data?.correct);send("answer",{...data,help:assistance});}',
     'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,updateTable,markHelp,answer:(data)=>reportAnswer(data,help==="none"?"unknown":help),check:(data)=>check(data,grade=>reportAnswer(grade,help)),speechAvailable:' + String(speechEnabled) + ',speak:(text,language)=>{if(' + String(speechEnabled) + '&&!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
     // ResizeObserver can defer notifications until the next paint without breaking the activity.
-    'addEventListener("error", event=>{const {message}=event;if(!message||message==="ResizeObserver loop completed with undelivered notifications."||message==="ResizeObserver loop limit exceeded")return;send("error",String(message).slice(0,280))});',
-    'addEventListener("unhandledrejection", event=>send("error",String(event.reason).slice(0,280)));',
+    'function reportError(value){const message=String(value??"").trim();if(message&&!message.includes("ResizeObserver loop"))send("error",message.slice(0,280))}',
+    'addEventListener("error",event=>reportError(event.message));',
+    'addEventListener("unhandledrejection",event=>reportError(event.reason));',
     'document.addEventListener("click",event=>{if(event.target.closest?.("a[href]"))event.preventDefault()},true);',
     // Keep native validation and submit listeners available. Neither this listener nor the CSP allows a form navigation.
     'addEventListener("submit",event=>event.preventDefault(),true);',

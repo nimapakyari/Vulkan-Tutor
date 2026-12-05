@@ -797,7 +797,9 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     setPlaying(playing);
     syncTimeline();
   }).observe(board);
-  new ResizeObserver(() => { drawRoutes(); placeObjectTools(); }).observe(layer);
+  new ResizeObserver(() => {
+    requestAnimationFrame(() => { drawRoutes(); placeObjectTools(); });
+  }).observe(layer);
   if (edit.connect) {
     document.addEventListener("keydown", (event) => { if (event.key === "Escape" && source) clearLink(); });
     board.addEventListener("click", (event) => { if (source && event.target === layer) clearLink(); });

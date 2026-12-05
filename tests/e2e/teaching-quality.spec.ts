@@ -739,6 +739,9 @@ test("canvas add, label, and remove are independent and an edited board survives
   await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
   await frame.locator("#canvas-board").evaluate(async () => {
     dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    dispatchEvent(new PromiseRejectionEvent("unhandledrejection", {
+      promise: Promise.resolve(), reason: new Error("ResizeObserver loop limit exceeded"),
+    }));
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
   await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
@@ -781,8 +784,8 @@ test("canvas checks the node name, shape and direction after contextual edits", 
   await expect(frame.locator("#canvas-selection")).toBeHidden();
   await expect(frame.getByRole("button", { name: "Add piece" })).toHaveAttribute("aria-expanded", "false");
   await frame.getByRole("button", { name: "Service", exact: true }).click();
-  await frame.getByRole("button", { name: "Change shape" }).click();
-  await frame.getByRole("button", { name: "Queue", exact: true }).click();
+  await frame.getByRole("button", { name: "Change shape" }).press("Enter");
+  await frame.getByRole("button", { name: "Queue", exact: true }).press("Enter");
   await frame.locator("#canvas-node-1 bdi").dblclick();
   const field = frame.getByRole("textbox", { name: "Piece label" });
   await expect(frame.locator('[data-canvas-piece="1"] #canvas-label')).toBeFocused();
