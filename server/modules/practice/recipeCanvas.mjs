@@ -851,6 +851,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     save();
   });
   document.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && editing >= 0 && event.target !== editLabel) endEdit();
     if (activePalette && !activePalette.panel.contains(event.target) && !activePalette.control.contains(event.target)) closePalette();
   });
   document.addEventListener("keydown", (event) => {

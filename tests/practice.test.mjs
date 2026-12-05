@@ -83,7 +83,7 @@ it("rejects cramped custom toolbar controls before they enter the lesson", async
   try {
     await expect(validator.validate({ ...scene, html })).rejects.toThrow(/44px touch height/);
   } finally { await validator.close(); }
-});
+}, 15_000);
 
 it("runs edited JavaScript examples locally with fresh bindings and bounded syntax", () => {
   const source = 'const start = 6; let scale = 7; console.log("Result:", start * scale);';

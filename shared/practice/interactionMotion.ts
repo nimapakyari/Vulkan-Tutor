@@ -45,11 +45,25 @@ html[data-practice-motion=reduced] details::details-content { transition:none; }
 
 export function installEmptyFeedback() {
   document.addEventListener("DOMContentLoaded", () => {
+    const excluded = "[hidden],[inert],[aria-hidden=true],.sr-only,.screen-reader-only";
     for (const result of document.querySelectorAll<HTMLElement>(".recipe > [data-any-result]:not([data-motion-managed])")) {
+      const range = document.createRange();
+      function hasText() {
+        // innerText can omit the contents of an already collapsed region in WebKit.
+        const text = document.createTreeWalker(result, NodeFilter.SHOW_TEXT);
+        for (let node = text.nextNode(); node; node = text.nextNode()) {
+          const parent = node.parentElement;
+          if (!node.nodeValue?.replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g, "").trim() ||
+              !parent || parent.closest(excluded) || getComputedStyle(parent).visibility !== "visible") continue;
+          range.selectNodeContents(node);
+          if (range.getClientRects().length > 0) return true;
+        }
+        return false;
+      }
       function sync() {
-        const text = result.innerText.replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g, "").trim();
+        const text = hasText();
         const visual = !text && Array.from(result.querySelectorAll("img,svg,canvas,video,meter,progress,button,input,select,textarea")).some(element =>
-          !element.closest("[hidden],[inert],[aria-hidden=true]") && element.getClientRects().length > 0);
+          !element.closest(excluded) && getComputedStyle(element).visibility === "visible" && element.getClientRects().length > 0);
         const empty = !text && !visual;
         if (empty) result.setAttribute("data-feedback-collapse", "");
         result.toggleAttribute("data-result-empty", empty);

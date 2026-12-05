@@ -83,10 +83,10 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await expect(row.locator(".course-row-status .loader-grid")).toBeVisible();
   await row.getByRole("button", { name: /Stop build for/ }).click();
   await expect(row.getByRole("button", { name: /Resume build for/ })).toBeVisible();
-  const { course: pausedCourse } = await (await request.get("/api/course/" + courseId)).json();
+  const canOpenPausedCourse = await row.locator(".library-course").isEnabled();
   await page.goto("/?course=" + courseId);
-  await expect(page).toHaveURL(pausedCourse.lessonCount ? target + "/?course=" + courseId : target + "/");
-  if (pausedCourse.lessonCount) await page.getByRole("link", { name: "Back to dashboard" }).click();
+  await expect(page).toHaveURL(canOpenPausedCourse ? target + "/?course=" + courseId : target + "/");
+  if (canOpenPausedCourse) await page.getByRole("link", { name: "Back to dashboard" }).click();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: /Resume build for/ }).click();
   await expect(row.locator(".library-course")).toBeEnabled();

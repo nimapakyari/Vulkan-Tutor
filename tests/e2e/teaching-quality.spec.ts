@@ -148,9 +148,10 @@ test("moves a moon by direct drag, then checks the Earth-side phase", async ({ p
   await page.mouse.down();
   await page.mouse.move(bounds!.x + finish.x, bounds!.y + finish.y, { steps: 10 });
   await page.mouse.up();
-  await expect(frame.locator("#phase-percent")).toHaveText("50%");
+  await expect(frame.locator("#phase-percent")).toHaveText(/^(49|50|51)%$/);
   await frame.getByRole("button", { name: "Check phase" }).click();
   await expect(frame.locator("#scene-result")).toHaveAttribute("data-tone", "success");
+  await expect(frame.locator("#phase-percent")).toHaveText("50%");
 });
 
 test("checks a gap from the keyboard and waits for a separate next action", async ({ page }) => {
@@ -728,10 +729,11 @@ test("canvas add, label, and remove are independent and an edited board survives
   await frame.getByRole("button", { name: "Edit label" }).click();
   const field = frame.getByRole("textbox", { name: "Piece label" });
   await field.fill("North");
-  await field.press("Tab");
   await frame.getByRole("button", { name: "Check answer", exact: true }).click();
   await expect(frame.locator("#canvas-feedback")).toContainText("one text piece");
+  await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
   await expect(frame.locator(".canvas-port")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("any-activity/teaching-quality-fixture/canvas-edit"))).toContain("North");
   await page.reload();
   await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
   await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
