@@ -14,6 +14,10 @@ dist/
 *.pem
 *.key
 *.p12
+*.onnx
+*.onnx.data
+*.dmg
+*.dmg.sha256
 *.log
 .DS_Store
 .playwright-cli/

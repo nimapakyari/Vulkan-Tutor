@@ -1,5 +1,3 @@
-<img src="public/vulkan-mark.png" width="108" height="108" alt="The liquid-glass Vulkan mark">
-
 # Vulkan — Interactive AI Tutor
 
 **Turn something you want to understand into a course you can work through.**
@@ -8,7 +6,7 @@
 
 Vulkan turns a learning goal into an editable course plan. Work through examples, run code, move a model, or write a response and ask a tutor for feedback. Lessons, progress, and saved notes live in a local SQLite database.
 
-![Vulkan dashboard with a fresh set of sample courses](docs/showcase/dashboard.png)
+![The Vulkan dashboard with six sample courses](docs/showcase/dashboard.png)
 
 ## Install on macOS
 
@@ -54,7 +52,7 @@ Narration starts off on a new installation. Open **Settings → Voice services**
 - **Speech JSON** posts `input`, plus `model` and `voice` when supplied. **Plain text** posts UTF-8 text. Both send `Accept-Language` and expect playable audio with an audio content type.
 - **Playback speed** applies to browser voices and returned audio. For an English-only engine, enable **Use this service for English only** so other languages use browser voices. If the custom speech service is unavailable, Vulkan reports the connection error. The reading controls stay hidden while narration is off.
 - **Multipart transcription** posts `file`, `language`, and an optional `model`. **Raw audio** posts the browser's recording with its audio content type and optional `X-Voice-Model` header. Both send `Accept-Language` and accept JSON with a `text` property or a plain-text transcript. Your adapter can convert the recording to your engine's preferred format.
-- In a speaking exercise, select **Transcribe recording** after recording. In **Ask Vulcan**, the microphone inserts a transcript into the editable question. Vulkan sends the audio or text only when you use the corresponding voice action.
+- In a speaking exercise, select **Transcribe recording** after recording. In **Ask Vulkan**, the microphone inserts a transcript into the editable question. Vulkan sends the audio or text only when you use the corresponding voice action.
 
 ### Optional Rust and Go execution
 
@@ -75,21 +73,21 @@ Select a paragraph to reveal its speaker, or reach the speaker with the keyboard
 
 Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
-<p>
-  <img src="docs/showcase/lesson.png" width="560" alt="A completed Canvas exercise routing a booking request through an API, queue, and worker">
-  <img src="docs/showcase/mobile.png" width="268" alt="An English ticket-window exercise on a phone">
-</p>
+| Learn on your phone | Play a guitar phrase |
+| --- | --- |
+| <a href="docs/showcase/mobile.png"><img src="docs/showcase/mobile.png" width="228" alt="An English ticket-window exercise on a phone"></a> | <a href="docs/showcase/guitar.png"><img src="docs/showcase/guitar.png" width="530" alt="Guitar lesson with notation, tablature, tempo and a highlighted note"></a> |
 
-<p>
-  <img src="docs/showcase/previews/orbital-period.png" width="412" alt="An orbit with a radius of two astronomical units and a period of 2.83 years">
-  <img src="docs/showcase/previews/request-flow.png" width="412" alt="A booking request traveling from the web app to the API, reservations database and job queue">
-</p>
+**Unfold a model in 3D**
 
-<img src="docs/showcase/previews/guitar-score.png" width="828" alt="A playable guitar phrase in standard notation and tablature">
+![Interactive 3D box with its faces halfway unfolded](docs/showcase/physics-3d.png)
 
-[See the full gallery and transparent interaction assets](docs/showcase/README.md).
+| Build a reply and get an answer | Connect services in a system diagram |
+| --- | --- |
+| [![English conversation about a cancelled train showing a correct reply and the replacement bus](docs/showcase/english-conversation.png)](docs/showcase/english-conversation.png) | [![System design lesson with a completed, editable route from a booking API to a receipt queue and worker](docs/showcase/lesson.png)](docs/showcase/lesson.png) |
 
-Select the animated orb to open Ask Vulcan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
+[See the full gallery and reusable interaction images](docs/showcase/README.md).
+
+Select the animated orb to open Ask Vulkan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
 
 Vulkan prepares all of the first chapter before a new course opens. It takes you straight to lesson one. With **Build all lessons** off, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
@@ -97,19 +95,22 @@ Open the lesson picker to create a quiz. Use the **+** next to a chapter to add 
 
 Choose **Revise interactive** in the lesson picker and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
 
-Use **Saved** to open your course notebook. Notes and excerpts are grouped by chapter and lesson. Use **Ask Vulcan** on an entry to discuss it in the original lesson.
+Use **Saved** to open your course notebook. Notes and excerpts are grouped by chapter and lesson. Use **Ask Vulkan** on an entry to discuss it in the original lesson.
 
 ## Offline web preview
 
 Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
-The preview comes with three sample courses in the same dashboard and lesson reader as the full app.
+The preview comes with six sample courses in the same dashboard and lesson reader as the full app.
 
-- **English for a Train Journey** has six lessons in two chapters. Buy a ticket, read a platform change, ask for an alternative, and write a delay update. Activities cover sentence building, reading evidence, recall, and tone.
-- **Practical Programming** has nine lessons in three chapters. Edit and check a system diagram, run JavaScript tests, step through a queue, compare growth curves, and explore graphs, decision trees, and neural networks.
-- **How We Observe the Sky** has three general lessons. Explore orbital motion, bend a light ray through glass, and see how an outlier moves the mean and median.
+- **English for a Train Journey** covers buying tickets, reading platform changes, asking for an alternative, and writing a delay update.
+- **English When Plans Change** lets you build a reply to a cancellation, match booking phrases, and listen for a change in the journey.
+- **Practical Programming** includes an editable system diagram, JavaScript tests, a request queue, decision trees, a neural network, and binary search.
+- **How We Observe the Sky** explores orbital motion, refraction, outliers, and the phases of the Moon.
+- **Explore Solids in 3D** lets you slice a sphere, orbit a model, and unfold a box into a net.
+- **First Steps on Guitar** lets you play notes from a score and tablature, find the same pitch on two strings, and hear how rests change a phrase.
 
-The preview runs without an AI account, API key, or database. Turn on **Browser narration** in Settings to try a voice installed on your device. Progress, drafts, the voice setting, and tutor messages last until you refresh. Ask Vulcan shows a sample reply. Connecting a provider unlocks course creation, live tutoring, saved items, and chapter assessments in the full app.
+The preview runs without an AI account, API key, or database. Turn on **Browser narration** in Settings to try a voice installed on your device. Progress, drafts, the voice setting, and tutor messages last until you refresh. Ask Vulkan shows a sample reply. Connecting a provider unlocks course creation, live tutoring, saved items, and chapter assessments in the full app.
 
 To run the preview locally, install the project dependencies with `npm ci`, then run:
 
@@ -125,6 +126,8 @@ Open the local address printed in the terminal. To host the preview on Vercel, i
 Run `npm run dev` for the development server. The course engine, interaction engine, adapters and UI have independent build commands. The architecture guide lists their entry points. To reproduce CI from a fresh checkout, follow the commands in the contributing guide.
 
 [Scene engine development and connected preview](docs/scene-engine.md) · [Interface system](DESIGN.md)
+
+<img src="public/vulkan-mark.png" width="40" height="40" alt="The liquid-glass Vulkan mark">
 
 Maintained by Nima.
 

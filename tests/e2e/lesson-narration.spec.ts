@@ -77,8 +77,8 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await expect.poll(() => played.slice(2).map(chunk => chunk.language)).toEqual(["en-US", "en-GB", "en-US"]);
   expect(played[4].text).toContain("H T T P version 2");
   await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
-  await page.getByRole("button", { name: /Ask Vulcan/i }).first().click();
-  const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
+  await page.getByRole("button", { name: /Ask Vulkan/i }).first().click();
+  const tutor = page.getByRole("dialog", { name: /Ask Vulkan/ });
   await tutor.getByRole("button", { name: "Read reply aloud" }).click();
   await expect.poll(() => played[5]).toEqual({ text: "The A P I accepts C plus plus.", language: "en-US" });
   await expect(tutor.getByRole("button", { name: "Read reply aloud" })).toBeVisible();

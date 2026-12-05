@@ -1,11 +1,16 @@
 # Vulkan showcase
 
-The dashboard, lesson, and mobile screenshots show sample courses in the static web preview. The isolated interaction PNGs have transparent backgrounds for reuse.
+These screenshots show the sample courses in the offline web demo. The isolated interaction PNGs have transparent backgrounds for reuse.
 
 - [Liquid-glass Vulkan mark](../../public/vulkan-mark.png), original artwork created with ImageGen for the project and distributed under the [project license](../../LICENSE).
 - [Dashboard](dashboard.png)
-- [Programming lesson with an editable Canvas](lesson.png)
+- [System design Canvas with a checked request route](lesson.png)
+- [JavaScript editor with passing test cases](code-tests.png)
+- [Three-dimensional box midway through unfolding](physics-3d.png)
+- [Guitar lesson with a selected note in the score and TAB](guitar.png)
+- [English conversation with feedback on a completed reply](english-conversation.png)
 - [English ticket-window exercise on a phone](mobile.png)
+- [Standalone guitar score preview](previews/guitar-score.png)
 
 | Interaction | What you can do in the app |
 | --- | --- |
@@ -20,4 +25,4 @@ The dashboard, lesson, and mobile screenshots show sample courses in the static 
 | [UX alignment canvas](isolated/layout-canvas.png) | Move content and action blocks and measure their alignment. |
 | [Language and audience](isolated/audience-and-tone.png) | Write the same request for two audiences and compare your draft with examples. |
 
-With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to capture the gallery in `.demo-state/showcase/`. Run `npm run showcase:capture -- --docs-assets --app` to refresh the three published app screenshots. Use `-- --docs-assets --readme` for the standalone interaction previews used in the project README.
+With Chromium installed, run `npm run build:preview` and `npm run showcase:capture` to capture the gallery in `.demo-state/showcase/`. Run `npm run showcase:capture -- --docs-assets --app` to refresh the published app screenshots. Use `-- --docs-assets --readme` to refresh the standalone guitar score preview.

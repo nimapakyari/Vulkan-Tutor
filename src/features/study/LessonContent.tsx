@@ -45,8 +45,8 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming, completion }: {
-  lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
+  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming, completion, heading }: {
+  lessonId: string; title: string; body: string; direction: ReadingDirection; heading?: ReactNode; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
@@ -143,11 +143,17 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       if (tail) layout.style.setProperty("--lesson-tail-height", `${gap + tail.getBoundingClientRect().height}px`);
     };
     stackVisuals();
-    const observer = new ResizeObserver(stackVisuals);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(stackVisuals);
+    });
+    observer.observe(layout);
     slots.forEach(slot => observer.observe(slot));
     if (tail) observer.observe(tail);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       layout.style.removeProperty("--lesson-visual-height");
       layout.style.removeProperty("--lesson-tail-height");
       slots.forEach(slot => slot.style.removeProperty("--lesson-visual-offset"));
@@ -256,6 +262,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   });
   const articleNode = <article className="lesson-copy lesson-layout"
     data-two-column={primaryVisuals.size > 0 || codeColumn || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
+    {heading}
     <LessonTarget key={`target:${lessonId}`} target={target} />
     <div className="lesson-narration-header"><NarrationButton label={teachingLanguage === "fa" ? "خواندن کل درس" : "Read entire lesson"}
       content={() => {

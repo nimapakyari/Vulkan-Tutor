@@ -72,7 +72,7 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       }
     });
   }
-  return <Dialog desktopPanel lang={teachingLanguage} title={t("Ask Vulcan", "از ولکان بپرس")}
+  return <Dialog desktopPanel lang={teachingLanguage} title={t("Ask Vulkan", "از ولکان بپرس")}
     headerDetail={<p className="tutor-lesson-context" dir="auto">{t(`Lesson ${lessonNumber}`, `درس ${lessonNumber.toLocaleString("fa")}`)} · {lesson.title}</p>}
     headerActions={mobileActions && <div className="tutor-mobile-actions">{mobileActions}</div>}
     className="tutor-panel" open={open} onClose={onClose} onAfterClose={onAfterClose} footer={<>

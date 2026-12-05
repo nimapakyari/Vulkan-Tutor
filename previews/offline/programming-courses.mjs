@@ -64,5 +64,15 @@ export function demoProgrammingChapters(readValue) {
               .map(([label,score,positive]) => ({ label,score,positive })), goal: { minRecall: .75, maxFalsePositives: 1 } } }],
       },
     ] },
+    { title: "Find records and handle repeats", objective: "Trace a lookup and compare what happens when an event is replayed.", lessons: [
+      { title: "Search a sorted list", objective: "Use a middle comparison to discard one side and determine when a value is absent.",
+        body: "Binary search relies on sorted data. Compare the target with the middle value, then keep only the half where it can still appear. Predict what happens for 14 and for 15. Step through both searches and compare where they stop.",
+        recipes: [{ kind: "binary-search", title: "Find a value without scanning every item", prompt: "Compare a successful search for 14 with a search for the missing 15.",
+          values: [2, 5, 8, 11, 14, 19, 24], targets: [14, 15] }] },
+      { title: "Replay a receipt event", objective: "Distinguish a repeated event from a new event by its key.",
+        body: "If delivery is retried, the same receipt event may arrive twice. Replay one key and inspect the receipt list. Turn on the duplicate-key guard, replay that key again, and then send a different key to see which operation is still accepted.",
+        recipes: [{ kind: "event-lab", title: "Process a receipt only once", prompt: "Replay a key with and without the duplicate guard.",
+          register: "Issued receipts", events: [{ key: "order-41", label: "Issue receipt 41" }, { key: "order-42", label: "Issue receipt 42" }] }] },
+    ] },
   ];
 }

@@ -37,11 +37,11 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   expect(answerField.width).toBeLessThan((await lab.getByRole("textbox", { name: "Your code" }).boundingBox())!.width);
   await writing.getByLabel("Your answer").fill("The last ticket has ID 4.");
   await writing.getByRole("button",{name:"Review my answer"}).click();
-  const tutor = page.getByRole("dialog", { name: /Ask Vulcan/ });
+  const tutor = page.getByRole("dialog", { name: /Ask Vulkan/ });
   await expect(tutor.getByRole("status")).toContainText("Preparing a reply");
   await expect(tutor.locator(".ai-loader")).toHaveCount(0);
   await tutor.getByRole("button", { name: "Close dialog" }).click();
-  const launcher = page.getByRole("button", { name: "Ask Vulcan" });
+  const launcher = page.getByRole("button", { name: "Ask Vulkan" });
   await expect(launcher.locator(".ai-loader")).toHaveAttribute("data-working", "true");
   await launcher.click();
   finishReview();

@@ -823,7 +823,7 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(draft).toHaveValue(attempt);
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await clickActivity(scene.getByRole("button", { name: "Review my answer" }));
-  const panel = page.getByRole("dialog", { name: /Ask Vulcan/ });
+  const panel = page.getByRole("dialog", { name: /Ask Vulkan/ });
   await expect(panel.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
   await expect(scene.locator("body")).not.toContainText("The reasoning matches the rule");
   await panel.getByRole("button", { name: "Close dialog" }).click();
@@ -835,8 +835,8 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(scene.locator("#scene-worked-answer")).toContainText("One ticket costs $7.");
   await expect(scene.locator("#scene-worked-why")).toContainText("Remove the single fee");
   await expect(page.locator(".lesson-copy")).not.toContainText("One ticket costs $7.");
-  const openTutor = page.getByRole("button", { name: "Ask Vulcan" });
-  const conversation = page.getByRole("dialog", { name: /Ask Vulcan/ });
+  const openTutor = page.getByRole("button", { name: "Ask Vulkan" });
+  const conversation = page.getByRole("dialog", { name: /Ask Vulkan/ });
   await openTutor.click();
   await expect(conversation.locator(".learner-question")).toHaveText(attempt);
   await expect(conversation.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");

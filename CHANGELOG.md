@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3
+
+- Open the lesson tutor from the two-line **Ask Vulkan** button.
+- On wide screens, the first activity starts alongside the lesson title. On narrow screens, activities follow the lesson text.
+- The offline demo includes six courses, with playable guitar notation, interactive 3D geometry, new English conversation exercises, and more programming labs.
+- The README gallery shows the actual demo, including an editable system diagram, conversation feedback, and a guitar score.
+
 ## 0.6.2
 
 - The liquid-glass Vulkan mark appears on the dashboard, in the browser tab, and on the macOS app icon.

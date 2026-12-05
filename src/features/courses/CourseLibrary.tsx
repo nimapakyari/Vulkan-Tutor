@@ -110,7 +110,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           </div>
           {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
             <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
-            <p>Try three interactive courses in English, programming, and astronomy.</p>
+            <p>Explore courses in English, guitar, programming, astronomy, and interactive 3D.</p>
             <p className="offline-preview-source">
               <img src="/github-mark.svg" width="16" height="16" alt="" />
               <span><a href={releaseDownloads}>Download Vulkan on GitHub</a> to create courses with your own AI provider.</span>

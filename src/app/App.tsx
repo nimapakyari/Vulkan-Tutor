@@ -646,8 +646,9 @@ export function App() {
                   autoAdvance={englishAutoAdvance} />
               </Suspense> : hasLesson ? <Suspense key={lesson?.id} fallback={<LessonSkeleton />}><div className="lesson-flow"
                 data-motion={lessonMotion?.lessonId === lesson?.id ? lessonMotion?.direction : undefined}>
-                <h1 ref={focusLesson} tabIndex={-1} dir={lessonDirection}><BidiText text={lessonTitleText} direction={lessonDirection} /></h1>
-                {lesson && (lesson.body || readyLesson) && <LessonContent onReview={(prompt, answer, output) => {
+                {lesson && (lesson.body || readyLesson) ? <LessonContent
+                  heading={<h1 ref={focusLesson} tabIndex={-1}><BidiText text={lessonTitleText} direction={lessonDirection} /></h1>}
+                  onReview={(prompt, answer, output) => {
                   setChatLesson(lesson.id);
                   return work.reviewTask(lesson, prompt, answer, output);
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage}
@@ -696,7 +697,9 @@ export function App() {
                     })}><ListChecks size={17} aria-hidden="true" />{programmingCourse ?
                       (teachingLanguage === "fa" ? "ارزیابی اختیاری فصل" : "Optional chapter assessment") :
                       practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
-                </footer>} />}
+                </footer>} /> : <h1 ref={focusLesson} tabIndex={-1} dir={lessonDirection}>
+                  <BidiText text={lessonTitleText} direction={lessonDirection} />
+                </h1>}
               </div></Suspense> : buildPaused ? <h1 dir={readingDirection(courseName)}><BidiText text={courseName} /></h1> :
                 <div className="first-lesson">
                   <h1>{course ? courseName : "Courses"}</h1>

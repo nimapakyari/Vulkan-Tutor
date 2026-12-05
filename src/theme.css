@@ -217,7 +217,7 @@
   --interaction-outline: color-mix(in srgb, var(--language-line) 32%, var(--language-card));
 }
 
-/* Ask Vulcan uses the orb palette within the panel. */
+/* Ask Vulkan uses the orb palette within the panel. */
 .dialog.tutor-panel {
   --paper: color-mix(in srgb, var(--orb-depth-mid) 82%, var(--orb-depth-base));
   --stage: color-mix(in srgb, var(--orb-depth-mid) 68%, var(--orb-depth-base));

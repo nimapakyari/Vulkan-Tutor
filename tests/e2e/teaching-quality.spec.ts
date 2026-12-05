@@ -500,7 +500,7 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
   await clickActivity(frame.getByRole("button", { name: "Review my answer" }));
   expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
     answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
-  const panel = page.getByRole("dialog", { name: /Ask Vulcan/ });
+  const panel = page.getByRole("dialog", { name: /Ask Vulkan/ });
   await expect(panel.getByLabel("Tutor answer")).toContainText("offer a first pass");
   await expect(frame.locator("body")).not.toContainText("offer a first pass");
   await panel.getByRole("button", { name: "Close dialog" }).click();

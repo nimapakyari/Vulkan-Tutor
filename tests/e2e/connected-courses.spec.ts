@@ -126,8 +126,8 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   expect(new URL((await scopedQuiz).url()).searchParams.get("lessonNumbers")).toBe("2");
   await page.keyboard.press("Escape");
   await expect(quiz).toBeHidden();
-  await page.getByRole("button", { name: "Ask Vulcan" }).click();
-  const tutor = page.getByRole("dialog", { name: /^Ask Vulcan/ });
+  await page.getByRole("button", { name: "Ask Vulkan" }).click();
+  const tutor = page.getByRole("dialog", { name: /^Ask Vulkan/ });
   const question = tutor.getByRole("textbox", { name: "Ask about this lesson" });
   await question.fill("How does this affect the image?");
   await tutor.getByRole("button", { name: "Close dialog" }).click();
@@ -161,7 +161,7 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await expect(notebook.getByRole("heading", { name: "Lenses" })).toBeVisible();
   await expect(notebook.getByRole("table").getByRole("cell", { name: "Focal length" })).toBeVisible();
   await expect(notebook.getByRole("table").locator(".katex")).toBeVisible();
-  await notebook.getByRole("listitem").filter({ has: page.getByRole("table") }).getByRole("button", { name: "Ask Vulcan" }).click();
+  await notebook.getByRole("listitem").filter({ has: page.getByRole("table") }).getByRole("button", { name: "Ask Vulkan" }).click();
   await expect(question).toHaveValue("How does this affect the image?");
   const removeContext = tutor.getByRole("button", { name: "Remove saved context" });
   await expect(removeContext).toBeInViewport({ ratio: 1 });
@@ -337,7 +337,7 @@ test("keeps the guitar TAB and note controls clear of the tutor launcher", async
     await page.setViewportSize(viewport);
     await lowest.scrollIntoViewIfNeeded();
     await expect(lowest).toBeInViewport();
-    const dock = (await page.getByRole("button", { name:"Ask Vulcan" }).boundingBox())!;
+    const dock = (await page.getByRole("button", { name:"Ask Vulkan" }).boundingBox())!;
     const note = (await lowest.boundingBox())!;
     expect(note.x + note.width <= dock.x || note.y + note.height <= dock.y || note.y >= dock.y + dock.height).toBe(true);
     const fits = await frame.locator(".guitar-score-bar svg").evaluate((node) => {

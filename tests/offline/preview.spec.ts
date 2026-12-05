@@ -10,20 +10,25 @@ test.beforeEach(async ({ context, baseURL }) => {
   });
 });
 
-test("offers three sample courses and tracks an English exercise and lesson locally", async ({ page }) => {
+test("offers six sample courses and tracks an English exercise and lesson locally", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   const apiCalls: string[] = [];
   page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url()); });
   await page.goto("/");
   const courses = page.getByRole("region", { name: "Sample courses" });
-  await expect(courses.locator("[data-course-id]")).toHaveCount(3);
+  await expect(courses.locator("[data-course-id]")).toHaveCount(6);
   await expect(page.getByLabel(`Version ${version}`)).toBeVisible();
   await courses.getByRole("button", { name: /English for a Train Journey/ }).click();
   await expect(page.getByRole("heading", { name: "Ask for a return ticket" })).toBeVisible();
   const next = page.getByRole("button", { name: "Continue", exact: true });
-  const tutor = page.getByRole("button", { name: /Ask Vulcan/i });
+  const tutor = page.getByRole("button", { name: /Ask Vulkan/i });
   await expect(next).toBeVisible();
   await expect(tutor).toBeVisible();
+  expect(await tutor.locator(".tutor-launch-label").evaluate(label => {
+    const [ask, product] = [...label.children];
+    return ask.textContent === "Ask" && product.textContent === "Vulkan" &&
+      parseFloat(getComputedStyle(ask).fontSize) > parseFloat(getComputedStyle(product).fontSize);
+  })).toBe(true);
   await expect.poll(async () => {
     const [button, orb] = await Promise.all([next.boundingBox(), tutor.boundingBox()]);
     return Boolean(button && orb && button.x + button.width < orb.x);

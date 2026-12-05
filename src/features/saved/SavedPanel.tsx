@@ -237,7 +237,7 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
                     {item.kind === "practice" ? labels.open : labels.go}<ArrowUpRight size={15} aria-hidden="true" />
                   </button>
                   <button type="button" className="subtle-button notebook-ask" onClick={() => onAsk(item)}>
-                    <MessageCircle size={16} aria-hidden="true" />Ask Vulcan
+                    <MessageCircle size={16} aria-hidden="true" />Ask Vulkan
                   </button>
                 </div>
                 {editing !== item.id && <div className="notebook-item-tools">

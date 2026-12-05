@@ -212,13 +212,14 @@
 @container (min-width: 42rem) {
   .app-shell[data-page=study] .lesson-inner:has(.lesson-layout[data-two-column]) { max-inline-size: 76rem; }
   .lesson-layout[data-two-column] {
-    --lesson-visual-width: min(48%, 39rem);
-    --lesson-column-gap: clamp(1.25rem, 3cqi, 3rem);
+    --lesson-visual-width: min(50%, 39rem);
+    --lesson-column-gap: clamp(1.5rem, 4cqi, 3.5rem);
     --lesson-visual-gap: var(--space-4);
     position: relative;
     min-block-size: calc(var(--lesson-visual-height, 0px) + var(--lesson-tail-height, 0px));
     padding-inline-end: calc(var(--lesson-visual-width) + var(--lesson-column-gap));
   }
+  .lesson-layout[data-two-column] > h1 { margin-block-start: 0; }
   .lesson-pane[data-programming-lesson] .lesson-layout[data-two-column] { --lesson-visual-width:min(53%,42rem); }
   /* Keep the same activity and focus order when the visual column folds into the lesson. */
   .lesson-layout[data-two-column] :is([data-primary-visual], [data-lesson-completion]) {

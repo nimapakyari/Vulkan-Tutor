@@ -29,3 +29,18 @@
   --glass-action: var(--primary);
   --glass-action-ink: var(--on-primary);
 }
+.tutor-launch-label {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: var(--on-primary);
+  font: 650 clamp(.59rem, calc(var(--orb-size) * .12), .84rem)/1 var(--font-ui);
+  pointer-events: none;
+  text-shadow: 0 1px 3px #081524;
+}
+
+.tutor-launch-label strong {
+  font-size: 1.55em;
+  font-weight: 800;
+}

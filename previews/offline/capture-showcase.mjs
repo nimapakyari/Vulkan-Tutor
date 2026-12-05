@@ -15,7 +15,7 @@ const docsAssets = process.argv.includes("--docs-assets");
 const output = docsAssets ? join(directory, "docs", "showcase") : join(directory, ".demo-state", "showcase");
 const isolated = join(output, "isolated");
 const previews = join(output, "previews");
-const readmeScenes = new Set(["orbital-period", "request-flow", "guitar-score"]);
+const standalonePreview = "guitar-score";
 const readmeOnly = process.argv.includes("--readme");
 const appOnly = process.argv.includes("--app");
 await mkdir(isolated, { recursive: true });
@@ -44,18 +44,39 @@ async function captureApp(base) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1180 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
-    const shot = (name) => page.screenshot({ path: join(output, name + ".png"), animations: "disabled" });
+    const englishContent = ".english-focus-intro, .english-focus-work";
+    const lessonContent = ".lesson-layout > h1, .lesson-layout > [data-lesson-section], [data-primary-visual]";
+    const capture = async (name, content) => {
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        document.querySelector(".lesson-pane")?.scrollTo({ top: 0, behavior: "instant" });
+      });
+      await page.mouse.move(0, 0);
+      const clip = content ? await page.locator(content).evaluateAll((elements) => {
+        const boxes = elements.map(element => element.getBoundingClientRect()).filter(box => box.width && box.height);
+        if (!boxes.length) throw new Error("No lesson content to capture");
+        const inset = 16;
+        const left = Math.max(0, Math.floor(Math.min(...boxes.map(box => box.left))) - inset);
+        const top = Math.max(0, Math.floor(Math.min(...boxes.map(box => box.top))) - inset);
+        const right = Math.min(innerWidth, Math.ceil(Math.max(...boxes.map(box => box.right))) + inset);
+        const bottom = Math.ceil(Math.max(...boxes.map(box => box.bottom)));
+        if (bottom > innerHeight) throw new Error("Lesson content does not fit the capture viewport");
+        return { x: left, y: top, width: right - left, height: Math.min(innerHeight, bottom + inset) - top };
+      }) : undefined;
+      const path = name ? join(output, name + ".png") : undefined;
+      const style = content ? ".tutor-launch, [data-lesson-completion], .english-focus-dock { visibility: hidden !important; }" : undefined;
+      const screenshot = await page.screenshot({ path, clip, style, animations: "disabled" });
+      if (name) console.log("Captured " + name);
+      return screenshot;
+    };
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(base);
-    await page.locator('[data-course-id="demo-programming"] .library-course').waitFor();
-    await page.locator('[data-course-id="demo-english"] .library-course').waitFor();
-    await page.locator('[data-course-id="demo-general"] .library-course').waitFor();
+    await page.locator('[data-course-id="demo-guitar"] .library-course').waitFor();
     await page.locator(".dashboard-field canvas").waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    await shot("dashboard");
+    await capture("dashboard");
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.setViewportSize({ width: 1220, height: 1080 });
+    await page.setViewportSize({ width: 1320, height: 920 });
     await page.goto(base + "/?course=demo-programming");
     const canvas = page.frameLocator('iframe[title="Build the receipt pipeline"]');
     await canvas.getByRole("button", { name: "Service", exact: true }).click();
@@ -71,16 +92,61 @@ async function captureApp(base) {
     await canvas.getByRole("button", { name: "Check answer", exact: true }).click();
     await canvas.getByText("The API can hand the receipt off to the worker.").waitFor();
     await page.evaluate(() => document.activeElement?.blur());
-    await shot("lesson");
+    await capture("lesson", lessonContent);
 
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.setViewportSize({ width: 393, height: 852 });
+    await page.setViewportSize({ width: 1320, height: 1050 });
+    await page.goto(base + "/?course=demo-programming&lesson=demo-programming-2");
+    const editor = page.locator('[data-task-kind="javascript"]');
+    await editor.locator(".cm-content").fill("function readAt(values, index) {\n  return values[index];\n}");
+    await editor.getByRole("button", { name: "Run test cases" }).click();
+    await editor.getByText("3 of 3 cases passed").waitFor();
+    await capture("code-tests", lessonContent);
+
+    await page.setViewportSize({ width: 1320, height: 840 });
+    await page.goto(base + "/?course=demo-physics-3d&lesson=demo-physics-3d-2");
+    const spatial = page.frameLocator('iframe[title="Follow the hinges into a flat net"]');
+    await spatial.locator('[data-renderer="webgl"]').waitFor();
+    const unfold = spatial.getByRole("slider", { name: "Unfold" });
+    await unfold.press("End");
+    for (let step = 0; step < 9; step++) await unfold.press("ArrowLeft");
+    await unfold.blur();
+    await capture("physics-3d", lessonContent);
+
+    await page.setViewportSize({ width: 1320, height: 1010 });
+    await page.goto(base + "/?course=demo-guitar");
+    const guitar = page.frameLocator("iframe.activity-frame");
+    const note = guitar.locator("#guitar-score-note-2");
+    await note.click();
+    await guitar.locator('#guitar-score-note-2[aria-pressed="true"]').waitFor();
+    await note.blur();
+    await capture("guitar", lessonContent);
+
+    await page.setViewportSize({ width: 1320, height: 770 });
+    await page.goto(base + "/?course=demo-english-conversation");
+    const conversationFrame = 'iframe[title="Ask about another way to York"]';
+    const conversation = page.frameLocator(conversationFrame);
+    for (const phrase of ["What’s the quickest way", "to get", "to York tonight"]) {
+      await conversation.getByRole("button", { name: phrase, exact: true }).click();
+    }
+    await conversation.getByRole("button", { name: "Send reply", exact: true }).click();
+    await conversation.getByText(/There’s a replacement bus at 10:20/).waitFor();
+    const conversationHeight = await conversation.locator("body").evaluate(async (body) => {
+      await Promise.allSettled(body.getAnimations({ subtree: true })
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map(animation => animation.finished));
+      return Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight));
+    });
+    await page.waitForFunction(({ selector, height }) =>
+      document.querySelector(selector)?.getBoundingClientRect().height >= height,
+    { selector: conversationFrame, height: conversationHeight }, { timeout: 5000 });
+    await capture("english-conversation", englishContent);
+
+    await page.setViewportSize({ width: 393, height: 1020 });
     await page.goto(base + "/?course=demo-english");
     await page.getByRole("tab", { name: "Ask at the ticket window" }).click();
     const exercise = page.frameLocator('iframe[title="Ask at the ticket window"]');
     await exercise.getByRole("button", { name: "Could I have", exact: true }).waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    const screen = await page.screenshot({ animations: "disabled" });
+    const screen = await capture(undefined, englishContent);
     const phone = await context.newPage();
     await phone.setViewportSize({ width: 540, height: 1000 });
     await phone.setContent(`
@@ -88,15 +154,21 @@ async function captureApp(base) {
         *{box-sizing:border-box}body{margin:0;display:grid;place-items:center;height:100vh;background:radial-gradient(ellipse at 27% 25%,#fffaf1,#dfe8f7 83%)}
         .phone{padding:9px;border:2px solid #566177;border-radius:49px;background:#1b2230;box-shadow:0 24px 58px #22324f3f,inset 0 0 0 2px #9ca8b8;position:relative}
         .screen{border-radius:38px;overflow:hidden;background:#f8f7f3}
-        img{width:393px;height:852px;display:block}
+        img{width:393px;height:auto;display:block}
         .cap,.chin{height:23px;display:grid;place-items:center}
         .cap::before{content:"";width:75px;height:12px;background:#101825;border-radius:12px}
         .chin::after{content:"";width:102px;height:4px;background:#252f41;border-radius:4px}
       </style>
       <div class="phone"><div class="screen"><div class="cap"></div><img alt="Vulkan English lesson on a phone" src="data:image/png;base64,${screen.toString("base64")}"><div class="chin"></div></div></div>
     `);
-    await phone.locator("img").evaluate((image) => image.decode());
+    const image = phone.locator("img");
+    const height = await image.evaluate(async (element) => {
+      await element.decode();
+      return Math.ceil(element.getBoundingClientRect().height);
+    });
+    await phone.setViewportSize({ width: 460, height: height + 112 });
     await phone.screenshot({ path: join(output, "mobile.png"), animations: "disabled" });
+    console.log("Captured mobile");
   } finally { await context.close(); }
 }
 
@@ -115,7 +187,7 @@ async function captureScenes() {
     const page = await context.newPage();
     for (const example of showcaseScenes) {
       const { slug, recipe, shot } = example;
-      if (readmeOnly && !readmeScenes.has(slug)) continue;
+      if (readmeOnly && slug !== standalonePreview) continue;
       const activity = showcaseActivity(example);
       if (recipe) checkTeachingScene(activity);
       await validator.validate(activity, AbortSignal.timeout(35_000));
@@ -147,15 +219,14 @@ async function captureScenes() {
       if (!bounds || bounds.height > 820) throw new Error("Showcase scene does not fit: " + slug);
       if (!readmeOnly) await page.screenshot({ path: join(isolated, slug + ".png"), omitBackground: true, animations: "disabled",
         clip: { x: Math.max(0, bounds.x - 12), y: Math.max(0, bounds.y - 12), width: bounds.width + 24, height: bounds.height + 24 } });
-      if (readmeScenes.has(slug)) {
-        const wide = slug === "guitar-score";
-        await page.locator("iframe").evaluate((iframe, width) => { iframe.style.width = width + "px"; }, wide ? 1024 : 640);
-        await root.evaluate((main, { title, wide }) => {
+      if (slug === standalonePreview) {
+        await page.locator("iframe").evaluate((iframe) => { iframe.style.width = "1024px"; });
+        await root.evaluate((main, title) => {
           const doc = main.ownerDocument;
           const sheet = doc.createElement("section");
           sheet.className = "readme-preview";
           sheet.style.cssText = `box-sizing:border-box; display:grid; grid-template-rows:auto 1fr; gap:16px;
-            min-height:${wide ? 0 : 600}px; padding:24px; color:#202a3b; border:1px solid #d6dbe4;
+            padding:24px; color:#202a3b; border:1px solid #d6dbe4;
             background:linear-gradient(145deg,#f3f5fa,#faf9f5 64%);`;
           const heading = doc.createElement("h2");
           heading.textContent = title;
@@ -164,7 +235,7 @@ async function captureScenes() {
           sheet.append(heading, main);
           main.style.placeSelf = "center";
           main.style.width = "100%";
-        }, { title: recipe.title, wide });
+        }, recipe.title);
         await frame.locator(".readme-preview").screenshot({ path: join(previews, slug + ".png"), animations: "disabled" });
       }
       console.log("Captured " + slug);
@@ -173,7 +244,7 @@ async function captureScenes() {
 }
 
 try {
-  browser = await chromium.launch({ executablePath: browserPath(), chromiumSandbox: true });
+  browser = await chromium.launch({ executablePath: browserPath(), chromiumSandbox: true, args: ["--enable-unsafe-swiftshader"] });
   if (!readmeOnly) {
     server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--mode", "offline", "--host", "127.0.0.1", "--port", "0", "--bypass-lock"],
       { cwd: directory, stdio: ["ignore", "pipe", "inherit"] });

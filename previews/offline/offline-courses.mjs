@@ -2,6 +2,8 @@ import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 import { demoProgrammingChapters } from "./programming-courses.mjs";
 import { showcaseScenes } from "./showcase.mjs";
 import { arrayChapterLessons } from "../../server/modules/subjects/programming/arrayChapter.mjs";
+import { compileSceneArtifact } from "../../server/modules/practice/scene/artifact.mjs";
+import { guitarLessons, languageLessons, spatialLessons } from "./extra-courses.mjs";
 
 const englishLessons = [
   {
@@ -105,15 +107,19 @@ const scienceLessons = [
 function sampleCourse({ id, title, subject, subjectModule, goal, chapters, parentCourseId, updated }) {
   let number = 0;
   const built = chapters.flatMap(({ title: chapterTitle, objective: chapterObjective, lessons }, chapterIndex) =>
-    lessons.map(({ title, objective, body, recipes = [] }, index) => {
+    lessons.map(({ title, objective, body, recipes = [], scenes = [] }, index) => {
       const lessonId = id + "-" + (++number);
+      const activities = [
+        ...recipes.map(recipe => compileSceneRecipe({ v: 1, lang: "en", ...recipe })),
+        ...scenes.map(spec => compileSceneArtifact(spec)),
+      ];
       return {
         id: lessonId, courseId: id, title, question: objective, objective,
-        body: body.includes("<!-- any:practice") ? body : [body, ...recipes.map((_, slot) => "<!-- any:practice " + (slot + 1) + " -->")].join("\n\n"),
+        body: body.includes("<!-- any:practice") ? body : [body, ...activities.map((_, slot) => "<!-- any:practice " + (slot + 1) + " -->")].join("\n\n"),
         questions: [], completed: false,
         chapter: { id: id + ":" + (chapterIndex + 1), title: chapterTitle, objective: chapterObjective, count: lessons.length, position: index + 1 },
-        activities: recipes.map((recipe, slot) => ({
-          ...compileSceneRecipe({ v: 1, lang: "en", ...recipe }), id: lessonId + "-lab-" + (slot + 1),
+        activities: activities.map((activity, slot) => ({
+          ...activity, id: lessonId + "-lab-" + (slot + 1),
           validation: { state: "verified", keyCheck: "offline-fixture" },
         })),
       };
@@ -144,7 +150,29 @@ export function offlineCourses() {
     sampleCourse({
       id: "demo-general", title: "How We Observe the Sky", subject: "astronomy", updated: 1, parentCourseId: "demo-programming",
       goal: "Explore orbits, light, and ways to interpret measurements.",
-      chapters: [{ title: "Motion, light, and measurements", objective: "Use three models to understand observations.", lessons: scienceLessons }],
+      chapters: [{ title: "Motion, light, and measurements", objective: "Use three models to understand observations.", lessons: scienceLessons },
+        { title: "Investigate the Moon", objective: "Connect lunar position with the phase visible from Earth.", lessons: [
+          { title: "Find first quarter", objective: "Move the Moon until half of its Earth-facing disc is lit.",
+            body: "Sunlight comes from the left in this model. At first quarter, half of the disc facing Earth is lit. Drag the Moon or use the position slider until the reading reaches 50% on the waxing side, then check the phase.",
+            recipes: [{ kind: "phase-lab", title: "Compare the orbit and the view from Earth",
+              prompt: "Move the Moon to first quarter.", start: 0, target: "first-quarter" }] },
+        ] }],
+    }),
+    sampleCourse({
+      id: "demo-guitar", title: "First Steps on Guitar", subject: "music", updated: 4,
+      goal: "Play a guitar phrase, match a pitch across strings, and count a rest.",
+      chapters: [{ title: "Notes and rhythm", objective: "Read, play, and count a short phrase.", lessons: guitarLessons }],
+    }),
+    sampleCourse({
+      id: "demo-physics-3d", title: "Explore Solids in 3D", subject: "physics", updated: 0,
+      goal: "Use interactive three-dimensional models to explore cross-sections and hinged nets.",
+      chapters: [{ title: "Inside a solid", objective: "Compare a solid with a slice and a net.", lessons: spatialLessons }],
+    }),
+    sampleCourse({
+      id: "demo-english-conversation", title: "English When Plans Change", subject: "language", updated: -1,
+      subjectModule: { id: "english", version: 1, track: "general", targetLanguage: "en" },
+      goal: "Ask for another route, understand a booking message, and listen for details in an announcement.",
+      chapters: [{ title: "Find another way", objective: "Use speaking, reading, and listening to respond to a disruption.", lessons: languageLessons }],
     }),
   ];
 }
