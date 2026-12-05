@@ -739,6 +739,7 @@ test("canvas add, label, and remove are independent and an edited board survives
   await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
   await frame.locator("#canvas-board").evaluate(async () => {
     dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    dispatchEvent(new ErrorEvent("error", { message: "Script error." }));
     dispatchEvent(new PromiseRejectionEvent("unhandledrejection", {
       promise: Promise.resolve(), reason: new Error("ResizeObserver loop limit exceeded"),
     }));
