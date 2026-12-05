@@ -737,6 +737,11 @@ test("canvas add, label, and remove are independent and an edited board survives
   await page.reload();
   await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
   await expect(frame.getByRole("button", { name: "Old marker" })).toHaveCount(0);
+  await frame.locator("#canvas-board").evaluate(async () => {
+    dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
 });
 
 test("a Persian canvas demonstration builds its route one frame at a time", async ({ page }) => {
