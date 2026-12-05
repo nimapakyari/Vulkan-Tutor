@@ -33,3 +33,5 @@ Vulkan is licensed under MIT. Installed dependencies retain their own licenses. 
 The package manifest is the release version, and the dashboard reads it directly. Run `npm version <patch|minor|major> --no-git-tag-version` and include both package files in the release commit. For releases before 1.0, use a minor version for a substantial update.
 
 Update [CHANGELOG.md](CHANGELOG.md). Run both application builds, the test suites, and the Storybook build from a clean checkout. After the release commit passes the checks on `main`, tag that commit with the manifest version prefixed by `v` and publish a GitHub Release from that tag. GitHub provides source archives for the release.
+
+For macOS release assets, build the disk image and checksum for each supported architecture with `npm run package:mac -- arm64` and `npm run package:mac -- x64`. See the [desktop guide](docs/desktop.md#build-a-disk-image) for signing and notarization.

@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { activityIconPaths, filledActivityIcon, type ActivityIconName } from "../../../shared/practice/activityIcons";
 import { BidiText } from "../study/BidiText";
 import "./interactionCard.css";
 
@@ -36,6 +37,11 @@ export function InteractionHeader({ title, titleId, progress, status, action, ic
   </header>;
 }
 
-export function InteractionActions({ children }: { children: ReactNode }) {
-  return <footer className="interaction-actions" data-activity-region="actions">{children}</footer>;
+export function InteractionActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <footer className={className ? `interaction-actions ${className}` : "interaction-actions"} data-activity-region="actions">{children}</footer>;
+}
+
+export function InteractionActionIcon({ name }: { name: ActivityIconName }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill={filledActivityIcon(name) ? "currentColor" : "none"}
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={activityIconPaths[name]} /></svg>;
 }

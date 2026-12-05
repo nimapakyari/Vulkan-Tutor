@@ -21,7 +21,9 @@ export const pausedBuild = (state: BuildState | null | undefined) => state === "
 export const courseReadyToFinish = (course?: Course | null) => Boolean(course?.lessonCount &&
   (!course.buildState || course.buildState === "complete") &&
   (course.buildKind === "revision" || !course.buildTotal || course.lessonCount >= course.buildTotal));
-export const courseLocked = (course?: Course | null) => Boolean(course && !course.buildChapterMode && (
+export const waitingForOpeningChapter = (course?: Course | null) => Boolean(course?.buildOpeningTotal &&
+  (course.buildSettled ?? 0) < course.buildOpeningTotal && course.buildState !== "complete");
+export const courseLocked = (course?: Course | null) => waitingForOpeningChapter(course) || Boolean(course && !course.buildChapterMode && (
   (!course.lessonCount && (activeBuild(course.buildState) || pausedBuild(course.buildState) || course.buildState === "waiting")) ||
   ((activeBuild(course.buildState) || course.buildState === "waiting") && course.buildSettled === 0)
 ));

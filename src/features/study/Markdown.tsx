@@ -3,7 +3,7 @@ import { Bookmark, Check } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ElementContent, Root, RootContent } from "hast";
-import { NarrationButton, NarrationLanguage, readNarration, selectNarrationBlock } from "./Narration";
+import { NarrationButton, NarrationLanguage, NarrationPlayer, readNarration, selectNarrationBlock } from "./Narration";
 import { attachNarration } from "./narrationText";
 import { lessonBidi } from "./lessonBidi";
 import type { ReadingDirection } from "./bidi";
@@ -88,7 +88,8 @@ function NarratedMarkdownBlock({ tag: Tag, node, children, className, ...props }
   tag: "p" | "h2" | "h3" | "li" | "div"; node?: Extract<RootContent, { type: "element" }>;
 }) {
   const labelId = useId();
-  const language = useContext(NarrationLanguage);
+  const localePreference = useContext(NarrationLanguage);
+  const language = useContext(NarrationPlayer)?.narrationEnabled && localePreference;
   const text = node?.properties.dataNarrationText;
   const locale = node?.properties.dataNarrationLang;
   if (!language || typeof text !== "string" || typeof locale !== "string") {

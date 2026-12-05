@@ -298,9 +298,8 @@ export function arrayLab(recipe) {
     '<div id="array-old" class="array-old" data-practice-disclosure inert><div><span>' + html(labels.earlier) + '</span>' +
     '<ol id="array-old-board" class="array-old-board" dir="ltr">' + "<li></li>".repeat(oldCapacity) + '</ol></div></div>' +
     '<ol id="array-board" class="array-board" dir="ltr" aria-label="' + html(labels.array) + '">' + cells +
-    '</ol><div id="array-empty" class="array-empty" hidden>' + html(labels.empty) + '</div>' + costChart + '</div>';
-  const controls = choiceButtons +
-    '<div class="scene-actions array-actions">' +
+    '</ol><div id="array-empty" class="array-empty" hidden>' + html(labels.empty) + '</div>' + costChart + choiceButtons + '</div>';
+  const controls = '<div class="scene-actions array-actions" data-any-action-row>' +
     button("array-check", actionIcon("check") + '<span>' + html(labels.check) + '</span>',
       "data-any-primary data-practice-check data-scene-local-check") +
     (guide ? actionButton("array-hint", labels.hint, "info", { iconOnly: true }) : "") +
@@ -309,7 +308,7 @@ export function arrayLab(recipe) {
     actionButton("array-back", labels.previous, "previous", { iconOnly: true }) +
     actionButton("array-next", labels.next, "next", { iconOnly: true }) +
     '<span id="array-step-text" class="array-step">' + html(labels.step) + ' <bdi dir="ltr"></bdi> ' + html(labels.outOf) +
-    ' <bdi dir="ltr"></bdi></span>' + actionButton("array-reset", labels.reset, "reset", { iconOnly: true }) + '</div></div>';
+    ' <bdi dir="ltr"></bdi></span></div>' + actionButton("array-reset", labels.reset, "reset", { iconOnly: true }) + '</div>';
   const output = '<span id="array-feedback" data-practice-disclosure inert><span><strong class="array-feedback-copy"></strong></span></span>' +
     '<span id="array-hint-text" data-practice-disclosure inert><span><span class="array-feedback-copy">' + html(hint) + '</span></span></span>' +
     '<span id="array-trace" data-practice-disclosure inert><span><span class="array-feedback-copy" id="array-trace-text"></span></span></span>';

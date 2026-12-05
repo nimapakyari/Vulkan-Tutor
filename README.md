@@ -8,7 +8,13 @@ Vulkan turns a learning goal into an editable English lesson plan. Work through 
 
 ![Vulkan dashboard with a fresh set of sample courses](docs/showcase/dashboard.png)
 
-## Run Vulkan locally
+## Install on macOS
+
+Download the disk image from [GitHub Releases](https://github.com/nimapakyari/Vulkan-Tutor/releases/latest). Open it, drag **Vulkan Tutor** into **Applications**, then launch it. Choose the build matching your Mac. The app includes its Node.js runtime and opens in a standalone window. See the [desktop guide](docs/desktop.md) for system requirements, the first-launch steps for the community build, and how to open an existing workspace.
+
+Open **Settings** to choose your AI provider and voice services. Vulkan can reuse a signed-in Codex CLI or the CLI included with ChatGPT for macOS. Select **File → Choose Data Folder** to open an existing Vulkan workspace with its courses and voice settings.
+
+## Run Vulkan from source
 
 Install **Node.js 24+** and npm, then run these commands in a terminal.
 
@@ -23,7 +29,7 @@ On supported Linux distributions that need Chromium system libraries, replace th
 
 1. Sign in to the Codex CLI, or configure another provider below.
 2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
-3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
+3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. **Course mode** selects the course’s interaction tools. **Teaching language** selects the language used for explanations. English is the default. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
 
 Vulkan recognizes requests for general English and Academic IELTS automatically. Describe what you want to do and include a starting level or target when relevant. English courses share a vocabulary notebook. You can practise from a lesson or chapter and use timed section practice for Academic IELTS.
 
@@ -41,10 +47,10 @@ The connected app uses `.any-state/` by default and binds to loopback. Your chos
 
 ### Voice services
 
-Open **Settings → Voice services** to change playback speed and choose a Natural or Soft tone. Under **Advanced voice services**, choose text-to-speech and speech recognition independently. Automatic speech uses the local macOS voice for English when available, with browser voices available on other platforms and for other languages. Choose **Custom HTTP service** to use an installed engine, a local adapter you run alongside Vulkan, or an online service. Voice settings are stored in the workspace state directory. Set an optional environment variable such as `ANY_VOICE_TOKEN_MY_SERVICE` on the Vulkan server and enter its name in Settings to use a bearer token. Use an HTTP endpoint on loopback or an HTTPS endpoint.
+Narration starts off on a new installation. Open **Settings → Voice services** to choose a voice, change playback speed, or select a Natural or Soft tone. Under **Advanced voice services**, choose text-to-speech and speech recognition independently. Automatic speech uses the local macOS voice for English when available, with browser voices available on other platforms and for other languages. Choose **Custom HTTP service** to use an installed engine, a local adapter you run alongside Vulkan, or an online service. Voice settings are stored in the workspace state directory. Set an optional environment variable such as `ANY_VOICE_TOKEN_MY_SERVICE` on the Vulkan server and enter its name in Settings to use a bearer token. Use an HTTP endpoint on loopback or an HTTPS endpoint.
 
 - **Speech JSON** posts `input`, plus `model` and `voice` when supplied. **Plain text** posts UTF-8 text. Both send `Accept-Language` and expect playable audio with an audio content type.
-- **Playback speed** applies to browser voices and returned audio. For an English-only engine, enable **Use this service for English only** so other languages use browser voices. If a local HTTP speech server is unavailable, Vulkan tries the browser voice.
+- **Playback speed** applies to browser voices and returned audio. For an English-only engine, enable **Use this service for English only** so other languages use browser voices. If the custom speech service is unavailable, Vulkan reports the connection error. The reading controls stay hidden while narration is off.
 - **Multipart transcription** posts `file`, `language`, and an optional `model`. **Raw audio** posts the browser's recording with its audio content type and optional `X-Voice-Model` header. Both send `Accept-Language` and accept JSON with a `text` property or a plain-text transcript. Your adapter can convert the recording to your engine's preferred format.
 - In a speaking exercise, select **Transcribe recording** after recording. In **Ask Vulcan**, the microphone inserts a transcript into the editable question. Vulkan sends the audio or text only when you use the corresponding voice action.
 
@@ -68,7 +74,7 @@ Select a paragraph to reveal its speaker, or reach the speaker with the keyboard
 Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
 <p>
-  <img src="docs/showcase/lesson.png" width="560" alt="An array lesson with a JavaScript editor and passing tests">
+  <img src="docs/showcase/lesson.png" width="560" alt="A completed Canvas exercise routing a booking request through an API, queue, and worker">
   <img src="docs/showcase/mobile.png" width="268" alt="An English ticket-window exercise on a phone">
 </p>
 
@@ -83,7 +89,7 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
 
 Select the animated orb to open Ask Vulcan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
 
-On your first visit, a single-chapter course opens directly to lesson one. In a multi-chapter course, the chapter overview previews what you will learn. With **Build all lessons** off, use **Build chapter** when you are ready. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
+Vulkan prepares all of the first chapter before a new course opens. It takes you straight to lesson one. With **Build all lessons** off, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
 Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. After completing the course, you can return to the dashboard or plan a follow-up.
 
@@ -97,10 +103,11 @@ Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your b
 
 The preview comes with two courses in the same dashboard and lesson reader as the full app.
 
-- **English for a Train Journey** has four lessons. Ask for a return ticket, read a platform change, and confirm the departure details. The focused language workspace checks answers and keeps activity drafts while you move between exercises.
-- **Arrays and operation costs** has 16 short lessons with guided and independent exercises. Open **Read a value** to edit JavaScript, find text in the editor, and run three test cases in the browser.
+- **English for a Train Journey** has six lessons in two chapters. Buy a ticket, read a platform change, ask for an alternative, and write a delay update. Activities cover sentence building, reading evidence, recall, and tone.
+- **Practical Programming** has nine lessons in three chapters. Edit and check a system diagram, run JavaScript tests, step through a queue, compare growth curves, and explore graphs, decision trees, and neural networks.
+- **How We Observe the Sky** has three general lessons. Explore orbital motion, bend a light ray through glass, and see how an outlier moves the mean and median.
 
-The preview runs without an AI account, API key, or database. Progress, drafts, and tutor messages last until you refresh. Ask Vulcan shows a sample reply. Connecting a provider unlocks course creation, live tutoring, saved items, and chapter assessments in the full app.
+The preview runs without an AI account, API key, or database. Turn on **Browser narration** in Settings to try a voice installed on your device. Progress, drafts, the voice setting, and tutor messages last until you refresh. Ask Vulcan shows a sample reply. Connecting a provider unlocks course creation, live tutoring, saved items, and chapter assessments in the full app.
 
 To run the preview locally, install the project dependencies with `npm ci`, then run:
 

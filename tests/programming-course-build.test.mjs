@@ -57,6 +57,11 @@ it("chooses a programming profile from the learning goal and honors manual and e
   expect(courseSubjectOptions("Teach Python in English").subjectModule).toMatchObject({ id: "programming", track: "general" });
   expect(courseSubjectOptions("Learn English for software engineer interviews").subjectModule).toMatchObject({ id: "english" });
   expect(courseSubjectOptions("Learn antenna arrays").subjectModule).toBeUndefined();
+  expect(courseSubjectOptions("Ask for a return ticket", { subjectMode: "english", language: "fa" })).toMatchObject({
+    language: "fa", subjectModule: { id: "english", track: "general" },
+  });
+  expect(courseSubjectOptions("IELTS writing", { subjectMode: "english" }).subjectModule).toMatchObject({ id: "english", track: "ielts-academic" });
+  expect(courseSubjectOptions("Learn French", { subjectMode: "english" }).subjectModule.targetLanguage).toBeUndefined();
   expect(courseSubjectOptions("Learn arrays", { subjectMode: "general" }).subjectModule).toBeUndefined();
   expect(courseSubjectOptions("Teach memoization", { subjectMode: "programming" }).subjectModule).toMatchObject({ id: "programming", track: "general" });
   expect(courseSubjectOptions("Learn arrays", { subjectMode: "programming" }).subjectModule).toEqual(arraysProfile);

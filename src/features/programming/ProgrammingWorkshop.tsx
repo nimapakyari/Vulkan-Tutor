@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
+import { ActivityNext } from "../practice/ActivityFrame";
 import "../../ui/programming.css";
 
 const directions = {
@@ -86,7 +87,9 @@ export function ProgrammingWorkshop({ activities, language, title, motion = true
     <div className="programming-panels" ref={panels}>
       {labels.steps.map((name, index) => <div key={name} id={uid + "-panel-" + index} role="tabpanel"
         aria-labelledby={uid + "-tab-" + index} hidden={index !== active}>
-        {index === active && activities[index]}
+        {index === active && <ActivityNext.Provider value={index === 0 ? () => { choose(1); tabs.current[1]?.focus(); } : undefined}>
+          {activities[index]}
+        </ActivityNext.Provider>}
       </div>)}
     </div>
   </section>;

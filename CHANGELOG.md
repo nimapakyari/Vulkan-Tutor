@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1
+
+- Choose **English learning**, **Programming** or **General** in Course mode. Teaching language is independent and defaults to English.
+- Vulkan builds the first chapter before a new course opens. Later chapters can still be started as you reach them.
+- Course creation and Settings share a slate dialog palette and field styles. The dashboard artwork keeps its ambient motion without following the pointer.
+- Install Vulkan Tutor on macOS from a disk image. The desktop app bundles Node.js, opens an existing data folder from the File menu, and uses the same provider and voice settings as the browser app.
+- In two-column lessons, completion controls follow the interaction column. The lesson picker makes chapter nesting clearer, and the tutor leaves the toolbar controls available. Chapter endings use the animated dashboard background and dedicated return actions.
+- Explore three offline courses with six English, nine programming, and three general lessons. The programming sample starts with an editable, checkable Canvas.
+- Activities use shared headers, footer actions, and playback and reset icons. A correct answer can advance to the next activity, and the reset beside it reopens the current exercise.
+- Required language exercises guide the learner to the next action. Demonstrations can be passed directly, and skipping a required exercise uses a two-button choice.
+- Answer checks and course transitions play short cues with workspace sound enabled. Reduced motion keeps the same actions available with static feedback.
+- Narration starts off on new installs. The offline demo can use an installed browser voice, and course generation adds spoken alternatives for technical text when narration is enabled.
+
 ## 0.6.0
 
 - Try two offline courses. **English for a Train Journey** uses the focused language workspace over four lessons. **Arrays and operation costs** has 16 lessons, 32 interactive exercises, and a JavaScript challenge with browser-run tests.

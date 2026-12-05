@@ -1,10 +1,13 @@
-import { lazy, Suspense } from "react";
+import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
+import { InteractionActionIcon, InteractionActions } from "./InteractionCard";
+import { workspaceStorage } from "../../app/workspaceStorage";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { Attempt, CoachingRequest, CoachingResult, Lesson } from "../../types";
 import type { ActivityRepairStatus } from "./Sandbox";
-import type { EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
+import { supportsEnglishActivityCompletion, type EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
 import { ActivityLoading } from "./ActivityLoading";
 const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default: Sandbox })));
+export const ActivityNext = createContext<(() => void) | undefined>(undefined);
 
 type FrameProps = {
   lesson: Lesson; index: number; onAttempt: (attempt: Attempt, index: number) => void;
@@ -13,6 +16,9 @@ type FrameProps = {
   onState?: (state: unknown) => void;
   onStateChange?: (state: unknown) => void;
   onComplete?: (outcome: EnglishActivityOutcome) => void;
+  onAdvance?: () => void;
+  onRestart?: () => void;
+  completedCorrectly?: boolean;
   initialState?: unknown;
   initialStateUpdatedAt?: number;
   inlineReview?: boolean;
@@ -23,15 +29,61 @@ type FrameProps = {
 };
 
 export function ActivityFrame({ lesson, index, onAttempt, onSpeak, onRepair, onCoach, onState, onStateChange, onComplete,
-  initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, repairStatus, teachingLanguage = "en" }: FrameProps) {
+  onAdvance, onRestart, completedCorrectly, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion,
+  repairStatus, teachingLanguage = "en" }: FrameProps) {
   const activity = lesson.activities[index];
+  const sequenceNext = useContext(ActivityNext);
+  const advance = onAdvance ?? sequenceNext;
+  const activityId = lesson.id + "/" + (activity?.id ?? index);
+  const solvedKey = "activity-solved/" + activityId;
+  const [solved, setSolved] = useState(() => completedCorrectly ?? Boolean(advance && workspaceStorage.getItem(solvedKey)));
+  const [replays, setReplays] = useState(0);
+  const stage = useRef<HTMLDivElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef(false);
+  const hasNext = Boolean(advance && (solved || !replays && completedCorrectly));
+  useLayoutEffect(() => {
+    if (hasNext && focusNext.current) { focusNext.current = false; next.current?.focus({ preventScroll: true }); }
+  }, [hasNext]);
+  const persian = teachingLanguage === "fa";
+  function markSolved() {
+    if (!advance) return;
+    focusNext.current = true;
+    setSolved(true);
+    if (!inlineReview) workspaceStorage.setItem(solvedKey, "true");
+  }
+  function restart() {
+    workspaceStorage.removeItem(solvedKey);
+    workspaceStorage.removeItem("any-activity/" + activityId);
+    workspaceStorage.removeItem("any-activity/" + activityId + "/updated");
+    setSolved(false);
+    setReplays(count => count + 1);
+    onRestart?.();
+    requestAnimationFrame(() => stage.current?.focus({ preventScroll: true }));
+  }
   if (!activity) return null;
-  return <Suspense fallback={<ActivityLoading label={teachingLanguage === "fa" ? "در حال باز کردن تمرین…" : "Opening activity…"} />}>
-    <Sandbox key={activity.id ?? index} activity={activity} activityId={lesson.id + "/" + (activity.id ?? index)} embedded
-      learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => onAttempt(attempt, index)}
+  return <><div className="activity-answer-stage" data-activity-solved={hasNext || undefined} inert={hasNext} ref={stage} tabIndex={-1}>
+    <Suspense fallback={<ActivityLoading label={persian ? "در حال باز کردن تمرین…" : "Opening activity…"} />}>
+    <Sandbox key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded sequenceSolved={hasNext}
+      learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => {
+        onAttempt(attempt, index);
+        if (!supportsEnglishActivityCompletion(activity) && attempt.correct === true) markSolved();
+      }}
       onSpeak={onSpeak} onCoach={(request, signal) => onCoach(request, index, signal)}
-      onRepair={onRepair} onState={onState} onStateChange={onStateChange} onComplete={onComplete}
-      initialState={initialState} initialStateUpdatedAt={initialStateUpdatedAt}
+      onLocalVerdict={correct => { if (correct) markSolved(); }}
+      onRepair={onRepair} onState={onState} onStateChange={onStateChange} onComplete={outcome => {
+        onComplete?.(outcome);
+        if (outcome === "correct") markSolved();
+      }}
+      initialState={replays ? undefined : initialState} initialStateUpdatedAt={replays ? undefined : initialStateUpdatedAt}
       inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion} repairStatus={repairStatus} teachingLanguage={teachingLanguage} />
-  </Suspense>;
+    </Suspense></div>
+    {hasNext && <InteractionActions className="activity-sequence-footer">
+      <span className="screen-reader-only" role="status">{persian ? "پاسخ درست است" : "Correct answer"}</span>
+      <button className="icon-button" type="button" data-activity-action="reset" aria-label={persian ? "شروع دوباره" : "Start over"}
+        title={persian ? "شروع دوباره" : "Start over"} onClick={restart}><InteractionActionIcon name="reset" /></button>
+      <button type="button" className="primary-button" onClick={advance} ref={next}>{persian ? "تمرین بعد" : "Next activity"}
+        <InteractionActionIcon name="next" /></button>
+    </InteractionActions>}
+  </>;
 }

@@ -1,4 +1,4 @@
-import { detectSubjectModule, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
+import { detectSubjectModule, englishRequest, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { maxChapterLessons, maxCourseLessons } from "../../../shared/course/length.ts";
 import { programmingRequest } from "../../../shared/subjectModules/programming.ts";
@@ -25,7 +25,7 @@ export function courseSubjectOptions(request, options, existingProfile, existing
   const base = { ...incoming, language: resolveTeachingLanguage(request, existingLanguage ?? incoming.language) };
   const subjectMode = base.subjectMode ?? "auto";
   const detected = subjectMode === "programming" ? programmingRequest(request) ?? { id: "programming", version: 1, track: "general" } :
-    subjectMode === "auto" ? detectSubjectModule(request) : undefined;
+    subjectMode === "english" ? englishRequest(request, true) : subjectMode === "auto" ? detectSubjectModule(request) : undefined;
   const matchingProfile = explicit && detected?.id === explicit.id && detected.track === explicit.track &&
     (explicit.id !== "english" || profileStudyLanguage(detected) === profileStudyLanguage(explicit));
   const selected = subjectMode !== "auto" ? detected : matchingProfile ? { ...detected, ...explicit } : detected ?? explicit;

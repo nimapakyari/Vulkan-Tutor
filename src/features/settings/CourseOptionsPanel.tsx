@@ -1,11 +1,11 @@
 import { useId, type ComponentProps } from "react";
-import { ChevronDown, Gauge, Globe2, Hash, Languages, Layers3, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronDown, Gauge, Layers2, Globe2, Hash, Languages, Layers3, ScanLine, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { type CourseOptions } from "../../../shared/contracts/course";
 import { courseSizes, maxCourseLessons } from "../../../shared/course/length";
 
 const lessonCounts = Array.from({ length: maxCourseLessons }, (_, index) => index + 1);
 
-function CourseOption({ icon: Icon, label, className, ...props }: ComponentProps<"select"> & { icon: LucideIcon; label: string }) {
+export function CourseOption({ icon: Icon, label, className, ...props }: ComponentProps<"select"> & { icon: LucideIcon; label: string }) {
   const name = useId();
   return <label className={className}>
     <span id={name}>{label}</span>
@@ -17,11 +17,27 @@ function CourseOption({ icon: Icon, label, className, ...props }: ComponentProps
   </label>;
 }
 
-export function CourseOptionsPanel({ options, onChange, disabled = false, showTeachingLanguage = false }: {
-  options: CourseOptions; onChange: (next: CourseOptions) => void; disabled?: boolean; showTeachingLanguage?: boolean;
+export function CourseOptionsPanel({ options, onChange, disabled = false, showTeachingLanguage = false, detectedMode }: {
+  options: CourseOptions; onChange: (next: CourseOptions) => void; disabled?: boolean; showTeachingLanguage?: boolean; detectedMode?: string;
 }) {
   return <div className="course-options">
     <div className="option-fields course-core-options">
+      <CourseOption label="Course mode" icon={Layers2} disabled={disabled} value={options.subjectMode ?? "auto"}
+        onChange={(event) => onChange({ ...options, subjectMode: event.currentTarget.value as CourseOptions["subjectMode"] })}>
+        <option value="auto">{detectedMode ? "Automatic · " + detectedMode : "Automatic"}</option>
+        <option value="english">English learning</option>
+        <option value="programming">Programming</option>
+        <option value="general">General</option>
+      </CourseOption>
+      {showTeachingLanguage && <CourseOption label="Teaching language" icon={Languages} disabled={disabled}
+        value={options.language ?? ""} onChange={event => {
+          const value = event.currentTarget.value;
+          onChange({ ...options, language: value === "fa" || value === "en" ? value : undefined });
+        }}>
+        <option value="">Automatic · English default</option>
+        <option value="en">English</option>
+        <option value="fa">Persian</option>
+      </CourseOption>}
       <CourseOption label="Course length" className="course-length-field" icon={Layers3} disabled={disabled} value={options.lessonCount === undefined ? options.size ?? "auto" : "custom"}
           onChange={({ currentTarget: { value } }) => {
             if (value === "custom") onChange({ ...options, lessonCount: 8, lessonCountMode: "approximate" });
@@ -57,15 +73,6 @@ export function CourseOptionsPanel({ options, onChange, disabled = false, showTe
           <option value="core">How it works</option>
           <option value="advanced">Technical</option>
         </CourseOption>
-      {showTeachingLanguage && <CourseOption label="Teaching language" icon={Languages} disabled={disabled}
-        value={options.language ?? ""} onChange={event => {
-          const value = event.currentTarget.value;
-          onChange({ ...options, language: value === "fa" || value === "en" ? value : undefined });
-        }}>
-        <option value="">Automatic · English default</option>
-        <option value="en">English</option>
-        <option value="fa">Persian</option>
-      </CourseOption>}
     </div>
     <label className="course-research-option">
       <Globe2 size={19} aria-hidden="true" /><span>Search the web</span>

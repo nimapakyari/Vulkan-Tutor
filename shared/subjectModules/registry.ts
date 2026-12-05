@@ -58,10 +58,10 @@ const examSkill = {
   listening: /\blistening\b|لیسنینگ|شنیداری/iu,
 };
 
-function englishRequest(request: string): z.infer<typeof englishProfileSchema> | undefined {
+export function englishRequest(request: string, forceEnglish = false): z.infer<typeof englishProfileSchema> | undefined {
   const plain = latinDigits(request);
   const selectedLanguage = detectNamedStudyLanguage(plain);
-  if (selectedLanguage && selectedLanguage !== englishStudyLanguage) {
+  if (!forceEnglish && selectedLanguage && selectedLanguage !== englishStudyLanguage) {
     const levels = [...plain.matchAll(/\b([ABC][12])\b/giu)].map(match => match[1].toUpperCase());
     const skills = englishSkills.filter(skill => examSkill[skill].test(plain));
     const [first, second] = levels;
@@ -83,7 +83,7 @@ function englishRequest(request: string): z.infer<typeof englishProfileSchema> |
   const conversationalGoal = /\b(?:hold|start|have)\s+(?:a\s+)?conversation\s+in\s+english\b|\b(?:express myself|speak more naturally)\s+in\s+english\b/iu.test(plain);
   const onlyMedium = useAsMedium.test(plain) && !studyEnglish.test(plain.replace(useAsMedium, "")) && !teachesStructure &&
     !conversationalGoal && !/(?:حرف|صحبت|مکالمه)\s*(?:بزن|کردن|کن)|(?:نوشتن|یاد\s*گرفتن)\s+به\s+زبان\s+انگلیسی/iu.test(plain);
-  if (!isExam && ((!studyEnglish.test(plain) && selectedLanguage !== englishStudyLanguage && !teachesStructure && !conversationalGoal && !/^\s*(?:english|انگلیسی)\s*$/iu.test(plain)) ||
+  if (!forceEnglish && !isExam && ((!studyEnglish.test(plain) && selectedLanguage !== englishStudyLanguage && !teachesStructure && !conversationalGoal && !/^\s*(?:english|انگلیسی)\s*$/iu.test(plain)) ||
     onlyMedium || (nonEnglish.test(plain) && !explicitlyEnglish) || computingGrammar.test(plain))) return;
   const track = isExam && !isGeneralTraining && !generalEnglish.test(plain) && !examTransfer.test(plain) ? "ielts-academic" : "general";
   const skillSelection = englishSkills.filter(skill => examSkill[skill].test(plain));

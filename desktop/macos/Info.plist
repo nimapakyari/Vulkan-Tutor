@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>io.github.nimapakyari.vulkan-tutor</string>
+  <key>CFBundleName</key><string>Vulkan Tutor</string>
+  <key>CFBundleDisplayName</key><string>Vulkan Tutor</string>
+  <key>CFBundleExecutable</key><string>VulkanTutor</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>Vulkan.icns</string>
+  <key>CFBundleShortVersionString</key><string>0</string>
+  <key>CFBundleVersion</key><string>0</string>
+  <key>LSMinimumSystemVersion</key><string>13.5</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Vulkan uses your microphone when you choose to dictate or record an exercise.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>

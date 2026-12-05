@@ -353,3 +353,36 @@ test("keeps the guitar TAB and note controls clear of the tutor launcher", async
     await expect(frame.locator("#guitar-score-result")).toHaveAttribute("data-pitch", "E2");
   }
 });
+
+test("keeps a new course locked until its first chapter is ready and opens the first lesson directly", async ({ page }) => {
+  const id = "opening-chapter-ready";
+  const chapter = { id: id + ":1", title: "Light", objective: "Follow a ray.", count: 2 };
+  const lessons = [
+    { id: "first", title: "Trace a ray", chapter: { ...chapter, position: 1 } },
+    { id: "second", title: "Compare two rays", chapter: { ...chapter, position: 2 } },
+  ].map(lesson => ({ ...lesson, courseId: id, question: "Study light.", body: "Follow the rays.", activities: [], questions: [] }));
+  let ready = false;
+  const course = () => ({ id, title: "Light and lenses", latestLessonId: ready ? "second" : "first",
+    resumeLessonId: "first", lessonCount: ready ? 2 : 1, buildOpeningTotal: 2, buildId: id,
+    buildState: ready ? "waiting" : "building", buildSettled: ready ? 2 : 1, buildChapterMode: 1, goal: "", updated: 1 });
+  const outline = { title: "Light and lenses", goal: "Trace light.", chapters: [
+    { title: "Light", objective: chapter.objective, lessonCount: 2 },
+    { title: "Lenses", objective: "Focus a ray.", lessonCount: 1 },
+  ], lessons: [...lessons, { title: "Focus a ray" }] };
+  const snapshot = () => ({ course: course(), lesson: lessons[0], lessons: ready ? [...lessons].reverse() : [lessons[0]],
+    build: { id, outline, state: course().buildState, practiceReady: course().buildSettled },
+    memory: { notes: [], skills: [], profile: [] } });
+  await page.route("**/api/bootstrap?*", route => route.fulfill({
+    json: { view: new URL(route.request().url()).searchParams.has("course") ? snapshot() : null, courses: [course()], voice: false },
+  }));
+  await page.route("**/api/course/" + id + "*", route => route.fulfill({ json: snapshot() }));
+  await page.route(/\/api\/course-builds(?:\?.*)?$/, route => route.fulfill({ json: { courses: [course()], build: snapshot().build } }));
+  await page.goto("/?course=" + id);
+  await expect(page.locator('[data-course-id="' + id + '"] .library-course')).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Build chapter", exact: true })).toHaveCount(0);
+  ready = true;
+  await page.goto("/");
+  await page.locator('[data-course-id="' + id + '"] .library-course').click();
+  await expect(page.getByRole("heading", { name: "Trace a ray" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Chapter overview" })).toHaveCount(0);
+});

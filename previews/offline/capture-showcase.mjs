@@ -49,17 +49,27 @@ async function captureApp(base) {
     await page.goto(base);
     await page.locator('[data-course-id="demo-programming"] .library-course').waitFor();
     await page.locator('[data-course-id="demo-english"] .library-course').waitFor();
+    await page.locator('[data-course-id="demo-general"] .library-course').waitFor();
     await page.locator(".dashboard-field canvas").waitFor();
     await page.evaluate(() => document.fonts.ready);
     await shot("dashboard");
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1220, height: 1080 });
-    await page.goto(base + "/?course=demo-programming&lesson=demo-programming-2");
-    const code = page.locator('[data-task-kind="javascript"]');
-    await code.locator(".cm-content").fill("function readAt(values, index) {\n  return values[index];\n}");
-    await code.getByRole("button", { name: "Run test cases" }).click();
-    await code.getByText("3 of 3 cases passed").waitFor();
+    await page.goto(base + "/?course=demo-programming");
+    const canvas = page.frameLocator('iframe[title="Build the receipt pipeline"]');
+    await canvas.getByRole("button", { name: "Service", exact: true }).click();
+    await canvas.getByRole("button", { name: "Change shape" }).click();
+    await canvas.getByRole("button", { name: "Queue", exact: true }).click();
+    await canvas.locator("#canvas-node-2 bdi").dblclick();
+    const name = canvas.getByRole("textbox", { name: "Piece label" });
+    await name.fill("Receipt queue");
+    await name.press("Enter");
+    for (const [piece, edge] of [["Booking API", "right"], ["Receipt queue", "left"], ["Receipt queue", "right"], ["Worker", "left"]]) {
+      await canvas.getByRole("button", { name: "Connect " + piece + " · " + edge + " edge", exact: true }).press("Enter");
+    }
+    await canvas.getByRole("button", { name: "Check answer", exact: true }).click();
+    await canvas.getByText("The API can hand the receipt off to the worker.").waitFor();
     await page.evaluate(() => document.activeElement?.blur());
     await shot("lesson");
 

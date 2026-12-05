@@ -115,6 +115,40 @@ function mountGap({ rounds, exampleLang }) {
   const listen = get("gap-listen");
   const transcriptToggle = get("gap-transcript-toggle");
   const transcript = get("gap-transcript");
+  let flight;
+  function sizeAnswer() {
+    const choices = rounds[index].choices;
+    const characters = choices?.length ? Math.max(...choices.map(choice => [...choice].length)) : [...field.value].length;
+    field.style.setProperty("--gap-width", Math.max(7, Math.min(22, characters + 1)) + "ch");
+  }
+  function chooseWord(button, choice, event) {
+    flight?.cancel();
+    const moving = event.detail > 0 && !window.any.motion.matches;
+    const origin = moving && button.getBoundingClientRect();
+    field.value = choice;
+    field.dispatchEvent(new Event("input"));
+    field.focus({ preventScroll: true });
+    if (!origin?.width) return;
+    const target = field.getBoundingClientRect();
+    const tile = document.createElement("span");
+    tile.className = "gap-flying-word";
+    tile.textContent = choice;
+    tile.dir = "auto";
+    tile.setAttribute("aria-hidden", "true");
+    tile.style.left = (target.x + target.width / 2) + "px";
+    tile.style.top = (target.y + target.height / 2) + "px";
+    document.body.append(tile);
+    field.setAttribute("data-gap-flying", "");
+    const dx = origin.x + origin.width / 2 - target.x - target.width / 2;
+    const dy = origin.y + origin.height / 2 - target.y - target.height / 2;
+    flight = tile.animate([
+      { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px)` },
+      { transform: "translate(-50%, -50%)", opacity: .95 },
+    ], { duration: 180, easing: getComputedStyle(field).getPropertyValue("--ease-out").trim() || "ease-out" });
+    const current = flight;
+    const cleanup = () => { tile.remove(); if (flight === current) field.removeAttribute("data-gap-flying"); };
+    void current.finished.then(cleanup, cleanup);
+  }
   const saved = window.any.initialState;
   const entries = rounds.map((_, slot) => ({
     answer: typeof saved?.entries?.[slot]?.answer === "string" ? saved.entries[slot].answer.slice(0, 100) : "",
@@ -148,6 +182,7 @@ function mountGap({ rounds, exampleLang }) {
     get("gap-progress").textContent = (index + 1) + " / " + rounds.length;
     get("gap-progress").hidden = rounds.length === 1;
     field.value = entries[index].answer;
+    sizeAnswer();
     listen.hidden = !round.audio;
     transcriptToggle.hidden = !round.audio;
     transcriptToggle.setAttribute("aria-expanded", "false");
@@ -159,7 +194,7 @@ function mountGap({ rounds, exampleLang }) {
       button.type = "button";
       button.dir = "auto";
       button.textContent = choice;
-      button.onclick = () => { field.value = choice; field.dispatchEvent(new Event("input")); field.focus(); };
+      button.onclick = event => chooseWord(button, choice, event);
       return button;
     }));
   }
@@ -189,6 +224,7 @@ function mountGap({ rounds, exampleLang }) {
     check();
   });
   field.addEventListener("input", () => {
+    sizeAnswer();
     entries[index].answer = field.value;
     entries[index].checked = false;
     feedback();
@@ -264,9 +300,13 @@ const drillStyle = `
   .recipe .gap-top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2) }
   .recipe .gap-top:not(:has(#gap-progress:not([hidden]),button:not([hidden]))) { display:none }
   .recipe .gap-line { font-size:clamp(1.02rem,2cqw,1.22rem); line-height:1.95; overflow-wrap:anywhere }
-  .recipe #gap-answer { display:inline-block; inline-size:min(100%,13rem); min-block-size:var(--control-size); padding:.3rem .6rem; color:var(--ink);
-    background:var(--answer-surface); border:1px solid var(--soft-line); border-block-end:2px solid var(--accent-line); border-radius:var(--radius-control);
-    font:inherit; line-height:1.2; margin:.1rem 0 }
+  .recipe #gap-answer { display:inline-block; inline-size:min(100%,var(--gap-width,7ch)); min-block-size:1.7em; padding:.06em .08em; color:var(--ink);
+    background:transparent; border:0; border-block-end:2px solid var(--focus); border-radius:0;
+    font:inherit; line-height:1.2; margin:0; vertical-align:baseline; text-align:center }
+  .recipe #gap-answer:focus-visible { outline:0; border-block-end-color:var(--primary); box-shadow:0 2px 0 var(--primary); }
+  .recipe #gap-answer[data-gap-flying] { color:transparent; }
+  .gap-flying-word { position:fixed; z-index:12; pointer-events:none; white-space:nowrap; color:var(--ink);
+    background:var(--paper); font-family:var(--font-ui); font-size:clamp(1.02rem,2cqw,1.22rem); line-height:1.2; }
   .recipe #gap-answer[aria-invalid=true] { border-color:var(--notice-line) }
   .recipe #gap-answer[aria-invalid=false] { border-color:var(--success-line) }
   .recipe #gap-bank { display:flex; flex-wrap:wrap; gap:var(--space-2) }

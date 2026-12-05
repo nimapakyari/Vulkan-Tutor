@@ -1232,15 +1232,20 @@ test("expands the tutor into the toolbar space while keeping the lesson picker o
   await launcher.click();
   await expect.poll(async () => (await track())[0].left).toBeLessThan(closed[0].left - 10);
   const expanded = await track();
-  expect(Math.abs(expanded[0].left - expanded[1].left)).toBeLessThan(1);
-  expect(Math.abs(expanded[0].right - expanded[1].right)).toBeLessThan(1);
+  expect(expanded[1].left).toBeLessThan(closed[1].left);
   await expect(launcher).toBeHidden();
   const headerBox = (await header.boundingBox())!;
   await expect(panel).toBeVisible();
   expect((await panel.boundingBox())!.width).toBeGreaterThan(450);
   await expect.poll(async () => (await panel.boundingBox())!.y).toBeLessThan(headerBox.y + headerBox.height);
-  await expect(page.locator(".workspace-lesson-actions")).toHaveCSS("opacity", "0");
-  await expect(header.getByRole("button", { name: "Saved" })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Saved" })).toBeVisible();
+  await expect(header.getByRole("button", { name: /Mute/ })).toBeVisible();
+  await expect.poll(async () => {
+    const [saved, tutor] = await Promise.all([header.getByRole("button", { name: "Saved" }).boundingBox(), panel.boundingBox()]);
+    return Boolean(saved && tutor && saved.x + saved.width < tutor.x);
+  }).toBe(true);
+  await expect(panel.locator(".dialog-header .tutor-lesson-context")).toContainText("Lesson 1");
+  await expect(panel.locator(".dialog-body")).toHaveCSS("scrollbar-gutter", "auto");
   await expect(panel.locator(".ai-loader, img, canvas")).toHaveCount(0);
   await page.locator(".lesson-flow h1").click();
   await expect(panel).toBeVisible();

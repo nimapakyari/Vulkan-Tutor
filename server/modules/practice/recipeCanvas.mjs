@@ -1125,7 +1125,7 @@ export function canvasScene(recipe) {
       ${editable ? actionButton("canvas-reset", labels.reset, "reset", { iconOnly: true }) : ""}</div>
       ${explicitLinks ? `<div id="canvas-link-editor" class="scene-actions" hidden><select id="canvas-link-choice" aria-label="${html(labels.chooseLink)}"></select>
         ${iconButton("delete-link", labels.deleteLink, svgIcon('<path d="M3 6h18m-15 0 1 14h10l1-14M9 6V3h6v3m-5 4v6m4-6v6"/>'))}
-        ${actionButton("canvas-undo-link", labels.undoLink, "reset", { iconOnly: true })}</div>` : ""}</div>` : "";
+        ${actionButton("canvas-undo-link", labels.undoLink, "undo", { iconOnly: true })}</div>` : ""}</div>` : "";
   return {
     figure: `<figcaption id="canvas-task">${html(task)}${hint && !fieldPlot ?
       `<span id="canvas-hint" aria-live="polite">${html(hint)}</span>` : ""}</figcaption>

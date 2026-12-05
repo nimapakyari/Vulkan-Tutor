@@ -534,7 +534,7 @@ export function computingWorkbench(recipe) {
     const choose = route => route.slice(1).map((vertex, i) => click("workbench-node-" + vertex, [position(i + 2)]));
     const undo = route => route.slice(1).map((_, i) => click("workbench-undo", [position(route.length - i - 1)]));
     return { figure: figure(graphFigure(model, exercise, labels)), controls: exercise ?
-      `<div class="scene-actions">${check(labels)}${actionButton("workbench-undo", labels.undo, "reset", { iconOnly: true })}</div>` : move,
+      `<div class="scene-actions">${check(labels)}${actionButton("workbench-undo", labels.undo, "undo", { iconOnly: true })}</div>` : move,
       ...shared, steps: exercise ? [...choose(model.wrongPath), click("workbench-check", [status("incorrect")]), ...undo(model.wrongPath),
         ...choose(path), click("workbench-check", [status("correct")])] :
         [click("workbench-next", [position(2)]), click("workbench-previous", [position(1)])],

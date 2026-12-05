@@ -6,7 +6,7 @@ import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage
 import { courseChapters } from "../../../shared/practice/courseChapters";
 import { detectSubjectModule } from "../../../shared/subjectModules/registry";
 import { Dialog } from "../../ui/Dialog";
-import { CourseOptionsPanel } from "../settings/CourseOptionsPanel";
+import { CourseOption, CourseOptionsPanel } from "../settings/CourseOptionsPanel";
 import { BidiText } from "../study/BidiText";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
@@ -34,8 +34,10 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const showPlan = Boolean(outline && !editingSetup);
   const planHeading = useRef<HTMLHeadingElement>(null);
   const goalField = useRef<HTMLTextAreaElement>(null);
-  const suggestedProgramming = detectSubjectModule(goal)?.id === "programming";
-  const showCourseMode = Boolean(goal.trim() || (options.subjectMode && options.subjectMode !== "auto"));
+  const suggestedProfile = detectSubjectModule(goal);
+  const detectedMode = suggestedProfile?.id === "programming" ? "Programming" : suggestedProfile?.id === "english"
+    ? suggestedProfile.targetLanguage && suggestedProfile.targetLanguage !== "en" ? "Language learning" : "English learning" : undefined;
+  const englishPlan = outline?.subjectModule?.id === "english" ? outline.subjectModule : undefined;
   const count = outline?.lessons.length ?? 0;
   const chapters = outline ? courseChapters(outline) : [];
   const selectedCount = count - excluded.length;
@@ -102,6 +104,10 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
         <p dir="auto"><BidiText text={outline.goal} /></p>
         <div className="course-plan-meta">
           {outline.subjectModule?.id === "programming" && <span><Code2 size={15} aria-hidden="true" /> Programming</span>}
+          {englishPlan && <span><Languages size={15} aria-hidden="true" />
+            {englishPlan.targetLanguage && englishPlan.targetLanguage !== "en" ? "Language learning" :
+              englishPlan.track === "ielts-academic" ? "IELTS Academic" : englishPlan.examVariant ? "IELTS General Training" : "English learning"}
+          </span>}
           {!outline.subjectModule && options.subjectMode === "general" && <span>General course</span>}
           <span><Languages size={15} aria-hidden="true" />
             {(outline.language ?? resolveTeachingLanguage(goal, options.language)) === "fa" ? "Taught in Persian" : "Taught in English"}
@@ -208,23 +214,12 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
             placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => setGoal(event.target.value)} />
         </label>
       </div>
-      {parents.length > 0 && <label className="course-branch-picker">
-        <span><GitBranch size={16} aria-hidden="true" /> Continue from</span>
-        <select value={parentCourseId ?? ""} disabled={Boolean(pending)} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
-          <option value="">Start a separate course</option>
-          {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
-        </select>
-      </label>}
-      {showCourseMode && <label className="course-branch-picker">
-        <span><Code2 size={16} aria-hidden="true" /> Course mode</span>
-        <select value={options.subjectMode ?? "auto"} disabled={Boolean(pending)}
-          onChange={event => setOptions(previous => ({ ...previous, subjectMode: event.target.value as CourseOptions["subjectMode"] }))}>
-          <option value="auto">{suggestedProgramming ? "Automatic · Programming" : "Automatic"}</option>
-          <option value="programming">Programming</option>
-          <option value="general">General</option>
-        </select>
-      </label>}
-      <CourseOptionsPanel showTeachingLanguage options={options} onChange={setOptions} disabled={Boolean(pending)} />
+      {parents.length > 0 && <CourseOption label="Continue from" icon={GitBranch} className="course-branch-picker"
+        value={parentCourseId ?? ""} disabled={Boolean(pending)} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
+        <option value="">Start a separate course</option>
+        {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
+      </CourseOption>}
+      <CourseOptionsPanel showTeachingLanguage detectedMode={detectedMode} options={options} onChange={setOptions} disabled={Boolean(pending)} />
       {pending === "plan" && <p className="screen-reader-only" role="status">Planning your course…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </form>)}

@@ -12,10 +12,12 @@ import { readingPractice } from "../../../shared/practice/fallback";
 import { practiceDocument } from "../../../shared/practice/frame";
 import { loadActivityLibraries } from "./loadActivityLibraries";
 import { ActivityLoading } from "./ActivityLoading";
+import { InteractionActionIcon, InteractionActions } from "./InteractionCard";
 import "./activityMotion.css";
 import palette from "../../theme.css?raw";
 import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
 import { OutputMuted } from "../../ui/WorkspaceSound";
+import { NarrationPlayer } from "../study/Narration";
 
 const maxStateLength = 16_000;
 
@@ -29,8 +31,8 @@ function parseState(key: string) {
 export type ActivityRepairStatus = { pending: boolean; error?: string };
 
 export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
-  onComplete, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
-  motion = true, teachingLanguage = "en", fillViewport = false }: {
+  onComplete, onLocalVerdict, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
+  sequenceSolved = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onRepair?: (error: string) => void;
@@ -38,6 +40,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   onState?: (state: unknown) => void;
   onStateChange?: (state: unknown) => void;
   onComplete?: (outcome: EnglishActivityOutcome) => void;
+  onLocalVerdict?: (correct: boolean) => void;
   initialState?: unknown;
   initialStateUpdatedAt?: number;
   inlineReview?: boolean;
@@ -45,17 +48,24 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   timedLanguagePractice?: boolean;
   motion?: boolean;
   fillViewport?: boolean;
+  sequenceSolved?: boolean;
   teachingLanguage?: TeachingLanguage;
 }) {
   const persian = teachingLanguage === "fa";
   const ref = useRef<HTMLIFrameElement>(null);
   const [restoredState] = useState(() => ({ value: initialState, updatedAt: initialStateUpdatedAt ?? 0 }));
   const muted = useContext(OutputMuted);
+  const speechEnabled = useContext(NarrationPlayer)?.narrationEnabled ?? true;
   const mutedRef = useRef(muted);
-  const soundPort = useRef<MessagePort | null>(null);
+  const framePort = useRef<MessagePort | null>(null);
+  const solvedRef = useRef(sequenceSolved);
+  useLayoutEffect(() => {
+    solvedRef.current = sequenceSolved;
+    framePort.current?.postMessage({ kind: "sequence", solved: sequenceSolved });
+  }, [sequenceSolved]);
   useLayoutEffect(() => {
     mutedRef.current = muted;
-    soundPort.current?.postMessage({ kind: "audio", muted });
+    framePort.current?.postMessage({ kind: "audio", muted });
   }, [muted]);
   const [error, setError] = useState("");
   const [checkNotice, setCheckNotice] = useState("");
@@ -69,7 +79,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const nativeScene = Boolean(activity.scene);
   const media = activity.recipe?.kind === "media" ? getLessonMedia(activity.mediaAsset) : undefined;
   const builtInScene = !fallback && (activity.recipe?.version === 1 || nativeScene);
-  const trustedLanguagePractice = !fallback && inlineReview && supportsEnglishActivityCompletion(activity);
+  const tracksCompletion = !fallback && supportsEnglishActivityCompletion(activity);
   const hostExampleCount = inlineReview && activity.recipe?.kind === "language-lab" && (activity.recipe.bookmarks?.length ?? 0) > 1;
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
@@ -81,13 +91,14 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const localTime = Number(workspaceStorage.getItem(storageKey + "/updated")) || 0;
     const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
-      palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, motion,
+      palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
+      trackCompletion: tracksCompletion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
     return { html, token, initial };
   }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets,
-    embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, motion, restoredState]);
+    embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, speechEnabled, motion, restoredState, tracksCompletion]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
@@ -100,9 +111,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     );
     return () => { current = false; };
   }, [libraryKey, retry]);
-  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete });
-  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete }; },
-    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete]);
+  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict });
+  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict }; },
+    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict]);
 
   useLayoutEffect(() => {
     const activityFrame = ref.current;
@@ -219,15 +230,17 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           lastAnswer = now;
           answerBurst = 0;
         }
-        if (answerBurst >= (trustedLanguagePractice ? 16 : 1)) return;
+        if (answerBurst >= (tracksCompletion ? 16 : 1)) return;
         const attempt = answerMessageSchema.safeParse(message.data);
         if (attempt.success) {
           answerBurst += 1;
           handlers.current.onAnswer(attempt.data);
         }
+      } else if (message.kind === "local-verdict" && builtInScene && !tracksCompletion && typeof message.data === "boolean") {
+        handlers.current.onLocalVerdict?.(message.data);
       } else if (message.kind === "complete") {
         const outcome = englishActivityOutcome.safeParse(message.data?.outcome);
-        if (outcome.success && trustedLanguagePractice) {
+        if (outcome.success && tracksCompletion) {
           handlers.current.onComplete?.(outcome.data);
         }
       } else if (message.kind === "coach") {
@@ -273,8 +286,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           event.origin !== "null" || event.data?.app !== "any-practice" || event.data.token !== token) return;
       port = event.ports[0];
       port.onmessage = receive;
-      soundPort.current = port;
+      framePort.current = port;
       port.postMessage({ kind: "audio", muted: mutedRef.current });
+      port.postMessage({ kind: "sequence", solved: solvedRef.current });
       updateMinimum();
       requestHeight();
     }
@@ -294,10 +308,10 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       reviewRequest?.abort();
       mediaRequest?.abort();
       port?.close();
-      if (soundPort.current === port) soundPort.current = null;
+      if (framePort.current === port) framePort.current = null;
       port = undefined;
     };
-  }, [embedded, fillViewport, html, media, nativeScene, storageKey, token]);
+  }, [embedded, fillViewport, html, media, nativeScene, storageKey, token, builtInScene, tracksCompletion]);
 
   function retryTools() {
     setAssets(null);
@@ -307,22 +321,23 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
 
   function repairButton(reason: string) {
     if (!onRepair) return null;
-    return <button className="secondary-button" type="button" aria-disabled={repairStatus?.pending}
-      onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}>{persian ? "ساخت دوبارهٔ تمرین" : "Rebuild activity"}</button>;
+    return <button className="secondary-button" type="button" data-activity-action="retry" aria-disabled={repairStatus?.pending}
+      onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}><InteractionActionIcon name="retry" />{persian ? "ساخت دوبارهٔ تمرین" : "Rebuild activity"}</button>;
   }
+
+  const retryButton = <button className="secondary-button" type="button" data-activity-action="retry" onClick={retryTools}>
+    <InteractionActionIcon name="retry" />{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>;
 
   if (activeAssets?.error && !fallback) return <div className="artifact-error" role="alert">
     <span>{activeAssets.error}</span>
-    <button className="secondary-button" type="button" onClick={retryTools}>{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>
+    <InteractionActions>{retryButton}</InteractionActions>
   </div>;
 
   return <>
     {repairStatus?.pending && <ActivityLoading label={persian ? "در حال ساخت دوبارهٔ تمرین…" : "Rebuilding this activity…"} compact />}
     {fallback && !repairStatus?.pending && <div className="artifact-error" role="status">
       <span>{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
-      {activeAssets?.error
-        ? <button className="secondary-button" type="button" onClick={retryTools}>{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>
-        : repairButton(error)}
+      {(activeAssets?.error || onRepair) && <InteractionActions>{activeAssets?.error ? retryButton : repairButton(error)}</InteractionActions>}
     </div>}
     <div className="activity-view">
       {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :

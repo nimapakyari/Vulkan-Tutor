@@ -11,7 +11,7 @@ import { transcribeRecording, useVoiceCapture } from "./useVoiceCapture";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
-import { OutputMuted } from "../../ui/WorkspaceSound";
+import { AnswerFeedback, OutputMuted } from "../../ui/WorkspaceSound";
 import { InteractionActions, InteractionCard, InteractionHeader } from "../practice/InteractionCard";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -81,6 +81,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   onSelect: (option: string) => void; onCheck: () => void;
 }) {
   const verdict = useRef<HTMLDivElement>(null);
+  const answerFeedback = useContext(AnswerFeedback);
   const focusVerdict = useRef(false);
   const selected = choice.options.includes(work.draft) ? work.draft : "";
   const checked = Boolean(selected && work.checked);
@@ -95,6 +96,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   return <form className="lesson-choice-task" onSubmit={event => {
     event.preventDefault();
     if (!selected || correct) return;
+    answerFeedback(isAnswer, (event.nativeEvent as SubmitEvent).submitter as HTMLElement | undefined);
     focusVerdict.current = isAnswer && event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
     onCheck();
   }}>
@@ -104,7 +106,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
         <span dir="auto">{option}</span>
       </label>)}
     </fieldset>
-    {!correct && <button type="submit" className="task-primary" disabled={!selected}>Check answer</button>}
+    {!correct && <InteractionActions><button type="submit" className="task-primary" disabled={!selected}>Check answer</button></InteractionActions>}
     <div ref={verdict} id={feedbackId} className="task-verdict" data-correct={correct} role="status" tabIndex={-1}>
       {checked && (correct ? <><Check size={17} aria-hidden="true" /><div>
         <strong>Correct</strong><span className="lesson-choice-reason" dir="auto">{choice.reason}</span>
@@ -118,6 +120,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa"; studyLanguage?: string;
 }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
+  const answerFeedback = useContext(AnswerFeedback);
   const promptId = useId();
   const feedbackId = useId();
   const sourceId = useId();
@@ -183,7 +186,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
   }
-  async function run(mode: "code" | "cases") {
+  async function run(mode: "code" | "cases", trigger?: HTMLElement) {
     if (!runtime || !canRun || execution.current) return;
     const controller = new AbortController();
     execution.current = controller;
@@ -200,7 +203,10 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
           const passed = result.status === "ok" && actual === expected;
           results.push({ name, expected, actual: executionMessage(result).slice(0, 220) || actual, passed });
         }
-        if (!controller.signal.aborted) setCaseResults(results);
+        if (!controller.signal.aborted) {
+          setCaseResults(results);
+          if (results.length) answerFeedback(results.every(({ passed }) => passed), trigger);
+        }
       } else {
         const result = await runLessonCode(runtime, work.draft, controller.signal);
         if (!controller.signal.aborted) {
@@ -232,7 +238,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     <button type="button" className={task.cases ? undefined : "code-run-primary"} disabled={!runnable} onClick={() => void run("code")}>
       <Play size={14} aria-hidden="true" /> {running === "code" ? t("Running…", "در حال اجرا…") : t("Run code", "اجرای کد")}
     </button>
-    {task.cases && <button type="button" className="code-run-primary" disabled={!runnable} onClick={() => void run("cases")}>
+    {task.cases && <button type="button" className="code-run-primary" disabled={!runnable} onClick={event => void run("cases", event.currentTarget)}>
       <FlaskConical size={14} aria-hidden="true" /> {running === "cases" ? t("Testing…", "در حال آزمون…") : t("Run test cases", "اجرای آزمون‌ها")}
     </button>}
     {running && <button type="button" onClick={() => execution.current?.abort()}><Square size={13} aria-hidden="true" /> {t("Stop", "توقف")}</button>}
@@ -256,6 +262,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
       event.preventDefault();
       if (!work.draft.trim() || correct) return;
       const { currentTarget } = event;
+      if (enteredNumber !== undefined) answerFeedback(enteredNumber === task.answer, (event.nativeEvent as SubmitEvent).submitter as HTMLElement | undefined);
       if (enteredNumber === task.answer && currentTarget.contains(currentTarget.ownerDocument.activeElement)) {
         numberInput.current?.focus({ preventScroll: true });
       }
@@ -265,8 +272,8 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
         <input ref={numberInput} aria-label="Your answer" aria-describedby={`${promptId} ${feedbackId}`} aria-invalid={Boolean(work.checked && !correct)}
           inputMode="decimal" autoComplete="off" dir="ltr" value={work.draft} readOnly={correct} maxLength={40}
           onChange={event => changeDraft(event.target.value)} />
-        {!correct && <button type="submit" className="task-primary" disabled={!work.draft.trim()}>Check answer</button>}
       </div>
+      {!correct && <InteractionActions><button type="submit" className="task-primary" disabled={!work.draft.trim()}>Check answer</button></InteractionActions>}
       <div id={feedbackId} className="task-verdict" data-correct={correct} role="status">
         {work.checked && (correct ? <><Check size={17} aria-hidden="true" /> Correct</> :
           <><CircleAlert size={16} aria-hidden="true" /> {enteredNumber === undefined ? "Enter a number." : "Check your calculation and try again."}</>)}

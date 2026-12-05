@@ -9,6 +9,12 @@ export function supportsEnglishActivityCompletion(activity: {
     activity.html.includes(englishProgressAttribute);
 }
 
+export function requiresEnglishActivityCompletion(activity: Parameters<typeof supportsEnglishActivityCompletion>[0] & {
+  recipe?: { version: number; kind?: string } | null;
+}) {
+  return supportsEnglishActivityCompletion(activity) && !["dialogue", "focus", "word"].includes(activity.recipe?.kind ?? "");
+}
+
 const identifier = z.string().min(1).max(200);
 export const englishActivityStatus = z.enum(["in-progress", "complete", "skipped"]);
 export const englishActivityOutcome = z.enum(["correct", "incorrect", "reviewed", "finished"]);

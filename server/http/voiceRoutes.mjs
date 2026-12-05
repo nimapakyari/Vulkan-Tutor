@@ -73,15 +73,17 @@ async function remoteTranscript(config, audio, type, language, signal) {
   return text.trim().slice(0, 20_000);
 }
 
+export async function readVoiceSettings(directory) {
+  try { return voiceSettingsSchema.parse(JSON.parse(await readFile(join(directory, "voice-settings.json"), "utf8"))); }
+  catch (error) {
+    if (error.code === "ENOENT") return defaultVoiceSettings;
+    throw new InputError("Voice settings could not be read. Save the settings again to recover.");
+  }
+}
+
 export function createVoiceRoutes(directory) {
   const path = join(directory, "voice-settings.json");
-  async function settings() {
-    try { return voiceSettingsSchema.parse(JSON.parse(await readFile(path, "utf8"))); }
-    catch (error) {
-      if (error.code === "ENOENT") return defaultVoiceSettings;
-      throw new InputError("Voice settings could not be read. Save the settings again to recover.");
-    }
-  }
+  const settings = () => readVoiceSettings(directory);
 
   return async ({ request, response, url, shutdownSignal }) => {
     const { method } = request;

@@ -16,6 +16,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const focused = document.documentElement.hasAttribute("data-language-practice");
   const bank = tiles.map((_, index) => get("compose-tile-" + index));
   const picked = tiles.map((_, index) => get("compose-picked-" + index));
+  const tileMotion = new WeakMap();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const canAnimate = event => event.detail > 0 && !motion.matches && document.documentElement.dataset.practiceMotion !== "reduced";
   const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "cubic-bezier(.23,1,.32,1)";
@@ -78,8 +79,16 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       const x = from.left + (from.width - to.width) / 2 - to.left;
       const y = from.top + (from.height - to.height) / 2 - to.top;
       destination.getAnimations().forEach(animation => animation.cancel());
-      destination.animate([{ transform: `translate(${x}px, ${y}px)`, opacity: .68 },
+      destination.setAttribute("data-compose-moving", "");
+      const animation = destination.animate([{ transform: `translate(${x}px, ${y}px)`, opacity: .68 },
         { transform: "none", opacity: 1 }], { duration: 180, easing });
+      tileMotion.set(destination, animation);
+      const unlock = () => {
+        if (tileMotion.get(destination) !== animation) return;
+        tileMotion.delete(destination);
+        destination.removeAttribute("data-compose-moving");
+      };
+      void animation.finished.then(unlock, unlock);
     }
     if (result.dataset.composeState) show(null, "");
     sent = false;
@@ -171,10 +180,9 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
         ${tiles.map((tile, index) => `<button type="button" class="compose-placed" id="compose-picked-${index}" title="${labels.remove}" lang="${exampleLang}" hidden>${html(tile)}<span aria-hidden="true">×</span></button>`).join("")}
         <span id="compose-gap" role="img" aria-label="${labels.insert}" hidden>+</span>
         <span id="compose-end" aria-hidden="true" hidden>${end}</span>
-      </div></div>`,
-    controls: `<div class="compose-bank" role="group" aria-label="${labels.bank}" dir="${direction}">
-        ${tiles.map((tile, index) => `<button type="button" id="compose-tile-${index}" aria-pressed="false" lang="${exampleLang}">${html(tile)}</button>`).join("")}</div>
-      <div class="compose-actions"><button type="button" id="compose-send" data-any-primary>${labels.send}</button>
+      </div><div class="compose-bank" role="group" aria-label="${labels.bank}" dir="${direction}">
+        ${tiles.map((tile, index) => `<button type="button" id="compose-tile-${index}" aria-pressed="false" lang="${exampleLang}">${html(tile)}</button>`).join("")}</div></div>`,
+    controls: `<div class="compose-actions" data-any-action-row><button type="button" id="compose-send" data-any-primary>${labels.send}</button>
         <button type="button" id="compose-hint">${labels.hint}</button>
         <button type="button" id="compose-model" hidden>${labels.model}</button></div>`,
     result: `<span id="compose-reply" ${targetLanguage} hidden></span>
@@ -229,6 +237,7 @@ const composeStyle = `
   .compose-draft .compose-placed[data-adjust] span { color:inherit; }
   .recipe[data-scene-kind=compose] > [data-any-controls] { display:grid; gap:.45rem; margin-block-start:.55rem; }
   .compose-bank,.compose-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-inline-size:0; }
+  .compose-card [data-compose-moving] { pointer-events:none; }
   .compose-bank button { min-block-size:44px; padding:.23rem .6rem; font-size:.88rem; font-weight:650; }
   .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:var(--activity-line); background:transparent; color:var(--muted); }
   .compose-actions button { min-block-size:44px; padding:.2rem .58rem; font-size:.87rem; }

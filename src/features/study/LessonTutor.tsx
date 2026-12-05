@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Bookmark, Mic, Square, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import { Dialog } from "../../ui/Dialog";
@@ -21,9 +21,10 @@ type Props = {
   onSend: () => void;
   onRemoveSavedMaterial: () => void;
   onNext?: () => void;
+  mobileActions?: ReactNode;
 };
 
-export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, teachingLanguage = "en", onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext }: Props) {
+export function LessonTutor({ lesson, lessonNumber, open, loading, conversation, teachingLanguage = "en", onClose, onAfterClose, onChange, onSend, onRemoveSavedMaterial, onNext, mobileActions }: Props) {
   const { draft, pending, preview, error, savedMaterial } = conversation;
   const t = (en: string, fa: string) => teachingLanguage === "fa" ? fa : en;
   const dictation = useVoiceSettings().data?.transcription.provider === "http";
@@ -72,6 +73,8 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
     });
   }
   return <Dialog desktopPanel lang={teachingLanguage} title={t("Ask Vulcan", "از ولکان بپرس")}
+    headerDetail={<p className="tutor-lesson-context" dir="auto">{t(`Lesson ${lessonNumber}`, `درس ${lessonNumber.toLocaleString("fa")}`)} · {lesson.title}</p>}
+    headerActions={mobileActions && <div className="tutor-mobile-actions">{mobileActions}</div>}
     className="tutor-panel" open={open} onClose={onClose} onAfterClose={onAfterClose} footer={<>
     {error && <p className="composer-error" role="alert">{error}</p>}
     {savedMaterial && <div className="tutor-saved-context">
@@ -115,7 +118,6 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       <span className="tutor-aura-edge" />
       <span className="tutor-aura-halo" />
     </span>
-    <p className="tutor-lesson-context" dir="auto">{t(`Lesson ${lessonNumber}`, `درس ${lessonNumber.toLocaleString("fa")}`)} · {lesson.title}</p>
     {empty && !draft && <div className="tutor-start">
       <div className="tutor-starters" role="group" aria-label={t("Suggested questions", "سؤال‌های پیشنهادی")}>
         {[t("Can you show me another example?", "یک مثال دیگر نشان می‌دهی؟"), t("Where should I start?", "از کجا شروع کنم؟"), t("Can you give me a short practice question?", "یک تمرین کوتاه می‌دهی؟")].map(question =>

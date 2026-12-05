@@ -5,10 +5,10 @@ import type { CourseOutline } from "../../../shared/contracts/course";
 import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "./BidiText";
 
-export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, assessmentAction, chapterTotal, teachingLanguage = "en", finishLabel }: {
+export function CourseEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, onCourse, onLesson, assessmentAction, chapterTotal, teachingLanguage = "en", finishLabel }: {
   title: string; lessons: number; motion: boolean; celebrate: boolean;
   followUps?: CourseOutline["followUps"]; suggestion?: string; assessmentAction?: ReactNode; chapterTotal?: number; teachingLanguage?: TeachingLanguage; onFollowUp?: (goal?: string) => void; onFinish: () => void;
-  finishLabel?: string;
+  finishLabel?: string; onCourse?: () => void; onLesson: () => void;
 }) {
   const persian = teachingLanguage === "fa";
   const numbers = new Intl.NumberFormat(teachingLanguage);
@@ -63,6 +63,12 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
           <>دورهٔ <strong><BidiText text={title} /></strong> را به پایان رساندی.</> :
           <>You finished <strong><BidiText text={title} /></strong>.</>}</p>
       </div>
+      <div className="chapter-actions">
+        <button type="button" className="primary-button" onClick={onFinish}>{finishLabel ?? (persian ? "پایان" : "Finish")}
+          <ArrowRight className="course-directional-icon" size={17} aria-hidden="true" /></button>
+        {onCourse && <button type="button" className="subtle-button" onClick={onCourse}>{persian ? "بازگشت به دوره" : "Back to course"}</button>}
+        <button type="button" className="subtle-button" onClick={onLesson}>{persian ? "بازگشت به درس" : "Back to lesson"}</button>
+      </div>
       {followUps?.length ? <div className="course-ending-suggestion">
         <h2>{persian ? "پیشنهاد برای ادامه" : "What to learn next"}</h2>
         <ul className="course-followups">
@@ -83,14 +89,12 @@ export function CourseEnding({ title, lessons, motion, celebrate, followUps, sug
         <h2>{persian ? "پیشنهاد برای ادامه" : "What to learn next"}</h2>
         <p dir="auto"><BidiText text={suggestion} /></p>
       </div>}
-      <div className="chapter-actions">
+      {(assessmentAction || onFollowUp && !followUps?.length) && <div className="chapter-actions">
         {assessmentAction}
-        <button type="button" className="primary-button" onClick={onFinish}>{finishLabel ?? (persian ? "پایان" : "Finish")}
-          <ArrowRight className="course-directional-icon" size={17} aria-hidden="true" /></button>
         {onFollowUp && !followUps?.length && <button type="button" className="subtle-button" onClick={() => onFollowUp(suggestion)}>
           <GitBranch size={16} aria-hidden="true" /> {persian ? "ساخت دورهٔ بعدی" : "Plan a follow-up"}
         </button>}
-      </div>
+      </div>}
     </div>
   </section>;
 }

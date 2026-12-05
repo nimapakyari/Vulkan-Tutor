@@ -3,10 +3,11 @@ import { X } from "lucide-react";
 
 type Props = {
   title: ReactNode; open: boolean; onClose: () => void; onAfterClose?: () => void; children: ReactNode;
+  headerDetail?: ReactNode; headerActions?: ReactNode;
   desktopPanel?: boolean; descriptionId?: string; closeLabel?: string; busy?: boolean; className?: string; lang?: string; footer?: ReactNode;
 };
 
-export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, closeLabel, desktopPanel = false, busy = false, className = "", lang, footer }: Props) {
+export function Dialog({ title, open, onClose, onAfterClose, children, descriptionId, closeLabel, desktopPanel = false, busy = false, className = "", lang, footer, headerDetail, headerActions }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [wide, setWide] = useState(() => matchMedia("(min-width: 716px)").matches);
@@ -21,13 +22,13 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
   const modeless = desktopPanel && wide;
   const trigger = useRef<HTMLElement>(null);
   const backdropPress = useRef(false);
-  const snapshot = useRef<{ title: ReactNode; children: ReactNode; className: string; footer?: ReactNode } | null>(null);
+  const snapshot = useRef<{ title: ReactNode; children: ReactNode; className: string; footer?: ReactNode; headerDetail?: ReactNode; headerActions?: ReactNode } | null>(null);
   const [retainContent, setRetainContent] = useState(false);
-  const visible = open ? { title, children, className, footer } : retainContent ? snapshot.current : null;
+  const visible = open ? { title, children, className, footer, headerDetail, headerActions } : retainContent ? snapshot.current : null;
 
   useLayoutEffect(() => {
-    if (open) snapshot.current = { title, children, className, footer };
-  }, [open, title, children, className, footer]);
+    if (open) snapshot.current = { title, children, className, footer, headerDetail, headerActions };
+  }, [open, title, children, className, footer, headerDetail, headerActions]);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -101,7 +102,11 @@ export function Dialog({ title, open, onClose, onAfterClose, children, descripti
     }}>
     <div className="dialog-content" inert={!open}>
       <div className="dialog-header">
-        <h2 id={titleId}>{visible?.title}</h2>
+        {visible?.headerDetail ? <div className="dialog-heading">
+          <h2 id={titleId}>{visible.title}</h2>
+          {visible.headerDetail}
+        </div> : <h2 id={titleId}>{visible?.title}</h2>}
+        {visible?.headerActions}
         <button className="icon-button" type="button" aria-label={closeLabel ?? (lang === "fa" ? "بستن پنجره" : "Close dialog")} onClick={onClose} disabled={busy}><X size={19} /></button>
       </div>
       <div className="dialog-body">{visible?.children}</div>

@@ -106,6 +106,9 @@ export function createStore(path) {
     `CASE WHEN ${pacedBuildWaiting} AND ${stagedChapterBuild}
       THEN 'Ready to build' ELSE b.message END AS buildMessage,b.ready AS buildReady, ` +
     "CASE WHEN b.paced=1 THEN b.practice_ready END AS buildSettled, " +
+    "CASE WHEN b.id=c.id AND json_extract(b.options,'$.openAfterChapter')=1 THEN coalesce(" +
+    "json_extract(nullif(b.outline,''),'$.chapters[0].lessonCount'),json_extract(nullif(b.outline,''),'$.chapters[0].through')," +
+    "json_array_length(nullif(b.outline,''),'$.lessons'),1) END AS buildOpeningTotal, " +
     "b.finish_in_background AS buildFinishing, " +
     `CASE WHEN NOT b.finish_in_background AND ${stagedChapterBuild} THEN 1 END AS buildChapterMode, ` +
     "CASE WHEN json_type(b.options,'$.revision')='array' THEN 'revision' END AS buildKind, " +

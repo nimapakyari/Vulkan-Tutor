@@ -3,6 +3,22 @@
   --glass-fill: color-mix(in srgb, var(--paper) 93%, transparent);
   background-image: var(--surface-grain);
 }
+.dialog:not(.tutor-panel) {
+  --paper: var(--dialog-surface);
+  --stage: var(--dialog-field);
+  --answer-surface: var(--dialog-field);
+  --workspace-panel: var(--dialog-panel);
+  --activity-control: var(--dialog-field);
+  --rail: #dce4ef;
+  --line: var(--dialog-field-line);
+  --soft-line: var(--dialog-rule);
+  --divider: var(--dialog-rule);
+  --accent: #d8e2ef;
+  --accent-hover: #cdd9e9;
+  --glass-rim: var(--dialog-rule);
+  --glass-fill: color-mix(in srgb, var(--dialog-surface) 95%, transparent);
+}
+
 
 .course-library { position: relative; z-index: 0; }
 .course-library[data-empty] { padding-block-end: 0; }
@@ -38,7 +54,7 @@
 /* One shared prompt surface for course creation and quiz instructions. */
 .prompt-field { display: grid; gap: 7px; min-inline-size: 0; color: var(--ink); font-size: .89rem; font-weight: 740; }
 .prompt-field textarea, .course-plan-revision textarea, .add-lessons-form textarea {
-  inline-size: 100%; min-block-size: 70px; padding: var(--space-3) 15px; border: 1px solid var(--line); border-radius: var(--radius-surface);
+  inline-size: 100%; min-block-size: 70px; padding: var(--space-3) 15px; border: 1px solid var(--line); border-radius: var(--field-radius);
   background: var(--answer-surface); color: var(--ink); font: inherit; font-size: 1rem; line-height: 1.56; font-weight: 520;
   resize: none;
   transition: border-color var(--disclosure-duration) ease, box-shadow var(--disclosure-duration) var(--ease-out), background-color var(--disclosure-duration) ease;
@@ -69,14 +85,14 @@
 }
 .course-core-options label { grid-template-columns: minmax(0,1fr); align-items:center; gap:var(--space-1); font-size:.79rem; }
 .course-core-options .course-length-field { grid-column: 1 / -1; }
-.course-core-options select {
+:is(.course-core-options, .course-branch-picker) select {
   border-color: var(--line); border-radius: var(--radius-control); min-block-size: 44px; padding-inline-start: 10px;
   padding-inline-end: 27px; background: var(--stage); font-size: .88rem; font-weight: 650;
 }
-.course-core-options select { inline-size: 100%; }
+:is(.course-core-options, .course-branch-picker) select { inline-size: 100%; }
 .option-select:has(.select-leading) select { padding-inline-start:36px; }
-.course-core-options .option-select .select-leading { inset-inline-start:11px; inset-inline-end:auto; color:var(--on-accent); }
-.course-core-options .option-select .select-chevron { inset-inline-end:9px; }
+:is(.course-core-options, .course-branch-picker) .option-select .select-leading { inset-inline-start:11px; inset-inline-end:auto; color:var(--on-accent); }
+:is(.course-core-options, .course-branch-picker) .option-select .select-chevron { inset-inline-end:9px; }
 @container course-options (max-width: 325px) {
   .course-core-options label:not(.course-length-field) .select-leading { display: none; }
   .course-core-options label:not(.course-length-field) .option-select select { padding-inline-start: 12px; }
@@ -88,7 +104,6 @@
 .dialog-footer { padding: 9px var(--dialog-inset) 11px; border-block-start: 1px solid var(--glass-rim); }
 .dialog-footer .dialog-actions { margin-block-start: 0; }
 .quiz-dialog { inline-size: min(calc(100% - 2 * var(--dialog-inset)), 30rem); }
-:is(.new-course-dialog,.quiz-dialog) { --glass-fill:color-mix(in srgb, var(--activity-control) 92%, transparent); }
 :is(.new-course-dialog,.quiz-dialog) .dialog-header { border-block-end:0; padding-block-end:9px; }
 :is(.new-course-dialog,.quiz-dialog) .dialog-header h2 { font-size:1.45rem; letter-spacing:-.035em; }
 :is(.new-course-dialog,.quiz-dialog) .dialog-footer .primary-button { flex:1; }

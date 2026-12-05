@@ -29,7 +29,7 @@ export const voiceSettingsSchema = z.object({
     z.object({ provider: z.literal("http"), ...connection, format: z.enum(["multipart", "binary"]) }),
   ]),
   playback: z.discriminatedUnion("provider", [
-    z.object({ provider: z.enum(["automatic", "browser"]) }),
+    z.object({ provider: z.enum(["off", "automatic", "browser"]) }),
     z.object({ provider: z.literal("http"), ...connection, format: z.enum(["json", "text"]),
       voice: z.string().trim().max(100).optional(), englishOnly: z.boolean().optional() }),
   ]),
@@ -37,5 +37,5 @@ export const voiceSettingsSchema = z.object({
 
 export type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
 export const defaultVoiceSettings: VoiceSettings = {
-  playbackSpeed: playbackSpeedRange.default, playbackTone: "natural", transcription: { provider: "off" }, playback: { provider: "automatic" },
+  playbackSpeed: playbackSpeedRange.default, playbackTone: "natural", transcription: { provider: "off" }, playback: { provider: "off" },
 };

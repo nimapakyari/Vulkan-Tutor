@@ -27,8 +27,8 @@ function mountListening({ script, audioLanguage, questions }) {
     submit.hidden = submitted;
     submit.disabled = document.documentElement.hasAttribute("data-language-practice") ? answered < questions.length : answered === 0;
     retry.hidden = !submitted || correct === questions.length;
-    transcript.hidden = !submitted;
-    if (!submitted) transcript.open = false;
+    transcript.hidden = !submitted && window.any.speechAvailable !== false;
+    if (!submitted && window.any.speechAvailable !== false) transcript.open = false;
     fields.forEach((field, index) => {
       const input = field.querySelector("input");
       if (input) {
@@ -116,7 +116,7 @@ export function listeningSet({ context, script, audioLanguage, questions }) {
       <ol class="listening-questions">${items.join("")}</ol>`,
     controls: `<div class="listening-actions"><span id="listening-progress">0 / ${questions.length} answered</span>
       ${actionButton("listening-check", "Check answers", "check", { primary: true })}
-      ${actionButton("listening-retry", "Retry missed questions", "reset", { hidden: true })}</div>
+      ${actionButton("listening-retry", "Retry missed questions", "retry", { hidden: true })}</div>
       <details class="listening-transcript" id="listening-transcript" hidden><summary>Transcript</summary>
        <p lang="${html(audioLanguage)}" dir="auto">${html(script)}</p></details>`,
     result: "", data: { script, audioLanguage, questions }, mount: mountListening, style, sharedStyle: false,

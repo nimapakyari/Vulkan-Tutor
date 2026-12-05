@@ -1,0 +1,32 @@
+// Serialized alongside the practice skin, for current recipes and older saved scenes.
+export function installActivityActions() {
+  const actionSelector = "button,[role=button],input[type=submit]";
+  const findLabel = (control: Element) => (control.getAttribute("aria-label") ||
+    (control instanceof HTMLInputElement ? control.value : control.textContent) || control.getAttribute("title") || "").trim();
+  const isCheckAction = (control?: Element | null) => Boolean(control && (control.hasAttribute("data-practice-check") ||
+    control.getAttribute("data-activity-action") === "check" ||
+    /^(?:(?:check|submit|validate|grade)(?:\s|$)|بررسی(?:\s|$)|ارسال(?:\s|$)|تصحیح(?:\s|$))/iu.test(findLabel(control))));
+  function decorate(control: Element) {
+    const label = findLabel(control);
+    const authored = control.getAttribute("data-action");
+    const kind = isCheckAction(control) ? "check" : control.getAttribute("data-activity-action") ?? (
+      /^(?:reset|start over|restart)(?:\s|$)|^(?:شروع دوباره|بازنشانی|از نو)(?:\s|$)/iu.test(label) ? "reset" :
+      /^(?:retry|try again)(?:\s|$)|^تلاش دوباره(?:\s|$)/iu.test(label) ? "retry" :
+      authored && /^(?:play|pause|stop|replay|step)$/.test(authored) ? "transport" :
+      /^(?:play|pause|replay)(?:\s|$)|^(?:پخش|مکث)(?:\s|$)/iu.test(label) ? "transport" :
+      control.hasAttribute("data-any-primary") ? "primary" : undefined);
+    if (kind) control.setAttribute("data-activity-action", kind);
+    if (kind === "check") control.setAttribute("data-practice-check", "");
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    for (const control of document.querySelectorAll(actionSelector)) decorate(control);
+    for (const row of document.querySelectorAll("[data-any-scene] > [data-any-controls]")) {
+      row.setAttribute("data-activity-region", "actions");
+      if (row.children.length && !row.hasAttribute("role") && !row.hasAttribute("aria-label")) {
+        row.setAttribute("role", "group");
+        row.setAttribute("aria-label", row.closest("[lang]")?.getAttribute("lang") === "fa" ? "عملیات تمرین" : "Activity actions");
+      }
+    }
+  });
+  return { actionSelector, isCheckAction };
+}

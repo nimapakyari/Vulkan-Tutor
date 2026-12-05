@@ -337,8 +337,8 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       '<textarea id="lab-draft" aria-describedby="lab-task" lang="' + exampleLang + '" dir="auto" rows="2" maxlength="1250"></textarea>' +
       '<span class="lab-words" id="lab-words" hidden></span></div>' +
       '<div id="lab-follow-up" role="status" hidden><strong>' + labels.followUp + '</strong><span id="lab-follow-up-text" lang="' + exampleLang + '" dir="auto"></span></div>',
-    controls: '<div class="lab-response-actions"><button type="button" id="lab-check" hidden>' + labels.check + '</button>' +
-      '<button type="button" id="lab-send" aria-controls="lab-follow-up" hidden>' + labels.send + '</button>' +
+    controls: '<div class="lab-response-actions" data-any-action-row><button type="button" id="lab-check" data-any-primary hidden>' + labels.check + '</button>' +
+      '<button type="button" id="lab-send" data-any-primary aria-controls="lab-follow-up" hidden>' + labels.send + '</button>' +
       '<button type="button" id="lab-reveal" aria-controls="lab-example">' + labels.compare + '</button></div>' +
       '<div class="lab-navigation" id="lab-navigation">' + iconButton("back", labels.back, arrow(true)) +
       iconButton("next", labels.next, '<span class="lab-next-label">Next</span>' + arrow(false)) + '</div>',

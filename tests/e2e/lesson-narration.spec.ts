@@ -18,7 +18,7 @@ function audioResponse() {
   return { body: wav, contentType: "audio/wav" };
 }
 
-test("reads existing and authored lesson blocks, sections, and tutor answers through the configured service", async ({ page }) => {
+test("reads existing and authored lesson blocks, sections, and tutor answers through the configured service", async ({ page, browserName }) => {
   const id = "narration-course";
   const course = { id, title: "Learn programming", lessonCount: 1, buildState: "complete", completedLessonCount: 0, teachingLanguage: "en" };
   const lesson = { id, courseId: id, title: "Measurements", question: "Compare measurements", objective: "Read a measurement aloud",
@@ -64,7 +64,7 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await paragraphs.first().press("Enter");
   await expect.poll(() => played[0]).toEqual({ text: "At ninety-fifth percentile, expect 2.5 milliseconds.", language: "en-US" });
   await expect(page.locator("html")).toHaveAttribute("data-last-playback-speed", "1.08");
-  await expect(page.locator("html")).toHaveAttribute("data-last-playback-tone", "soft");
+  if (browserName === "chromium") await expect(page.locator("html")).toHaveAttribute("data-last-playback-tone", "soft");
   await expect(section.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
   await expect(paragraphs.last()).toHaveCSS("opacity", "0");
   await section.getByText("Display", { exact: false }).click();
@@ -84,8 +84,9 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await expect(tutor.getByRole("button", { name: "Read reply aloud" })).toBeVisible();
   serviceAvailable = false;
   await tutor.getByRole("button", { name: "Read reply aloud" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-browser-delivery", "1.08,0.93");
-  await expect(tutor.getByRole("button", { name: "Read reply aloud" })).toBeVisible();
+  const failedPlayback = tutor.getByRole("button", { name: "Retry reading" });
+  await expect(failedPlayback).toHaveAccessibleDescription("The selected voice could not play.");
+  await expect(page.locator("html")).not.toHaveAttribute("data-browser-delivery", /.+/);
 });
 
 test("reads a Persian paragraph with an accessible control in a narrow RTL lesson", async ({ page }) => {

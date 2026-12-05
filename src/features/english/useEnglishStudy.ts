@@ -57,14 +57,14 @@ export function useEnglishStudy(courseId?: string, lessonId?: string) {
     queued.set(activityId, { timer, flush, draft: value });
   }
 
-  async function setStatus(activityId: string, status: EnglishActivityProgress["status"], outcome?: EnglishActivityOutcome) {
+  async function setStatus(activityId: string, status: EnglishActivityProgress["status"], outcome?: EnglishActivityOutcome, reset = false) {
     if (!lessonId) return;
     const queued = pending.current.get(activityId);
     if (queued) {
       window.clearTimeout(queued.timer);
       pending.current.delete(activityId);
     }
-    const result = await update({ lessonId, activityId, status, outcome, draft: queued?.draft });
+    const result = await update({ lessonId, activityId, status, outcome, draft: reset ? null : queued?.draft });
     if (result.activity) {
       const progress = result.activity;
       client.setQueryData<EnglishStudy>(key, study => study &&

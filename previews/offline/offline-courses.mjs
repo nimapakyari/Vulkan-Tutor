@@ -1,11 +1,13 @@
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
+import { demoProgrammingChapters } from "./programming-courses.mjs";
+import { showcaseScenes } from "./showcase.mjs";
 import { arrayChapterLessons } from "../../server/modules/subjects/programming/arrayChapter.mjs";
 
 const englishLessons = [
   {
     title: "Ask for a return ticket",
     objective: "Ask politely for a ticket there and back.",
-    body: "At a ticket window, **Could I have …?** makes a polite request. A **return ticket** covers both directions. In US English, you may hear **round-trip ticket**.",
+    body: "At a ticket window, **Could I have …?** makes a polite request. A **return ticket** covers both directions. In US English, you may hear **round-trip ticket**.\n\nSay the ticket first and the destination next: *Could I have a return ticket to York, please?* To travel in one direction only, ask for a **single ticket**. The clerk may then ask when you plan to come back.",
     recipes: [
       { kind: "gap-lab", title: "Choose the ticket", prompt: "Complete the request for a ticket there and back.",
         rounds: [{ before: "Could I have", after: "to York, please?", choices: ["a return ticket", "a single ticket", "a platform"],
@@ -20,7 +22,7 @@ const englishLessons = [
   {
     title: "Read a platform change",
     objective: "Find the current platform and time in a station notice.",
-    body: "When a notice says **instead of**, the number before it is the new information. In *Platform 4 instead of Platform 2*, go to Platform 4.",
+    body: "When a notice says **instead of**, the number before it is the new information. In *Platform 4 instead of Platform 2*, go to Platform 4.\n\nCheck the time separately. **Still scheduled** tells you that the original departure time stands. If you have only a minute, find those two details first: where to go and when the train leaves.",
     recipes: [{ kind: "reading-evidence", title: "Interpret the station notice", passageLang: "en",
       passage: [["The York train will leave from Platform 4 instead of Platform 2.", "It is still scheduled to depart at 10:15."],
         ["Passengers with a valid ticket can take the train as usual.", "Ask at the information desk if you need help finding the platform."]],
@@ -33,7 +35,7 @@ const englishLessons = [
   {
     title: "Check when the train leaves",
     objective: "Ask a clear question about a scheduled departure.",
-    body: "For timetables, use the present simple. After **does**, use the base form: *What time does the train leave?*",
+    body: "For timetables, use the present simple. After **does**, use the base form: *What time does the train leave?*\n\nAsk *When does the next train leave?* if you do not know which service to take. To check a specific time, ask *Does it leave at ten fifteen?*",
     recipes: [{ kind: "language-lab", title: "Recall the departure question", exampleLang: "en",
       situation: "You know the platform and need the departure time.",
       turns: [{ target: "Departure time", mode: "retrieve", task: "Ask what time the train leaves.",
@@ -43,7 +45,7 @@ const englishLessons = [
   {
     title: "Confirm the new platform",
     objective: "Check the platform in one polite question.",
-    body: "Repeat a key detail as a question to confirm what you heard. *Does it leave from Platform 4?* checks the location with the clerk.",
+    body: "Repeat a key detail as a question to confirm what you heard. *Does it leave from Platform 4?* checks the location with the clerk.\n\nRepeat only the detail you want to confirm. If the answer surprises you, *Sorry, did you say Platform 4?* gives the other person a chance to repeat it.",
     recipes: [{ kind: "compose", title: "Confirm before heading to the platform", exampleLang: "en", icon: "train",
       incoming: "The York train is leaving from a different platform today.",
       prompt: "Check whether the York train leaves from Platform 4.",
@@ -53,6 +55,27 @@ const englishLessons = [
         note: "Leave from names the departure point." }],
       repair: { order: [2, 1, 3], reply: "Are you asking which platform it departs from?",
         note: "Use from when you name the point of departure." } }],
+  },
+  {
+    title: "Ask for an alternative",
+    objective: "Ask for a specific alternative when a plan changes.",
+    body: "A delay can mean missing a connection or arriving after a hotel desk closes. Start with the problem in one sentence, then ask for the alternative you need.\n\n**Could I take the next train instead?** gives the agent a clear decision to make. With a friend, *Can we take the next one?* works because you already share the context.",
+    recipes: [{ kind: "register-shift", title: "Change the plan for two listeners", exampleLang: "en",
+      situation: "A delayed train", intent: "Ask to take a later service.",
+      contexts: [
+        { person: "Travel companion", relationship: "You are making the plan together", cue: "We’re going to miss the connection.",
+          sample: "Can we take the next one?", why: "You both know which service you mean." },
+        { person: "Station agent", relationship: "The agent needs to check your ticket", cue: "Your train has just left.",
+          sample: "Could I take the next train with this ticket?", why: "Name the service and the ticket so the agent can check both." },
+      ] }],
+  },
+  {
+    title: "Write a short delay update",
+    objective: "Give someone a useful arrival update.",
+    body: "When someone is waiting for you, tell them what changed and when you expect to arrive. **My train is delayed. I should be there by six.** gives them enough information to plan.\n\n**By** means no later than that time. Use *around six* when the estimate is less certain. If you cannot estimate the time, say *I’ll let you know when I’m on the next train.*",
+    recipes: [{ kind: "gap-lab", title: "Set a clear expectation", prompt: "Say you expect to arrive no later than six.",
+      rounds: [{ before: "I should be there", after: "six.", choices: ["by", "since", "for"], accept: ["by"],
+        hint: "Which word sets the latest time?", reason: "By six means no later than six." }] }],
   },
 ];
 
@@ -67,40 +90,61 @@ const javascriptPractice = [
   "```",
 ].join("\n");
 
-function sampleCourse({ id, title, subject, subjectModule, goal, chapter, lessons, referenceChapter, updated }) {
-  const built = lessons.map(({ title, objective, body, recipes }, index) => {
-    const lessonId = id + "-" + (index + 1);
-    return {
-      id: lessonId, courseId: id, title, question: objective, objective, body, questions: [], completed: false,
-      chapter: { id: id + ":1", ...chapter, count: lessons.length, position: index + 1 },
-      activities: recipes.map((recipe, slot) => ({
-        ...compileSceneRecipe({ v: 1, lang: "en", ...recipe }), id: lessonId + "-lab-" + (slot + 1),
-        validation: { state: "verified", keyCheck: "offline-fixture" },
-      })),
-    };
-  });
-  return { course: { id, title, goal, subject, subjectModule, referenceChapter, teachingLanguage: "en", buildState: "complete",
+const scienceLessons = [
+  { title: "Compare planetary years", objective: "Use orbital radius to compare the length of a year.",
+    body: "An orbit at a greater radius takes longer to complete around the same star. A planet twice as far out takes more than twice as long to go around. Change the radius, play the orbit, and read how the period changes in the model.",
+    scene: "orbital-period" },
+  { title: "Follow a ray through glass", objective: "Find the angle at which a ray can no longer leave the glass.",
+    body: "Light from a distant object changes direction when it crosses a boundary. A ray traveling from glass into air bends away from the normal. Increase the incidence angle until the transmitted ray disappears. At that point the ray reflects inside the glass.",
+    scene: "refraction" },
+  { title: "Compare observation times", objective: "See how an extreme measurement moves the mean and median.",
+    body: "Repeated measurements sometimes include one unusually long time. Drag the final observation to the right. Watch how the mean responds to the new distance while the median depends on the order of the times. Which would you report as typical?",
+    scene: "mean-and-median" },
+].map(({ scene, ...lesson }) => ({ ...lesson, recipes: [showcaseScenes.find(({ slug }) => slug === scene).recipe] }));
+
+function sampleCourse({ id, title, subject, subjectModule, goal, chapters, parentCourseId, updated }) {
+  let number = 0;
+  const built = chapters.flatMap(({ title: chapterTitle, objective: chapterObjective, lessons }, chapterIndex) =>
+    lessons.map(({ title, objective, body, recipes = [] }, index) => {
+      const lessonId = id + "-" + (++number);
+      return {
+        id: lessonId, courseId: id, title, question: objective, objective,
+        body: body.includes("<!-- any:practice") ? body : [body, ...recipes.map((_, slot) => "<!-- any:practice " + (slot + 1) + " -->")].join("\n\n"),
+        questions: [], completed: false,
+        chapter: { id: id + ":" + (chapterIndex + 1), title: chapterTitle, objective: chapterObjective, count: lessons.length, position: index + 1 },
+        activities: recipes.map((recipe, slot) => ({
+          ...compileSceneRecipe({ v: 1, lang: "en", ...recipe }), id: lessonId + "-lab-" + (slot + 1),
+          validation: { state: "verified", keyCheck: "offline-fixture" },
+        })),
+      };
+    }));
+  return { course: { id, title, goal, subject, subjectModule, parentCourseId, teachingLanguage: "en", buildState: "complete",
     lessonCount: built.length, completedLessonCount: 0, latestLessonId: built.at(-1).id, resumeLessonId: built[0].id,
     resumeTitle: built[0].title, resumeLessonNumber: 1, nextStep: null, updated }, lessons: built };
 }
 
 export function offlineCourses() {
-  const arrays = arrayChapterLessons("en");
+  const readValue = arrayChapterLessons("en").lessons[1];
   return [
     sampleCourse({
-      id: "demo-english", title: "English for a Train Journey", subject: "language",
+      id: "demo-english", title: "English for a Train Journey", subject: "language", updated: 3,
       subjectModule: { id: "english", version: 1, track: "general", targetLanguage: "en" },
-      goal: "Buy the right ticket, read a timetable change, and confirm where your train leaves.",
-      chapter: { title: "At the station", objective: "Handle a short exchange and act on a station notice." },
-      updated: 2,
-      lessons: englishLessons.map(lesson => ({ ...lesson,
-        body: [lesson.body, ...lesson.recipes.map((_, slot) => "<!-- any:practice " + (slot + 1) + " -->")].join("\n\n") })),
+      goal: "Buy a ticket, interpret station notices, and explain travel changes clearly.",
+      chapters: [
+        { title: "At the station", objective: "Handle a short exchange and act on a station notice.", lessons: englishLessons.slice(0, 3) },
+        { title: "When plans change", objective: "Confirm the change and tell others what to expect.", lessons: englishLessons.slice(3) },
+      ],
     }),
     sampleCourse({
-      ...arrays, id: "demo-programming", subject: "computing",
-      subjectModule: { id: "programming", version: 1, track: "arrays" }, referenceChapter: "arrays-v1", updated: 1,
-      lessons: arrays.lessons.map((lesson, index) => index === 1 ?
-        { ...lesson, body: lesson.body + "\n\n## Try it in JavaScript\n\n" + javascriptPractice } : lesson),
+      id: "demo-programming", title: "Practical Programming", subject: "computing", updated: 2, parentCourseId: "demo-english",
+      subjectModule: { id: "programming", version: 1, track: "general" },
+      goal: "Build a system diagram, run JavaScript, and work through data structures and models.",
+      chapters: demoProgrammingChapters({ ...readValue, body: readValue.body + "\n\n## Try it in JavaScript\n\n" + javascriptPractice }),
+    }),
+    sampleCourse({
+      id: "demo-general", title: "How We Observe the Sky", subject: "astronomy", updated: 1, parentCourseId: "demo-programming",
+      goal: "Explore orbits, light, and ways to interpret measurements.",
+      chapters: [{ title: "Motion, light, and measurements", objective: "Use three models to understand observations.", lessons: scienceLessons }],
     }),
   ];
 }

@@ -3,7 +3,7 @@ import { offlinePreview } from "../../app/offlinePreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoiceSettings } from "./voiceSettings";
 import { speechChunks, type SpokenText } from "./narrationText";
-import { isLoopbackVoiceHost, playbackSpeedRange, type VoiceTone } from "../../../shared/contracts/voice";
+import { playbackSpeedRange, type VoiceTone } from "../../../shared/contracts/voice";
 
 type Playback = { id?: string; phase: "loading" | "playing" | "error" };
 type Delivery = { speed: number; tone: VoiceTone };
@@ -47,6 +47,7 @@ function browserSpeak({ text, language }: SpokenText, delivery: Delivery, signal
 
 export function useSpeech(localVoice: boolean, muted = false) {
   const settings = useVoiceSettings();
+  const narrationEnabled = Boolean(settings.data && settings.data.playback.provider !== "off");
   const [error, setError] = useState("");
   const [playback, setPlayback] = useState<Playback>();
   const controller = useRef<AbortController | null>(null);
@@ -78,7 +79,7 @@ export function useSpeech(localVoice: boolean, muted = false) {
   }, [discardAudio]);
 
   useEffect(() => () => stop(), [stop]);
-  useEffect(() => { if (muted) stop(); }, [muted, stop]);
+  useEffect(() => { if (muted || !narrationEnabled) { stop(); setError(""); } }, [muted, narrationEnabled, stop]);
   useEffect(() => () => {
     const context = softAudio.current?.context;
     softAudio.current = null;
@@ -112,13 +113,12 @@ export function useSpeech(localVoice: boolean, muted = false) {
     return plainAudio.current ??= new Audio();
   }
 
-  async function serverSpeak(chunk: SpokenText, delivery: Delivery, signal: AbortSignal, playing: () => void, allowFallback: boolean) {
+  async function serverSpeak(chunk: SpokenText, delivery: Delivery, signal: AbortSignal, playing: () => void) {
     const response = await apiRequest("/api/speak", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(chunk), signal,
     });
     if (!response.ok) {
-      if (allowFallback && response.status >= 500) return false;
       const detail = await response.json().catch(() => null);
       throw new Error(detail?.error || "The selected voice could not play.");
     }
@@ -140,11 +140,10 @@ export function useSpeech(localVoice: boolean, muted = false) {
         void element.play().catch(fail);
       });
     } finally { if (audioUrl.current === url) discardAudio(); }
-    return true;
   }
 
   async function narrate(parts: SpokenText[], id?: string) {
-    if (muted) return;
+    if (muted || !narrationEnabled) return;
     const queue = speechChunks(parts);
     if (!queue.length) return;
     stop();
@@ -162,7 +161,7 @@ export function useSpeech(localVoice: boolean, muted = false) {
       if (!currentSettings) throw new Error("Voice settings couldn’t load. Try again.");
       const { playback: voice } = currentSettings;
       const { provider } = voice;
-      const localProvider = voice.provider === "http" && isLoopbackVoiceHost(new URL(voice.endpoint).hostname);
+      if (provider === "off") { stop(); return; }
       const delivery = { speed: currentSettings.playbackSpeed ?? playbackSpeedRange.default, tone: currentSettings.playbackTone ?? "natural" };
       if (delivery.tone === "soft" && (provider === "http" || (provider === "automatic" && localVoice))) prepareSoftAudio();
       for (const chunk of queue) {
@@ -171,7 +170,7 @@ export function useSpeech(localVoice: boolean, muted = false) {
         const browser = provider === "browser" || (provider === "automatic" && (!localVoice || !english)) ||
           (voice.provider === "http" && voice.englishOnly && !english);
         if (!browser) {
-          try { if (await serverSpeak(chunk, delivery, signal, playing, localProvider)) continue; }
+          try { await serverSpeak(chunk, delivery, signal, playing); continue; }
           catch (reason) {
             if (provider === "http" || signal.aborted) throw reason;
           }
@@ -187,6 +186,6 @@ export function useSpeech(localVoice: boolean, muted = false) {
     }
   }
 
-  return { error, stop, playback, muted, narrate, speak: (text: string, language = "en-US") => narrate([{ text, language }]),
+  return { error, stop, playback, muted, narrationEnabled, narrate, speak: (text: string, language = "en-US") => narrate([{ text, language }]),
     clearError: () => setError("") };
 }

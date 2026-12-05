@@ -44,10 +44,10 @@ import { programmingActivityIcon } from "../features/programming/ProgrammingActi
 import { ProgrammingWorkshop } from "../features/programming/ProgrammingWorkshop";
 import { useEnglishStudy } from "../features/english/useEnglishStudy";
 import { workspaceStorage } from "./workspaceStorage";
-import { supportsEnglishActivityCompletion, type EnglishActivityProgress, type EnglishStudyPurpose } from "../../shared/subjectModules/english/study";
+import { requiresEnglishActivityCompletion, type EnglishActivityProgress, type EnglishStudyPurpose } from "../../shared/subjectModules/english/study";
 import { z } from "zod";
 import { useWorkspacePreferences } from "../ui/useWorkspacePreferences";
-import { OutputMuted, SoundButton, useWorkspaceSound } from "../ui/WorkspaceSound";
+import { AnswerFeedback, OutputMuted, SoundButton, useWorkspaceSound } from "../ui/WorkspaceSound";
 
 const loadLessonContent = () => import("../features/study/LessonContent");
 const LessonContent = lazy(() => loadLessonContent().then((module) => ({ default: module.LessonContent })));
@@ -56,6 +56,7 @@ const EnglishStudyProgressDialog = lazy(() => import("../features/english/Englis
   .then(module => ({ default: module.EnglishStudyProgressDialog })));
 const englishDraftSchema = z.json();
 const WorkspaceSettings = lazy(() => import("../features/settings/WorkspaceSettings").then((module) => ({ default: module.WorkspaceSettings })));
+const VoiceSettingsPanel = lazy(() => import("../features/settings/VoiceSettings").then((module) => ({ default: module.VoiceSettingsPanel })));
 
 function isVisualPractice(activity: Activity) {
   return activity.validation?.keyCheck === "scene-build-incomplete" ||
@@ -118,10 +119,13 @@ export function App() {
   const [enteredChapters, setEnteredChapters] = useState<Set<string>>(() => new Set());
   const [chapterSelection, setChapterSelection] = useState<{ buildId: string; start: number; launched: boolean }>();
   const [ending, setEnding] = useState<{ courseId: string; celebrate: boolean; chapterId?: string }>();
+  const [courseArrival, setCourseArrival] = useState<string>();
+  const courseDeparture = useRef<Animation>(null);
   const chatOpen = Boolean(lesson && chatLesson === lesson.id && work.studying);
   const [addOpen, setAddOpen] = useState(false);
   const [addChapter, setAddChapter] = useState<LessonChapter>();
   const lessonPickerTrigger = useRef<HTMLButtonElement>(null);
+  const [lessonMenuOpen, setLessonMenuOpen] = useState(false);
   const [activityRevision, setActivityRevision] = useState<{ lessonId: string; index: number; activityId?: string; title: string }>();
   const [quizOpen, setQuizOpen] = useState(false);
   const [arrayAssessmentOpen, setArrayAssessmentOpen] = useState(false);
@@ -176,7 +180,8 @@ export function App() {
   const arrayAssessmentAction = arrayChapterId && (course?.lessonCount ?? 0) >= 16 && !offlinePreview && <ArrayAssessmentAction
     language={teachingLanguage} onOpen={() => setArrayAssessmentOpen(true)} />;
   const practiceChapter = chapter && (programmingCourse || chapterIds.length > 1) && chapter.position === chapter.count ? chapter : undefined;
-  const chapterOpening = !focusedEnglish && !englishCapabilityPending && chapterIds.length > 1 && hasLesson && !savedTarget && chapter?.position === 1 &&
+  const openingChapterReady = Boolean(course?.buildOpeningTotal && chapter?.id === course.id + ":1");
+  const chapterOpening = !offlinePreview && !openingChapterReady && !focusedEnglish && !englishCapabilityPending && chapterIds.length > 1 && hasLesson && !savedTarget && chapter?.position === 1 &&
     !enteredChapters.has(chapter.id) ? chapter : undefined;
   const hasBuildControl = Boolean(slot.build?.paced) && (slot.busy || slot.waiting || buildPaused);
   const finishingAll = Boolean(course?.buildFinishing);
@@ -195,6 +200,10 @@ export function App() {
   const finishable = courseReadyToFinish(course) && !work.queuedExtension;
   const settlingCourse = Boolean(slot.busy && !revision && !work.queuedExtension && course?.buildTotal && course.buildTotal === course.lessonCount);
   const completedLessons = course?.completedLessonCount ?? 0;
+  const courseComplete = Boolean(finishable && course && completedLessons === course.lessonCount);
+  const nextCourse = courseComplete && course ? work.courses.find(candidate => candidate.lessonCount > 0 &&
+    candidate.completedLessonCount !== candidate.lessonCount &&
+    candidate.parentCourseId === course.id) : undefined;
   const chapterEnding = Boolean(programmingChapterEnd && ending?.chapterId === programmingChapterEnd.id);
   const showEnding = course?.id === ending?.courseId &&
     (chapterEnding || (finishable && completedLessons === course?.lessonCount));
@@ -260,6 +269,9 @@ export function App() {
   }, [work.studying]);
 
   function openLibrary() {
+    setLessonMenuOpen(false);
+    courseDeparture.current?.cancel();
+    setCourseArrival(undefined);
     setSettingsOpen(false);
     setChatLesson("");
     setChapterSelection(undefined);
@@ -294,6 +306,9 @@ export function App() {
   }, [work.studying, work.selectedKey, isLoading, lesson?.id]);
 
   function open(id: string, lessonId?: string, target: string | null = null, animate = false) {
+    setLessonMenuOpen(false);
+    courseDeparture.current?.cancel();
+    setCourseArrival(undefined);
     setEnding(undefined);
     setChapterSelection(undefined);
     setSavedTarget(target);
@@ -310,6 +325,19 @@ export function App() {
     lessonFocus.current = { courseId: id, lessonId, target };
     if (lessonId) void work.openCourse(id, lessonId);
     else void work.enterCourse(id);
+  }
+
+  function advanceFromEnding(destination: () => void, id: string) {
+    if (courseDeparture.current) return;
+    const arrive = () => { destination(); setCourseArrival(id); };
+    sound.transition();
+    const surface = lessonPane.current?.querySelector<HTMLElement>(".lesson-inner");
+    if (!preferences.motion || matchMedia("(prefers-reduced-motion: reduce)").matches || !surface?.animate) { arrive(); return; }
+    const style = getComputedStyle(surface);
+    const animation = surface.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-6px)" }],
+      { duration: 130, easing: style.getPropertyValue("--ease-out").trim() || "ease-out" });
+    courseDeparture.current = animation;
+    void animation.finished.then(arrive, () => {}).finally(() => { courseDeparture.current = null; });
   }
 
   function ask(question: string, chapterId?: string, oneLesson = false) {
@@ -470,6 +498,12 @@ export function App() {
     readyLesson?.activities.map((activity, activityIndex) =>
       <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
         headerIcon={programmingCourse && programmingActivityIcon(activity.recipe?.kind)}
+        onAdvance={!arrayWorkshop && activityIndex + 1 < readyLesson.activities.length ? () => {
+          const following = document.getElementById(`${readyLesson.id}-activity-${activityIndex + 1}`);
+          following?.focus({ preventScroll: true });
+          following?.scrollIntoView({ block: "nearest", behavior: preferences.motion &&
+            !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
+        } : undefined}
         onCoach={(target, index, input, signal) => {
           setChatLesson(target.id);
           return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
@@ -480,7 +514,7 @@ export function App() {
         onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} />);
   const lessonPractice = arrayWorkshop && practice ?
     [<ProgrammingWorkshop key="array-workshop" language={teachingLanguage} activities={practice} motion={preferences.motion} />] : practice;
-  return <OutputMuted.Provider value={!sound.enabled}><NarrationPlayer value={voice}><div className="app-shell" ref={glass.shell} data-page={page}
+  return <OutputMuted.Provider value={!sound.enabled}><AnswerFeedback.Provider value={sound.feedback}><NarrationPlayer value={voice}><div className="app-shell" ref={glass.shell} data-page={page}
     data-language-workspace={focusedEnglish && work.studying ? studyLanguage : undefined}
     data-english-focus={focusedLesson ? "" : undefined} data-tutor-open={chatOpen || undefined}>
     <style>{reviewActionStyle}</style>
@@ -496,9 +530,9 @@ export function App() {
           }}><ArrowLeft className="course-directional-icon" size={19} aria-hidden="true" /></a>
         </div>
         <LessonPicker key={course?.id ?? work.selectedKey} lessons={lessons} upcoming={upcoming} lessonId={lesson?.id}
-          triggerRef={lessonPickerTrigger} compactNumber={focusedEnglish} teachingLanguage={teachingLanguage}
+          triggerRef={lessonPickerTrigger} open={lessonMenuOpen} setOpen={setLessonMenuOpen} languageTheme={focusedEnglish} teachingLanguage={teachingLanguage}
           chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
-          onNext={!showEnding && !chapterOpening && !pendingChapter && !focusedLesson && !englishCapabilityPending ? next : undefined} nextLabel={canOpenNextChapter ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") : undefined}
+          onNext={!showEnding && !chapterOpening && !pendingChapter && !focusedLesson && !(readyLesson && (programmingCourse || hasEnglishProfile)) && !englishCapabilityPending ? next : undefined} nextLabel={canOpenNextChapter ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") : undefined}
           chapterPractice={focusedEnglish ? englishStudy.data?.chapters : undefined}
           onProgress={focusedLesson && !offlinePreview ? () => setEnglishProgressOpen(true) : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
@@ -506,7 +540,7 @@ export function App() {
           onQuiz={canCreate && !arrayChapterId ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
           onAdd={canCreate && !work.queuedExtension ? chapter => { setAddChapter(chapter); setAddOpen(true); } : undefined}
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
-        <div className="workspace-actions" inert={chatOpen} aria-hidden={chatOpen || undefined}>
+        <div className="workspace-actions">
           {course && <div className="workspace-lesson-actions">
             {focusedLesson && !offlinePreview && <button type="button" className="icon-button glass-surface english-progress-trigger" data-control="glass" data-glass
               aria-label="Language progress" title="Language progress" onClick={event => openFromButton(event, () => setEnglishProgressOpen(true))}>
@@ -532,16 +566,20 @@ export function App() {
         <main id="study-main" tabIndex={-1} className="study" aria-label="Study workspace">
           <section id="lesson-pane" className="lesson-pane" lang={teachingLanguage} data-programming-lesson={programmingCourse || undefined}
             aria-label={teachingLanguage === "fa" ? "درس" : "Lesson"} aria-busy={openingLesson || undefined} ref={lessonPane}>
-            <div className="lesson-inner">
+            <div className="lesson-inner" data-course-arrival={preferences.motion && Boolean(courseArrival) && courseArrival === course?.id && !openingLesson && !showEnding || undefined}>
               {showEnding && course ? <CourseEnding title={chapterEnding && chapter ? chapter.title : courseName}
                 lessons={chapterEnding ? lessonCountInChapter : completedLessons}
                 chapterTotal={chapterEnding ? chapter?.count : undefined} teachingLanguage={teachingLanguage}
                 assessmentAction={arrayChapterEnd ? arrayAssessmentAction : chapterEnding && !offlinePreview ?
                   <ArrayAssessmentAction language={teachingLanguage} onOpen={openChapterAssessment} /> : undefined}
                 motion={preferences.motion} celebrate={Boolean(ending?.celebrate)}
+                onCourse={() => setLessonMenuOpen(true)}
+                onLesson={() => { setEnding(undefined); lessonFocus.current = { courseId: course.id, lessonId: lesson?.id }; }}
                 followUps={chapterEnding ? undefined : slot.data?.followUps} suggestion={chapterEnding ? undefined : nextTopic}
-                finishLabel={chapterEnding && next ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") : undefined}
-                onFinish={chapterEnding && next ? () => { setEnding(undefined); next(); } : openLibrary} onFollowUp={!offlinePreview && !chapterEnding ? (goal) => {
+                finishLabel={chapterEnding && next ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") :
+                  nextCourse ? (teachingLanguage === "fa" ? "دورهٔ بعد" : "Next course") : undefined}
+                onFinish={chapterEnding && next ? () => advanceFromEnding(() => { setEnding(undefined); next(); }, course.id) :
+                  nextCourse ? () => advanceFromEnding(() => open(nextCourse.id), nextCourse.id) : openLibrary} onFollowUp={!offlinePreview && !chapterEnding ? (goal) => {
                   openLibrary();
                   openBuilder(undefined, course.id, goal);
                 } : undefined} /> : pendingChapter && pendingRange && course && outlineBuildId ? <ChapterOpening key={pendingChapter.id}
@@ -558,12 +596,16 @@ export function App() {
                   setEnteredChapters(previous => new Set(previous).add(chapterOpening.id));
                 }} /> : focusedLesson && readyLesson && course ? <Suspense fallback={<LessonSkeleton />}>
                 <EnglishFocusLesson lessonId={readyLesson.id} title={readyLesson.title} direction={lessonDirection} headingRef={focusLesson}
-                  motion={preferences.motion} completed={Boolean(readyLesson.completed)}
+                  teachingLanguage={teachingLanguage}
+                  motion={preferences.motion} completed={Boolean(readyLesson.completed)} onCourse={() => setLessonMenuOpen(true)}
+                  arriving={lessonMotion?.lessonId === readyLesson.id}
                   targetActivityId={savedActivity ? savedActivity.id ?? savedActivityIndex : undefined}
                   chapter={chapter ? { ...chapter, completed: lessonCountInChapter } : undefined}
                   buildingNext={!next && !finishable && (slot.busy || work.queuedExtension)}
                   next={next ?? finishEnglishCourse}
-                  nextLabel={canOpenNextChapter ? "Next chapter" : next || !finishEnglishCourse ? undefined : allOtherLessonsComplete ? "Finish course" : "Back to courses"}
+                  nextLabel={canOpenNextChapter ? (teachingLanguage === "fa" ? "فصل بعد" : "Next chapter") :
+                    next || !finishEnglishCourse ? undefined : allOtherLessonsComplete ? (teachingLanguage === "fa" ? "پایان دوره" : "Finish course") :
+                    (teachingLanguage === "fa" ? "بازگشت به فهرست دوره‌ها" : "Back to courses")}
                   introduction={{ lessonId: readyLesson.id, title: readyLesson.title, body: readyLesson.body, direction: lessonDirection, studyLanguage,
                     references: slot.data?.references, target: savedTarget, onSave: offlinePreview ? undefined : save,
                     onQuickSave: offlinePreview ? undefined : quickSave,
@@ -574,10 +616,14 @@ export function App() {
                     const saved = englishStudy.data?.activities[id];
                     const kind = activity.recipe?.kind ?? "";
                     return { id, title: activity.title, status: saved?.status, outcome: saved?.outcome,
-                      optional: !supportsEnglishActivityCompletion(activity),
+                      optional: !requiresEnglishActivityCompletion(activity),
                       autoAdvanceEligible: ["gap-lab", "match-lab"].includes(kind),
-                      content: status => englishStudy.isPending ? <ActivityLoading label="Restoring this activity…" /> : <InlinePractice key={id} status={status}
+                      content: (status, nextActivity) => englishStudy.isPending ? <ActivityLoading label="Restoring this activity…" /> : <InlinePractice key={id} status={status}
                         lesson={readyLesson} index={index} actions={work} onCoach={work.coach} inlineReview motion={preferences.motion} language={studyLanguage}
+                        onAdvance={nextActivity} completedCorrectly={saved?.outcome === "correct"}
+                        onRestart={() => { void englishStudy.setStatus(id, "in-progress", undefined, true).catch(() => {
+                          setSaveStatus("Couldn’t reset the saved activity progress.");
+                        }); }}
                         timedLanguagePractice={course.subjectModule?.track === "ielts-academic" && kind === "language-lab"}
                         onComplete={outcome => { void englishStudy.setStatus(id, "complete", outcome).catch(() => {
                           setSaveStatus("Couldn’t save your activity progress. Try the activity again.");
@@ -598,7 +644,7 @@ export function App() {
               </Suspense> : hasLesson ? <Suspense key={lesson?.id} fallback={<LessonSkeleton />}><div className="lesson-flow"
                 data-motion={lessonMotion?.lessonId === lesson?.id ? lessonMotion?.direction : undefined}>
                 <h1 ref={focusLesson} tabIndex={-1} dir={lessonDirection}><BidiText text={lessonTitleText} direction={lessonDirection} /></h1>
-                {lesson?.body && <LessonContent onReview={(prompt, answer, output) => {
+                {lesson && (lesson.body || readyLesson) && <LessonContent onReview={(prompt, answer, output) => {
                   setChatLesson(lesson.id);
                   return work.reviewTask(lesson, prompt, answer, output);
                 }} lessonId={lesson.id} title={lessonTitleText} body={lesson.body} direction={lessonDirection} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage}
@@ -609,8 +655,7 @@ export function App() {
                   target={savedTarget} onSave={!offlinePreview && readyLesson ? save : undefined} onQuickSave={!offlinePreview && readyLesson ? quickSave : undefined}
                   onEnglishSave={englishNotebook && readyLesson ? saveEnglish : undefined}
                   onEnglishEncounter={englishNotebook && readyLesson ? englishEncounter : undefined}
-                  practice={lessonPractice} />}
-                {readyLesson && <footer className="lesson-finish" dir={teachingLanguage === "fa" ? "rtl" : undefined}>
+                  practice={lessonPractice} completion={readyLesson && <footer className="lesson-finish" dir={teachingLanguage === "fa" ? "rtl" : undefined}>
                   <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)} teachingLanguage={teachingLanguage}
                     buildingNext={!nextLesson && !revision && (work.queuedExtension || (slot.busy && (!slot.build?.outline || upcoming.length > 0)))}
                     onChange={completed => work.setLessonCompleted(readyLesson, completed)}
@@ -648,7 +693,7 @@ export function App() {
                     })}><ListChecks size={17} aria-hidden="true" />{programmingCourse ?
                       (teachingLanguage === "fa" ? "ارزیابی اختیاری فصل" : "Optional chapter assessment") :
                       practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
-                </footer>}
+                </footer>} />}
               </div></Suspense> : buildPaused ? <h1 dir={readingDirection(courseName)}><BidiText text={courseName} /></h1> :
                 <div className="first-lesson">
                   <h1>{course ? courseName : "Courses"}</h1>
@@ -677,15 +722,18 @@ export function App() {
         tutorLaunchLesson.current = null;
         if (openedFromLauncher && document.activeElement === document.body) tutorLaunchButton.current?.focus({ preventScroll: true });
       }}
+      mobileActions={<><SoundButton enabled={sound.enabled} onClick={toggleSound} />
+        {!offlinePreview && <button type="button" className="icon-button" aria-label="Saved" title="Saved" disabled={isLoading}
+          onClick={() => { setChatLesson(""); setSavedOpen(true); }}><Bookmark size={19} aria-hidden="true" /></button>}</>}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
       onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.id)}
       onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
-    {!offlinePreview && <>
     <Dialog title="Settings" className="workspace-settings-dialog" open={!work.studying && settingsOpen} onClose={() => setSettingsOpen(false)}>
       {settingsOpen && <Suspense fallback={<p className="settings-status" role="status">Opening settings…</p>}>
-        <WorkspaceSettings settings={preferences} onChange={setPreferences} />
+        {offlinePreview ? <VoiceSettingsPanel /> : <WorkspaceSettings settings={preferences} onChange={setPreferences} />}
       </Suspense>}
     </Dialog>
+    {!offlinePreview && <>
     <NewCourseDialog key={"plan-" + activePlanId} open={!work.studying && !settingsOpen && newCourseOpen} defaults={preferences.course} initialGoal={starterGoal}
       draft={plans.drafts.find((draft) => draft.id === activePlanId)} onClose={() => setNewCourseOpen(false)}
       parents={work.courses.filter(({ lessonCount }) => lessonCount > 0)}
@@ -774,5 +822,5 @@ export function App() {
       </div>
     </Dialog>
     </>}
-  </div></NarrationPlayer></OutputMuted.Provider>;
+  </div></NarrationPlayer></AnswerFeedback.Provider></OutputMuted.Provider>;
 }

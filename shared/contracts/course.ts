@@ -29,7 +29,7 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   language: teachingLanguageSchema.optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
-  subjectMode: z.enum(["auto", "general", "programming"]).optional(),
+  subjectMode: z.enum(["auto", "general", "english", "programming"]).optional(),
   subjectModule: subjectModuleSchema.optional(),
 });
 

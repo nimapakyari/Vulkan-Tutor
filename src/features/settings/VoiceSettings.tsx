@@ -4,7 +4,7 @@ import { defaultVoiceSettings, playbackSpeedRange, voiceSettingsSchema, type Voi
 import { json, post } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LoaderGrid } from "../../ui/LoaderGrid";
-import { useVoiceSettings, voiceSettingsKey } from "../study/voiceSettings";
+import { saveDemoNarration, useVoiceSettings, voiceSettingsKey } from "../study/voiceSettings";
 
 type HttpConnection = { endpoint: string; tokenVariable?: string; model?: string; voice?: string };
 const empty = { endpoint: "" };
@@ -12,7 +12,15 @@ const clearEmpty = (value: string) => value.trim() || undefined;
 
 export function VoiceSettingsPanel() {
   const voice = useVoiceSettings();
-  if (offlinePreview) return null;
+  const client = useQueryClient();
+  if (offlinePreview) return <section className="settings-group" aria-labelledby="voice-heading">
+    <h3 id="voice-heading">Voice services</h3>
+    <label className="settings-row">
+      <span className="settings-copy"><strong>Browser narration</strong><small>Read lesson text with an installed voice for this visit.</small></span>
+      <input className="settings-switch" type="checkbox" role="switch" checked={voice.data?.playback.provider === "browser"}
+        onChange={event => client.setQueryData(voiceSettingsKey, saveDemoNarration(event.target.checked))} />
+    </label>
+  </section>;
   if (!voice.data && voice.isPending) return <section className="settings-group" aria-labelledby="voice-heading">
     <h3 id="voice-heading">Voice services</h3>
     <p className="settings-status" role="status"><LoaderGrid />Loading voice settings…</p>
@@ -108,8 +116,8 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
             <label className="voice-provider">Read text aloud (TTS)
               <select value={playback.provider} onChange={event => setDraft({ ...draft, playback:
                 event.target.value === "http" ? { provider: "http", ...empty, format: "json" } :
-                  { provider: event.target.value === "browser" ? "browser" : "automatic" } })}>
-                <option value="automatic">Automatic</option><option value="browser">Browser voices</option><option value="http">Custom HTTP service</option>
+                  { provider: event.target.value === "browser" ? "browser" : event.target.value === "automatic" ? "automatic" : "off" } })}>
+                <option value="off">Off</option><option value="automatic">Automatic</option><option value="browser">Browser voices</option><option value="http">Custom HTTP service</option>
               </select>
             </label>
             {playback.provider === "http" && <>

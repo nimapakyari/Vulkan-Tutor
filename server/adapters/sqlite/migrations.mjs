@@ -261,6 +261,12 @@ const migrations = [
       );
     `);
   }],
+  [26, "Start pending first chapters", (db) => {
+    db.exec("UPDATE course_builds SET options=json_set(options,'$.openAfterChapter',json('true'))," +
+      "target_ready=coalesce(json_extract(outline,'$.chapters[0].lessonCount'),json_extract(outline,'$.chapters[0].through'),1) " +
+      "WHERE id=course_id AND paced=1 AND finish_in_background=0 AND ready=0 AND target_ready=0 " +
+      "AND state IN ('queued','failed','stopped') AND outline<>'' AND json_extract(options,'$.chapterSteps')=1");
+  }],
 ];
 
 export function migrateStudyFeatures(db) {

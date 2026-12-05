@@ -30,7 +30,8 @@ export function compileSceneRecipe(input, eventImages) {
   const script = `(${stage.mount.toString()})(${serialized(stage.data ?? null)}${stage.helper ? "," + stage.helper.toString() : ""});`;
   const regions = design.slots.map(({ field, region, tag, marker }) => {
     const live = region === "feedback" ? ' id="scene-result" aria-live="polite"' : "";
-    return `<${tag}${live} ${marker} data-activity-region="${region}">${stage[field]}</${tag}>`;
+    const actions = region === "actions" ? ` role="group" aria-label="${recipe.lang === "fa" ? "عملیات تمرین" : "Activity actions"}"` : "";
+    return `<${tag}${live}${actions} ${marker} data-activity-region="${region}">${stage[field]}</${tag}>`;
   }).join("\n    ");
   return {
     title: recipe.title, skill: recipe.title, recipe: {

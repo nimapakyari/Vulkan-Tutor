@@ -1,12 +1,13 @@
 import { ArrowLeft, ChevronRight, CircleCheck, ClipboardCheck, Layers3, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { LoaderGrid } from "../../ui/LoaderGrid";
+import { DashboardField } from "../courses/DashboardField";
 import { BidiText } from "../study/BidiText";
 import type { EnglishFocusChapter } from "./EnglishFocusLesson";
 
-export function EnglishChapterFinish({ id, chapter, count, motion, celebrate, next, nextLabel, buildingNext, onPractice, onQuiz, onBack }: {
-  id: string; chapter: EnglishFocusChapter; count: number; motion: boolean; celebrate: boolean; next?: () => void; nextLabel?: string;
-  buildingNext?: boolean; onPractice?: () => void; onQuiz?: () => void; onBack: () => void;
+export function EnglishChapterFinish({ id, chapter, count, language, motion, celebrate, next, nextLabel, buildingNext, onPractice, onQuiz, onCourse, onBack }: {
+  id: string; chapter: EnglishFocusChapter; count: number; language: "en" | "fa"; motion: boolean; celebrate: boolean; next?: () => void; nextLabel?: string;
+  buildingNext?: boolean; onPractice?: () => void; onQuiz?: () => void; onCourse: () => void; onBack: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -36,21 +37,28 @@ export function EnglishChapterFinish({ id, chapter, count, motion, celebrate, ne
     };
   }, [celebrate, motion]);
   const complete = count === chapter.count;
+  const fa = language === "fa";
+  const label = (en: string, persian: string) => fa ? persian : en;
+  const format = new Intl.NumberFormat(language);
   return <div className="english-chapter-finish" aria-labelledby={id} data-complete={complete || undefined}>
+    <DashboardField motion={motion} working={false} engaged={celebrate} />
     {motion && celebrate && <canvas className="english-chapter-confetti" ref={canvas} aria-hidden="true" />}
     <span className="english-chapter-result-glyph" aria-hidden="true">{complete ? <CircleCheck size={30} /> : <Layers3 size={28} />}</span>
-    <div><h1 ref={heading} id={id} tabIndex={-1}>{complete ? "Chapter complete" : "You’ve reached the end of the chapter"}</h1>
+    <div className="english-chapter-summary"><h1 ref={heading} id={id} tabIndex={-1}>{complete ? label("Chapter complete", "فصل کامل شد") : label("You’ve reached the end of the chapter", "به پایان فصل رسیدی")}</h1>
       <p dir="auto"><BidiText text={chapter.title} />
-        {!complete && <> <span aria-hidden="true">·</span> {count} of {chapter.count} lessons finished</>}</p>
+        {!complete && <> <span aria-hidden="true">·</span> {label(format.format(count) + " of " + format.format(chapter.count) + " lessons finished", format.format(count) + " از " + format.format(chapter.count) + " درس تکمیل شد")}</>}</p>
+      <div className="english-chapter-navigation">
+        {next && nextLabel !== "Back to courses" && nextLabel !== "بازگشت به فهرست دوره‌ها" && <button type="button" className="english-focus-next" onClick={next}>
+          {nextLabel ?? label("Next chapter", "فصل بعد")}<ChevronRight size={18} aria-hidden="true" />
+        </button>}
+        <button type="button" className="subtle-button" onClick={onCourse}>{label("Back to course", "بازگشت به دوره")}</button>
+        <button type="button" className="subtle-button" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{label("Back to lesson", "بازگشت به درس")}</button>
+      </div>
     </div>
     <div className="english-chapter-actions">
-      {onPractice && <button type="button" className="subtle-button" onClick={onPractice}><RotateCcw size={17} aria-hidden="true" />Practice chapter</button>}
-      {onQuiz && <button type="button" className="subtle-button" onClick={onQuiz}><ClipboardCheck size={17} aria-hidden="true" />Chapter quiz</button>}
-      {buildingNext && !next && <span className="english-focus-building" role="status"><LoaderGrid />Preparing the next chapter</span>}
+      {onPractice && <button type="button" className="subtle-button" onClick={onPractice}><RotateCcw size={17} aria-hidden="true" />{label("Practice chapter", "تمرین فصل")}</button>}
+      {onQuiz && <button type="button" className="subtle-button" onClick={onQuiz}><ClipboardCheck size={17} aria-hidden="true" />{label("Chapter quiz", "آزمون فصل")}</button>}
+      {buildingNext && !next && <span className="english-focus-building" role="status"><LoaderGrid />{label("Preparing the next chapter", "در حال آماده‌سازی فصل بعد")}</span>}
     </div>
-    <div className="english-focus-dock english-chapter-navigation"><div className="english-focus-controls">
-      <button type="button" className="english-chapter-back subtle-button" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />Back to lesson</button>
-      {next && <button type="button" className="english-focus-next" onClick={next}>{nextLabel ?? "Next chapter"}<ChevronRight size={18} aria-hidden="true" /></button>}
-    </div></div>
   </div>;
 }

@@ -485,6 +485,32 @@ export const sceneAppearance = `
   html .quiz-run .quiz-run-actions {
     gap:var(--space-2) var(--space-3);
   }
+  html [data-any-scene] > [data-any-controls]:has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])),
+  html [data-any-scene] > [data-any-controls] :is([data-any-action-row],.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
+    border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2); inline-size:100%;
+  }
+  html [data-any-scene] [data-any-controls] :is([data-activity-action=reset],[data-activity-action=retry])[aria-label]:has(svg) {
+    box-shadow:none;
+  }
+  html :is([data-any-scene],[data-vulkan-scene]) [data-activity-icon] {
+    min-inline-size:var(--interaction-control-size,var(--control-size)); min-block-size:var(--interaction-control-size,var(--control-size));
+    border-radius:var(--practice-control-radius); flex:none;
+  }
+  html [data-any-scene] :is([data-any-action-row],.scene-actions,footer[data-any-controls]) > [data-activity-action=reset]:last-child {
+    margin-inline-start:auto;
+  }
+  html [data-vulkan-scene] [data-any-action-row] {
+    border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2);
+  }
+  html [data-any-scene] > [data-any-controls]:empty { display:none; }
+  html [data-any-scene] [data-any-controls] [data-any-primary]:not([aria-pressed]):not([data-ai-review]):not(:disabled):not([aria-disabled=true]) {
+    background:var(--primary); color:var(--on-primary); border-color:var(--primary); box-shadow:none;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    html [data-any-scene] [data-any-controls] [data-any-primary]:not([aria-pressed]):not([data-ai-review]):not(:disabled):not([aria-disabled=true]):hover {
+      background:var(--primary-hover); color:var(--on-primary); border-color:var(--primary-hover);
+    }
+  }
   html .recipe[data-figure-panel] {
     padding:0;
     row-gap:var(--interaction-section-gap);

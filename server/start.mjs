@@ -37,7 +37,23 @@ const server = createServer((request, response) => api(request, response, async 
   }
 })).listen(port, "127.0.0.1", () => console.log("Vulkan · http://127.0.0.1:" + server.address().port));
 
+server.once("error", error => {
+  console.error("Vulkan could not bind its local server:", error.code);
+  void api.close().finally(() => process.exit(error.code === "EADDRINUSE" ? 98 : 1));
+});
+
+let stopping = false;
+const desktopParent = Number(process.env.VULKAN_DESKTOP_PARENT);
+if (Number.isSafeInteger(desktopParent) && desktopParent > 1) {
+  setInterval(() => {
+    try { process.kill(desktopParent, 0); }
+    catch { void shutdown(); }
+  }, 1500).unref();
+}
+
 async function shutdown() {
+  if (stopping) return;
+  stopping = true;
   server.close();
   const force = setTimeout(() => process.exit(0), 3500);
   force.unref();

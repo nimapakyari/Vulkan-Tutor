@@ -1,10 +1,10 @@
 import { isActivityLibrary } from "./libraries.ts";
 
 export const activityDesign = {
-  version: 4,
+  version: 5,
   slots: [
     { field: "figure", region: "content", tag: "figure", marker: "data-any-figure" },
-    { field: "controls", region: "actions", tag: "div", marker: "data-any-controls" },
+    { field: "controls", region: "actions", tag: "footer", marker: "data-any-controls" },
     { field: "result", region: "feedback", tag: "output", marker: "data-any-result" },
   ],
 } as const;
@@ -12,6 +12,7 @@ export const activityDesign = {
 export const activityDesignGuidance = [
   "Vulkan owns the activity header, spacing, type, fields, buttons, and feedback regions. Use the activity title once. Keep heading text, labels and instructions short and specific, and put the explanation in the lesson.",
   "Provide one main learner action with a visible result when the objective benefits from interaction. Keep only the controls needed to observe, practice or check that action. When an activity edits a visual object, keep the target visible and use the native recipe’s controls next to that object. Use native recipe options for fields, feedback and keyboard behavior. Omit optional actions that add no value.",
+  "Keep answer choices, inputs and direct manipulation in the activity content. Use the shared footer for checking, playback, retry and scene reset when those actions are available. An observation can have just the controls needed to explore it. Give one primary action a clear verb and place reset consistently at the end of the action row.",
   "Use the diagram or scene palette to encode meaningful differences and preserve source colors. Supply no custom interface colors, card layout, markup, styles, or package names. Use only the capabilities listed for the chosen renderer.",
 ].join(" ");
 

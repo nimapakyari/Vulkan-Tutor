@@ -35,7 +35,7 @@ export function NarrationButton({ label, content, className }: {
   const stop = voice?.stop;
   useEffect(() => () => stop?.(id), [id, stop]);
   const fa = language?.startsWith("fa");
-  if (!voice || !language) return null;
+  if (!voice?.narrationEnabled || !language) return null;
   const phase = voice.playback?.id === id ? voice.playback.phase : undefined;
   const active = phase === "loading" || phase === "playing";
   const action = voice.muted ? (fa ? "صدا خاموش است" : "Sound is muted") :
@@ -51,7 +51,8 @@ export function NarrationButton({ label, content, className }: {
 }
 
 export function NarrationParagraph({ text, language, children }: { text: string; language: string; children?: ReactNode }) {
-  const enabled = useContext(NarrationLanguage);
+  const locale = useContext(NarrationLanguage);
+  const enabled = useContext(NarrationPlayer)?.narrationEnabled && locale;
   return <p className={enabled ? "narrated-block" : undefined} lang={language} dir="auto"
     tabIndex={enabled ? -1 : undefined} data-narration-on-select={enabled ? "" : undefined}
     onClick={enabled ? selectNarrationBlock : undefined}

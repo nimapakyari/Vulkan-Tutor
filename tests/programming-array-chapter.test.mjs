@@ -68,6 +68,8 @@ it.each([["en", "ltr", "a[0] = −2"], ["fa", "rtl", "a[0] = -2"]])(
     expect([attr(scene, "lang"), attr(scene, "dir"), attr(scene, "data-activity-design")]).toEqual([lang, direction, String(activityDesign.version)]);
     const regions = scene.childNodes.filter(node => attr(node, "data-activity-region"));
     expect(regions.map(node => attr(node, "data-activity-region"))).toEqual(["content", "actions", "feedback"]);
+    expect(regions.map(node => node.tagName)).toEqual(["figure", "footer", "output"]);
+    expect(attr(regions[1], "aria-label")).toBe(lang === "fa" ? "عملیات تمرین" : "Activity actions");
     const prompt = regions[0].childNodes.find(node => node.tagName === "figcaption");
     const code = prompt.childNodes.find(node => node.tagName === "code");
     expect([attr(code, "dir"), code.childNodes[0].value]).toEqual(["ltr", expression]);

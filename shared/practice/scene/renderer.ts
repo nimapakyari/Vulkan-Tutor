@@ -6,6 +6,7 @@ import { chartSeriesColor, sceneAspect, sceneCanOrbit } from "./layout.ts";
 import { mountPrediction } from "./prediction.ts";
 import { mountViewControls } from "./viewControls.ts";
 import { mountObservations } from "./observations.ts";
+import { activityIconPaths, filledActivityIcon, type ActivityIconName } from "../activityIcons.ts";
 // @ts-expect-error SVG rendering is implemented with browser-native JavaScript.
 import { createSurface2d } from "./render2d.mjs";
 // @ts-expect-error Three.js rendering is implemented with browser-native JavaScript.
@@ -56,25 +57,15 @@ function button(id: string, label: string, action: () => void, className?: strin
   return node;
 }
 
-const iconPaths = {
-  reset: "M3 11a9 9 0 1 1 2.64 6.36M3 4v7h7",
-  play: "m9 6 10 6-10 6z",
-  pause: "M9 5v14m6-14v14",
-  back: "m15 6-6 6 6 6",
-  next: "m9 6 6 6-6 6",
-  undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2",
-  adjust: "M4 7h8m4 0h4M4 17h4m4 0h8M12 5v4M8 15v4",
-  ruler: "M3 16 16 3l5 5L8 21zM7 12l2 2m1-5 2 2m1-5 2 2",
-};
-
-function showIcon(button: HTMLButtonElement, type: keyof typeof iconPaths, name: string) {
+function showIcon(button: HTMLButtonElement, type: ActivityIconName, name: string) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
+  svg.dataset.activityGlyph = type;
   const path = document.createElementNS(namespace, "path");
-  path.setAttribute("d", iconPaths[type]);
-  path.setAttribute("fill", type === "play" ? "currentColor" : "none");
+  path.setAttribute("d", activityIconPaths[type]);
+  path.setAttribute("fill", filledActivityIcon(type) ? "currentColor" : "none");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "1.8");
   path.setAttribute("stroke-linecap", "round");
@@ -82,6 +73,8 @@ function showIcon(button: HTMLButtonElement, type: keyof typeof iconPaths, name:
   svg.append(path);
   button.replaceChildren(svg);
   button.setAttribute("aria-label", name);
+  button.title = name;
+  button.dataset.activityIcon = "";
 }
 
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
@@ -114,6 +107,9 @@ async function imageBlob(data: Exclude<AssetData, null>) {
 
 export function mountScene(container: HTMLElement, input: SceneSpecInput, options: SceneOptions = {}) {
   const spec = sceneSpecSchema.parse(input);
+  const persian = container.lang === "fa";
+  const label = (en: string, fa: string) => persian ? fa : en;
+  const stepNumber = new Intl.NumberFormat(persian ? "fa" : "en");
   const engine = createSceneState(spec, options.savedState);
   const nodes = new Map(spec.nodes.map(node => [node.id, node]));
   const controller = new AbortController();
@@ -126,7 +122,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const status = element("p", "vk-scene-status");
   status.setAttribute("role", "status");
   status.hidden = true;
-  const footer = element("div", "vk-scene-ui");
+  const footer = element("footer", "vk-scene-ui");
+  footer.dataset.activityRegion = "actions";
   const is3d = spec.presentation.mode === "3d";
   const plotNodes = is3d ? spec.nodes.filter(isScenePlot) : [];
   // Keep the transform of old graph nodes which were used as spatial parents.
@@ -293,7 +290,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   }));
   const toolbar = element("div", "vk-scene-toolbar");
   toolbar.setAttribute("role", "group");
-  toolbar.setAttribute("aria-label", "Scene controls");
+  toolbar.setAttribute("aria-label", label("Scene controls", "کنترل‌های صحنه"));
+  toolbar.dataset.anyActionRow = "";
   const tools = element("div", "vk-scene-tools");
   const allowConnections = spec.interactions?.connect !== false;
   const canOrbit = sceneCanOrbit(spec);
@@ -532,7 +530,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     perform({ type: "reset" });
     surface?.home();
   }, "vk-scene-icon vk-scene-reset");
-  showIcon(reset, "reset", "Reset scene");
+  showIcon(reset, "reset", label("Reset scene", "بازنشانی صحنه"));
+  reset.dataset.activityAction = "reset";
   const canReset = Boolean(ruler || prediction || spec.interactions?.compare || spec.interactions?.layers || spec.interactions?.magnifier || spec.interactions?.trials || chartBrushes.size || canOrbit || spec.controls.length || spec.timeline.length || spec.nodes.some(node =>
     node.selectable || sceneDragParameter(node) || (allowConnections && node.anchors?.length) || ("parts" in node && node.parts?.length)
   ));
@@ -653,8 +652,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const partOptions = new Map<string, HTMLOptionElement>();
   if (picker && partPicker) {
     picker.id = "scene-part";
-    picker.setAttribute("aria-label", "Inspect a part");
-    const placeholder = element("option", undefined, "Parts");
+    picker.setAttribute("aria-label", label("Inspect a part", "بررسی یک بخش"));
+    const placeholder = element("option", undefined, label("Parts", "بخش‌ها"));
     placeholder.value = "";
     picker.append(placeholder);
     for (const [id, label] of partLabels) {
@@ -689,11 +688,13 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   step.setAttribute("aria-live", "polite");
   const actions = element("div", "vk-scene-actions");
   actions.setAttribute("role", "group");
-  actions.setAttribute("aria-label", "Playback");
+  actions.setAttribute("aria-label", label("Playback", "پخش"));
   const progress = element("span", "vk-scene-progress");
   progress.setAttribute("role", "group");
+  progress.dir = "ltr";
   const progressCurrent = element("span", "vk-scene-progress-current");
-  const progressTotal = element("span", "vk-scene-progress-total", ` / ${spec.timeline.length}`);
+  const totalSteps = stepNumber.format(spec.timeline.length);
+  const progressTotal = element("span", "vk-scene-progress-total", ` / ${totalSteps}`);
   for (const item of [progressCurrent, progressTotal]) item.setAttribute("aria-hidden", "true");
   progress.append(progressCurrent, progressTotal);
   if (spec.timeline.length >= 10) progress.style.setProperty("--scene-progress-width", "5.75ch");
@@ -703,14 +704,15 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   const back = button("scene-back", "", () => perform({ type: "back" }), "vk-scene-icon");
   const next = button("scene-next", "", () => perform({ type: "next" }), "vk-scene-icon");
   const play = button("scene-play", "", () => togglePlay(), "vk-scene-icon vk-scene-primary vk-scene-play");
+  play.dataset.activityAction = "transport";
   const hasPlayback = spec.timeline.length > 1 || Boolean(spec.interactions?.moments);
   const editable = Boolean(ruler || prediction || spec.interactions?.compare || spec.interactions?.layers || spec.interactions?.trials || spec.interactions?.moments || chartBrushes.size || spec.controls.length || anchorControls.length > 1 || spec.nodes.some(sceneDragParameter));
   const undo = button("scene-undo", "", () => perform({ type: "undo" }), "vk-scene-icon vk-scene-undo");
-  showIcon(undo, "undo", "Undo last change");
+  showIcon(undo, "undo", label("Undo last change", "واگردانی آخرین تغییر"));
   if (editable) tools.append(undo);
   if (spec.timeline.length) {
-    showIcon(back, "back", "Previous step");
-    showIcon(next, "next", "Next step");
+    showIcon(back, "previous", label("Previous step", "گام قبل"));
+    showIcon(next, "next", label("Next step", "گام بعد"));
     if (hasPlayback) actions.append(back, play);
     else next.classList.add("vk-scene-primary");
     actions.append(next);
@@ -744,7 +746,7 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
     const goalSpec = spec.goal;
     const goal = element("div", "vk-scene-goal");
     const prompt = element("p", "vk-scene-goal-copy", goalSpec.prompt);
-    const check = button("scene-check", "Check", () => {
+    const check = button("scene-check", label("Check", "بررسی پاسخ"), () => {
       pause();
       const met = engine.goalMet();
       goalResult.dataset.success = String(met);
@@ -752,6 +754,8 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       showGoal(true);
     });
     check.dataset.sceneLocalCheck = "";
+    check.dataset.activityAction = "check";
+    check.dataset.anyPrimary = "";
     goal.append(prompt, check, goalDisclosure);
     footer.append(goal);
   }
@@ -823,17 +827,19 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       if (back.disabled && document.activeElement === back) next.focus({ preventScroll: true });
       if (next.disabled && document.activeElement === next) (play.isConnected ? play : reset).focus({ preventScroll: true });
       const resume = atMarkedMoment || (pausedAt > 0 && pausedAt < currentHold());
-      const playLabel = motionOff() ? (next.disabled ? "Replay from first step" : "Next demonstration step") :
-        playing ? "Pause demonstration" : resume ? "Resume demonstration" :
-        next.disabled ? "Replay demonstration" : "Play demonstration";
+      const playLabel = motionOff() ? (next.disabled ? label("Replay from first step", "پخش دوباره از گام اول") : label("Next demonstration step", "گام بعدی نمایش")) :
+        playing ? label("Pause demonstration", "مکث نمایش") : resume ? label("Resume demonstration", "ادامهٔ نمایش") :
+        next.disabled ? label("Replay demonstration", "پخش دوبارهٔ نمایش") : label("Play demonstration", "پخش نمایش");
       if (play.getAttribute("aria-label") !== playLabel) {
-        showIcon(play, motionOff() ? "next" : playing ? "pause" : "play", playLabel);
+        showIcon(play, next.disabled ? "replay" : motionOff() ? "step" : playing ? "pause" : "play", playLabel);
       }
       play.dataset.playing = String(playing);
       if (displayedStep !== snapshot.step) {
         displayedStep = snapshot.step;
-        progressCurrent.textContent = currentStep ? String(snapshot.step + 1) : "0";
-        progress.setAttribute("aria-label", currentStep ? `Step ${snapshot.step + 1} of ${spec.timeline.length}` : `${spec.timeline.length} steps`);
+        const current = stepNumber.format(currentStep ? snapshot.step + 1 : 0);
+        progressCurrent.textContent = current;
+        progress.setAttribute("aria-label", currentStep ? label(`Step ${current} of ${totalSteps}`, `گام ${current} از ${totalSteps}`) :
+          label(`${totalSteps} steps`, `${totalSteps} گام`));
         step.hidden = !currentStep;
         const content = currentStep ? [element("strong", undefined, currentStep.title)] : [];
         if (currentStep?.description) content.push(element("span", undefined, currentStep.description));

@@ -45,7 +45,7 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming }: {
+  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming, completion }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
@@ -56,6 +56,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   teachingLanguage?: "en" | "fa";
   studyLanguage?: string;
   programming?: boolean;
+  completion?: ReactNode;
 }) {
 
   const focusedIntro = Boolean(renderFocusedLayout);
@@ -124,10 +125,12 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const codeColumn = programming && primaryVisuals.size === 0 && sections.some(({ layout }) => layout.some(part =>
     (part.columns?.flat() ?? part.flow ?? []).some(piece => "body" in piece &&
       lessonTaskParts(piece.body).some(task => "kind" in task && isCode(task.kind)))));
+  const hasCompletion = Boolean(completion);
   useLayoutEffect(() => {
     const layout = article.current;
     if (!layout || (!primaryVisualOrder && !codeColumn)) return;
     const slots = [...layout.querySelectorAll<HTMLElement>("[data-primary-visual]")];
+    const tail = layout.querySelector<HTMLElement>("[data-lesson-completion]");
     const stackVisuals = () => {
       const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap")) || 0;
       let offset = 0;
@@ -137,16 +140,19 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         offset += slot.getBoundingClientRect().height;
       }
       layout.style.setProperty("--lesson-visual-height", `${offset}px`);
+      if (tail) layout.style.setProperty("--lesson-tail-height", `${gap + tail.getBoundingClientRect().height}px`);
     };
     stackVisuals();
     const observer = new ResizeObserver(stackVisuals);
     slots.forEach(slot => observer.observe(slot));
+    if (tail) observer.observe(tail);
     return () => {
       observer.disconnect();
       layout.style.removeProperty("--lesson-visual-height");
+      layout.style.removeProperty("--lesson-tail-height");
       slots.forEach(slot => slot.style.removeProperty("--lesson-visual-offset"));
     };
-  }, [body, lessonId, primaryVisualOrder, codeColumn]);
+  }, [body, lessonId, primaryVisualOrder, codeColumn, hasCompletion]);
   const jumpSections = (practice?.length ?? 0) >= 8 ? sections.filter(({ title }) => title) : [];
   const shown = new Set<number>();
   const renderPractice = (requested: number | null, remaining = false, compact = false) => practice?.flatMap((activity, index) => {
@@ -237,7 +243,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
       <LessonGlossary value={onEnglishSave ? { englishNotebook: true,
         save: (text, _category, kind, note) => onEnglishSave({ lessonId, text, kind, note, blockId: section.id }) } :
-        onQuickSave && { save: (excerpt, _category, _kind, note) => onQuickSave({ lessonId, kind: "quote", excerpt, category: "note", note,
+        onQuickSave && { save: (excerpt, category, _kind, note) => onQuickSave({ lessonId, kind: "quote", excerpt, category, note,
           blockId: section.id, heading: section.title || title }) }}>
       {section.layout.map((part, partIndex) => part.columns ?
         <div key={partIndex} className="lesson-columns">
@@ -263,6 +269,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     </nav>}
     {content}
     {renderPractice(null, true)}
+    {completion && <div data-lesson-completion>{completion}</div>}
     {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave}
       onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
   </article>;

@@ -76,6 +76,18 @@
 .interaction-count { color: var(--interaction-muted); font-weight: 720; font-variant-numeric: tabular-nums; }
 .interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--interaction-row-gap); }
 .interaction-actions > button { min-block-size: var(--interaction-control-size); }
+.interaction-actions > [data-activity-action=retry] { display:inline-flex; align-items:center; gap:var(--space-2); }
+.activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
+.activity-answer-stage[data-activity-solved] { opacity:.74; }
+.activity-sequence-footer { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
+  border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2);
+  animation:activity-next-in var(--disclosure-duration) var(--ease-out) both; }
+.activity-sequence-footer .primary-button { display:inline-flex; align-items:center; gap:var(--space-2); }
+.activity-sequence-footer:dir(rtl) .primary-button svg { scale:-1 1; }
+@keyframes activity-next-in { from { opacity:0; translate:0 4px; } to { opacity:1; translate:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .activity-answer-stage,.activity-sequence-footer { animation:none; transition:none; }
+}
 .interaction-card .activity-loading {
   border-color: var(--interaction-outline);
   background: var(--interaction-field);

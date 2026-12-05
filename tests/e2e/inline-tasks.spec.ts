@@ -48,7 +48,7 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   await expect(tutor.getByRole("status")).toHaveCount(0);
   await expect(writing).not.toContainText("rightmost ticket");
   await expect(writing.getByRole("button", { name: "Review my answer" })).toHaveCount(1);
-  await expect(writing.getByRole("button", { name: "Read this paragraph" })).toHaveCount(1);
+  await expect(writing.getByRole("button", { name: "Read this paragraph" })).toHaveCount(0);
   await expect(tutor.getByText("Lesson 1 · Search", { exact: true })).toBeVisible();
   await expect(tutor.locator(".learner-question")).toHaveText("The last ticket has ID 4.");
   await expect(tutor.getByLabel("Tutor answer")).toContainText("rightmost ticket");

@@ -241,6 +241,7 @@ export const sceneStyles = `
 .vk-scene .vk-scene-progress-current { display: inline-block; }
 .vk-scene .vk-scene-progress-total { color: var(--scene-muted); font-weight: 580; }
 .vk-scene .vk-scene-actions:has(.vk-scene-progress):dir(rtl) :is(#scene-back,#scene-next) > svg { transform: scaleX(-1); }
+.vk-scene .vk-scene-actions:dir(rtl) [data-activity-glyph=step] { transform:scaleX(-1); }
 .vk-scene .vk-scene-step span { color: var(--scene-muted); display: block; }
 .vk-scene .vk-scene-inspection { display: grid; gap: var(--scene-gap); }
 .vk-scene .vk-scene-inspection:not(:has(> :not([hidden]))) { display: none; }
@@ -268,6 +269,7 @@ export const sceneStyles = `
 }
 @container scene (max-width: 32rem) {
   .vk-scene .vk-scene-toolbar:has(.vk-scene-actions) > .vk-scene-tools:has(> :nth-child(2)),
+  .vk-scene .vk-scene-toolbar:has(.vk-scene-actions) > .vk-scene-tools:has(.vk-scene-part-select),
   .vk-scene .vk-scene-toolbar > .vk-scene-tools:has(.vk-scene-orbit) {
     grid-column: 1 / -1; grid-row: 2; justify-content: start;
   }

@@ -1,4 +1,4 @@
-import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
+import { offlinePreview, releaseDownloads } from "../../app/offlinePreview";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowDownRight, ArrowRight, Check, Ellipsis, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
@@ -9,7 +9,7 @@ import { openFromButton } from "../../ui/Dialog";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import { BidiText } from "../study/BidiText";
-import { activeBuild, courseLocked, courseReadyToFinish, pausedBuild } from "./buildRequests";
+import { activeBuild, courseLocked, courseReadyToFinish, pausedBuild, waitingForOpeningChapter } from "./buildRequests";
 import { version } from "../../../package.json";
 import { DashboardField } from "./DashboardField";
 import { courseCover, courseSubject, subjectLabels } from "./courseCover";
@@ -22,7 +22,7 @@ type LibraryNode = { id: string; title: string; subject: CourseSubject; parent?:
 const previewSubjects: Partial<Record<CourseSubject, string>> = {
   engineering: "Software engineering",
   computing: "Programming",
-  language: "English writing",
+  language: "English",
 };
 
 type Actions = {
@@ -109,19 +109,19 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           </div>
           {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
             <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
-            <p>Try a short English course or work through an interactive programming chapter.</p>
+            <p>Try three interactive courses in English, programming, and astronomy.</p>
             <p className="offline-preview-source">
               <img src="/github-mark.svg" width="16" height="16" alt="" />
-              <span><a href={sourceRepository}>Get the source on GitHub</a> and run Vulkan locally with your own AI provider.</span>
+              <span><a href={releaseDownloads}>Download Vulkan on GitHub</a> to create courses with your own AI provider.</span>
             </p>
           </div>}
           <Motion.div className="dashboard-launch" layout={position} layoutDependency={layout}>
             {!offlinePreview && <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
               disabled={loading || Boolean(error)} aria-haspopup="dialog"
               onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>}
-            {!offlinePreview && <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
+            <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
               aria-label="Settings" title="Settings" aria-haspopup="dialog"
-              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>}
+              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>
             <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
           </Motion.div>
         </div>
@@ -183,7 +183,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
   const phase = plan ? plan.pending === "plan" ? "Planning course" : plan.pending === "revision" ? "Revising plan" :
     plan.pending === "build" ? "Queuing course" : plan.outline ? "Awaiting approval" : "Plan needs attention"
     : building ? revising ? "Revising course" : course?.buildMessage === "Saving your request" ? "Saving your plan"
-      : /practice|interaction/i.test(course?.buildMessage ?? "") ? "Setting up the activity" : locked ? "Writing your first lesson" : "Preparing your next lesson"
+      : waitingForOpeningChapter(course) ? "Preparing the first chapter" : /practice|interaction/i.test(course?.buildMessage ?? "") ? "Setting up the activity" : locked ? "Writing your first lesson" : "Preparing your next lesson"
       : paused || waiting ? course?.buildMessage || "Build paused" : "";
   const completed = course?.completedLessonCount ?? 0;
   const total = revising ? course?.lessonCount ?? 0 : Math.max(course?.lessonCount ?? 0, course?.buildTotal ?? 0);

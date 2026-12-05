@@ -19,13 +19,16 @@ import { getRelativityExample, RelativityScene, relativityTitle } from "./Relati
 type PracticeActions = Pick<ReturnType<typeof useWorkspace>, "buildPractice" | "practice" | "record">;
 
 export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, onEnglishSave, onEnglishEncounter, onSpeak,
-  onStateChange, onComplete, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, teachingLanguage = "en", headerIcon }: {
+  onStateChange, onComplete, onAdvance, onRestart, completedCorrectly, status, language, initialState, initialStateUpdatedAt, inlineReview, timedLanguagePractice, motion, teachingLanguage = "en", headerIcon }: {
   lesson: Lesson; index: number; actions: PracticeActions; onCoach: ReturnType<typeof useWorkspace>["coach"];
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; onSpeak: (text: string, language?: string) => void;
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
   onStateChange?: (state: unknown) => void;
   onComplete?: (outcome: EnglishActivityOutcome) => void;
+  onAdvance?: () => void;
+  onRestart?: () => void;
+  completedCorrectly?: boolean;
   status?: ReactNode;
   language?: string;
   initialState?: unknown;
@@ -165,6 +168,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
       {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <RelativityScene example={example} /> :
       <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
+      key={activity.id ?? index} onAdvance={onAdvance} onRestart={onRestart} completedCorrectly={completedCorrectly}
       initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion} teachingLanguage={teachingLanguage}
       onState={lab || deck ? (state) => {
         const next = state && typeof state === "object" && "index" in state ? state.index : 0;

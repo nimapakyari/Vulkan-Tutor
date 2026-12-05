@@ -27,6 +27,8 @@ export function initializeCourseBuilds(db) {
 export const pacedBuildWaiting = "b.paced=1 AND b.finish_in_background=0 AND b.state='queued' AND b.ready>=b.target_ready AND b.practice_ready>=b.ready";
 export const stagedChapterBuild = "coalesce(json_extract(b.options,'$.chapterSteps'),0)=1 AND coalesce(json_array_length(nullif(b.outline,''),'$.chapters'),0)>1";
 
+const openingChapterTarget = (outline) => outline ? courseChapterRanges(outline.chapters, outline.lessons.length)[0]?.through ?? 1 : 1;
+
 export function createCourseBuildStore(db) {
   const fields = "id,course_id AS courseId,question,provider,previous_id AS previousId,previous_activity AS previousActivity," +
     "state,message,preview_title AS previewTitle,preview_body AS previewBody,result_id AS resultId,ready,outline,options," +
@@ -47,6 +49,7 @@ export function createCourseBuildStore(db) {
     "VALUES(?,?,?,?,?,?,?,?,?,?,?,'queued','In queue')");
   const renameDraft = db.prepare("UPDATE courses SET title=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM lessons WHERE course_id=?)");
   const saveOutline = db.prepare("UPDATE course_builds SET outline=?,target_ready=CASE WHEN finish_in_background=1 THEN ? " +
+    "WHEN json_extract(options,'$.openAfterChapter')=1 THEN ? " +
     "WHEN json_extract(options,'$.chapterSteps')=1 AND ?>1 THEN 0 ELSE target_ready END,message='Writing the first lesson' " +
     "WHERE id=? AND owner=? AND state='building' AND outline=''");
   const expandOutline = db.prepare("UPDATE course_builds SET outline=? WHERE id=? AND owner=? AND state='building' AND ready=?");
@@ -157,7 +160,8 @@ export function createCourseBuildStore(db) {
         const background = paced && options.buildAll === true;
         insertBuild.run(id, courseId, question, provider, previousId, previousActivity, JSON.stringify(options),
           outline ? JSON.stringify(outline) : "", Number(paced), background || options.referenceChapter ? outline?.lessons.length ?? 1 :
-            options.chapterSteps && outline?.chapters?.length > 1 ? 0 : Number(paced), Number(background));
+            options.openAfterChapter ? openingChapterTarget(outline) :
+              options.chapterSteps && outline?.chapters?.length > 1 ? 0 : Number(paced), Number(background));
         db.exec("COMMIT");
         return { build: decode(byId.get(id)) };
       } catch (error) {
@@ -174,7 +178,7 @@ export function createCourseBuildStore(db) {
     progress: (job, owner, message, { title = null, body = null } = {}) =>
       progress.run(message, title, body, job.id, owner),
     plan(job, owner, outline) {
-      if (!saveOutline.run(JSON.stringify(outline), outline.lessons.length, outline.chapters?.length ?? 0, job.id, owner).changes) return false;
+      if (!saveOutline.run(JSON.stringify(outline), outline.lessons.length, openingChapterTarget(outline), outline.chapters?.length ?? 0, job.id, owner).changes) return false;
       renameDraft.run(outline.title, job.courseId, job.courseId);
       return true;
     },

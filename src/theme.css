@@ -4,7 +4,12 @@
   --paper: #fffaf2;
   --lesson-surface: #fbf6ed;
   --answer-surface: #f3ebdf;
-  --dashboard-surface: #f8f4ec;
+  --dashboard-surface: #eef1f5;
+  --dialog-surface: #e7edf4;
+  --dialog-panel: #edf1f7;
+  --dialog-field: #f4f6fa;
+  --dialog-rule: #c1cad7;
+  --dialog-field-line: #758498;
   --rail: #eee7dc;
   --stage: #f2ebe1;
   --ink: #242b34;

@@ -1,6 +1,6 @@
 import { offlineCourses } from "virtual:vulkan-offline-courses";
 import type { CourseView, LessonQuestion, Memory, QuestionEvent } from "../../src/types";
-import { sourceRepository } from "../../src/app/offlinePreview";
+import { releaseDownloads } from "../../src/app/offlinePreview";
 import { englishChapterId, englishStudyMutation, type EnglishActivityProgress, type EnglishStudy } from "../../shared/subjectModules/english/study";
 
 const memory: Memory = { notes: [], skills: [], profile: [] };
@@ -12,7 +12,7 @@ const resumes = new Map<string, string>();
 const languageActivities = new Map<string, EnglishActivityProgress>();
 const celebrated = new Set<string>();
 const answer = "You’re trying Vulcan in the offline demo. Live answers are available in the full app. " +
-  `[Download Vulkan on GitHub](${sourceRepository}) to run it with your own provider.`;
+  `[Download Vulkan on GitHub](${releaseDownloads}) to run it with your own provider.`;
 const unavailable = () => Response.json({ error: "This action is unavailable in the offline demo." }, { status: 405 });
 const missing = () => Response.json({ error: "This demo lesson is unavailable." }, { status: 404 });
 
@@ -44,8 +44,14 @@ function languageStudy(courseId: string, method: string, url: URL, init?: Reques
   const sample = byCourse.get(courseId);
   if (!sample || sample.course.subjectModule?.id !== "english") return missing();
   const summary = courseSummary(sample);
-  const chapterId = englishChapterId(sample.lessons[0]);
-  const counts = { lessonsComplete: summary.completedLessonCount, lessonsTotal: summary.lessonCount, practiceQuestions: 0, quizAttempts: 0 };
+  const chapters: EnglishStudy["chapters"] = {};
+  const totals = { lessonsComplete: summary.completedLessonCount, lessonsTotal: summary.lessonCount, practiceQuestions: 0, quizAttempts: 0, courses: 1 };
+  for (const lesson of sample.lessons) {
+    const id = englishChapterId(lesson);
+    const counts = chapters[id] ??= { lessonsComplete: 0, lessonsTotal: 0, practiceQuestions: 0, quizAttempts: 0, celebrated: celebrated.has(id) };
+    counts.lessonsTotal += 1;
+    if (complete.has(lesson.id)) counts.lessonsComplete += 1;
+  }
   if (method === "GET") {
     const lesson = byLesson.get(url.searchParams.get("lesson") ?? "");
     if (lesson?.courseId !== courseId) return missing();
@@ -54,8 +60,7 @@ function languageStudy(courseId: string, method: string, url: URL, init?: Reques
       const progress = id && languageActivities.get(id);
       if (id && progress) activities[id] = progress;
     }
-    return Response.json({ language: "en", activities, chapters: { [chapterId]: { ...counts, celebrated: celebrated.has(chapterId) } },
-      totals: { ...counts, courses: 1 }, memory: [], review: { dueCount: 0, due: [] } } satisfies EnglishStudy);
+    return Response.json({ language: "en", activities, chapters, totals, memory: [], review: { dueCount: 0, due: [] } } satisfies EnglishStudy);
   }
   if (method !== "POST") return unavailable();
   const parsed = englishStudyMutation.safeParse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
@@ -73,6 +78,8 @@ function languageStudy(courseId: string, method: string, url: URL, init?: Reques
     return Response.json({ activity });
   }
   if (input.kind !== "celebrate") return unavailable();
+  const chapterId = englishChapterId(lesson);
+  const counts = chapters[chapterId];
   const first = counts.lessonsComplete === counts.lessonsTotal && !celebrated.has(chapterId);
   if (first) celebrated.add(chapterId);
   return Response.json({ celebrated: first });
@@ -120,14 +127,18 @@ export function offlineRequest(path: string, init?: RequestInit): Response {
   }
   if (url.pathname === "/api/attempt") return Response.json({ memory });
   if (url.pathname === "/api/lesson-question" || url.pathname === "/api/coach") {
-    if (!byLesson.has(input.lessonId)) return missing();
-    const turn = {
-      id: crypto.randomUUID(), created: Date.now(), answer,
-      question: String(input.exercise?.draft ?? input.answer ?? input.question ?? ""),
-    };
+    const lesson = byLesson.get(input.lessonId);
+    if (!lesson) return missing();
+    const question = String(input.exercise?.draft ?? input.answer ?? input.question ?? "");
+    const register = url.pathname === "/api/coach" && lesson.activities.some(activity => activity.recipe?.kind === "register-shift");
+    const feedback = register ? /\b(next|later)\b/i.test(question)
+      ? "You give the listener a specific alternative. If you’re asking a station agent, mention the ticket you already have."
+      : "Name the alternative you want. Try asking to take the next train with the ticket you already have."
+      : answer;
+    const turn = { id: crypto.randomUUID(), created: Date.now(), answer: feedback, question };
     turns.set(input.lessonId, [...(turns.get(input.lessonId) ?? []), turn]);
     if (url.pathname === "/api/coach") {
-      return Response.json({ turn, memory, result: { verdict: "unscored", feedback: answer, hint: "" } });
+      return Response.json({ turn, memory, result: { verdict: "unscored", feedback, hint: "" } });
     }
     if (new Headers(init?.headers).get("accept") === "application/x-ndjson") {
       const event: QuestionEvent = { type: "done", turn };

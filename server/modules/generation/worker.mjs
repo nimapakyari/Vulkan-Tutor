@@ -78,7 +78,7 @@ function authoredLesson(job, planned, block, id) {
   };
 }
 
-export function startCourseWorker(store, registry, preparePractice, codeRunner) {
+export function startCourseWorker(store, registry, preparePractice, codeRunner, voiceEnabled = async () => false) {
   const owner = randomUUID();
   const active = new Map();
   let closed = false;
@@ -188,6 +188,7 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner) 
       const previous = fullPath[position - 1];
       const planned = outline.lessons[index];
       const context = store.context(job.courseId, planned.objective, id);
+      context.voiceEnabled = await voiceEnabled().catch(() => false);
       context.compilerLanguages = compilerLanguages;
       context.subjectVocabulary = subjectVocabulary(outline.subjectModule, store, planned.objective);
       store.builds.progress(job, owner, `Revising lesson ${index + 1} of ${outline.lessons.length}`);
@@ -372,6 +373,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const objectives = outline?.lessons.slice(ready, (focusedEnglish || programmingChapterWriting) && chapter ? chapter.end : through)
           .map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
+        context.voiceEnabled = await voiceEnabled().catch(() => false);
         context.compilerLanguages = compilerLanguages;
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
         if (!previousId) context.course = null;

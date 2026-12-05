@@ -1,12 +1,12 @@
 import { NarrationButton, NarrationLanguage, readNarration } from "./Narration";
-import { offlinePreview, sourceRepository } from "../../app/offlinePreview";
+import { offlinePreview, releaseDownloads } from "../../app/offlinePreview";
 import { lazy, Suspense } from "react";
 import { Bookmark } from "lucide-react";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
 import { readingDirection } from "./bidi";
 import type { Lesson } from "../../types";
-const tutorReferences = offlinePreview ? [sourceRepository] : undefined;
+const tutorReferences = offlinePreview ? [releaseDownloads] : undefined;
 const LessonMarkdown = lazy(() => import("./Markdown").then(({ LessonMarkdown }) => ({ default: LessonMarkdown })));
 
 export function LessonSkeleton() {

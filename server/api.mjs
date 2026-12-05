@@ -17,7 +17,7 @@ import { englishStudyRoutes } from "./modules/subjects/english/routes.mjs";
 import { programmingAssessmentRoutes } from "./modules/subjects/programming/arrayAssessment.mjs";
 import { createContainerCodeRunner } from "./modules/codeRunner/dockerRunner.mjs";
 import { codeRunnerRoutes } from "./modules/codeRunner/routes.mjs";
-import { createVoiceRoutes } from "./http/voiceRoutes.mjs";
+import { createVoiceRoutes, readVoiceSettings } from "./http/voiceRoutes.mjs";
 import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
@@ -55,7 +55,8 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
   const coaching = new Map();
   const practices = new Map();
   const preparePractice = createPracticeBuilder({ store, registry, validator, practices, resolvePhoto: scenePhoto });
-  const courseWorker = startCourseWorker(store, registry, preparePractice, codeRunner);
+  const courseWorker = startCourseWorker(store, registry, preparePractice, codeRunner, async () =>
+    (await readVoiceSettings(data)).playback.provider !== "off");
   const conversations = new Map();
   const pending = new Set();
   const shutdown = new AbortController();

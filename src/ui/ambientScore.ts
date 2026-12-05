@@ -1,3 +1,5 @@
+import { playStudyCue, type StudyCue } from "../../shared/ui/studyCue";
+
 // Adapted from Mira's original procedural score.
 const presets = {
   mira: { label: "Mira", chords: [[48, 55, 60, 64], [45, 52, 60, 64], [41, 53, 60, 64], [43, 55, 60, 62]], cutoff: 760, spacing: 22 },
@@ -61,6 +63,8 @@ export class AmbientScore {
     this.nextAt = now + .12;
     if (this.audible) this.schedule();
   }
+
+  playCue(cue: StudyCue) { playStudyCue(this.context, cue); }
 
   setAudible(audible: boolean) {
     if (audible === this.audible && (!audible || this.context.state === "running")) return;

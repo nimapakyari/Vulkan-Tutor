@@ -69,7 +69,7 @@ export function eventLab({ lang, prompt, register, events }) {
         ${actionIcon("send")}<span>${html(label)} <small><bdi dir="ltr">${html(key)}</bdi></small></span></button>`).join("")}</div>
       <div class="scene-actions event-settings">
         <label class="event-rule"><input id="event-guard" type="checkbox"> ${labels.guard}</label>
-        ${actionButton("event-reset", labels.reset, "reset", { iconOnly: lang === "fa" })}
+        ${actionButton("event-reset", labels.reset, "reset")}
       </div></div>`,
     result: '<span id="event-last"></span>',
     style: eventStyle,

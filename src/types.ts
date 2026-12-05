@@ -51,6 +51,7 @@ export type Course = {
   buildMessage?: string | null;
   buildReady?: number | null;
   buildSettled?: number | null;
+  buildOpeningTotal?: number | null;
   buildFinishing?: number | null;
   buildChapterMode?: number | null;
   buildTotal?: number | null;

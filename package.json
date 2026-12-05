@@ -1,6 +1,6 @@
 {
   "name": "vulkan-tutor",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -24,7 +24,8 @@
     "build:preview": "tsc --noEmit && npm run build:activities -- --offline && vite build --mode offline",
     "preview:offline": "vite preview --mode offline --host 127.0.0.1",
     "showcase:capture": "node previews/offline/capture-showcase.mjs",
-    "test:offline": "playwright test --config tests/offline/playwright.config.ts"
+    "test:offline": "playwright test --config tests/offline/playwright.config.ts",
+    "package:mac": "npm run build && node scripts/package-macos.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.112",

@@ -2,8 +2,11 @@ import { workspaceStorage } from "../app/workspaceStorage";
 import { createContext, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { AmbientScore, type Soundscape } from "./ambientScore";
+import { showAnswerSpark } from "../../shared/practice/answerFeedback";
+import type { StudyCue } from "../../shared/ui/studyCue";
 
 export const OutputMuted = createContext(false);
+export const AnswerFeedback = createContext<(correct: boolean, trigger?: HTMLElement) => void>(() => {});
 
 const soundPreference = "vulkan.workspace-audio";
 
@@ -57,7 +60,18 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
     catch { /* The preference still applies for this session. */ }
   }
 
-  return { enabled, toggle };
+  function cue(cue: StudyCue) {
+    if (!enabled || document.hidden) return;
+    startScore();
+    score.current?.playCue(cue);
+  }
+
+  return { enabled, toggle, transition: () => cue("next"), feedback: (correct: boolean, trigger?: HTMLElement) => {
+    cue(correct ? "correct" : "incorrect");
+    if (correct && document.documentElement.dataset.workspaceMotion !== "reduced" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      showAnswerSpark(trigger);
+    }
+  } };
 }
 
 export function SoundButton({ enabled, onClick }: { enabled: boolean; onClick: () => void }) {

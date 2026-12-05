@@ -136,7 +136,6 @@ it("waits at chapter boundaries and splits a single instruction by where its cha
   const stateDir = await mkdtemp(join(tmpdir(), "vulkan-chapter-build-"));
   const generated = [];
   const initialChapters = initial.lessons.map(({ title, objective }) => ({ title, objective, lessonCount: 1 }));
-  const localInstruction = "Add a practice problem using a flashlight in this chapter.";
   const secondOnly = "Use a toggle switch as the worked example in this chapter.";
   const continuing = "Use accessible controls in all the remaining lessons.";
   const laterOnly = "In later chapters only, include a wiring diagram.";
@@ -152,10 +151,9 @@ it("waits at chapter boundaries and splits a single instruction by where its cha
       const expanding = /Expand the listed lessons from chapter (\d+), "([^"]+)"/.exec(prompt);
       const result = lesson ? `:::lesson ${lesson[1]}\nExplain how the input changes the output.\n:::end` :
         expanding ? JSON.stringify({ ...initial, lessons: [{ title: expanding[2], objective: "Test one control." }] }) :
-        prompt.includes('Return one JSON object with directions') ? JSON.stringify(prompt.includes(courseInstruction) ?
+        prompt.includes('Return one JSON object with directions') ? JSON.stringify(
           { directions: [{ scope: "chapter", text: secondOnly }, { scope: "remaining", text: continuing },
-            { scope: "later", text: laterOnly }], path: { scope: "remaining", chapters: future } } :
-          { directions: [{ scope: "chapter", text: localInstruction }] }) :
+            { scope: "later", text: laterOnly }], path: { scope: "remaining", chapters: future } }) :
         JSON.stringify({ ...initial, chapters: initialChapters });
       update(result);
       return result;
@@ -173,14 +171,10 @@ it("waits at chapter boundaries and splits a single instruction by where its cha
     const read = async () => (await fetch(origin + course)).json();
     expect((await post("/api/learn", { requestId: id, question: "Teach me circuits",
       options: { size: "short", research: false, buildAll: false, provider: "fixture", model: "fixture" } })).status).toBe(202);
-    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 0 }));
-    expect(generated).toHaveLength(1);
-    expect((await read()).course.buildChapterMode).toBe(1);
-    expect((await post(chapter, { start: 1 })).status).toBe(409);
-    expect((await post(chapter, { start: 0, instruction: localInstruction })).status).toBe(202);
-    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 1 }));
+    await vi.waitFor(async () => expect((await read()).build).toMatchObject({ state: "waiting", ready: 1, practiceReady: 1 }));
+    expect((await read()).course).toMatchObject({ buildChapterMode: 1, buildOpeningTotal: 1 });
+    expect((await post(chapter, { start: 0 })).status).toBe(409);
     const first = (await read()).lesson;
-    expect(generated.find(prompt => prompt.includes("Write only lessons 1 through"))).toContain(localInstruction);
     expect((await post("/api/lesson/" + first.id + "/completion", { completed: true })).status).toBe(200);
     expect((await post("/api/course-builds/" + id + "/activity", { lessonId: first.id })).status).toBe(204);
     expect((await read()).build).toMatchObject({ state: "waiting", ready: 1, targetReady: 1 });
@@ -195,7 +189,6 @@ it("waits at chapter boundaries and splits a single instruction by where its cha
     expect(prompts).toHaveLength(4);
     for (const prompt of prompts) {
       expect(prompt).toContain(continuing);
-      expect(prompt).not.toContain(localInstruction);
       if (/Write only lessons 2 through|Expand the listed lessons from chapter 2/.test(prompt)) {
         expect(prompt).toContain(secondOnly);
         expect(prompt).not.toContain(laterOnly);
@@ -236,6 +229,26 @@ it.each([1, 3])("starts a single-chapter course with %i lessons directly", async
     expect(tasks).toEqual(["course-plan", "course"]);
     if (count > 1) expect(store.builds.attend(id, 1)).toBe(true);
   } finally { await worker.close(); store.close(); }
+});
+
+it.each([false, true])("starts the entire first chapter for new courses with a supplied plan: %s", (planned) => {
+  const store = createStore(":memory:");
+  try {
+    const id = randomUUID();
+    const outline = readCourseOutline(JSON.stringify({ ...initial, chapters: [
+      { title: "First steps", objective: "Read a simple circuit.", lessonCount: 2 },
+      { title: "Apply it", objective: "Explain an unfamiliar circuit.", lessonCount: 1 },
+    ] }));
+    const options = { buildAll: false, chapterSteps: true, openAfterChapter: true };
+    store.builds.enqueue({ id, courseId: id, question: "Teach circuits", provider: "fixture",
+      options, outline: planned ? outline : undefined });
+    const owner = randomUUID();
+    const now = Date.now();
+    const job = store.builds.take(owner, now, now + 60_000);
+    if (!planned) expect(store.builds.plan(job, owner, outline)).toBe(true);
+    expect(store.builds.get(id)).toMatchObject({ targetReady: 2, ready: 0 });
+    expect(store.course(id)).toMatchObject({ buildOpeningTotal: 2, buildSettled: 0 });
+  } finally { store.close(); }
 });
 
 it("batches later background lessons within a chapter and recovers a missing lesson without redoing settled work", async () => {
