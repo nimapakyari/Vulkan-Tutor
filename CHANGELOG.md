@@ -2,6 +2,7 @@
 
 ## 0.6.2
 
+- The liquid-glass Vulkan mark appears on the dashboard, in the browser tab, and on the macOS app icon.
 - Chapter and course endings share the same layout, animated background, and return actions in every module. Chapter practice, assessments, and follow-up topics remain available beneath the main actions.
 - The final programming chapter can lead to the course completion page, and partially finished chapters report the actual lesson count.
 - Hints and examples expand in Safari, and clicking away from a Canvas label saves the edit.

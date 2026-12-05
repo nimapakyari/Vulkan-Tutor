@@ -2,8 +2,9 @@
 
 The dashboard, lesson, and mobile screenshots show sample courses in the static web preview. The isolated interaction PNGs have transparent backgrounds for reuse.
 
+- [Liquid-glass Vulkan mark](../../public/vulkan-mark.png), original artwork created with ImageGen for the project and distributed under the [project license](../../LICENSE).
 - [Dashboard](dashboard.png)
-- [Array lesson with a JavaScript exercise](lesson.png)
+- [Programming lesson with an editable Canvas](lesson.png)
 - [English ticket-window exercise on a phone](mobile.png)
 
 | Interaction | What you can do in the app |

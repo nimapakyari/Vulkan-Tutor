@@ -1,10 +1,12 @@
+<img src="public/vulkan-mark.png" width="108" height="108" alt="The liquid-glass Vulkan mark">
+
 # Vulkan — Interactive AI Tutor
 
 **Turn something you want to understand into a course you can work through.**
 
 [Try the web demo](#offline-web-preview) · [Download a release](https://github.com/nimapakyari/Vulkan-Tutor/releases) · [Changelog](CHANGELOG.md)
 
-Vulkan turns a learning goal into an editable English lesson plan. Work through examples, run code, move a model, or write a response and ask a tutor for feedback. Lessons, progress, and saved notes live in a local SQLite database.
+Vulkan turns a learning goal into an editable course plan. Work through examples, run code, move a model, or write a response and ask a tutor for feedback. Lessons, progress, and saved notes live in a local SQLite database.
 
 ![Vulkan dashboard with a fresh set of sample courses](docs/showcase/dashboard.png)
 
@@ -83,8 +85,6 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
   <img src="docs/showcase/previews/request-flow.png" width="412" alt="A booking request traveling from the web app to the API, reservations database and job queue">
 </p>
 
-<img src="docs/showcase/completion.png" width="828" alt="Vulkan course completion with the same navigation layout as chapter completion">
-
 <img src="docs/showcase/previews/guitar-score.png" width="828" alt="A playable guitar phrase in standard notation and tablature">
 
 [See the full gallery and transparent interaction assets](docs/showcase/README.md).
@@ -103,7 +103,7 @@ Use **Saved** to open your course notebook. Notes and excerpts are grouped by ch
 
 Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
-The preview comes with two courses in the same dashboard and lesson reader as the full app.
+The preview comes with three sample courses in the same dashboard and lesson reader as the full app.
 
 - **English for a Train Journey** has six lessons in two chapters. Buy a ticket, read a platform change, ask for an alternative, and write a delay update. Activities cover sentence building, reading evidence, recall, and tone.
 - **Practical Programming** has nine lessons in three chapters. Edit and check a system diagram, run JavaScript tests, step through a queue, compare growth curves, and explore graphs, decision trees, and neural networks.

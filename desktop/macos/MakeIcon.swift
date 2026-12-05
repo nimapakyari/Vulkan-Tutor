@@ -1,6 +1,7 @@
 import AppKit
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let mark = NSImage(contentsOfFile: CommandLine.arguments[2])!
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
 func image(size: Int) -> Data {
@@ -18,17 +19,8 @@ func image(size: Int) -> Data {
     gradient.draw(in: tile, angle: -55)
     let depth = NSGradient(starting: color(0.37, 0.52, 0.71), ending: .clear)!
     depth.draw(fromCenter: NSPoint(x: 324, y: 852), radius: 0, toCenter: NSPoint(x: 324, y: 852), radius: 700)
-    context.setLineCap(.round)
-    context.setLineJoin(.round)
-    func stroke(_ points: [CGPoint], with ink: NSColor, width: CGFloat) {
-        context.setStrokeColor(ink.cgColor)
-        context.setLineWidth(width)
-        context.beginPath()
-        context.addLines(between: points)
-        context.strokePath()
-    }
-    stroke([CGPoint(x: 300, y: 625), CGPoint(x: 512, y: 315), CGPoint(x: 724, y: 625)], with: .white, width: 69)
-    stroke([CGPoint(x: 432, y: 675), CGPoint(x: 512, y: 555), CGPoint(x: 592, y: 675)], with: color(0.62, 0.76, 0.96), width: 46)
+    context.interpolationQuality = .high
+    mark.draw(in: NSRect(x: 130, y: 130, width: 764, height: 764))
     context.setStrokeColor(NSColor.white.withAlphaComponent(0.22).cgColor)
     context.setLineWidth(3)
     tile.stroke()

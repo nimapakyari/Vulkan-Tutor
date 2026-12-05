@@ -102,7 +102,8 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
         <div className="library-hero-content">
           <div className="library-hero-title">
-            <Motion.div className="library-brand" layout={position} layoutDependency={layout}><span className="library-wordmark">Vulkan</span>
+            <Motion.div className="library-brand" layout={position} layoutDependency={layout}>
+              <span className="library-wordmark"><img src="/vulkan-mark.png" width="32" height="32" alt="" />Vulkan</span>
               <small className="workspace-version" aria-label={`Version ${version}`}>{version}</small>
             </Motion.div>
             <Motion.h1 id="library-title" tabIndex={-1} layout={position} layoutDependency={layout}>What are you curious about?</Motion.h1>

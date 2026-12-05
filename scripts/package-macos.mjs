@@ -78,7 +78,7 @@ for (const key of ["CFBundleShortVersionString", "CFBundleVersion"]) {
 run("swiftc", ["-O", "-target", (arch === "arm64" ? "arm64" : "x86_64") + "-apple-macos13.5",
   "-o", join(contents, "MacOS", "VulkanTutor"), join(assets, "main.swift")]);
 const iconset = join(staging, "Vulkan.iconset");
-run("swift", [join(assets, "MakeIcon.swift"), iconset]);
+run("swift", [join(assets, "MakeIcon.swift"), iconset, join(root, "public", "vulkan-mark.png")]);
 run("iconutil", ["-c", "icns", iconset, "-o", join(resources, "Vulkan.icns")]);
 await symlink("/Applications", join(distribution, "Applications"));
 
@@ -87,8 +87,22 @@ const notary = process.env.VULKAN_NOTARY_PROFILE;
 if (notary && identity === "-") throw new Error("Notarization requires a Developer ID signing identity.");
 run("codesign", ["--force", "--sign", identity, ...(identity === "-" ? [] : ["--timestamp", "--options", "runtime"]), bundle]);
 run("codesign", ["--verify", "--deep", "--strict", bundle]);
-await rm(disk, { force: true });
-run("hdiutil", ["create", "-volname", "Vulkan Tutor", "-srcfolder", distribution, "-format", "UDZO", "-ov", disk]);
+await cp(join(resources, "Vulkan.icns"), join(distribution, ".VolumeIcon.icns"));
+const writableDisk = join(staging, "Vulkan-writable.dmg");
+const mount = join(staging, "volume");
+await mkdir(mount);
+try {
+  run("hdiutil", ["create", "-volname", "Vulkan Tutor", "-srcfolder", distribution, "-format", "UDRW", writableDisk]);
+  run("hdiutil", ["attach", writableDisk, "-nobrowse", "-mountpoint", mount]);
+  try {
+    run("xcrun", ["SetFile", "-a", "C", mount]);
+  } finally {
+    run("hdiutil", ["detach", mount]);
+  }
+  run("hdiutil", ["convert", writableDisk, "-format", "UDZO", "-ov", "-o", disk]);
+} finally {
+  await rm(writableDisk, { force: true });
+}
 if (identity !== "-") run("codesign", ["--force", "--sign", identity, "--timestamp", disk]);
 if (notary) {
   run("xcrun", ["notarytool", "submit", disk, "--keychain-profile", notary, "--wait"]);

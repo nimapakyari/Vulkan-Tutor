@@ -269,9 +269,11 @@
 .library-hero-content { display: grid; justify-items: start; gap: var(--space-5); position: relative; }
 .library-hero-title { display: grid; gap: var(--space-3); }
 .library-wordmark {
+  display: inline-flex; align-items: center; gap: var(--space-1);
   color: var(--muted); font-family: var(--font-heading);
   font-size: var(--text-wordmark); font-weight: 730; letter-spacing: .045em;
 }
+.library-wordmark img { inline-size: 32px; block-size: 32px; flex: none; }
 .library-hero h1 {
   max-inline-size: 14ch; color: var(--ink);
   font-size: var(--text-hero); font-weight: 560;

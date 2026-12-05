@@ -97,7 +97,8 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await lessonPicker.click();
   await expect(steps).toHaveCount(2);
   await page.keyboard.press("Escape");
-  await clickActivity(page.getByRole("button", { name: "Complete and continue" }));
+  await expect(page.getByRole("menu", { name: "Choose lesson" })).toBeHidden();
+  await page.getByRole("button", { name: "Complete and continue" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeVisible();
   await lessonPicker.click();
   await page.getByRole("menuitem", { name: /Comparing figures/ }).click();
