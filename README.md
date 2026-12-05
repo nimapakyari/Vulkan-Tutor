@@ -83,6 +83,8 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
   <img src="docs/showcase/previews/request-flow.png" width="412" alt="A booking request traveling from the web app to the API, reservations database and job queue">
 </p>
 
+<img src="docs/showcase/completion.png" width="828" alt="Vulkan course completion with the same navigation layout as chapter completion">
+
 <img src="docs/showcase/previews/guitar-score.png" width="828" alt="A playable guitar phrase in standard notation and tablature">
 
 [See the full gallery and transparent interaction assets](docs/showcase/README.md).
@@ -91,7 +93,7 @@ Select the animated orb to open Ask Vulcan. **Review my answer** opens the same 
 
 Vulkan prepares all of the first chapter before a new course opens. It takes you straight to lesson one. With **Build all lessons** off, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
-Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. After completing the course, you can return to the dashboard or plan a follow-up.
+Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
 
 Choose **Revise interactive** in the lesson picker and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
 

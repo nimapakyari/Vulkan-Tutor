@@ -73,6 +73,20 @@ async function captureApp(base) {
     await page.evaluate(() => document.activeElement?.blur());
     await shot("lesson");
 
+    await page.setViewportSize({ width: 1220, height: 760 });
+    await page.goto(base + "/?course=demo-general");
+    await page.getByRole("heading", { name: "Compare planetary years" }).waitFor();
+    await page.getByRole("button", { name: "Complete and continue", exact: true }).press("Enter");
+    await page.getByRole("heading", { name: "Follow a ray through glass" }).waitFor();
+    await page.getByRole("button", { name: "Complete and continue", exact: true }).press("Enter");
+    await page.getByRole("heading", { name: "Compare observation times" }).waitFor();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByRole("button", { name: "Complete course", exact: true }).press("Enter");
+    await page.locator(".study-ending .dashboard-field canvas").waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
+    await shot("completion");
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 393, height: 852 });
     await page.goto(base + "/?course=demo-english");
     await page.getByRole("tab", { name: "Ask at the ticket window" }).click();

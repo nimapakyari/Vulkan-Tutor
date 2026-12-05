@@ -1,11 +1,11 @@
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, ClipboardCheck, RotateCcw } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
-import { EnglishChapterFinish } from "./EnglishChapterFinish";
+import { StudyEnding } from "../study/StudyEnding";
 import { showAnswerSpark } from "../../../shared/practice/answerFeedback";
 import "./englishFocus.css";
 
@@ -39,6 +39,7 @@ type FocusLessonProps = {
   next?: () => void;
   nextLabel?: string;
   onCourse: () => void;
+  onChapterEnd: () => void;
   arriving?: boolean;
   onComplete: () => Promise<boolean | void> | boolean | void;
   onSkip?: (ids: string[]) => Promise<void> | void;
@@ -57,7 +58,7 @@ export function EnglishFocusLesson(props: FocusLessonProps) {
 }
 
 function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en", headingRef, motion, introduction, targetActivityId, activities, completed, chapter,
-  buildingNext, next, nextLabel, onCourse, arriving, onComplete, onSkip, onSelectActivity, onPractice, onQuiz, onCelebrate, autoAdvance,
+  buildingNext, next, nextLabel, onCourse, onChapterEnd, arriving, onComplete, onSkip, onSelectActivity, onPractice, onQuiz, onCelebrate, autoAdvance,
   count, complete }: FocusLessonProps & { count: number; complete: number }) {
   const uid = useId();
   const activityKey = `english-active-activity/${lessonId}`;
@@ -202,6 +203,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
       setConfirm(false);
       const finished = Math.min(count, progressCount + Number(!isComplete && !skipping));
       if (chapterEnd) {
+        onChapterEnd();
         setEnd({ complete: finished, celebrate: false });
         if (finished === count && onCelebrate) {
           const celebrate = await Promise.resolve().then(onCelebrate).catch(() => false);
@@ -250,12 +252,25 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
       </div>
     </div>
   </footer>;
-  return <section className="english-focus" dir={direction} data-motion={motion ? undefined : "off"} data-arrival={arriving || undefined} aria-labelledby={`${uid}-title`}>
-    {end && chapter ? <EnglishChapterFinish id={`${uid}-title`} chapter={chapter} count={end.complete} language={teachingLanguage} motion={motion} celebrate={end.celebrate}
-      next={next} nextLabel={nextLabel} buildingNext={buildingNext} onPractice={onPractice} onQuiz={onQuiz} onCourse={onCourse} onBack={() => {
-        setEnd(null);
-        requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
-      }} /> : <>
+  if (end && chapter) return <StudyEnding title={chapter.title} chapterTotal={chapter.count}
+    lessons={end.complete} teachingLanguage={teachingLanguage} motion={motion} celebrate={end.celebrate}
+    onFinish={next} finishLabel={nextLabel ?? (fa ? "فصل بعد" : "Next chapter")} onCourse={onCourse}
+    onLesson={() => {
+      setEnd(null);
+      requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
+    }}
+    extra={onPractice || onQuiz || buildingNext && !next ? <>
+      {onPractice && <button type="button" className="subtle-button" onClick={onPractice}>
+        <RotateCcw size={17} aria-hidden="true" />{fa ? "تمرین فصل" : "Practice chapter"}
+      </button>}
+      {onQuiz && <button type="button" className="subtle-button" onClick={onQuiz}>
+        <ClipboardCheck size={17} aria-hidden="true" />{fa ? "آزمون فصل" : "Chapter quiz"}
+      </button>}
+      {buildingNext && !next && <span className="english-focus-building" role="status"><LoaderGrid />
+        {fa ? "در حال آماده‌سازی فصل بعد" : "Preparing the next chapter"}
+      </span>}
+    </> : undefined} />;
+  return <section className="english-focus" dir={direction} data-motion={motion ? undefined : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
       <LessonContent {...introduction} renderFocusedLayout={(reading, exercises) => <div className="english-focus-stage"
         data-has-activities={Boolean(chosen || exercises.length) || undefined}>
         <div className="english-focus-intro">
@@ -288,6 +303,5 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
           {dock}
         </div>}
       </div>} />
-    </>}
   </section>;
 }

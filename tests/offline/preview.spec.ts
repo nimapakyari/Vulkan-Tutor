@@ -91,7 +91,13 @@ test("offers three sample courses and tracks an English exercise and lesson loca
   const finishChapter = page.getByRole("button", { name: "Finish chapter", exact: true });
   await finishChapter.press("Enter");
   await expect(page.getByRole("heading", { name: "Chapter complete" })).toBeVisible();
-  await expect(page.locator(".english-chapter-finish .dashboard-field")).toBeVisible();
+  const studyEnding = page.locator(".study-ending");
+  await expect(studyEnding.locator(".dashboard-field")).toBeVisible();
+  const markPosition = () => studyEnding.locator(".study-ending-mark").evaluate(async mark => {
+    await Promise.allSettled(mark.parentElement!.getAnimations().map(animation => animation.finished));
+    return mark.getBoundingClientRect().top;
+  });
+  const chapterTop = await markPosition();
   await page.getByRole("button", { name: "Back to course", exact: true }).click();
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -118,7 +124,9 @@ test("offers three sample courses and tracks an English exercise and lesson loca
   await finishChapter.press("Enter");
   await expect(page.getByRole("heading", { name: "Chapter complete" })).toBeVisible();
   await page.getByRole("button", { name: "Finish course", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Course complete" })).toBeVisible();
+  await expect(studyEnding.getByRole("heading", { name: "Course complete" })).toBeVisible();
+  await expect(studyEnding.locator(".dashboard-field")).toBeVisible();
+  await expect.poll(markPosition).toBeCloseTo(chapterTop, 0);
   await page.getByRole("button", { name: "Next course", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Route a booking request" })).toBeVisible();
   await expect(page.locator(".lesson-inner")).toHaveAttribute("data-course-arrival", "true");

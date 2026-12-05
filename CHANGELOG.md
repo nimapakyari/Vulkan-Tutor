@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Chapter and course endings share the same layout, animated background, and return actions in every module. Chapter practice, assessments, and follow-up topics remain available beneath the main actions.
+- The final programming chapter can lead to the course completion page, and partially finished chapters report the actual lesson count.
+
 ## 0.6.1
 
 - Choose **English learning**, **Programming** or **General** in Course mode. Teaching language is independent and defaults to English.
