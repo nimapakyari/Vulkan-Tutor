@@ -63,23 +63,32 @@ export function useGlassChrome(studying: boolean) {
   useEffect(() => {
     const root = shell.current;
     const viewport = window.visualViewport;
-    if (!studying || !root || !viewport) return;
+    if (!root || !viewport) return;
+    let frame = 0;
     const update = () => {
-      const typing = document.activeElement?.matches('.tutor-panel textarea, .tutor-panel input');
+      const typing = document.activeElement?.matches(
+        '.dialog[open] :is(textarea, input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit]), [contenteditable=true])');
       if (typing && viewport.scale === 1 && root.clientHeight - viewport.height > 75) {
         root.style.setProperty("--keyboard-viewport-height", `${Math.round(viewport.height)}px`);
       } else if (!typing || viewport.scale !== 1 || window.innerHeight - viewport.height < 75) {
         root.style.removeProperty("--keyboard-viewport-height");
       }
     };
+    const afterFocus = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
     viewport.addEventListener("resize", update);
     root.addEventListener("focusin", update);
+    root.addEventListener("focusout", afterFocus);
     return () => {
+      cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", update);
       root.removeEventListener("focusin", update);
+      root.removeEventListener("focusout", afterFocus);
       root.style.removeProperty("--keyboard-viewport-height");
     };
-  }, [studying]);
+  }, []);
 
   return { shell, dock };
 }

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { defaultVoiceSettings, playbackSpeedRange, voiceSettingsSchema, type VoiceSettings } from "../../../shared/contracts/voice";
+import { playbackSpeedRange, voiceSettingsSchema, type VoiceSettings } from "../../../shared/contracts/voice";
 import { json, post } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LoaderGrid } from "../../ui/LoaderGrid";
@@ -21,13 +21,17 @@ export function VoiceSettingsPanel() {
         onChange={event => client.setQueryData(voiceSettingsKey, saveDemoNarration(event.target.checked))} />
     </label>
   </section>;
-  if (!voice.data && voice.isPending) return <section className="settings-group" aria-labelledby="voice-heading">
+  if (!voice.data) return <section className="settings-group" aria-labelledby="voice-heading">
     <h3 id="voice-heading">Voice services</h3>
-    <p className="settings-status" role="status"><LoaderGrid />Loading voice settings…</p>
+    {voice.isError ? <div className="settings-recovery">
+      <p className="settings-status" role="alert">{voice.error.message}</p>
+      <button type="button" className="secondary-button" aria-disabled={voice.isFetching || undefined}
+        onClick={() => { if (!voice.isFetching) void voice.refetch(); }}>
+        {voice.isFetching ? "Trying again…" : "Try again"}
+      </button>
+    </div> : <p className="settings-status" role="status"><LoaderGrid />Loading voice settings…</p>}
   </section>;
-  return <VoiceForm saved={voice.data ?? defaultVoiceSettings}
-    loadError={!voice.data ? voice.error?.message ?? "Voice settings couldn’t load." : undefined}
-    retry={() => void voice.refetch()} retrying={voice.isFetching} />;
+  return <VoiceForm saved={voice.data} />;
 }
 
 function ServiceFields({ value, onChange, model = true, voice = false }: {
@@ -51,9 +55,7 @@ function ServiceFields({ value, onChange, model = true, voice = false }: {
   </div>;
 }
 
-function VoiceForm({ saved, loadError, retry, retrying }: {
-  saved: VoiceSettings; loadError?: string; retry: () => void; retrying: boolean;
-}) {
+function VoiceForm({ saved }: { saved: VoiceSettings }) {
   const client = useQueryClient();
   const [edited, setDraft] = useState<VoiceSettings>();
   const draft = edited ?? saved;
@@ -61,10 +63,15 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const advanced = useRef<HTMLDetailsElement>(null);
-  const changed = Boolean(loadError) || JSON.stringify(draft) !== JSON.stringify(saved);
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  function edit(next: VoiceSettings) {
+    setDraft(next);
+    setError("");
+    setConfirmed(false);
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || retrying || !changed) return;
+    if (submitting || !changed) return;
     const parsed = voiceSettingsSchema.safeParse(draft);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -76,6 +83,7 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
     setError("");
     try {
       const updated = await json<VoiceSettings>("/api/voice/settings", post(parsed.data));
+      await client.cancelQueries({ queryKey: voiceSettingsKey });
       client.setQueryData(voiceSettingsKey, updated);
       setDraft(undefined);
       setConfirmed(true);
@@ -86,11 +94,6 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
   const speedLabel = (playbackSpeed ?? playbackSpeedRange.default).toFixed(2);
   return <section className="settings-group" aria-labelledby="voice-heading">
     <h3 id="voice-heading">Voice services</h3>
-    {loadError && <p className="settings-status" role="alert">{loadError}
-      <button type="button" className="text-button" disabled={retrying || submitting} onClick={retry}>
-        {retrying ? "Trying again…" : "Try again"}
-      </button>
-    </p>}
     <form className="voice-settings" onSubmit={save} aria-busy={submitting || undefined} onInvalid={event => {
       if (advanced.current?.contains(event.target as HTMLElement)) advanced.current.open = true;
     }}>
@@ -98,15 +101,15 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
         <span>Playback speed</span><span className="voice-speed-value" aria-hidden="true">{speedLabel}×</span>
         <input type="range" min={playbackSpeedRange.min} max={playbackSpeedRange.max} step={0.01} disabled={submitting}
           value={playbackSpeed ?? playbackSpeedRange.default} aria-valuetext={`${speedLabel} times normal`}
-          onChange={event => setDraft({ ...draft, playbackSpeed: event.target.valueAsNumber })} />
+          onChange={event => edit({ ...draft, playbackSpeed: event.target.valueAsNumber })} />
       </label>
       <fieldset className="voice-tone" disabled={submitting}>
         <legend>Voice tone</legend>
         <div>
           <label><input type="radio" name="voice-tone" value="natural" checked={playbackTone === "natural"}
-            onChange={() => setDraft({ ...draft, playbackTone: "natural" })} />Natural</label>
+            onChange={() => edit({ ...draft, playbackTone: "natural" })} />Natural</label>
           <label><input type="radio" name="voice-tone" value="soft" checked={playbackTone === "soft"}
-            onChange={() => setDraft({ ...draft, playbackTone: "soft" })} />Soft</label>
+            onChange={() => edit({ ...draft, playbackTone: "soft" })} />Soft</label>
         </div>
       </fieldset>
       <details className="voice-advanced" ref={advanced}>
@@ -114,7 +117,7 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
         <div className="voice-advanced-fields">
           <fieldset disabled={submitting}>
             <label className="voice-provider">Read text aloud (TTS)
-              <select value={playback.provider} onChange={event => setDraft({ ...draft, playback:
+              <select value={playback.provider} onChange={event => edit({ ...draft, playback:
                 event.target.value === "http" ? { provider: "http", ...empty, format: "json" } :
                   { provider: event.target.value === "browser" ? "browser" : event.target.value === "automatic" ? "automatic" : "off" } })}>
                 <option value="off">Off</option><option value="automatic">Automatic</option><option value="browser">Browser voices</option><option value="http">Custom HTTP service</option>
@@ -122,33 +125,33 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
             </label>
             {playback.provider === "http" && <>
               <label className="voice-provider">Speech request format
-                <select value={playback.format} onChange={event => setDraft({ ...draft, playback: { ...playback, format: event.target.value === "text" ? "text" : "json" } })}>
+                <select value={playback.format} onChange={event => edit({ ...draft, playback: { ...playback, format: event.target.value === "text" ? "text" : "json" } })}>
                   <option value="json">Speech JSON</option><option value="text">Plain text</option>
                 </select>
               </label>
               <ServiceFields value={playback} model={playback.format === "json"} voice={playback.format === "json"}
-                onChange={value => setDraft({ ...draft, playback: { ...playback, ...value } })} />
+                onChange={value => edit({ ...draft, playback: { ...playback, ...value } })} />
               <label className="voice-language-limit">
                 <input type="checkbox" checked={playback.englishOnly ?? false}
-                  onChange={event => setDraft({ ...draft, playback: { ...playback, englishOnly: event.target.checked || undefined } })} />
+                  onChange={event => edit({ ...draft, playback: { ...playback, englishOnly: event.target.checked || undefined } })} />
                 <span>Use this service for English only</span>
               </label>
             </>}
           </fieldset>
           <fieldset disabled={submitting}>
             <label className="voice-provider">Transcribe recordings (ASR)
-              <select value={transcription.provider} onChange={event => setDraft({ ...draft, transcription:
+              <select value={transcription.provider} onChange={event => edit({ ...draft, transcription:
                 event.target.value === "http" ? { provider: "http", ...empty, format: "multipart" } : { provider: "off" } })}>
                 <option value="off">Off</option><option value="http">Custom HTTP service</option>
               </select>
             </label>
             {transcription.provider === "http" && <>
               <label className="voice-provider">Recording request format
-                <select value={transcription.format} onChange={event => setDraft({ ...draft, transcription: { ...transcription, format: event.target.value === "binary" ? "binary" : "multipart" } })}>
+                <select value={transcription.format} onChange={event => edit({ ...draft, transcription: { ...transcription, format: event.target.value === "binary" ? "binary" : "multipart" } })}>
                   <option value="multipart">Multipart upload</option><option value="binary">Raw audio</option>
                 </select>
               </label>
-              <ServiceFields value={transcription} onChange={value => setDraft({ ...draft, transcription: { ...transcription, ...value } })} />
+              <ServiceFields value={transcription} onChange={value => edit({ ...draft, transcription: { ...transcription, ...value } })} />
             </>}
           </fieldset>
           {(playback.provider === "http" || transcription.provider === "http") && <p className="settings-status">
@@ -158,7 +161,7 @@ function VoiceForm({ saved, loadError, retry, retrying }: {
       </details>
       {error && <p className="settings-status" role="alert">{error}</p>}
       {(changed || confirmed) && <div className="voice-save-actions">
-        <button className="primary-button" type="submit" aria-disabled={submitting || retrying || !changed || undefined}>
+        <button className="primary-button" type="submit" aria-disabled={submitting || !changed || undefined}>
           {submitting && <LoaderGrid />}{submitting ? "Saving…" : "Save voice settings"}
         </button>
         <span className="settings-save-status" role="status">{confirmed && !changed ? "Saved" : ""}</span>

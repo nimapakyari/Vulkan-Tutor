@@ -1090,10 +1090,12 @@ test("keeps a 20-lesson plan compact and its actions reachable on a small screen
   await setup.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach me English grammar in exactly 20 lessons.");
   await setup.getByRole("button", { name: "Preview plan" }).click();
   const plan = page.getByRole("dialog", { name: "Course plan" });
-  const list = plan.getByRole("region", { name: "Scroll through planned lessons" });
+  const body = plan.locator(".dialog-body");
+  const list = body.locator(".course-plan-lessons");
   const rows = list.locator(".course-plan-steps details");
   await expect(rows).toHaveCount(20);
-  expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect(list).toHaveCSS("overflow-y", "visible");
   await rows.nth(0).locator("summary").click();
   await rows.nth(1).locator("summary").click();
   await expect(list.locator(".course-plan-steps details[open]")).toHaveCount(1);

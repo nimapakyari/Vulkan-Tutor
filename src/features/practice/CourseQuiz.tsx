@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Minus, Plus } from "lucide-react";
 import { defaultQuizOptions, maxQuizQuestions, quizDifficulties, quizFormats, type QuizOptions } from "../../../shared/contracts/course";
@@ -58,6 +58,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   const [optionsChoice, setOptionsChoice] = useState<QuizSettings | null>(null);
   const [score, setScore] = useState<{ activityId: string; value: QuizScore } | null>(null);
   const [showResult, setShowResult] = useState(true);
+  const countHintId = useId();
   const request = useRef<AbortController>(null);
   const focusMode = useRef<"quiz" | "setup" | null>(null);
   const panelTitle = useRef<HTMLDivElement>(null);
@@ -79,6 +80,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     queryFn: ({ signal }) => json<QuizRecord>(path + "?" + new URLSearchParams({ lessonNumbers: selectionKey, ...(purpose && { studyPurpose: purpose }) }), { signal }),
   });
   const query = scoped ? selectionQuery : latest;
+  const checkingSavedQuiz = lessonNumbers.length > 0 && !query.data && query.isPending;
+  const failedSavedQuiz = lessonNumbers.length > 0 && !query.data && query.isError;
   const quiz = query.data?.quiz;
   const previousOptions = quiz ?? (!chapter ? latest.data?.quiz : undefined);
   const activated = subjectModule?.id === "english";
@@ -157,7 +160,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   }
 
   function generate(replace: boolean) {
-    if (!validCount || !lessonNumbers.length) return;
+    if (request.current || !query.data || !validCount || !lessonNumbers.length) return;
     setShowResult(false);
     build.mutate({ lessonNumbers, ...options, format: options.english && options.english.skill !== "mixed" ? "mixed" : options.format, replace });
   }
@@ -191,12 +194,14 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   useLayoutEffect(() => {
     if (!open || focusMode.current !== (showingQuiz ? "quiz" : "setup")) return;
     focusMode.current = null;
+    const body = panelTitle.current?.closest(".dialog-body");
+    if (body) body.scrollTop = 0;
     panelTitle.current?.focus({ preventScroll: true });
   }, [open, showingQuiz]);
   const activeDialog = showingQuiz ? " quiz-dialog--active" : "";
   const actions = <div className="quiz-actions">
     {matching && <button type="button" className="secondary-button" disabled={build.isPending} onClick={() => { focusMode.current = "quiz"; setShowResult(true); }}>{labels.resume}</button>}
-    <button type="button" className="primary-button" disabled={build.isPending || !lessonNumbers.length || query.isPending || !validCount}
+    <button type="button" className="primary-button" disabled={build.isPending || !lessonNumbers.length || !query.data || !validCount}
       onClick={() => generate(Boolean(quiz))}>
       {build.isPending ? labels.busy : matching ? activated && baseline ? "Build a fresh retest" : labels.newQuiz :
         activated && quiz ? "Replace saved quiz" : labels.build}<ArrowRight size={16} aria-hidden="true" />
@@ -210,7 +215,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   return <Dialog title={title} lang={language} className={"quiz-dialog" + activeDialog + (activated ? " quiz-dialog--english" : "")}
     open={open} onClose={dismiss} footer={showingQuiz || lessonOnlyPractice ? null : actions}>
     {open && (lessonOnlyPractice ? <p className="dialog-empty">Use the audio exercises inside this course to practise Listening.</p> :
-      showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session">
+      showingQuiz && quiz && evidence ? <div className="course-quiz quiz-session ui-panel-arrive" key="quiz">
     <div className="quiz-session-toolbar" ref={panelTitle} tabIndex={-1}>
         <span>{chapter?.title ?? scopeLabel}</span>
         <button type="button" className="subtle-button" onClick={() => { focusMode.current = "setup"; setSelection(quizLessons); setShowResult(false); }}>{labels.setup}</button>
@@ -230,7 +235,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
           onSpeak={speak} teachingLanguage={language} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
       </Suspense>}
-    </div> : <div className="course-quiz quiz-config" ref={panelTitle} tabIndex={-1}>
+    </div> : <div className="course-quiz quiz-config ui-panel-arrive" key="setup" ref={panelTitle} tabIndex={-1}>
       <fieldset className="quiz-lesson-range" disabled={build.isPending}>
         <legend>{chapter?.title ?? labels.scope}</legend>
         <div className="quiz-lesson-picks">
@@ -250,15 +255,21 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           setShowResult(false);
         }} />}
       <div className="quiz-fields">
-        {!options.english?.fullReading && !options.english?.fullWriting && <div className="quiz-question-count"><strong>{labels.count}</strong><div className="quiz-stepper">
+        {!options.english?.fullReading && !options.english?.fullWriting && <div className="quiz-question-field">
+          <div className="quiz-question-count"><strong>{labels.count}</strong><div className="quiz-stepper">
           <button type="button" aria-label={t("One fewer question", "یک سؤال کمتر")} disabled={build.isPending || !validCount || options.questionCount <= from}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount - 1 })}><Minus size={15} /></button>
           <input type="number" aria-label={labels.custom} min={from} max={through} step={1} disabled={build.isPending}
             value={Number.isFinite(options.questionCount) ? options.questionCount : ""} aria-invalid={!validCount}
+            aria-describedby={validCount ? undefined : countHintId}
             onChange={(event) => setOptionsChoice({ ...options, questionCount: event.currentTarget.valueAsNumber })} />
           <button type="button" aria-label={t("One more question", "یک سؤال بیشتر")} disabled={build.isPending || !validCount || options.questionCount >= through}
             onClick={() => setOptionsChoice({ ...options, questionCount: options.questionCount + 1 })}><Plus size={15} /></button>
-        </div></div>}
+          </div></div>
+          {!validCount && <small id={countHintId} className="quiz-validation">
+            {t(`Enter a whole number from ${from} to ${through}.`, `یک عدد صحیح بین ${from} و ${through} وارد کن.`)}
+          </small>}
+        </div>}
         <fieldset className="quiz-option" disabled={build.isPending}>
           <legend>{labels.difficulty}</legend><div className="quiz-segments">
           {quizDifficulties.map((difficulty) => <label key={difficulty}>
@@ -278,7 +289,14 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
       <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
         disabled={build.isPending} placeholder={labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
       {activated && quiz && !build.isPending && <p className="quiz-assessment-note">A new set replaces the saved quiz for these lessons.</p>}
-      {query.isError && !quiz && <p className="error-text" role="alert">{query.error.message}</p>}
+      {checkingSavedQuiz && <ActivityLoading label={labels.open + "…"} compact />}
+      {failedSavedQuiz && <div className="dialog-recovery">
+        <p className="error-text" role="alert">{query.error.message}</p>
+        <button type="button" className="secondary-button" aria-disabled={query.isFetching || undefined}
+          onClick={() => { if (!query.isFetching) void query.refetch(); }}>
+          {query.isFetching ? t("Retrying…", "در حال تلاش دوباره…") : t("Try again", "تلاش دوباره")}
+        </button>
+      </div>}
       {build.isError && <p className="error-text" role="alert">{build.error.message}</p>}
       {build.isPending && <ActivityLoading label={labels.writing + "…"} compact />}
     </div>)}

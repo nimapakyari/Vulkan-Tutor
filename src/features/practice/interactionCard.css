@@ -77,6 +77,14 @@
 .interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--interaction-row-gap); }
 .interaction-actions > button { min-block-size: var(--interaction-control-size); }
 .interaction-actions > [data-activity-action=retry] { display:inline-flex; align-items:center; gap:var(--space-2); }
+.interaction-actions > .icon-button[data-activity-action=reset] {
+  display:inline-grid; place-items:center; inline-size:var(--interaction-control-size);
+  color:var(--interaction-accent); background:transparent; border:1px solid var(--interaction-outline);
+  border-radius:var(--interaction-radius); padding:0;
+}
+@media (hover:hover) and (pointer:fine) {
+  .interaction-actions > .icon-button[data-activity-action=reset]:hover { background:var(--interaction-selection); }
+}
 .activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
 .activity-answer-stage[data-activity-solved] { opacity:.74; }
 .activity-sequence-footer { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
@@ -88,6 +96,7 @@
 @media (prefers-reduced-motion:reduce) {
   .activity-answer-stage,.activity-sequence-footer { animation:none; transition:none; }
 }
+html[data-workspace-motion=reduced] :is(.activity-answer-stage,.activity-sequence-footer) { animation:none; transition:none; }
 .interaction-card .activity-loading {
   border-color: var(--interaction-outline);
   background: var(--interaction-field);

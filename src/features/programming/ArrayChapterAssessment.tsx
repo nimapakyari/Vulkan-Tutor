@@ -124,6 +124,7 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   const draftKey = "assessment-draft/" + courseId + "/" + chapterId;
   const [edits, setEdits] = useState(() => readEdits(draftKey));
   const [pendingSave, setPendingSave] = useState<{ next: number; submit: boolean; close: boolean }>();
+  const [recovering, setRecovering] = useState(false);
   function persistEdits(next: AssessmentEdits) {
     setEdits(next);
     try {
@@ -147,13 +148,17 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   const firstReview = result?.findIndex(item => !item.correct);
   const ready = answers?.[position] != null;
   const error = save.error ?? assessment.error;
+  const busy = save.isPending || recovering;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (open && question) heading.current?.focus({ preventScroll: true });
+    if (!open || !question || !heading.current) return;
+    const body = heading.current.closest(".dialog-body");
+    if (body) body.scrollTop = 0;
+    heading.current.focus({ preventScroll: true });
   }, [open, question?.id, Boolean(result)]);
 
   function saveQuestion(next: number, submit = false, close = false) {
-    if (!session || !answers || !assessment.data || save.isPending) return;
+    if (!session || !answers || !assessment.data || busy) return;
     setPendingSave({ next, submit, close });
     save.mutate({ version: assessment.data.version, revision: session.revision, position: next, answers, submit }, {
       onSuccess: () => { if (close) onClose(); },
@@ -161,7 +166,7 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   }
 
   function dismiss() {
-    if (save.isPending) return;
+    if (busy) return;
     if (hasDraft && !result && !error) {
       saveQuestion(position, false, true);
       return;
@@ -176,28 +181,37 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
   }
 
   async function reload() {
-    const refreshed = await assessment.refetch();
-    if (!pendingSave || !refreshed.data || refreshed.isError || refreshed.data.session.result) {
-      if (!refreshed.isError) save.reset();
-      return;
+    if (busy) return;
+    setRecovering(true);
+    try {
+      const refreshed = await assessment.refetch();
+      if (refreshed.isError || !refreshed.data) return;
+      const current = refreshed.data;
+      if (!pendingSave || current.session.result) {
+        if (current.session.result) persistEdits({});
+        save.reset();
+        setPendingSave(undefined);
+        return;
+      }
+      const merged = current.session.answers.map((answer, index) => Object.hasOwn(edits, index) ? edits[index] : answer);
+      const { next, submit, close } = pendingSave;
+      save.mutate({ version: current.version, revision: current.session.revision, position: next, answers: merged, submit }, {
+        onSuccess: () => { if (close) onClose(); },
+      });
+    } finally {
+      setRecovering(false);
     }
-    const current = refreshed.data;
-    const merged = current.session.answers.map((answer, index) => Object.hasOwn(edits, index) ? edits[index] : answer);
-    const { next, submit, close } = pendingSave;
-    save.mutate({ version: current.version, revision: current.session.revision, position: next, answers: merged, submit }, {
-      onSuccess: () => { if (close) onClose(); },
-    });
   }
 
   const footer = <div className="dialog-actions assessment-actions" dir={direction}>
     {result || !question ?
-      <button type="button" className="secondary-button" onClick={dismiss}>{labels.done}</button> :
+      <button type="button" className="secondary-button" disabled={busy} onClick={dismiss}>{labels.done}</button> :
       <>
-        {position > 0 && <button type="button" className="secondary-button assessment-previous" disabled={save.isPending}
+        {position > 0 && <button type="button" className="secondary-button assessment-previous" disabled={busy}
           aria-label={labels.back} title={labels.back} onClick={() => saveQuestion(position - 1)}>
           <ArrowLeft size={18} aria-hidden="true" />
         </button>}
-        <button type="button" className="primary-button" disabled={!ready || save.isPending} onClick={() => {
+        <button type="button" className="primary-button" disabled={!ready || busy} onClick={() => {
           const final = position === questions.length - 1;
           saveQuestion(final ? position : position + 1, final);
         }}>{save.isPending ? labels.saving : position === questions.length - 1 ? labels.submit : labels.next}
@@ -206,10 +220,10 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
       </>}
   </div>;
 
-  return <Dialog title={labels.title} open={open} onClose={dismiss} busy={save.isPending}
+  return <Dialog title={labels.title} open={open} onClose={dismiss} busy={busy}
     lang={assessmentLocale} closeLabel={question && !result ? labels.save : undefined}
     className="programming-assessment" footer={footer}>
-    <div className="assessment-body" dir={direction}>
+    <div className="assessment-body ui-panel-arrive" key={result ? "results" : question?.id ?? "opening"} dir={direction}>
       {question && result ? <>
         <div className="assessment-score">
           <h3 ref={heading} tabIndex={-1}>{labels.outcome}</h3>
@@ -250,13 +264,15 @@ export function ArrayChapterAssessment({ courseId, chapterId, language, open, on
         </div>
         {position === 0 && <p className="assessment-intro">{labels.intro}</p>}
         <h3 ref={heading} tabIndex={-1} className="assessment-prompt">{question.prompt}</h3>
-        <fieldset className="assessment-question-area" aria-label={question.skill} disabled={save.isPending}>
+        <fieldset className="assessment-question-area" aria-label={question.skill} disabled={busy}>
           <ArrayQuestion key={question.id} question={question} answer={answers[position]} onAnswer={changeAnswer} labels={labels} />
         </fieldset>
       </> : assessment.isPending ? <ActivityLoading label={labels.loading} /> : null}
-      {error && <div className="assessment-error" role="alert">
-        <p>{error.message}</p><button className="secondary-button" type="button" disabled={save.isPending || assessment.isFetching}
-          onClick={() => void reload()}>{pendingSave ? labels.retry : labels.reload}</button>
+      {error && <div className="assessment-error">
+        <p role="alert">{error.message}</p><button className="secondary-button" type="button" aria-disabled={busy || assessment.isFetching || undefined}
+          onClick={() => { if (!assessment.isFetching) void reload(); }}>
+          {recovering ? labels.loading : pendingSave ? labels.retry : labels.reload}
+        </button>
       </div>}
     </div>
   </Dialog>;

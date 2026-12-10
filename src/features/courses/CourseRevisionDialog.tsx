@@ -1,5 +1,5 @@
 import { workspaceStorage } from "../../app/workspaceStorage";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { courseRevisionApplySchema, maxRevisionLessons, type CourseRevisionProposal } from "../../../shared/contracts/course";
@@ -36,6 +36,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
   const request = useRef<AbortController>(null);
   const applyId = useRef(saved.requestId);
   const previewHeading = useRef<HTMLHeadingElement>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
   const [instruction, setInstruction] = useState<string>(saved.instruction);
   const [excluded, setExcluded] = useState<string[]>(saved.excluded);
   const [proposal, setProposal] = useState<CourseRevisionProposal | null>(saved.proposal);
@@ -57,8 +58,11 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
       else workspaceStorage.removeItem(draftKey(course.id));
     } catch { /* The revision stays available in this tab. */ }
   }, [course.id, instruction, excluded, proposal]);
-  useEffect(() => {
-    if (open && proposal) previewHeading.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    if (!open || !proposal || !previewHeading.current) return;
+    const body = previewHeading.current.closest(".dialog-body");
+    if (body) body.scrollTop = 0;
+    previewHeading.current.focus({ preventScroll: true });
   }, [open, proposal]);
 
   async function preview() {
@@ -101,13 +105,17 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
 
   const footer = <div className="dialog-actions">
     <button type="button" className="secondary-button" disabled={pending === "apply"} onClick={() => {
-      if (proposal) { setProposal(null); setError(""); }
+      if (proposal) {
+        setProposal(null);
+        setError("");
+        requestAnimationFrame(() => prompt.current?.focus());
+      }
       else onClose();
     }}>{proposal ? <><ArrowLeft size={15} /> Edit request</> : pending === "preview" ? "Continue in background" : "Cancel"}</button>
     {proposal ? <button type="button" className="primary-button" disabled={Boolean(pending)} onClick={() => void approve()}>
       {pending === "apply" ? <><LoaderGrid /> Queuing…</> : <><Check size={16} /> Apply changes</>}
     </button> : <button type="submit" form={formId} className="primary-button" disabled={Boolean(pending) || !instruction.trim() || !selected.length ||
-      selected.length > maxRevisionLessons || query.isFetching}>
+      selected.length > maxRevisionLessons}>
       {pending === "preview" ? <><LoaderGrid /> Reviewing…</> : <>Preview changes <ArrowRight size={16} /></>}
     </button>}
   </div>;
@@ -116,7 +124,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
 
   return <Dialog title="Revise course" className="course-revision-dialog" open={open} onClose={close} busy={pending === "apply"} footer={footer}>
     <p className="revision-subject" dir="auto"><BidiText text={course.title} /></p>
-    {proposal ? <div className="revision-proposal">
+    {proposal ? <div className="revision-proposal ui-panel-arrive">
       <h3 tabIndex={-1} ref={previewHeading}>Proposed changes</h3>
       {proposal.plan.title !== course.title && <p className="revision-title-change">New course title <bdi>{proposal.plan.title}</bdi></p>}
       {proposal.plan.goal !== (course.goal || course.title) && <p className="revision-title-change">Course goal <bdi>{proposal.plan.goal}</bdi></p>}
@@ -134,13 +142,19 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
         })}
       </ol>
       <p className="revision-note">You can keep studying while the changes are prepared. Your progress and saved notes stay in place.</p>
-    </div> : <form id={formId} className="revision-form" onSubmit={(event) => { event.preventDefault(); void preview(); }}>
+    </div> : <form id={formId} className="revision-form ui-panel-arrive" onSubmit={(event) => { event.preventDefault(); void preview(); }}>
       <label className="prompt-field"><span>What would you like to change?</span>
-        <textarea dir="auto" rows={3} value={instruction} onChange={(event) => setInstruction(event.target.value)}
+        <textarea ref={prompt} dir="auto" rows={3} value={instruction} onChange={(event) => setInstruction(event.target.value)}
           disabled={Boolean(pending)} data-initial-focus maxLength={1800} placeholder="Add a worked example, then give me a harder case to try." />
       </label>
-      {query.isPending ? <p className="inline-status" role="status"><LoaderGrid /> Loading lessons</p> :
-        query.isError ? <button type="button" className="secondary-button" onClick={() => void query.refetch()}>Retry loading lessons</button> :
+      {!query.data && query.isPending ? <p className="inline-status" role="status"><LoaderGrid /> Loading lessons</p> :
+        !query.data && query.isError ? <div className="dialog-recovery">
+          <p className="error-text" role="alert">Couldn’t load the lessons to revise.</p>
+          <button type="button" className="secondary-button" aria-disabled={query.isFetching || undefined}
+            onClick={() => { if (!query.isFetching) void query.refetch(); }}>
+            {query.isFetching ? "Trying again…" : "Try again"}
+          </button>
+        </div> : lessons.length === 0 ? <p className="dialog-empty">There are no ready lessons to revise.</p> :
         <fieldset className="revision-lesson-picker" disabled={Boolean(pending)}>
           <legend>Lessons to revise</legend>
           <div className="revision-selection-summary">

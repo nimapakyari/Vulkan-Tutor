@@ -26,13 +26,12 @@
 }
 
 .english-focus {
-  --english-measure: var(--course-measure);
+  --english-measure: var(--lesson-spread);
   container: language-lesson / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
   min-inline-size: 0;
-  min-block-size: calc(100dvh - var(--chrome-top) - 4.5rem);
   inline-size: min(100%, var(--english-measure));
   margin-inline: auto;
 }
@@ -56,10 +55,10 @@
   gap: var(--space-5);
 }
 @media (min-width: 716px) {
-  @container language-lesson (min-width: 34rem) {
+  @container language-lesson (min-width: 44rem) {
     .english-focus-stage[data-has-activities] {
       grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-      gap: clamp(var(--space-5), 4.4cqi, 3.75rem);
+      gap: var(--lesson-column-gap);
     }
   }
 }
@@ -153,8 +152,9 @@
 .english-focus-tabs button[data-status=skipped] { border-style: dashed; }
 .english-focus-tabs button[aria-selected=true] { border-color: var(--english-deep); background: var(--english-deep); color: white; }
 .english-focus-tabs[data-indicator-ready] button[aria-selected=true] { background: transparent; }
-.english-focus-activity[role=tabpanel]:not([hidden]) { transition: opacity var(--disclosure-duration) var(--ease-out); }
-@starting-style { .english-focus-activity[role=tabpanel]:not([hidden]) { opacity: .75; } }
+.english-focus[data-motion=on] .english-focus-activity[role=tabpanel]:not([hidden]) {
+  animation: english-reveal var(--disclosure-duration) var(--ease-out);
+}
 .english-focus-tabs button:focus-visible, .english-focus-activity:focus-visible { outline: 2px solid var(--english-ink); outline-offset: 2px; }
 .english-tab-check {
   position: absolute;
@@ -202,7 +202,7 @@
   z-index: 1;
   display: grid;
   gap: var(--space-2);
-  margin-block-start: calc(var(--space-6) + var(--space-2));
+  margin-block-start: var(--space-2);
   min-inline-size: 0;
 }
 
@@ -260,7 +260,10 @@
 }
 .english-progress-fill:dir(rtl) { transform-origin: right center; }
 /* Both action states share the same footprint so the lesson never jumps. */
-.english-next-transition { display:grid; justify-items:center; min-inline-size:0; }
+.english-next-transition {
+  display:grid; justify-items:center; min-inline-size:0; padding-block-start:calc(2lh + var(--space-2));
+  font-size:.84rem; line-height:1.35;
+}
 .english-next-transition > :is(.english-continue-button,.english-skip-actions) { grid-area:1 / 1; }
 .english-continue-button {
   transition:opacity var(--press-duration) var(--ease-out), transform var(--press-duration) var(--ease-spring),
@@ -338,7 +341,7 @@
 .english-evidence-actions { display: flex; align-items: center; flex-shrink: 0; }
 .english-evidence-actions button { inline-size: var(--control-size); block-size: var(--control-size); }
 
-@keyframes english-reveal { from { opacity: 0; transform: translateY(3px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes english-reveal { from { opacity: .55; translate: 0 var(--space-1); } to { opacity: 1; translate: none; } }
 
 @media (hover: hover) and (pointer: fine) {
   .english-focus-tabs button[aria-selected=false]:hover { background: var(--english-cue); color: var(--english-ink); }
@@ -346,7 +349,7 @@
 }
 
 @media (max-width: 715px) {
-  .english-focus { gap: var(--space-4); min-block-size: calc(100dvh - var(--chrome-top) - var(--tutor-clearance) - 3.75rem); }
+  .english-focus { gap: var(--space-4); }
   .english-focus-intro > h1 { font-size: clamp(1.75rem, 7cqi, 2.35rem); }
   .english-focus-controls {
     --english-orb-gutter: calc(var(--orb-size) + var(--space-2));
@@ -369,6 +372,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .english-focus .english-focus-next[data-ready-pulse], .english-focus-next[data-ready-pulse]::after { animation:none; }
+  .english-focus[data-motion=on] .english-focus-activity[role=tabpanel]:not([hidden]) { animation:none; }
   .english-focus :is(.english-focus-next,.english-focus-tabs button,.english-selected-tab,.english-focus-activity,.english-progress-fill,.english-skip-actions,.english-skip-actions button,.english-skip-message) { transition: none; }
   .english-focus-next:active { transform: none; }
 }

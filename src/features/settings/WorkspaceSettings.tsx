@@ -5,6 +5,7 @@ import { json } from "../../app/apiClient";
 import type { useWorkspacePreferences } from "../../ui/useWorkspacePreferences";
 import type { CourseOptions, ProviderConnection } from "../../../shared/contracts/course";
 import { isSoundscapeChoice, soundscapeChoices } from "../../ui/ambientScore";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 
 import { VoiceSettingsPanel } from "./VoiceSettings";
 
@@ -39,6 +40,8 @@ export function WorkspaceSettings({ settings, onChange }: { settings: Settings; 
   const { course } = settings;
   const provider = catalog.data?.connections.find(({ id }) => id === (course.provider ?? catalog.data?.defaultProvider));
   const model = provider?.models.find(({ id }) => id === (course.model ?? provider.defaultModel));
+  const missingProvider = catalog.data && course.provider && !provider;
+  const missingModel = provider?.available && course.model && !model;
   const updateEngine = (patch: Partial<CourseOptions>) => onChange({ ...settings, course: { ...course, ...patch } });
 
   return <div className="workspace-settings">
@@ -49,16 +52,25 @@ export function WorkspaceSettings({ settings, onChange }: { settings: Settings; 
           provider: value || undefined, model: undefined, effort: undefined, speed: undefined,
         })}>
           <option value="">Automatic</option>
+          {missingProvider && <option value={course.provider} disabled>Saved provider unavailable</option>}
           {catalog.data?.connections.map((item) => <option key={item.id} value={item.id} disabled={!item.available}>{item.name}</option>)}
         </SettingsSelect>
       </SettingsRow>
-      {catalog.isError && <p className="settings-status" role="status">Providers could not load. <button type="button" className="text-button" onClick={() => void catalog.refetch()}>Try again</button></p>}
+      {!catalog.data && catalog.isPending && <p className="settings-status" role="status"><LoaderGrid />Loading providers…</p>}
+      {!catalog.data && catalog.isError && <div className="settings-recovery">
+        <p className="settings-status" role="alert">Providers couldn’t load.</p>
+        <button type="button" className="secondary-button" aria-disabled={catalog.isFetching || undefined}
+          onClick={() => { if (!catalog.isFetching) void catalog.refetch(); }}>
+          {catalog.isFetching ? "Trying again…" : "Try again"}
+        </button>
+      </div>}
       {provider && !provider.available && <p className="settings-status" role="status">{provider.setup}</p>}
       {provider?.available && <SettingsRow icon={Layers3} label="Default model">
         <SettingsSelect value={course.model ?? ""} onChange={(value) => updateEngine({
           provider: value ? provider.id : course.provider, model: value || undefined, effort: undefined, speed: undefined,
         })}>
           <option value="">Default</option>
+          {missingModel && <option value={course.model} disabled>Saved model unavailable</option>}
           {provider.models.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </SettingsSelect>
       </SettingsRow>}

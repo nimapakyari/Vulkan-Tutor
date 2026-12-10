@@ -53,6 +53,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
 }) {
   const persian = teachingLanguage === "fa";
   const ref = useRef<HTMLIFrameElement>(null);
+  const mount = useRef<HTMLDivElement>(null);
+  const focusAfterRetry = useRef(false);
   const [restoredState] = useState(() => ({ value: initialState, updatedAt: initialStateUpdatedAt ?? 0 }));
   const muted = useContext(OutputMuted);
   const speechEnabled = useContext(NarrationPlayer)?.narrationEnabled ?? true;
@@ -71,6 +73,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const [checkNotice, setCheckNotice] = useState("");
   const [measuredHtml, setMeasuredHtml] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [retryingTools, setRetryingTools] = useState(false);
   const libraryKey = (activity.libraries ?? []).join(",");
   const [assets, setAssets] = useState<{ key: string; sources: string[]; error?: string } | null>(null);
   const activeAssets = libraryKey ? (assets?.key === libraryKey ? assets : null) : null;
@@ -107,10 +110,18 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     let current = true;
     loadActivityLibraries(libraryKey).then(
       (sources) => { if (current) setAssets({ key: libraryKey, sources }); },
-      () => { if (current) setAssets({ key: libraryKey, sources: [], error: "Unable to load the tools for this activity." }); },
-    );
+      () => {
+        if (current) setAssets(previous => previous?.key === libraryKey && previous.error ? previous :
+          { key: libraryKey, sources: [], error: "Unable to load the tools for this activity." });
+      },
+    ).finally(() => { if (current) setRetryingTools(false); });
     return () => { current = false; };
   }, [libraryKey, retry]);
+  useLayoutEffect(() => {
+    if (!focusAfterRetry.current || !ready || fallback) return;
+    focusAfterRetry.current = false;
+    if (document.activeElement === document.body) mount.current?.focus({ preventScroll: true });
+  }, [ready, fallback]);
   const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict });
   useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict }; },
     [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict]);
@@ -314,8 +325,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   }, [embedded, fillViewport, html, media, nativeScene, storageKey, token, builtInScene, tracksCompletion]);
 
   function retryTools() {
-    setAssets(null);
-    setMeasuredHtml(null);
+    if (retryingTools) return;
+    focusAfterRetry.current = true;
+    setRetryingTools(true);
     setRetry((value) => value + 1);
   }
 
@@ -325,32 +337,35 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       onClick={() => { if (!repairStatus?.pending) onRepair(reason); }}><InteractionActionIcon name="retry" />{persian ? "ساخت دوبارهٔ تمرین" : "Rebuild activity"}</button>;
   }
 
-  const retryButton = <button className="secondary-button" type="button" data-activity-action="retry" onClick={retryTools}>
-    <InteractionActionIcon name="retry" />{persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools"}</button>;
+  const retryButton = <button className="secondary-button" type="button" data-activity-action="retry"
+    aria-disabled={retryingTools || undefined} onClick={retryTools}>
+    <InteractionActionIcon name="retry" />{retryingTools ? (persian ? "در حال تلاش دوباره…" : "Trying again…") :
+      (persian ? "بارگیری دوبارهٔ ابزارها" : "Retry tools")}</button>;
 
-  if (activeAssets?.error && !fallback) return <div className="artifact-error" role="alert">
-    <span>{activeAssets.error}</span>
+  if (activeAssets?.error && !fallback) return <div className="artifact-error">
+    <span role="alert">{activeAssets.error}</span>
     <InteractionActions>{retryButton}</InteractionActions>
   </div>;
 
   return <>
     {repairStatus?.pending && <ActivityLoading label={persian ? "در حال ساخت دوبارهٔ تمرین…" : "Rebuilding this activity…"} compact />}
-    {fallback && !repairStatus?.pending && <div className="artifact-error" role="status">
-      <span>{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
+    {fallback && !repairStatus?.pending && <div className="artifact-error">
+      <span role="status">{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
       {(activeAssets?.error || onRepair) && <InteractionActions>{activeAssets?.error ? retryButton : repairButton(error)}</InteractionActions>}
     </div>}
     <div className="activity-view">
       {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :
         (waitingForTools ? "Loading activity tools…" : "Opening activity…")} />}
-      <div className="activity-mount" aria-busy={!ready} data-activity-ready={ready && motion ? "" : undefined}>
+      <div className="activity-mount" ref={mount} tabIndex={-1} aria-busy={!ready} data-activity-ready={ready && motion ? "" : undefined}>
         {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
           aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
           title={fallback ? (persian ? "توضیح مفهوم" : "Explain the idea") : activity.title} />}
       </div>
     </div>
-    {!fallback && !repairStatus?.pending && (error || checkNotice || repairStatus?.error) && <div className="artifact-error" role="status">
-      <span>{repairStatus?.error || (error ? (persian ? "بخشی از تمرین اجرا نشد." : "Part of this activity couldn’t run.") : checkNotice)}</span>
-      {(error || checkNotice.startsWith("No feedback")) && repairButton(error || checkNotice)}
+    {!fallback && !repairStatus?.pending && (error || checkNotice || repairStatus?.error) && <div className="artifact-error">
+      <span role="status">{repairStatus?.error || (error ? (persian ? "بخشی از تمرین اجرا نشد." : "Part of this activity couldn’t run.") : checkNotice)}</span>
+      {onRepair && (error || checkNotice.startsWith("No feedback")) &&
+        <InteractionActions>{repairButton(error || checkNotice)}</InteractionActions>}
     </div>}
   </>;
 }

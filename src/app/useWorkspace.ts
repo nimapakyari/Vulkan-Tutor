@@ -39,6 +39,7 @@ export function useWorkspace() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [initializing, setInitializing] = useState(true);
   const [libraryError, setLibraryError] = useState("");
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const [localVoice, setLocalVoice] = useState(false);
   const [outbox, setOutbox] = useState(pendingBuildRequests);
   const sending = useRef(new Set<string>());
@@ -105,6 +106,7 @@ export function useWorkspace() {
     json<Bootstrap>("/api/bootstrap?" + params).then((state) => {
       if (!mounted) return;
       if (revision === feedRevision.current) setCourses(state.courses);
+      setLibraryError("");
       setLocalVoice(state.voice);
       if (state.view && preferred && preferred !== newCourseKey && courseFromUrl() === preferred) {
         const view = state.view;
@@ -128,7 +130,7 @@ export function useWorkspace() {
       }
     }).finally(() => { if (mounted) setInitializing(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [bootstrapAttempt]);
 
   const restorePage = useEffectEvent(() => {
     const key = courseFromUrl();
@@ -445,6 +447,11 @@ export function useWorkspace() {
 
   return {
     ...conversation, ...practice, reviewTask, addTurn, courses: listedCourses, selectedKey, slot, studying, localVoice, initializing, libraryError, createCourse, ask, openCourse, enterCourse,
+    retryLibrary: () => {
+      if (initializing) return;
+      setInitializing(true);
+      setBootstrapAttempt(previous => previous + 1);
+    },
     queuedExtension: outbox.some((request) => request.courseId === selectedKey),
     openLibrary: () => navigate(null), record, coach, deleteCourse, setLessonCompleted,
     applyLibraryBuild: (course: Course) => {

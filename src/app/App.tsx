@@ -557,6 +557,7 @@ export function App() {
     </header>}
 
     {!work.studying ? <CourseLibrary courses={work.courses} drafts={plans.drafts} loading={work.initializing} error={work.libraryError} holdEmpty={holdEmptyLibrary}
+      onRetryLibrary={work.retryLibrary}
       onNew={(parent) => openBuilder(undefined, parent)} onOpen={open} onRetry={work.retryBuild} onStop={work.stop} onOpenPlan={(id) => openBuilder(id)}
       onSettings={() => setSettingsOpen(true)} onRevise={openRevision}
       motion={preferences.motion} soundEnabled={sound.enabled} onToggleSound={toggleSound}

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { CourseOptions } from "../../../shared/contracts/course";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage";
@@ -34,19 +34,29 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const showPlan = Boolean(outline && !editingSetup);
   const planHeading = useRef<HTMLHeadingElement>(null);
   const goalField = useRef<HTMLTextAreaElement>(null);
+  const returnToGoal = useRef(false);
   const suggestedProfile = detectSubjectModule(goal);
   const detectedMode = suggestedProfile?.id === "programming" ? "Programming" : suggestedProfile?.id === "english"
     ? suggestedProfile.targetLanguage && suggestedProfile.targetLanguage !== "en" ? "Language learning" : "English learning" : undefined;
   const englishPlan = outline?.subjectModule?.id === "english" ? outline.subjectModule : undefined;
   const count = outline?.lessons.length ?? 0;
   const chapters = outline ? courseChapters(outline) : [];
-  const selectedCount = count - excluded.length;
+  const selectable = outline?.lessons.flatMap((lesson, index) => lesson.deferredTitle ? [] : [index]) ?? [];
+  const selected = selectable.filter(index => !excluded.includes(index));
+  const wholePlanSelected = selected.length === selectable.length;
+  const canRefine = wholePlanSelected || selected.length > 0;
   const parentTitle = parents.find((parent) => parent.id === parentCourseId)?.title;
   const minutes = outline?.lessons.every((lesson) => lesson.minutes) ?
     outline.lessons.reduce((total, lesson) => total + (lesson.minutes ?? 0), 0) : 0;
 
-  useEffect(() => {
-    if (open && showPlan) planHeading.current?.focus();
+  useLayoutEffect(() => {
+    if (!open) return;
+    const target = showPlan ? planHeading.current : returnToGoal.current ? goalField.current : null;
+    returnToGoal.current = false;
+    if (!target) return;
+    const body = target.closest(".dialog-body");
+    if (body) body.scrollTop = 0;
+    target.focus({ preventScroll: true });
   }, [open, showPlan]);
 
   function close() {
@@ -68,8 +78,8 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   }
 
   function changeSetup() {
+    returnToGoal.current = true;
     setEditingSetup(true);
-    requestAnimationFrame(() => goalField.current?.focus());
   }
 
   const footer = showPlan && outline ? <div className="dialog-actions course-plan-actions">
@@ -97,7 +107,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   return <Dialog title={showPlan ? "Course plan" : "What would you like to learn?"}
     className={"new-course-dialog" + (showPlan ? " course-plan-dialog" : "")}
     open={open} onClose={close} onAfterClose={onAfterClose} busy={pending === "build"} footer={footer}>
-    {open && (showPlan && outline ? <div className="course-plan">
+    {open && (showPlan && outline ? <div className="course-plan ui-panel-arrive">
       <div className="course-plan-heading">
         {parentTitle && <p className="course-builder-lineage"><GitBranch size={16} />Continues <bdi>{parentTitle}</bdi></p>}
         <h3 dir="auto" tabIndex={-1} ref={planHeading}><BidiText text={outline.title} /></h3>
@@ -123,16 +133,15 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
           {!!outline.research?.unavailable?.length && <p>Couldn’t read {outline.research.unavailable.join(", ")}.</p>}
         </details>}
       </div>
-      {outline.lessons.some(lesson => !lesson.deferredTitle) && <div className="plan-selection-bar">
-        <label className="plan-choice"><input type="checkbox" checked={selectedCount === count}
-          ref={(node) => { if (node) node.indeterminate = selectedCount > 0 && selectedCount !== count; }}
-          disabled={Boolean(pending)} onChange={() => setExcluded(selectedCount === count ? outline.lessons.map((_, index) => index) : [])} />
+      {selectable.length > 0 && <div className="plan-selection-bar">
+        <label className="plan-choice"><input type="checkbox" checked={wholePlanSelected}
+          ref={(node) => { if (node) node.indeterminate = selected.length > 0 && !wholePlanSelected; }}
+          disabled={Boolean(pending)} onChange={() => setExcluded(wholePlanSelected ? selectable : [])} />
           Select all
         </label>
-        <span aria-live="polite">{selectedCount === count ? "Whole plan selected" : `${selectedCount} of ${count} selected`}</span>
+        <span aria-live="polite">{wholePlanSelected ? "All listed lessons selected" : `${selected.length} of ${selectable.length} selected`}</span>
       </div>}
-      <div className="course-plan-scroll" data-long={count > 6 || undefined} tabIndex={count > 6 ? 0 : undefined}
-        role={count > 6 ? "region" : undefined} aria-label={count > 6 ? "Scroll through planned lessons" : undefined}>
+      <div className="course-plan-lessons">
       {chapters.map(({ number, title, objective, start, end, lessonCount }) => {
         const steps = outline.lessons.slice(start, end);
         const planned = steps.some(step => !step.deferredTitle) && <ol className="course-plan-steps" aria-label="Planned lessons">
@@ -187,21 +196,20 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       </div>
       <form className="study-form course-plan-revision" onSubmit={(event) => {
         event.preventDefault();
-        if (!instruction.trim() || selectedCount === 0) return;
-        const lessonIndices = selectedCount === count ? undefined : outline.lessons.flatMap((_, index) => excluded.includes(index) ? [] : [index]);
-        void draftPlan({ instruction: instruction.trim(), lessonIndices });
+        if (!instruction.trim() || !canRefine) return;
+        void draftPlan({ instruction: instruction.trim(), lessonIndices: wholePlanSelected ? undefined : selected });
       }}>
         <label>What would you like to change?
           <textarea dir="auto" rows={2} maxLength={1800} disabled={Boolean(pending)}
             placeholder="Include a lesson on common mistakes" value={instruction} onChange={(event) => setInstruction(event.target.value)} />
         </label>
-        <button type="submit" className="secondary-button" disabled={!instruction.trim() || !selectedCount || Boolean(pending)}>
-          {pending === "revision" ? "Revising…" : selectedCount === count ? "Revise plan" : "Revise selected lessons"}
+        <button type="submit" className="secondary-button" disabled={!instruction.trim() || !canRefine || Boolean(pending)}>
+          {pending === "revision" ? "Revising…" : wholePlanSelected ? "Revise plan" : "Revise selected lessons"}
         </button>
       </form>
       {pending === "revision" && <p className="screen-reader-only" role="status">Revising your learning path</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
-    </div> : <form id={setupFormId} className="study-form new-course-form"
+    </div> : <form id={setupFormId} className="study-form new-course-form ui-panel-arrive"
       onSubmit={(event) => { event.preventDefault(); if (goal.trim() && !pending) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
       <div className="course-builder-input">
         <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>

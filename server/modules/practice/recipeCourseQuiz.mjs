@@ -30,6 +30,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
   const timer = get("timer");
   const notice = get("timer-notice");
   const stage = get("body");
+  let stepAnimation;
   const passages = [...get("passages").querySelectorAll("[data-passage]")];
   const taskChart = get("task-chart");
   const draftingLimit = question => question.response ? extendedDraftLimit : draftLimit;
@@ -316,6 +317,21 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
       if (deferredResults || fullWriting) next.textContent = "Finish timed practice";
     }
   }
+  function moveFocusToStep() {
+    const done = index === questions.length;
+    const target = done ? get("score") : prompt;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    stepAnimation?.cancel();
+    if (window.any.motion?.matches) return;
+    stepAnimation = (done ? get("summary") : wrap).animate(
+      [{ opacity: .7, translate: "0 5px" }, { opacity: 1, translate: "none" }],
+      { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" },
+    );
+  }
+  window.any.motion?.addEventListener("change", () => {
+    if (window.any.motion.matches) stepAnimation?.cancel();
+  });
   function renderWritingReview() {
     const root = get("writing-review");
     root.replaceChildren();
@@ -511,7 +527,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     }
     index = position;
     render();
-    (index === questions.length ? get("score") : prompt).focus({ preventScroll: true });
+    moveFocusToStep();
     save();
   }
   next.addEventListener("click", () => goTo(timeEnded && (deferredResults || fullWriting) ? questions.length : index + 1));
@@ -522,7 +538,7 @@ function mountQuiz({ questions, labels, lang, draftLimit, extendedDraftLimit, se
     clocks.length = 0;
     index = 0;
     render();
-    prompt.focus({ preventScroll: true });
+    moveFocusToStep();
     save();
   });
   render();
@@ -539,6 +555,7 @@ const style = `
   .quiz-run :is(#quiz-position,#quiz-instruction) { color:var(--muted); font-size:.83rem; }
   .quiz-run #quiz-progress { background:var(--disabled-fill); block-size:5px; border-radius:var(--radius-pill); overflow:hidden; }
   .quiz-run #quiz-progress::before { content:""; display:block; inline-size:var(--quiz-progress); block-size:100%; background:var(--primary); }
+  .quiz-run #quiz-progress::before { transition:inline-size var(--disclosure-duration) var(--ease-out); }
   .quiz-run #quiz-body { display:grid; min-inline-size:0; gap:var(--space-4); }
   .quiz-run .quiz-passage { min-inline-size:0; margin:0; padding:var(--space-4); border:1px solid var(--soft-line);
     border-radius:var(--radius-control); background:var(--paper); line-height:1.55; overflow-wrap:anywhere;
@@ -592,7 +609,7 @@ const style = `
   .quiz-run .quiz-choice-bank button[data-key] { border-color:var(--success-line); background:var(--success-fill); color:var(--success-ink); }
   .quiz-run .quiz-choice-bank button[aria-pressed=true][aria-disabled=true]:not([data-key]) { border-color:var(--notice-line); }
   .quiz-run button:not(:disabled):not([aria-disabled=true]):hover { border-color:var(--focus); }
-  .quiz-run #quiz-fill { display:flex; align-items:center; gap:var(--space-2); }
+  .quiz-run #quiz-fill { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
   .quiz-run #quiz-answer { inline-size:min(100%,27ch); }
   .quiz-run #quiz-unit { color:var(--muted); font-size:.875rem; overflow-wrap:anywhere; }
   .quiz-run #quiz-draft { display:block; inline-size:min(100%,56ch); min-block-size:6rem; resize:vertical; }
@@ -604,7 +621,7 @@ const style = `
   .quiz-run #quiz-feedback[data-result=correct] { background:var(--success-fill); color:var(--success-ink); }
   .quiz-run #quiz-feedback[data-result=reviewed] { background:var(--disabled-fill); color:var(--ink); }
   .quiz-run #quiz-outcome { font-weight:760; }
-  .quiz-run :is(#quiz-key,#quiz-reason,#quiz-instruction):empty { display:none; }
+  .quiz-run :is(#quiz-key,#quiz-reason,#quiz-instruction,#quiz-coach-feedback):empty { display:none; }
   .quiz-run .quiz-run-actions { display:flex; gap:var(--space-3); flex-wrap:wrap; min-block-size:var(--control-size); }
   .quiz-run button.quiz-primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); }
   .quiz-run button.quiz-primary:disabled { display:none; }

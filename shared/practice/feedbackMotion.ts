@@ -37,14 +37,21 @@ export function installFeedbackMotion() {
     let lastCaptions = new Map(captions().map(element => [element, captionText(element)]));
     let wasPlaying = false;
     new MutationObserver(() => {
-      const playing = Boolean(scene?.querySelector('#scene-play[data-playing="true"]'));
-      const nextCaptions = new Map(captions().map(element => [element, captionText(element)]));
-      const stepChanges = playing || wasPlaying ? [...nextCaptions].filter(([element, text]) =>
-        text && text !== lastCaptions.get(element)).map(([element]) => element) : [];
-      lastCaptions = nextCaptions;
-      wasPlaying = playing;
       const prompted = performance.now() <= until;
-      if (reduced.matches || (!prompted && !stepChanges.length)) return;
+      if (reduced.matches || (!prompted && !scene)) return;
+      const stepChanges = new Set<HTMLElement>();
+      if (scene) {
+        const playing = Boolean(scene.querySelector('#scene-play[data-playing="true"]'));
+        const nextCaptions = new Map(captions().map(element => [element, captionText(element)]));
+        if (playing || wasPlaying) {
+          for (const [element, text] of nextCaptions) {
+            if (text && text !== lastCaptions.get(element)) stepChanges.add(element);
+          }
+        }
+        lastCaptions = nextCaptions;
+        wasPlaying = playing;
+      }
+      if (!prompted && !stepChanges.size) return;
       const changed = new Set(stepChanges);
       if (prompted) {
         for (const element of targets()) {
@@ -58,7 +65,10 @@ export function installFeedbackMotion() {
         if ([...changed].some(other => other !== element && element.contains(other))) continue;
         if (!element.getClientRects().length) continue;
         animations.get(element)?.cancel();
-        const animation = element.animate([{ opacity: .86 }, { opacity: 1 }], { duration, easing });
+        const frames = stepChanges.has(element)
+          ? [{ opacity: .86 }, { opacity: 1 }]
+          : [{ opacity: .66, translate: "0 3px" }, { opacity: 1, translate: "none" }];
+        const animation = element.animate(frames, { duration, easing });
         animations.set(element, animation);
         const clear = () => { if (animations.get(element) === animation) animations.delete(element); };
         void animation.finished.then(clear, clear);

@@ -51,12 +51,14 @@ function CourseCollection({ children, animate, ref }: {
   </Motion.section>;
 }
 
-export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmpty, onSettings, soundEnabled, onToggleSound, ...actions }: Actions & {
+export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmpty, onSettings, onRetryLibrary, soundEnabled, onToggleSound, ...actions }: Actions & {
   courses: Course[]; drafts: CoursePlanDraft[]; loading: boolean; error: string; motion: boolean; onSettings: () => void;
-  holdEmpty: boolean; soundEnabled: boolean; onToggleSound: () => void;
+  holdEmpty: boolean; soundEnabled: boolean; onToggleSound: () => void; onRetryLibrary: () => void;
 }) {
   const [search, setSearch] = useState("");
   const searchField = useRef<HTMLInputElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const recovering = useRef(false);
   const jumpFrame = useRef(0);
   const reduce = useReducedMotion() || !motion;
   const plans = drafts.filter(({ id }) => !courses.some((course) => course.id === id));
@@ -82,6 +84,11 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   useEffect(() => {
     if (empty) setSearch("");
   }, [empty]);
+  useEffect(() => {
+    if (error || loading || !recovering.current) return;
+    recovering.current = false;
+    if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+  }, [error, loading]);
   useEffect(() => () => cancelAnimationFrame(jumpFrame.current), []);
 
   function jump(id: string) {
@@ -106,7 +113,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
               <span className="library-wordmark"><img src="/vulkan-mark.png" width="32" height="32" alt="" />Vulkan</span>
               <small className="workspace-version" aria-label={`Version ${version}`}>{version}</small>
             </Motion.div>
-            <Motion.h1 id="library-title" tabIndex={-1} layout={position} layoutDependency={layout}>What are you curious about?</Motion.h1>
+            <Motion.h1 ref={title} id="library-title" tabIndex={-1} layout={position} layoutDependency={layout}>What are you curious about?</Motion.h1>
           </div>
           {offlinePreview && <div className="offline-preview-notice" id="offline-preview-notice">
             <p><strong>Offline demo</strong><span> · Built by <a href="https://github.com/nimapakyari">Nima</a></span></p>
@@ -127,16 +134,23 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           </Motion.div>
         </div>
       </div>
-      {loading ? <div className="library-collection" role="status" aria-label="Loading courses">
+      {error && <div className="library-empty library-recovery">
+        <h2>Couldn’t load courses</h2>
+        <p role="status">{loading ? "Trying again…" : error}</p>
+        <button className="secondary-button" type="button" aria-disabled={loading || undefined} onClick={() => {
+          if (loading) return;
+          recovering.current = true;
+          onRetryLibrary();
+        }}>Try again</button>
+      </div>}
+      {loading && !error ? <div className="library-collection" role="status" aria-label="Loading courses">
         <div className="library-list library-shelf library-loading" aria-hidden="true">
           {[1, 2].map((row) => <div key={row} className="library-placeholder">
             <span className="placeholder-icon" /><span className="placeholder-copy"><i /><i /></span>
           </div>)}
         </div>
-      </div> : error ? <div className="library-empty" role="alert">
-        <h2>Couldn’t load courses</h2><button className="secondary-button" type="button" onClick={() => window.location.reload()}>Try again</button>
       </div> : <AnimatePresence initial={false} mode="popLayout">
-        {!empty && <CourseCollection key="courses" animate={!reduce}>
+        {!empty && (!error || nodes.length > 0) && <CourseCollection key="courses" animate={!reduce}>
         <div className="course-library-toolbar">
           <h2 id="library-collection-title" className="library-shelf-title">{offlinePreview ? "Sample courses" : "Your courses"}</h2>
           <div className="course-search" role="search"><Search size={17} aria-hidden="true" />

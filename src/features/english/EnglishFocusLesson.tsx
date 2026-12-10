@@ -270,7 +270,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
         {fa ? "در حال آماده‌سازی فصل بعد" : "Preparing the next chapter"}
       </span>}
     </> : undefined} />;
-  return <section className="english-focus" dir={direction} data-motion={motion ? undefined : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
+  return <section className="english-focus" dir={direction} data-motion={motion ? "on" : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
       <LessonContent {...introduction} renderFocusedLayout={(reading, exercises) => <div className="english-focus-stage"
         data-has-activities={Boolean(chosen || exercises.length) || undefined}>
         <div className="english-focus-intro">

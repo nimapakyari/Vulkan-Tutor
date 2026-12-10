@@ -133,14 +133,16 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     const tail = layout.querySelector<HTMLElement>("[data-lesson-completion]");
     const stackVisuals = () => {
       const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap")) || 0;
+      const heights = slots.map(slot => slot.getBoundingClientRect().height);
+      const tailHeight = tail?.getBoundingClientRect().height ?? 0;
       let offset = 0;
       for (const [index, slot] of slots.entries()) {
         if (index > 0) offset += gap;
         slot.style.setProperty("--lesson-visual-offset", `${offset}px`);
-        offset += slot.getBoundingClientRect().height;
+        offset += heights[index];
       }
       layout.style.setProperty("--lesson-visual-height", `${offset}px`);
-      if (tail) layout.style.setProperty("--lesson-tail-height", `${gap + tail.getBoundingClientRect().height}px`);
+      if (tail) layout.style.setProperty("--lesson-tail-height", `${gap + tailHeight}px`);
     };
     stackVisuals();
     let frame = 0;
@@ -148,7 +150,6 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(stackVisuals);
     });
-    observer.observe(layout);
     slots.forEach(slot => observer.observe(slot));
     if (tail) observer.observe(tail);
     return () => {
