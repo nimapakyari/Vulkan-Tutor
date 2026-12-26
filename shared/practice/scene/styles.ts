@@ -102,7 +102,7 @@ export const sceneStyles = `
 .vk-scene[data-theme="glass"] .vk-scene-stage[data-immersive] {
   background: radial-gradient(ellipse at 60% 22%, #34445c 0, #111726 69%);
 }
-.vk-scene .vk-scene-stage[data-view3d] {
+:root:not([data-dark]) .vk-scene .vk-scene-stage[data-view3d] {
   --scene-plot-bg: #e4e9ec;
   --scene-plot-text: #253e57;
   --scene-plot-halo: #edf0f0;
@@ -115,7 +115,7 @@ export const sceneStyles = `
   --scene-stage-control-edge: var(--scene-edge);
   background: radial-gradient(ellipse at 57% 19%, #f8f6ef 0%, #e8edef 58%, #d6e0e9 100%);
 }
-.vk-scene[data-theme="glass"] .vk-scene-stage[data-view3d] {
+:root:not([data-dark]) .vk-scene[data-theme="glass"] .vk-scene-stage[data-view3d] {
   background: radial-gradient(ellipse at 61% 16%, #f4f6f7 0%, #e3eaf1 60%, #d3deeb 100%);
 }
 .vk-scene :is(.vk-scene-stage,button,input,select):focus-visible {

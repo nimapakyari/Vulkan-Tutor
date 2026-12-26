@@ -378,6 +378,9 @@
 .library-row:is([data-subject="physics"],[data-subject="humanities"]) { --card-art: var(--page); --card-line: var(--divider); }
 .course-card-art { position: relative; min-inline-size: 0; border-inline-end: 1px solid var(--card-line); background: var(--card-art); }
 .course-card-art img { position: absolute; inline-size: 100%; block-size: 100%; inset: 0; display: block; color: transparent; object-fit: cover; object-position: center; }
+/* The covers are line drawings on paper. Keep the subject hues on dark cards. */
+:root[data-dark] .course-card-art { isolation: isolate; }
+:root[data-dark] .course-card-art img { filter: invert(1) hue-rotate(180deg) brightness(1.25); mix-blend-mode: screen; }
 .course-card-content {
   display:grid; grid-template-rows:auto 1fr auto; align-items:center;
   min-inline-size:0; min-block-size:0; padding:var(--space-2) var(--space-3);

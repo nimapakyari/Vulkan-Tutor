@@ -145,6 +145,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     let port: MessagePort | undefined;
     let releaseHeightHold: (() => void) | undefined;
     const mountedFrame = activityFrame;
+    let measurementTimer: number | undefined;
     const boundary = fillViewport ? mountedFrame.closest<HTMLElement>(".dialog-body") : undefined;
     const narrow = boundary && matchMedia("(max-width: 640px)");
     let minimum: number | undefined;
@@ -244,6 +245,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         resizeFrame(frame, message.data.pixels, message.data.interacted === true);
         if (!measured) {
           measured = true;
+          window.clearTimeout(measurementTimer);
           setMeasuredHtml(html);
         }
       } else if (message.kind === "speak" && Date.now() - lastSpeak > 500) {
@@ -322,10 +324,17 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       port.postMessage({ kind: "audio", muted: mutedRef.current });
       port.postMessage({ kind: "sequence", solved: solvedRef.current });
       updateMinimum();
-      requestHeight();
+      requestInitialHeight();
     }
     function requestHeight() {
       port?.postMessage({ kind: "measure" });
+    }
+    // A lazy sibling can temporarily leave the frame with zero width. Browsers
+    // may throttle its ResizeObserver while it's hidden waiting for a height.
+    function requestInitialHeight(delay = 64) {
+      if (measured || !port) return;
+      requestHeight();
+      if (delay <= 1024) measurementTimer = window.setTimeout(() => requestInitialHeight(delay * 2), delay);
     }
     window.addEventListener("message", connect);
     activityFrame.addEventListener("load", requestHeight);
@@ -335,6 +344,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       window.removeEventListener("message", connect);
       activityFrame.removeEventListener("load", requestHeight);
       resizeAnimation?.cancel();
+      window.clearTimeout(measurementTimer);
       sizeObserver?.disconnect();
       narrow?.removeEventListener("change", updateMinimum);
       releaseHeightHold?.();

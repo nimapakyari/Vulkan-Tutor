@@ -9,7 +9,7 @@ const subscribe = (notify: () => void) => {
   return () => { listeners.delete(notify); };
 };
 export const darkMode = () => document.documentElement.hasAttribute("data-dark");
-export const useDarkMode = () => useSyncExternalStore(subscribe, darkMode, () => false);
+export const useDarkMode = () => useSyncExternalStore(subscribe, darkMode, () => true);
 
 function applyTheme(dark: boolean) {
   document.documentElement.toggleAttribute("data-dark", dark);
@@ -19,8 +19,8 @@ function applyTheme(dark: boolean) {
 }
 
 export function initializeTheme() {
-  let dark = false;
-  try { dark = workspaceStorage.getItem(key) === "dark"; } catch { /* Storage can be disabled. */ }
+  let dark = true;
+  try { dark = workspaceStorage.getItem(key) !== "light"; } catch { /* Storage can be disabled. */ }
   applyTheme(dark);
 }
 

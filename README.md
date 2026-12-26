@@ -6,7 +6,7 @@
 
 Vulkan turns a learning goal into an editable course plan. Work through examples, run code, move a model, or write a response and ask a tutor for feedback. Lessons, progress, and saved notes live in a local SQLite database.
 
-![The Vulkan dashboard with six sample courses](docs/showcase/dashboard.png)
+![The Vulkan dashboard in dark mode with six sample courses](docs/showcase/dashboard.png)
 
 ## Install on macOS
 
@@ -101,7 +101,7 @@ Use **Saved** to open your course notebook. Notes and excerpts are grouped by ch
 
 Open the [Vulkan web demo](https://vulkan-tutor.vercel.app/) to try it in your browser.
 
-The preview comes with six sample courses in the same dashboard and lesson reader as the full app.
+The preview opens in dark mode with six sample courses. Use the sun or moon button in the toolbar to switch themes on the dashboard or during a lesson. The full app remembers your choice. The demo resets to dark when you refresh.
 
 - **English for a Train Journey** covers buying tickets, reading platform changes, asking for an alternative, and writing a delay update.
 - **English When Plans Change** lets you build a reply to a cancellation, match booking phrases, and listen for a change in the journey.

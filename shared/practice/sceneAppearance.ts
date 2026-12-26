@@ -5,6 +5,9 @@ export const sceneAppearance = `
     --accent:var(--activity-accent); --soft-line:var(--activity-line);
   }
   html[data-any-embedded] body { padding:0; }
+  html[data-dark] [data-scene-kind=refraction] svg > rect[fill="#fffaf0"] { fill:var(--stage); }
+  html[data-dark] [data-scene-kind=refraction] svg > rect[fill="#dfede9"] { fill:color-mix(in srgb, var(--canvas-teal) 18%, var(--stage)); }
+  html[data-dark] [data-scene-kind=refraction] svg > circle { fill:var(--ink); }
   html[data-any-embedded] .recipe {
     --lab-active: color-mix(in srgb, var(--canvas-teal) 80%, var(--canvas-blue));
     --lab-grid: color-mix(in srgb, var(--interaction-muted) 22%, transparent);
@@ -297,6 +300,12 @@ export const sceneAppearance = `
     color:var(--ink); background:transparent; padding:0; border-radius:0; overflow:visible;
   }
   html .recipe[data-scene-kind=guitar-score] > [data-any-result]:has(#guitar-score-result:empty) { display:none; }
+  /* VexFlow writes SVG presentation attributes for the staff and TAB cutouts.
+     Theme them in place so switching themes preserves playback and selection. */
+  html[data-dark] .guitar-score-bar g[fill] { fill:var(--ink); }
+  html[data-dark] .guitar-score-bar g[stroke]:not([stroke=none]) { stroke:var(--ink); }
+  html[data-dark] .guitar-score-bar rect[fill=white] { fill:var(--lesson-surface); }
+  html[data-dark] .recipe .guitar-score-bar [data-active] :is(path,text) { fill:var(--primary); stroke:var(--primary); }
   html[data-any-embedded] .recipe[data-scene-kind=writing] { --lab-paper:var(--stage); --lab-ink:var(--ink); --lab-muted:var(--muted); --lab-grid:var(--soft-line); }
   html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.scene-chart) { --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper); --lab-quiet:var(--canvas-violet); }
   html .recipe[data-scene-kind=writing] { --write-rule:var(--soft-line); --write-sample:var(--notice-ink); --write-first:var(--on-accent); gap:.65rem; }

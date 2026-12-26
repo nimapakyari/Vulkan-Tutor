@@ -1,6 +1,6 @@
 # Vulkan showcase
 
-These screenshots show the sample courses in the offline web demo. The isolated interaction PNGs have transparent backgrounds for reuse.
+These screenshots show the same sample lessons and activities you can try in the [offline web demo](https://vulkan-tutor.vercel.app/), captured in its default dark theme. The isolated interaction PNGs have transparent backgrounds for reuse on dark surfaces.
 
 - [Liquid-glass Vulkan mark](../../public/vulkan-mark.png), original artwork created with ImageGen for the project and distributed under the [project license](../../LICENSE).
 - [Dashboard](dashboard.png)

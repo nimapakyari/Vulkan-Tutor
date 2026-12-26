@@ -47,6 +47,7 @@ async function captureApp(base) {
     const englishContent = ".english-focus-intro, .english-focus-work";
     const lessonContent = ".lesson-layout > .lesson-reading, .lesson-practice-stack [data-primary-visual]";
     const capture = async (name, content) => {
+      if (content) await page.locator(".activity-loading:visible, .activity-mount[aria-busy=true]:visible").first().waitFor({ state: "hidden" });
       await page.evaluate(async () => {
         await document.fonts.ready;
         document.querySelector(".lesson-pane")?.scrollTo({ top: 0, behavior: "instant" });
@@ -147,26 +148,23 @@ async function captureApp(base) {
     const exercise = page.frameLocator('iframe[title="Ask at the ticket window"]');
     await exercise.getByRole("button", { name: "Could I have", exact: true }).waitFor();
     const screen = await capture(undefined, englishContent);
+    // Use the PNG's IHDR height and width to avoid resizing during capture.
+    const height = Math.ceil(393 * screen.readUInt32BE(20) / screen.readUInt32BE(16));
     const phone = await context.newPage();
-    await phone.setViewportSize({ width: 540, height: 1000 });
+    await phone.setViewportSize({ width: 460, height: height + 112 });
     await phone.setContent(`
       <style>
-        *{box-sizing:border-box}body{margin:0;display:grid;place-items:center;height:100vh;background:radial-gradient(ellipse at 27% 25%,#fffaf1,#dfe8f7 83%)}
-        .phone{padding:9px;border:2px solid #566177;border-radius:49px;background:#1b2230;box-shadow:0 24px 58px #22324f3f,inset 0 0 0 2px #9ca8b8;position:relative}
-        .screen{border-radius:38px;overflow:hidden;background:#f8f7f3}
+        *{box-sizing:border-box}body{margin:0;display:grid;place-items:center;height:100vh;background:radial-gradient(ellipse at 27% 25%,#473c49,#19181b 83%)}
+        .phone{padding:9px;border:2px solid #746976;border-radius:49px;background:#111013;box-shadow:0 24px 58px #0006,inset 0 0 0 2px #b8abb3;position:relative}
+        .screen{border-radius:38px;overflow:hidden;background:#1c1b1e}
         img{width:393px;height:auto;display:block}
         .cap,.chin{height:23px;display:grid;place-items:center}
-        .cap::before{content:"";width:75px;height:12px;background:#101825;border-radius:12px}
-        .chin::after{content:"";width:102px;height:4px;background:#252f41;border-radius:4px}
+        .cap::before{content:"";width:75px;height:12px;background:#09090a;border-radius:12px}
+        .chin::after{content:"";width:102px;height:4px;background:#d8d2da;border-radius:4px}
       </style>
       <div class="phone"><div class="screen"><div class="cap"></div><img alt="Vulkan English lesson on a phone" src="data:image/png;base64,${screen.toString("base64")}"><div class="chin"></div></div></div>
     `);
-    const image = phone.locator("img");
-    const height = await image.evaluate(async (element) => {
-      await element.decode();
-      return Math.ceil(element.getBoundingClientRect().height);
-    });
-    await phone.setViewportSize({ width: 460, height: height + 112 });
+    await phone.locator("img").evaluate(element => element.decode());
     await phone.screenshot({ path: join(output, "mobile.png"), animations: "disabled" });
     console.log("Captured mobile");
   } finally { await context.close(); }
@@ -177,7 +175,8 @@ async function captureScenes() {
   const packagePath = (name, file) => join(directory, "node_modules", "@fontsource-variable", name, "files", file);
   const latin = await readFile(packagePath("manrope", "manrope-latin-wght-normal.woff2"));
   const font = (buffer) => "data:font/woff2;base64," + buffer.toString("base64");
-  const context = await browser.newContext({ viewport: { width: 1056, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  // Keep CSS and screen pixels aligned across the sandbox boundary.
+  const context = await browser.newContext({ viewport: { width: 1056, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   // The scene stage is isolated in the same sandbox used by the application.
   const harness = "http://showcase.test/";
   const markup = '<style>html,body{margin:0;background:transparent} iframe{display:block;border:0;margin:16px;width:1024px;height:850px}</style><iframe title="Scene" sandbox="allow-scripts allow-forms"></iframe>';
@@ -194,7 +193,7 @@ async function captureScenes() {
       const libraries = await Promise.all((activity.libraries ?? []).map((id) =>
         readFile(join(directory, "public", "activity-libs", id + ".js"), "utf8")));
       const document = practiceDocument(activity.html, "showcase", null, libraries,
-        { palette, latinFont: font(latin), embedded: true, writingFeedback: true });
+        { palette, latinFont: font(latin), embedded: true, writingFeedback: true, dark: true });
       await page.goto(harness);
       await page.emulateMedia({ reducedMotion: shot.activeMotion ? "no-preference" : "reduce" });
       await page.locator("iframe").evaluate((frame, { value, width }) => {
@@ -226,8 +225,8 @@ async function captureScenes() {
           const sheet = doc.createElement("section");
           sheet.className = "readme-preview";
           sheet.style.cssText = `box-sizing:border-box; display:grid; grid-template-rows:auto 1fr; gap:16px;
-            padding:24px; color:#202a3b; border:1px solid #d6dbe4;
-            background:linear-gradient(145deg,#f3f5fa,#faf9f5 64%);`;
+            padding:24px; color:var(--ink); border:1px solid var(--soft-line);
+            background:var(--lesson-surface);`;
           const heading = doc.createElement("h2");
           heading.textContent = title;
           heading.style.cssText = "margin:0; font:inherit; font-size:26px; font-weight:750; line-height:1.2; letter-spacing:-.03em";
