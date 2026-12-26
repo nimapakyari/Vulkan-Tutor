@@ -1,3 +1,4 @@
+import type { programmingScope } from "../subjectModules/programming.ts";
 import { subjectDefinition } from "../subjectModules/registry.ts";
 
 export const maxCourseChapters = 20;
@@ -19,6 +20,7 @@ type CourseLengthOptions = {
   lessonCount?: number;
   lessonCountMode?: typeof lessonCountModes[number];
   subjectModule?: { id: string };
+  programmingScope?: ReturnType<typeof programmingScope>;
 };
 
 export function courseSizeFor(count: number): Exclude<CourseSize, "auto"> {
@@ -29,6 +31,11 @@ export function courseSizeFor(count: number): Exclude<CourseSize, "auto"> {
 export function courseLength(options?: CourseLengthOptions) {
   const { size = "auto", lessonCount: target, lessonCountMode = "exact" } = options ?? {};
   if (target === undefined) {
+    if (size === "auto" && options?.subjectModule?.id === "programming" && options.programmingScope) {
+      return options.programmingScope === "focused"
+        ? { size, min: 1, max: 8, target }
+        : { size, min: maxChapterLessons + 1, max: maxCourseLessons, target };
+    }
     const bounds = (size === "auto" && subjectDefinition(options?.subjectModule?.id)?.defaultLength) || courseSizes[size];
     return { size, min: bounds.min, max: bounds.max, target };
   }

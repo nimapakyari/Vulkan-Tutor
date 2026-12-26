@@ -1,7 +1,7 @@
 import { detectSubjectModule, englishRequest, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { maxChapterLessons, maxCourseLessons } from "../../../shared/course/length.ts";
-import { programmingRequest } from "../../../shared/subjectModules/programming.ts";
+import { programmingRequest, programmingScope } from "../../../shared/subjectModules/programming.ts";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
 import { mergeCourseReferences } from "../sources/research.mjs";
@@ -38,7 +38,9 @@ export function courseSubjectOptions(request, options, existingProfile, existing
   const automatic = !base.lessonCount && (!base.size || base.size === "auto");
   const countOptions = !automatic ? {} : finiteCount ? { lessonCount: requested, lessonCountMode: "exact" } :
     focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" ? { lessonCount: 7, lessonCountMode: "approximate" } : {};
-  return { ...base, subjectModule, ...countOptions };
+  const scope = automatic && !finiteCount && subjectModule.id === "programming" && subjectModule.track === "general"
+    ? programmingScope(request) : undefined;
+  return { ...base, subjectModule, ...countOptions, ...(scope && { programmingScope: scope }) };
 }
 
 export function applySubjectProfile(outline, profile, language = outline.language) {
@@ -67,9 +69,9 @@ export function subjectReferences(profile, focus) {
   return active ? implementations[active.id].references(active, focus) : [];
 }
 
-export function subjectAuthoring(stage, profile) {
+export function subjectAuthoring(stage, profile, focus) {
   const active = activeSubjectProfile(profile);
-  return active && implementations[active.id].authoring(stage, active);
+  return active && implementations[active.id].authoring(stage, active, focus);
 }
 
 export function subjectToolKinds(profile, focus) {

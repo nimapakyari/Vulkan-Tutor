@@ -1,3 +1,4 @@
+import { animatePanelHeight } from "./panelMotion";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import { loadActivityLibraries } from "./loadActivityLibraries";
 import { ActivityLoading } from "./ActivityLoading";
 import { InteractionActionIcon, InteractionActions } from "./InteractionCard";
 import "./activityMotion.css";
+import { darkMode, useDarkMode } from "../../ui/WorkspaceTheme";
 import palette from "../../theme.css?raw";
 import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
 import { OutputMuted } from "../../ui/WorkspaceSound";
@@ -31,7 +33,7 @@ function parseState(key: string) {
 export type ActivityRepairStatus = { pending: boolean; error?: string };
 
 export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
-  onComplete, onLocalVerdict, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
+  onComplete, onLocalVerdict, onLocalReset, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
   sequenceSolved = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
@@ -41,6 +43,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   onStateChange?: (state: unknown) => void;
   onComplete?: (outcome: EnglishActivityOutcome) => void;
   onLocalVerdict?: (correct: boolean) => void;
+  onLocalReset?: () => void;
   initialState?: unknown;
   initialStateUpdatedAt?: number;
   inlineReview?: boolean;
@@ -60,6 +63,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const speechEnabled = useContext(NarrationPlayer)?.narrationEnabled ?? true;
   const mutedRef = useRef(muted);
   const framePort = useRef<MessagePort | null>(null);
+  const dark = useDarkMode();
+  useLayoutEffect(() => { framePort.current?.postMessage({ kind: "theme", dark }); }, [dark]);
   const solvedRef = useRef(sequenceSolved);
   useLayoutEffect(() => {
     solvedRef.current = sequenceSolved;
@@ -94,7 +99,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const localTime = Number(workspaceStorage.getItem(storageKey + "/updated")) || 0;
     const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
-      palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
+      dark: darkMode(), palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
       trackCompletion: tracksCompletion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
@@ -122,9 +127,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     focusAfterRetry.current = false;
     if (document.activeElement === document.body) mount.current?.focus({ preventScroll: true });
   }, [ready, fallback]);
-  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict });
-  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict }; },
-    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict]);
+  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset });
+  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset }; },
+    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset]);
 
   useLayoutEffect(() => {
     const activityFrame = ref.current;
@@ -177,6 +182,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       }
     }
 
+    let resizeAnimation: Animation | undefined;
+    let lastResize = 0;
     function resizeFrame(frame: HTMLIFrameElement, pixels: number, interacted: boolean) {
       const height = Math.max(80, Math.min(embedded ? 60_000 : 2400, Math.ceil(pixels)));
       if (frame.style.height === height + "px") return;
@@ -213,6 +220,17 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           }
         }
       }
+      // Discrete changes need easing. A stream of measurements from an already
+      // animated disclosure should follow the inner animation without lag.
+      const now = performance.now();
+      if (mount && motion && interacted && Number.isFinite(previousHeight) && frame.style.visibility !== "hidden") {
+        const start = mount.getBoundingClientRect().height;
+        resizeAnimation?.cancel();
+        if (now - lastResize > 70 && Math.abs(height - previousHeight) > 8) {
+          resizeAnimation = animatePanelHeight(mount, start, height);
+        }
+      }
+      lastResize = now;
       frame.style.height = height + "px";
       if (mount && height >= parseFloat(mount.style.minBlockSize)) releaseHeightHold?.();
       // A browser may anchor to text below the exercise as the feedback grows.
@@ -247,6 +265,8 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           answerBurst += 1;
           handlers.current.onAnswer(attempt.data);
         }
+      } else if (message.kind === "activity-reset" && builtInScene && !tracksCompletion) {
+        handlers.current.onLocalReset?.();
       } else if (message.kind === "local-verdict" && builtInScene && !tracksCompletion && typeof message.data === "boolean") {
         handlers.current.onLocalVerdict?.(message.data);
       } else if (message.kind === "complete") {
@@ -298,6 +318,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       port = event.ports[0];
       port.onmessage = receive;
       framePort.current = port;
+      port.postMessage({ kind: "theme", dark: darkMode() });
       port.postMessage({ kind: "audio", muted: mutedRef.current });
       port.postMessage({ kind: "sequence", solved: solvedRef.current });
       updateMinimum();
@@ -313,6 +334,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     return () => {
       window.removeEventListener("message", connect);
       activityFrame.removeEventListener("load", requestHeight);
+      resizeAnimation?.cancel();
       sizeObserver?.disconnect();
       narrow?.removeEventListener("change", updateMinimum);
       releaseHeightHold?.();
@@ -322,7 +344,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       if (framePort.current === port) framePort.current = null;
       port = undefined;
     };
-  }, [embedded, fillViewport, html, media, nativeScene, storageKey, token, builtInScene, tracksCompletion]);
+  }, [embedded, fillViewport, html, media, nativeScene, storageKey, token, builtInScene, tracksCompletion, motion]);
 
   function retryTools() {
     if (retryingTools) return;

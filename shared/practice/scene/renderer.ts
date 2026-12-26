@@ -965,10 +965,36 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
   function bindPointers(viewport: HTMLElement, getSurface: () => Surface | null, orbit = false) {
     let pointer: { id: number; x: number; y: number; hit: Hit | null; moving: boolean; ruler?: boolean; brushStart?: number;
       grab?: { at: number; value: number } } | null = null;
-    const clearPointer = () => { pointer = null; delete viewport.dataset.dragging; };
+    // Keep the live wire outside the scene graph. Picking and grading still use the real surface.
+    let wire: SVGSVGElement | undefined;
+    function traceWire(start: { x: number; y: number }, event: PointerEvent, hit: Hit | null) {
+      const box = viewport.getBoundingClientRect();
+      if (!wire) {
+        const ns = "http://www.w3.org/2000/svg";
+        wire = document.createElementNS(ns, "svg");
+        wire.setAttribute("aria-hidden", "true");
+        wire.classList.add("vk-wire-preview");
+        wire.append(document.createElementNS(ns, "path"), document.createElementNS(ns, "circle"));
+        viewport.append(wire);
+      }
+      const sx = start.x - box.left, sy = start.y - box.top;
+      const x = event.clientX - box.left, y = event.clientY - box.top;
+      const mid = (sx + x) / 2;
+      wire.firstElementChild!.setAttribute("d", `M${sx} ${sy} C${mid} ${sy} ${mid} ${y} ${x} ${y}`);
+      wire.lastElementChild!.setAttribute("cx", String(x));
+      wire.lastElementChild!.setAttribute("cy", String(y));
+      wire.toggleAttribute("data-target", Boolean(hit?.anchor));
+    }
+    const clearPointer = () => {
+      wire?.remove();
+      wire = undefined;
+      pointer = null;
+      delete viewport.dataset.dragging;
+    };
+    signal.addEventListener("abort", clearPointer, { once: true });
     viewport.addEventListener("pointerdown", event => {
       const current = getSurface();
-      if (event.button !== 0 || !current || (event.target instanceof Element && event.target.closest("button"))) return;
+      if (pointer || event.button !== 0 || !current || (event.target instanceof Element && event.target.closest("button"))) return;
       if (rulerActive && rulerCursor && viewport === stage) {
         rulerCursor.hidden = true;
         pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, hit: null, moving: false, ruler: true };
@@ -1016,11 +1042,14 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
       if (!pointer.moving && Math.hypot(dx, dy) < 4) return;
       pointer.moving = true;
       if (pointer.ruler) return;
+      if (pointer.hit?.anchor) {
+        traceWire(pointer, event, current.pick(event));
+        return;
+      }
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       viewport.dataset.dragging = "true";
       const node = pointer.hit && nodes.get(pointer.hit.node);
-      if (pointer.hit?.anchor) return;
       if (pointer.hit?.cursor && node?.kind === "graph" && node.cursor?.draggable) {
         const value = current.cursorValue?.(event, node.id);
         const parameter = parameters.get(node.cursor.parameter);
@@ -1064,8 +1093,9 @@ export function mountScene(container: HTMLElement, input: SceneSpecInput, option
         }
       } else if (!moving) choosePart(hit.node);
     }, { signal });
-    viewport.addEventListener("pointercancel", clearPointer, { signal });
-    viewport.addEventListener("lostpointercapture", clearPointer, { signal });
+    const cancelPointer = (event: PointerEvent) => { if (event.pointerId === pointer?.id) clearPointer(); };
+    viewport.addEventListener("pointercancel", cancelPointer, { signal });
+    viewport.addEventListener("lostpointercapture", cancelPointer, { signal });
     viewport.addEventListener("pointerleave", () => {
       viewport.removeAttribute("data-inspectable");
       if (pointer && !viewport.hasPointerCapture(pointer.id)) clearPointer();

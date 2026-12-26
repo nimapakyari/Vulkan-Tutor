@@ -73,7 +73,11 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await paragraphs.last().click();
   await expect.poll(() => played[1]).toEqual({ text: "The hexadecimal value is two F.", language: "en-GB" });
   await expect(section.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Read entire lesson" }).click();
+  await expect(page.getByRole("button", { name: "Read entire lesson" })).toHaveCount(0);
+  await section.getByRole("button", { name: "Read this section" }).press("Enter");
+  await expect.poll(() => played.length).toBe(4);
+  await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Read this section" }).last().press("Enter");
   await expect.poll(() => played.slice(2).map(chunk => chunk.language)).toEqual(["en-US", "en-GB", "en-US"]);
   expect(played[4].text).toContain("H T T P version 2");
   await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);

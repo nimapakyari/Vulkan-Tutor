@@ -19,7 +19,7 @@ const areas = [
     references: [{ title: "Python Tutor · Code visualizer", url: "https://pythontutor.com/visualize.html",
       excerpt: "An editable program can be stepped forward and backward to inspect variables, frame changes, references, and objects." }] },
 
-  { cue: /\b(?:array|arrays|buffers?|index|indexes|stack|queue|backlog)\b|آرایه|اندیس|پشته|صف/iu,
+  { cue: /\b(?:array|arrays|buffers?|index|indexes|stack|queue|backlog|leet[ -]?code|coding interviews?|dynamic programming|time complexity|algorithm design)\b|آرایه|اندیس|پشته|صف/iu,
     references: [{ title: "MIT 6.006 · Introduction to Algorithms",
       url: "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/",
       excerpt: "An introductory university course on data structures, sorting, graphs and algorithm analysis. Use its lectures and problem sets to sequence prerequisites and derive new practice cases." }] },

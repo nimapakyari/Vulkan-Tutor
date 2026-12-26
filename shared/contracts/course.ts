@@ -98,6 +98,7 @@ const outlineLessonSchema = z.object({
   learning: z.object({
     skill: z.string().trim().min(1).max(100).optional(),
     phase: z.enum(["model", "guided", "transfer"]),
+    delivery: z.enum(["explain", "practice"]).optional(),
     depth: lessonDepthSchema.optional(),
     prerequisites: z.array(z.number().int().min(1).max(maxCourseLessons - 1)).max(3)
       .refine((items) => new Set(items).size === items.length).optional(),
@@ -109,6 +110,8 @@ const outlineLessonSchema = z.object({
   }).optional(),
 }).transform((lesson) => ({
   ...lesson,
+  ...(lesson.learning?.delivery === "explain" && (lesson.scenePlan || lesson.practiceBrief || lesson.learning.runnableExercise)
+    ? { learning: { ...lesson.learning, delivery: "practice" as const } } : {}),
   nextStep: lesson.nextStep ?? lesson.learning?.transfer ?? lesson.objective,
 }));
 

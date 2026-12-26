@@ -33,7 +33,7 @@ test("offers six sample courses and tracks an English exercise and lesson locall
     const [button, orb] = await Promise.all([next.boundingBox(), tutor.boundingBox()]);
     return Boolean(button && orb && button.x + button.width < orb.x);
   }).toBe(true);
-  const actionRow = page.locator(".english-next-transition");
+  const actionRow = page.locator(".completion-switch");
   const actionBounds = () => actionRow.evaluate(node => {
     const box = node.getBoundingClientRect();
     return { top: Math.round(box.top + document.querySelector(".lesson-pane")!.scrollTop),
@@ -163,7 +163,7 @@ test("the offline demo enables a device voice through Settings", async ({ page }
   await expect(narration).toBeChecked();
   await settings.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /Practical Programming/ }).click();
-  await page.getByRole("button", { name: "Read entire lesson" }).click();
+  await page.getByRole("button", { name: "Read this paragraph" }).first().press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-tts", /index/i);
 });
 
@@ -178,12 +178,18 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
   const code = page.locator('[data-task-kind="javascript"]');
   const content = code.locator(".cm-content");
   await content.fill("function readAt(values, index) {\n  // " + "single-long-line".repeat(34) + "\n  return values[index];\n}");
-  await expect(code.locator(".cm-lineNumbers").getByText("4", { exact: true })).toBeVisible();
-  expect((await code.locator(".cm-gutters").boundingBox())!.width).toBeLessThan(32);
-  const search = code.getByRole("button", { name: "Find in code" });
+  await expect(code.locator(".cm-gutters")).toHaveCount(0);
+  const wrap = code.getByRole("button", { name: "Wrap long lines" });
+  await expect(wrap).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => code.locator(".cm-scroller").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute("aria-pressed", "false");
+  const search = async (name = "Find in code") => {
+    await code.getByRole("button", { name: "More editor options" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
   const panel = code.locator(".cm-search");
-  await search.click();
-  await expect(search).toHaveAttribute("aria-expanded", "true");
+  await search();
   await expect(panel).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-search-animation", /^code-search-/);
   const close = panel.getByRole("button", { name: "close", exact: true });
@@ -199,10 +205,9 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
       horizontalCodeScroll: scroll!.scrollWidth > scroll!.clientWidth };
   });
   expect(fits).toEqual({ noPageOverflow: true, controlsFit: true, horizontalCodeScroll: true });
-  await search.click();
+  await search("Close search");
   await expect(panel).toHaveCount(0);
-  await expect(search).toHaveAttribute("aria-expanded", "false");
-  await search.click();
+  await search();
   await close.click();
   await expect(panel).toHaveCount(0);
   await code.getByRole("button", { name: "Run test cases" }).click();
@@ -213,26 +218,35 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
   const practice = page.locator("[data-primary-visual]").first();
   await expect(practice).toHaveCSS("position", "static");
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(practice).toHaveCSS("position", "absolute");
+  await expect(page.locator(".lesson-layout")).toHaveCSS("display", "grid");
   const paragraph = page.locator("[data-lesson-section] p").first();
   const [reading, exercise] = await Promise.all([paragraph.boundingBox(), practice.boundingBox()]);
   expect(reading!.x + reading!.width).toBeLessThan(exercise!.x);
   const finish = page.locator("[data-lesson-completion]");
-  await expect(finish).toHaveCSS("position", "absolute");
+  await expect(finish).toBeVisible();
   await expect(page.locator(".picker-next")).toHaveCount(0);
   const inspect = () => finish.evaluate(node => {
     const layout = node.parentElement!;
-    const visual = layout.querySelector("[data-primary-visual]")!;
-    const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap"));
+    const visual = node.previousElementSibling!;
+    const gap = Number.parseFloat(getComputedStyle(layout).rowGap);
     const footer = node.getBoundingClientRect();
     return { top: footer.top - layout.getBoundingClientRect().top,
-      height: layout.getBoundingClientRect().height, gapError: Math.abs(footer.top - visual.getBoundingClientRect().bottom - gap) };
+      height: layout.parentElement!.getBoundingClientRect().height, gapError: Math.abs(footer.top - visual.getBoundingClientRect().bottom - gap) };
   });
-  await paragraph.evaluate(node => { (node as HTMLElement).style.minBlockSize = "1400px"; });
+  // Compare stable positions after the tab switch, code result and responsive reflow.
+  await page.locator(".lesson-practice-stack").evaluate(async stack => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.allSettled(stack.getAnimations({ subtree: true })
+      .filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished));
+  });
+  const before = await inspect();
+  await paragraph.evaluate(node => { (node as HTMLElement).style.minBlockSize = "1800px"; });
   await expect.poll(async () => (await inspect()).height).toBeGreaterThan(1400);
   await expect.poll(async () => (await inspect()).gapError).toBeLessThan(1);
   const { top, height } = await inspect();
   expect(top).toBeLessThan(height - 400);
+  expect(Math.abs(top - before.top)).toBeLessThan(1);
   await practice.evaluate(node => { (node as HTMLElement).style.minBlockSize = (node.getBoundingClientRect().height + 80) + "px"; });
   await expect.poll(async () => (await inspect()).top).toBeGreaterThan(top + 70);
   await expect.poll(async () => (await inspect()).gapError).toBeLessThan(1);

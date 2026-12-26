@@ -124,7 +124,8 @@ function mountExperiment({ model, labels, lang, exercise, prompt }) {
     });
     if (motion) {
       const style = getComputedStyle(list);
-      const duration = Number.parseFloat(style.getPropertyValue("--disclosure-duration")) || 200;
+      const time = style.getPropertyValue("--disclosure-duration").trim();
+      const duration = Number.parseFloat(time) * (/ms$/.test(time) ? 1 : 1000) || 200;
       const easing = style.getPropertyValue("--ease-out").trim() || "ease-out";
       for (const item of list.children) {
         const offset = oldPositions.get(item.dataset.title) - item.getBoundingClientRect().top;

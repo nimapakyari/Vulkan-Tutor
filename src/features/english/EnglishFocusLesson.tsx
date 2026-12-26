@@ -1,12 +1,13 @@
-import { ArrowRight, Check, ClipboardCheck, RotateCcw } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Check, ClipboardCheck, RotateCcw } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
 import { StudyEnding } from "../study/StudyEnding";
-import { showAnswerSpark } from "../../../shared/practice/answerFeedback";
+import { LessonChecks } from "../study/LessonChecks";
+import { LessonCompletion } from "../study/LessonCompletion";
 import "./englishFocus.css";
 
 export type EnglishFocusActivity = {
@@ -54,7 +55,7 @@ export function EnglishFocusLesson(props: FocusLessonProps) {
   const { chapter, completed } = props;
   const count = chapter?.count ?? 1;
   const complete = Math.min(count, chapter?.completed ?? Number(completed));
-  return <LessonStep key={props.lessonId} {...props} count={count} complete={complete} />;
+  return <LessonChecks key={props.lessonId}><LessonStep {...props} count={count} complete={complete} /></LessonChecks>;
 }
 
 function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en", headingRef, motion, introduction, targetActivityId, activities, completed, chapter,
@@ -68,14 +69,8 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
     catch { return ""; }
   });
   const [confirm, setConfirm] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
   const [end, setEnd] = useState<{ complete: number; celebrate: boolean } | null>(null);
   const [localComplete, setLocalComplete] = useState(false);
-  const [continuePulse, setContinuePulse] = useState(false);
-  const working = useRef(false);
-  const nextButton = useRef<HTMLButtonElement>(null);
-  const keepButton = useRef<HTMLButtonElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const chosen = activities.find(item => item.id === activityId) ?? activities[0];
@@ -87,25 +82,10 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
     {activityStatus && <>{chosen?.status === "complete" && chosen.outcome !== "incorrect" && <Check size={15} aria-hidden="true" />}{activityStatus}</>}
   </div>;
   const unfinished = activities.filter(item => !item.optional && (item.status !== "complete" || item.outcome === "incorrect")).map(item => item.id);
-  const remainingCount = unfinished.length;
-  const previousRemaining = useRef<number | undefined>(undefined);
   const fa = teachingLanguage === "fa";
   const isComplete = completed || localComplete;
   const chapterEnd = Boolean(chapter && chapter.position === chapter.count);
   const progressCount = Math.min(count, complete + Number(localComplete && !completed));
-
-  useLayoutEffect(() => {
-    if (confirm) keepButton.current?.focus({ preventScroll: true });
-  }, [confirm]);
-
-  useLayoutEffect(() => {
-    const previousCount = previousRemaining.current;
-    previousRemaining.current = remainingCount;
-    if (remainingCount) { setContinuePulse(false); return; }
-    if (!previousCount || confirm || end || document.hidden || !motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setContinuePulse(true);
-    showAnswerSpark(nextButton.current ?? undefined, 1.65);
-  }, [remainingCount, confirm, end, motion]);
 
   useLayoutEffect(() => {
     if (targetActivityId) setActivityId(targetActivityId);
@@ -133,7 +113,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
   const activeOutcome = chosen?.outcome;
   const autoNext = useEffectEvent(() => {
     if (document.hidden || document.querySelector("dialog[open]")) return;
-    const following = activities.findIndex((item, index) => index > chosenIndex && item.status !== "complete");
+    const following = activities.findIndex((item, index) => index > chosenIndex && (item.status !== "complete" || item.outcome === "incorrect"));
     if (following < 0) return;
     const focused = document.activeElement;
     if (focused && focused !== document.body && !panel.current?.contains(focused)) return;
@@ -175,89 +155,41 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
     chooseActivity(target, true);
   }
 
-  function closeConfirm(refocus: boolean) {
-    setConfirm(false);
-    if (refocus) requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
-    else {
+  const label = chapterEnd ? (fa ? "پایان فصل" : "Finish chapter") : next || buildingNext ? nextLabel ?? (fa ? "ادامه" : "Continue") :
+    isComplete ? (fa ? "درس کامل شد" : "Lesson complete") : (fa ? "تکمیل درس" : "Mark lesson complete");
+  const dock = <LessonCompletion completed={isComplete} count={count} done={progressCount} motion={motion}
+    teachingLanguage={teachingLanguage} buildingNext={buildingNext && !next} disabled={!chapterEnd && isComplete && !next}
+    label={label} remaining={unfinished.length} onConfirm={setConfirm} onPractice={() => {
       const index = activities.findIndex(item => unfinished.includes(item.id));
       if (index >= 0) {
         chooseActivity(index, multipleActivities);
         if (!multipleActivities) panel.current?.focus();
+        else tabList.current?.scrollIntoView({ block: "nearest" });
       }
-    }
-  }
-
-  async function advance(skip = false) {
-    if (working.current) return;
-    if (!isComplete && unfinished.length && !skip) { setConfirm(true); return; }
-    working.current = true;
-    setPending(true);
-    setError("");
-    try {
-      const skipping = skip && !isComplete && unfinished.length > 0;
-      if (skipping) await onSkip?.(unfinished);
+    }} onAdvance={async (skip, active) => {
+      if (skip) {
+        if (unfinished.length) await onSkip?.(unfinished);
+      }
       else if (!isComplete) {
         if (await onComplete() === false) throw new Error("This lesson couldn’t be saved.");
-        setLocalComplete(true);
+        if (active()) setLocalComplete(true);
       }
-      setConfirm(false);
-      const finished = Math.min(count, progressCount + Number(!isComplete && !skipping));
-      if (chapterEnd) {
-        onChapterEnd();
-        setEnd({ complete: finished, celebrate: false });
-        if (finished === count && onCelebrate) {
-          const celebrate = await Promise.resolve().then(onCelebrate).catch(() => false);
-          if (celebrate) setEnd({ complete: finished, celebrate: true });
-        }
-      } else next?.();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Progress couldn’t be saved. Try again.");
-    } finally {
-      working.current = false;
-      setPending(false);
-    }
-  }
-
-  const label = chapterEnd ? (fa ? "پایان فصل" : "Finish chapter") : next || buildingNext ? nextLabel ?? (fa ? "ادامه" : "Continue") :
-    isComplete ? (fa ? "درس کامل شد" : "Lesson complete") : (fa ? "تکمیل درس" : "Mark lesson complete");
-  const dock = <footer className="english-focus-dock">
-    {error && <p className="english-focus-error" role="alert">{error}</p>}
-    <div className="english-focus-controls">
-      <div className="english-focus-status" role="status" aria-atomic="true">
-        {buildingNext && !next && <span className="english-focus-building"><LoaderGrid />Preparing the next lesson</span>}
-      </div>
-      <div className="english-next-transition" data-confirm={confirm || undefined}>
-        <button type="button" ref={nextButton} className="english-focus-next english-continue-button"
-          data-ready-pulse={continuePulse || undefined} inert={confirm} aria-hidden={confirm || undefined}
-          onAnimationEnd={() => setContinuePulse(false)} disabled={pending || (!chapterEnd && isComplete && !next)}
-          aria-label={label} aria-describedby={uid + "-progress"}
-          aria-busy={pending || undefined} onClick={() => void advance()}>
-          <i className="english-progress-fill" aria-hidden="true"
-            style={{ "--english-progress": progressCount / count } as CSSProperties} />
-          <span>{label}</span>
-          {count > 1 && <span className="english-next-count" dir="ltr" aria-hidden="true">{progressCount} / {count}</span>}
-          <span className="screen-reader-only" id={uid + "-progress"}>{progressCount} of {count} lessons complete</span>
-          {pending ? <LoaderGrid /> : !chapterEnd && isComplete && !next ?
-            <Check size={20} aria-hidden="true" /> : <ArrowRight size={20} aria-hidden="true" />}
-        </button>
-        <div className="english-skip-actions" role="group" aria-label={fa ? "تمرین‌های ناتمام" : "Unfinished activities"}
-          inert={!confirm} aria-hidden={!confirm || undefined}
-          onKeyDown={event => {
-            if (event.key === "Escape" && !pending) { event.stopPropagation(); closeConfirm(true); }
-          }}>
-          <p className="english-skip-message">{fa ? "تمرین این درس را هنوز کامل نکرده‌ای." : "You haven’t finished this lesson’s practice yet."}</p>
-          <button type="button" className="english-focus-next" ref={keepButton} disabled={pending} onClick={() => closeConfirm(false)}>{fa ? "ادامهٔ تمرین" : "Keep practicing"}</button>
-          <button type="button" className="subtle-button" disabled={pending} onClick={() => { void advance(true); }}>{fa ? "رد کردن" : "Skip"}</button>
-        </div>
-      </div>
-    </div>
-  </footer>;
+      if (!active()) return;
+      if (!chapterEnd) return next?.();
+      const finished = Math.min(count, progressCount + Number(!isComplete && !skip));
+      onChapterEnd();
+      setEnd({ complete: finished, celebrate: false });
+      if (finished === count && onCelebrate) {
+        const celebrate = await Promise.resolve().then(onCelebrate).catch(() => false);
+        if (celebrate) setEnd(previous => previous && { ...previous, celebrate: true });
+      }
+    }} />;
   if (end && chapter) return <StudyEnding title={chapter.title} chapterTotal={chapter.count}
     lessons={end.complete} teachingLanguage={teachingLanguage} motion={motion} celebrate={end.celebrate}
     onFinish={next} finishLabel={nextLabel ?? (fa ? "فصل بعد" : "Next chapter")} onCourse={onCourse}
     onLesson={() => {
       setEnd(null);
-      requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => document.getElementById(uid + "-title")?.focus({ preventScroll: true }));
     }}
     extra={onPractice || onQuiz || buildingNext && !next ? <>
       {onPractice && <button type="button" className="subtle-button" onClick={onPractice}>
@@ -284,11 +216,11 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
             <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
               <span className="english-selected-tab" aria-hidden="true" />
               {activities.map((item, index) => <button key={item.id} id={`${uid}-tab-${index}`} type="button" role="tab"
-                data-english-tab={index} data-status={item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
-                aria-label={`${index + 1}. ${item.title}${item.status === "complete" ? ", complete" : item.status === "skipped" ? ", skipped" : ""}`}
+                data-english-tab={index} data-status={item.outcome === "incorrect" ? "in-progress" : item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
+                aria-label={`${index + 1}. ${item.title}${item.outcome === "incorrect" ? ", try again" : item.status === "complete" ? ", complete" : item.status === "skipped" ? ", skipped" : ""}`}
                 tabIndex={item.id === chosen.id ? 0 : -1} onClick={() => chooseActivity(index)} onKeyDown={event => navigateTabs(event, index)}>
                 {index + 1}
-                {item.status === "complete" && <span className="english-tab-check"><Check size={10} aria-hidden="true" /></span>}
+                {item.status === "complete" && item.outcome !== "incorrect" && <span className="english-tab-check"><Check size={10} aria-hidden="true" /></span>}
               </button>)}
             </div>
             <span className="english-focus-count" aria-hidden="true" dir="ltr"><strong>{chosenIndex + 1}</strong> / {activities.length}</span>

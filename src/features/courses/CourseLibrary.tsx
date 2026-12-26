@@ -1,3 +1,4 @@
+import { ThemeButton } from "../../ui/WorkspaceTheme";
 import { offlinePreview, releaseDownloads } from "../../app/offlinePreview";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowDownRight, ArrowRight, Check, Ellipsis, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
@@ -104,6 +105,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   return <MotionConfig reducedMotion={reduce ? "always" : "never"} transition={{ layout: { type: "spring", duration: .36, bounce: 0 } }}>
     <LazyMotion features={loadDashboardMotion}>
     <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
+      <ThemeButton />
       <div className="library-hero">
         <DashboardField motion={motion} layout={layout} engaged={Boolean(term)}
           working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
@@ -226,9 +228,9 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
       <img src={courseCover(node.subject)} width="480" height="480" alt="" loading="lazy" decoding="async" />
     </div>
     <div className="course-card-content">
-      <div className="course-lineage-slot">{offlinePreview
-        ? <p className="course-preview-subject">{previewSubjects[node.subject] ?? subjectLabels[node.subject]}</p>
-        : parent && <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
+      <div className="course-lineage-slot">{!parent || offlinePreview
+        ? <p className="course-preview-subject">{offlinePreview ? previewSubjects[node.subject] ?? subjectLabels[node.subject] : subjectLabels[node.subject]}</p>
+        : <button className="course-lineage" type="button" onClick={() => onJump(parent.id)} title={`Continues ${parent.title}`}>
         <ArrowDownRight size={14} aria-hidden="true" /><span>From <bdi>{parent.title}</bdi></span>
       </button>}</div>
       <button ref={entry} type="button" className="library-course" disabled={locked} aria-haspopup={plan ? "dialog" : undefined}
@@ -238,7 +240,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
           {!error && (building || plan?.pending) && <LoaderGrid />}
           {complete && <Check size={14} aria-hidden="true" />}
           <span className="course-status-copy" role={error ? "alert" : undefined}>
-            {error || phase || (complete ? "Completed" : course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? `${completed} of ${total} completed` : "")}
+            {error || phase || (complete ? "Completed" : course?.resumeTitle ? <BidiText text={course.resumeTitle} /> : total ? completed ? "Resume course" : "Start course" : "")}
           </span>
         </small>
         <ArrowRight size={17} className="library-chevron" aria-hidden="true" />

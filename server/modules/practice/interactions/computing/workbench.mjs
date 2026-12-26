@@ -127,6 +127,8 @@ function mountGraph(data, mount) {
   const { graph, labels } = data;
   const { get, saved, board, exercise, setStatus, submit, preserve, button } = mount(data);
   const graphNodes = Array.from(board.querySelectorAll("[data-vertex]"));
+  const wires = [...board.querySelectorAll("[data-route-edge]")];
+  const draft = board.querySelector("[data-route-draft]");
   const route = graph.paths[0];
   const valid = path => Array.isArray(path) && path[0] === graph.start && path.length <= graph.nodes.length &&
     new Set(path).size === path.length && path.slice(1).every((index, i) => graph.edges.some(edge => edge.from === path[i] && edge.to === index));
@@ -147,7 +149,18 @@ function mountGraph(data, mount) {
       element.toggleAttribute("data-current", index === last);
     });
     const edges = graph.edges.filter(edge => current.some((node, at) => node === edge.from && current[at + 1] === edge.to));
-    board.querySelectorAll("[data-route-edge]").forEach((line, index) => line.toggleAttribute("data-active", edges.includes(graph.edges[index])));
+    wires.forEach((line, index) => {
+      const active = edges.includes(graph.edges[index]);
+      const wire = line.firstElementChild;
+      if (active && !line.hasAttribute("data-active") && board.dataset.position &&
+          document.documentElement.dataset.practiceMotion !== "reduced" && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        const length = wire.getTotalLength();
+        wire.animate([{ strokeDasharray: String(length), strokeDashoffset: String(length) },
+          { strokeDasharray: String(length), strokeDashoffset: "0" }], { duration: 230, easing: "ease-out" });
+      }
+      line.toggleAttribute("data-active", active);
+      line.removeAttribute("data-candidate");
+    });
     get("path").textContent = routeName(current);
     if (get("cost")) get("cost").textContent = edges.reduce((total, edge) => total + edge.cost, 0);
     board.dataset.position = String(current.length);
@@ -156,14 +169,63 @@ function mountGraph(data, mount) {
     get("next")?.setAttribute("aria-disabled", String(position === route.length - 1));
   }
   if (exercise) {
-    graphNodes.forEach((element, index) => element.addEventListener("click", () => {
+    function choose(index) {
       const proposed = [...graphPath, index];
       if (!valid(proposed)) return;
       graphPath = proposed;
       setStatus("", "");
       refresh();
       preserve("path", graphPath);
-    }));
+    }
+    function preview(index) {
+      const last = graphPath.at(-1);
+      graphNodes.forEach((node, i) => node.toggleAttribute("data-candidate", i === index));
+      wires.forEach((line, i) => {
+        const edge = graph.edges[i];
+        line.toggleAttribute("data-candidate", edge.from === last && edge.to === index);
+      });
+    }
+    let drag;
+    function clearDrag() {
+      drag = undefined;
+      draft.removeAttribute("d");
+      preview(-1);
+    }
+    function target(event) {
+      const node = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-vertex]");
+      return node?.getAttribute("aria-disabled") === "false" ? graphNodes.indexOf(node) : -1;
+    }
+    graphNodes.forEach((element, index) => {
+      element.addEventListener("click", () => choose(index));
+      for (const name of ["pointerenter", "focus", "pointerleave", "blur"]) {
+        element.addEventListener(name, () => {
+          if (!drag) preview((name === "pointerenter" || name === "focus") &&
+            element.getAttribute("aria-disabled") === "false" ? index : -1);
+        });
+      }
+      element.addEventListener("pointerdown", event => {
+        if (index !== graphPath.at(-1) || !event.isPrimary || event.button !== 0) return;
+        element.setPointerCapture(event.pointerId);
+        drag = event.pointerId;
+      });
+      element.addEventListener("pointermove", event => {
+        if (event.pointerId !== drag) return;
+        const bounds = board.getBoundingClientRect();
+        const [, x, y] = graph.nodes[index];
+        const next = target(event);
+        preview(next);
+        const px = Math.min(100, Math.max(0, (event.clientX - bounds.left) * 100 / bounds.width));
+        const py = Math.min(100, Math.max(0, (event.clientY - bounds.top) * 100 / bounds.height));
+        draft.setAttribute("d", next < 0 ? "M" + x + "," + y + "L" + px + "," + py : "");
+      });
+      element.addEventListener("pointerup", event => {
+        if (event.pointerId !== drag) return;
+        const next = target(event);
+        clearDrag();
+        if (next >= 0) choose(next);
+      });
+      element.addEventListener("lostpointercapture", clearDrag);
+    });
     button("undo", () => {
       if (graphPath.length === 1) return;
       graphPath = graphPath.slice(0, -1);
@@ -210,6 +272,16 @@ function mountTrace(data, mount) {
     board.dataset.position = String(frame + 1);
     get("frame").textContent = current.label;
     get("note").textContent = current.note;
+    const source = get("source");
+    if (source && chartFrame !== frame) {
+      source.hidden = !current.lines;
+      source.replaceChildren(...(current.lines ?? []).map((line, index) => {
+        const row = document.createElement("span");
+        row.textContent = line;
+        if (index === current.focusLine) row.setAttribute("aria-current", "step");
+        return row;
+      }));
+    }
     const series = get("trace-series");
     if (series) drawMeasures(series, current.series, measureScale);
     if (trend && current.series && chartFrame !== frame) {
@@ -252,6 +324,7 @@ function mountTrace(data, mount) {
     current.values.forEach((value, i) => {
       const cell = get("value-" + i);
       cell.textContent = value;
+      cell.parentElement.hidden = /^(?:—|–|not (?:run|compared|compiled) yet|awaiting prediction)$/i.test(value);
       cell.toggleAttribute("data-changed", Boolean(prior && prior.values[i] !== value));
     });
     get("progress").textContent = labels.step + " " + (frame + 1) + " " + labels.of + " " + frames.length;
@@ -387,7 +460,7 @@ function graphFigure(model, exercise, labels, structureOnly = false) {
   const edgesGeometry = model.edges.map(coordinates);
   const drawing = `<div ${structureOnly ? "" : 'id="workbench-view" data-any-object '}class="workbench-graph" role="group" aria-label="${html(labels.graph)}" dir="ltr">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="workbench-arrow" markerWidth="5" markerHeight="5" viewBox="0 0 6 6" refX="5" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L5 3L1 5Z"/></marker></defs>
-        ${edgesGeometry.map(({ path }, i) => `<g data-route-edge="${i}"><path d="${path}" marker-end="url(#workbench-arrow)"/></g>`).join("")}</svg>
+        ${edgesGeometry.map(({ path }, i) => `<g data-route-edge="${i}"><path d="${path}" marker-end="url(#workbench-arrow)"/></g>`).join("")}<path data-route-draft/></svg>
         ${structureOnly ? "" : edgesGeometry.map(({ x, y }, i) => {
           const edge = model.edges[i];
           const label = edge.decision ? edge.label.split(" ").slice(-2).join("") : edge.label;
@@ -412,7 +485,9 @@ function traceFigure(model, labels) {
     ${model.fields.map((label, index) => `<path data-trend-path="${index}"><title>${html(label)}</title></path>`).join("")}
     ${model.fields.map((_, index) => `<circle data-trend-marker="${index}" cx="0" cy="0" r="3.5"/>`).join("")}</svg>` : "";
   return `<div id="workbench-view" data-any-object class="workbench-trace">
-    <strong id="workbench-frame"></strong><dl>${model.fields.map((field, i) => `<div><dt>${html(field)}</dt><dd id="workbench-value-${i}" dir="auto"></dd></div>`).join("")}</dl>
+    <strong id="workbench-frame"></strong>
+    ${model.frames.some(frame => frame.lines) ? '<code id="workbench-source" dir="ltr" hidden></code>' : ""}
+    <dl>${model.fields.map((field, i) => `<div><dt>${html(field)}</dt><dd id="workbench-value-${i}" dir="auto"></dd></div>`).join("")}</dl>
     <p id="workbench-note" dir="auto"></p>
     ${model.frames.some(frame => frame.matrix) ? '<div data-practice-disclosure inert><div><div id="workbench-trace-grid" class="workbench-grids workbench-trace-grid"></div></div></div>' : ""}
     ${chart}
@@ -437,6 +512,18 @@ const workbenchStyle = `
     .workbench-graph svg { position:absolute; inset:0; inline-size:100%; block-size:100%; pointer-events:none; overflow:visible; }
     .workbench-graph path { fill:none; stroke:var(--interaction-muted); stroke-width:1.5; vector-effect:non-scaling-stroke; }
     .workbench-graph marker path { fill:var(--interaction-muted); stroke:none; }
+    .workbench-graph button[data-current] { cursor:grab; touch-action:none; }
+    .workbench-graph button[data-current]:active { cursor:grabbing; }
+    .workbench-graph [data-route-draft], .workbench-graph [data-candidate] path {
+      stroke:var(--interaction-accent); stroke-width:2.5; stroke-dasharray:5 4; }
+    .workbench-graph button[data-candidate] { border-color:var(--interaction-accent);
+      box-shadow:0 0 0 4px color-mix(in srgb,var(--interaction-accent) 20%,transparent); }
+    @media(prefers-reduced-motion:no-preference) {
+      html:not([data-practice-motion=reduced]) .workbench-graph [data-current] { animation:workbench-arrive .27s var(--ease-out); }
+      html:not([data-practice-motion=reduced]) .workbench-graph [data-candidate] path { animation:workbench-stream .7s linear infinite; }
+    }
+    @keyframes workbench-arrive { from {scale:.92} 65% {scale:1.055} to {scale:1} }
+    @keyframes workbench-stream { to {stroke-dashoffset:-18} }
     .workbench-graph [data-active] path { stroke:var(--interaction-accent); stroke-width:2.7; }
     .workbench-edge-label { position:absolute; inset-inline-start:var(--edge-x); inset-block-start:var(--edge-y); translate:-50% -50%;
       pointer-events:none; padding-inline:var(--space-1); border-radius:var(--radius-control); font-size:var(--interaction-label-size);
@@ -456,11 +543,25 @@ const workbenchStyle = `
     .workbench-edges table, .workbench-grids table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
     .workbench-edges :is(th,td) { text-align:start; padding:var(--space-1) var(--space-2); border-block-end:1px solid var(--interaction-outline); }
     .workbench-trace { display:grid; gap:var(--space-2); margin-block:var(--space-2); }
+    #workbench-source:not([hidden]) { display:grid; text-align:start; padding:.45rem 0; background:var(--interaction-field);
+      border-radius:var(--interaction-radius); font: .9rem/1.65 ui-monospace, monospace; }
+    #workbench-source span { padding:.1rem .7rem; white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
+    #workbench-source [aria-current] { background:var(--interaction-selection); box-shadow:inset 3px 0 var(--interaction-accent); }
+    @media (prefers-reduced-motion:no-preference) {
+      html:not([data-practice-motion=reduced]) #workbench-source [aria-current] { animation:trace-focus 220ms ease-out; }
+      @keyframes trace-focus { from { opacity:.55; transform:translateX(-4px); } }
+    }
     .workbench-trace dl { display:grid; margin:0; gap:var(--space-2); grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); }
-    .workbench-trace dl div { min-inline-size:0; background:var(--interaction-field); border-radius:var(--interaction-radius); padding:var(--space-2); }
+    .workbench-trace dl div { min-inline-size:0; }
+    .workbench-trace dl div[hidden], .workbench-trace dl:not(:has(div:not([hidden]))) { display:none; }
+    #workbench-note { margin:0; line-height:1.5; color:var(--interaction-muted); }
+    #workbench-progress { font-variant-numeric:tabular-nums; font-size:var(--interaction-label-size); color:var(--interaction-muted); }
     .workbench-trace dt { color:var(--interaction-muted); font-size:var(--interaction-label-size); }
     .workbench-trace dd { margin:0; padding-block:var(--space-1); font-weight:var(--weight-control); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
-    .workbench-trace dd[data-changed] { color:var(--interaction-accent); text-decoration:underline; text-underline-offset:.2em; }
+    .workbench-trace dd[data-changed] { color:var(--interaction-accent); }
+    @media(prefers-reduced-motion:no-preference) {
+      html:not([data-practice-motion=reduced]) .workbench-trace dd[data-changed] {animation:trace-focus 220ms ease-out}
+    }
     .workbench-grids { display:flex; flex-wrap:wrap; gap:var(--space-4); margin-block:var(--space-2); }
     .workbench-grids caption { color:var(--interaction-muted); text-align:start; margin-block-end:var(--space-1); font-size:var(--interaction-label-size); }
     .workbench-grids td { text-align:center; padding:var(--space-1) var(--space-2); border:1px solid var(--interaction-outline); background:var(--interaction-field); }

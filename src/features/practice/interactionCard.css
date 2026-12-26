@@ -12,10 +12,24 @@
   background: var(--interaction-surface);
   color: var(--interaction-ink);
 }
+/* The page is the outer surface. Only the manipulable object needs a boundary. */
+@media (forced-colors:none) and (prefers-contrast:no-preference) {
+  :is(.lesson-practice-stack,.english-focus-practice) .interaction-card {
+    border:0;
+    background:transparent;
+    padding:0;
+    box-shadow:none;
+  }
+  .interaction-card .interaction-title-icon {
+    background:transparent;
+    inline-size:1.5rem;
+    block-size:1.5rem;
+  }
+}
 .lesson-inline-slot[data-compact] .interaction-card.inline-practice {
   background:transparent;
   border-color:transparent;
-  padding-inline:0;
+  padding:var(--space-1) 0;
   gap:var(--space-2);
 }
 .interaction-header {
@@ -31,7 +45,8 @@
   min-inline-size: 0;
   margin: 0;
   color: var(--interaction-ink);
-  font: 730 var(--interaction-title-size)/1.35 var(--font-ui);
+  font: 660 var(--interaction-title-size)/1.45 var(--font-ui);
+  text-wrap:balance;
   overflow-wrap: anywhere;
 }
 .interaction-title:has(.interaction-title-icon) {
@@ -40,6 +55,8 @@
   gap: var(--space-2);
 }
 .interaction-title-text { min-inline-size: 0; }
+.lesson-inline-slot[data-compact] .interaction-title { font-size:var(--interaction-body-size); color:var(--interaction-accent); }
+.lesson-inline-slot[data-compact] .interaction-title-icon { inline-size:1.5rem; block-size:1.5rem; background:transparent; }
 .interaction-title-icon {
   display: grid;
   place-items: center;
@@ -88,7 +105,7 @@
 .activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
 .activity-answer-stage[data-activity-solved] { opacity:.74; }
 .activity-sequence-footer { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
-  border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2);
+  padding-block-start:var(--space-3);
   animation:activity-next-in var(--disclosure-duration) var(--ease-out) both; }
 .activity-sequence-footer .primary-button { display:inline-flex; align-items:center; gap:var(--space-2); }
 .activity-sequence-footer:dir(rtl) .primary-button svg { scale:-1 1; }
@@ -105,3 +122,15 @@ html[data-workspace-motion=reduced] :is(.activity-answer-stage,.activity-sequenc
 
 
 .interaction-save-status { color:var(--muted); }
+
+:is(.lesson-practice-stack,.english-focus-practice) .interaction-card {
+  --interaction-padding:var(--space-3);
+  --interaction-section-gap:clamp(1rem, 3cqi, 1.375rem);
+  --interaction-title-size:1.0625rem;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .interaction-card :is(.interaction-actions,.code-workspace-actions,.code-workspace-tools) button {
+    transition:background-color var(--press-duration) ease, color var(--press-duration) ease, scale var(--press-duration) var(--ease-out);
+  }
+  html:not([data-workspace-motion=reduced]) .interaction-card :is(.interaction-actions,.code-workspace-actions,.code-workspace-tools) button:enabled:active { scale:.97; }
+}

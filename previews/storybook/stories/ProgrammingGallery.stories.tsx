@@ -1,3 +1,4 @@
+import { problemGallery } from "./problemLabData.mjs";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
@@ -34,6 +35,7 @@ function Example({ activity, id, language = "en", nested = false }: { activity: 
 
 function Gallery() {
   const [chapterLanguage, setChapterLanguage] = useState<TeachingLanguage>("en");
+  const problems = useMemo(() => problemGallery(chapterLanguage), [chapterLanguage]);
   const lessons = useMemo(() => arrayGallery(chapterLanguage), [chapterLanguage]);
   const canvases = useMemo(() => canvasGallery(chapterLanguage), [chapterLanguage]);
   const labs = useMemo(() => labGallery(chapterLanguage), [chapterLanguage]);
@@ -53,6 +55,7 @@ function Gallery() {
         </select>
       </label>
       <nav aria-label={persian ? "بخش‌های نمونه‌ها" : "Gallery sections"}>
+        <a href="#problems">{persian ? "حل مسئله" : "Problem solving"}</a>
         <a href="#ai-engineering">{persian ? "مهندسی هوش مصنوعی" : "AI engineering"}</a>
         <a href="#computing-workbench">{persian ? "ابزارهای چندمنظوره" : "Reusable tools"}</a>
         <a href="#spatial-computing">{persian ? "مدل‌های فضایی" : "Spatial models"}</a>
@@ -62,6 +65,13 @@ function Gallery() {
         <a href="#array-chapter">{persian ? "فصل آرایه" : "Array chapter"}</a>
       </nav>
     </header>
+    <section aria-labelledby="problems">
+      <h2 id="problems">{persian ? "حل مسئله و تمرین مصاحبه" : "Problem solving and interview practice"}</h2>
+      <div className="programming-gallery-grid">
+        {problems.map((activity, index) => <Example key={activity.title} activity={activity}
+          id={chapterLanguage + "/problem/" + index} language={chapterLanguage} />)}
+      </div>
+    </section>
     <section aria-labelledby="ai-engineering">
       <h2 id="ai-engineering">{persian ? "آزمایش‌های مهندسی هوش مصنوعی" : "AI engineering experiments"}</h2>
       <div className="programming-gallery-grid">

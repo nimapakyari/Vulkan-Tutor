@@ -106,8 +106,10 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
       aria-label={label("Choose lesson", "انتخاب درس")}
       aria-describedby={current ? descriptionId : undefined} disabled={!rows.length && !buildActions.length && !notice}>
       {current && <span className="lesson-picker-number" aria-hidden="true">{String(current.number).padStart(2, "0")}</span>}
+      <span className="lesson-picker-titles">
       <span className="lesson-picker-caption" dir="auto"><BidiText text={current?.title ?? label("Lessons", "درس‌ها")} /></span>
       <span className="lesson-picker-course lesson-course-name" dir="auto"><BidiText text={courseTitle} /></span>
+      </span>
       <ChevronDown className="lesson-picker-chevron" size={17} aria-hidden="true" />
       {current && <span className="screen-reader-only" id={descriptionId}>{label("Lesson", "درس")} {format.format(current.number)} · {current.title}</span>}
     </Dropdown.Trigger>

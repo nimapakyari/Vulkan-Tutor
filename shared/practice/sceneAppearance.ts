@@ -5,6 +5,15 @@ export const sceneAppearance = `
     --accent:var(--activity-accent); --soft-line:var(--activity-line);
   }
   html[data-any-embedded] body { padding:0; }
+  html[data-any-embedded] .recipe {
+    --lab-active: color-mix(in srgb, var(--canvas-teal) 80%, var(--canvas-blue));
+    --lab-grid: color-mix(in srgb, var(--interaction-muted) 22%, transparent);
+  }
+  html[data-any-embedded] .recipe:is([data-scene-kind=chart],[data-scene-kind=computing-workbench],[data-scene-kind=programming-lab]) > [data-any-figure] {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--canvas-blue) 6%, transparent), color-mix(in srgb, var(--canvas-teal) 4%, transparent));
+    border:0;
+    padding:clamp(.5rem, 2.5vw, 1rem);
+  }
   /* The lesson owns the width and leading edge, including for previously saved activities. */
   html[data-any-embedded] :is([data-any-scene],[data-any-layout-root],[data-any-activity-root]) {
     inline-size:100%!important; max-inline-size:100%!important;
@@ -154,7 +163,7 @@ export const sceneAppearance = `
 
   html .recipe > [data-any-result] {
     background:var(--interaction-field); color:var(--interaction-ink);
-    border:1px solid var(--interaction-outline); border-inline-start-color:var(--interaction-accent);
+    border:0; border-radius:var(--interaction-radius);
   }
   html .recipe .studio-results { justify-content:flex-start; column-gap:1rem; row-gap:.38rem; font-size:.86rem; }
   html .recipe .studio-results strong { color:var(--on-accent); }
@@ -490,6 +499,12 @@ export const sceneAppearance = `
   html [data-any-scene] > [data-any-controls]:has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])),
   html [data-any-scene] > [data-any-controls] :is([data-any-action-row],.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
     border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2); inline-size:100%;
+  }
+  html :is([data-any-scene], [data-vulkan-scene]) form:has(:is(textarea,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=range]))) {
+    row-gap: max(var(--space-2), .55rem);
+  }
+  html :is([data-any-scene], [data-vulkan-scene]) form :is([data-any-action-row],.scene-actions,[data-activity-region=actions]):has([data-practice-check],[data-activity-action=check],[type=submit]) {
+    margin-block-start:var(--space-2);
   }
   html :is([data-any-scene],[data-vulkan-scene]) [data-activity-icon] {
     min-inline-size:var(--interaction-control-size,var(--control-size)); min-block-size:var(--interaction-control-size,var(--control-size));

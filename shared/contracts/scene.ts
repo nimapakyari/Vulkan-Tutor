@@ -1,3 +1,4 @@
+import * as problems from "./problemLabs.ts";
 import { z } from "zod";
 import { canvasSchema } from "./canvas.ts";
 export { canvasTools } from "./canvas.ts";
@@ -187,6 +188,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   arrayLabSchema,
   programmingLabSchema,
   computingWorkbenchSchema,
+  problems.cohortLab, problems.pipelineLab, problems.stackLab, problems.scheduleLab, problems.compareLab, problems.coverageLab, problems.windowLab, problems.gridLab,
   illustration,
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),
@@ -286,11 +288,11 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
       (!scored || (nodes.some(node => node.success === true) && nodes.some(node => node.success === false))) &&
       nodes.every(({ outcomes, success }, index) => reached.has(index) && (outcomes ? success === undefined : !scored || success !== undefined) && (!outcomes ||
       new Set(outcomes.map(choice => words(choice.label))).size === outcomes.length &&
-      new Set(outcomes.map(choice => choice.next)).size === outcomes.length && outcomes.every(({ next }) => {
+      new Set(outcomes.map(choice => choice.next)).size >= 2 && outcomes.every(({ next }) => {
         reached.add(next);
         return next > index && next < nodes.length;
       })));
-  }, "Make each decision lead forward to a different reachable node."),
+  }, "Use at least two destinations per decision. Keep all nodes reachable and all links forward."),
   canvasSchema,
   z.object({ ...common, kind: z.literal("register-shift"), situation: text(85), intent: text(100), exampleLang: languageTagSchema,
     contexts: z.tuple([registerContext, registerContext]),
@@ -414,8 +416,8 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     ...common, kind: z.literal("binary-search"), prompt: text(120),
     values: z.array(z.number().int().min(-99).max(999)).min(5).max(12),
     targets: z.tuple([z.number().int().min(-99).max(999), z.number().int().min(-99).max(999)]),
-  }).refine(({ values, targets: [present, absent] }) => values.every((value, index) => index === 0 || value > values[index - 1]) &&
-    values.includes(present) && !values.includes(absent), "Use a strictly increasing array, one present target and one absent target."),
+  }).refine(({ values, targets: [first, second] }) => values.every((value, index) => index === 0 || value > values[index - 1]) &&
+    values.includes(first) && first !== second, "Use a strictly increasing array, a present first target and a different second target."),
   z.object({
     ...common, kind: z.literal("classifier"), prompt: text(120), positiveLabel: text(22),
     samples: z.array(z.object({ label: text(36), score: z.number().int().min(0).max(100), actual: z.boolean() })).min(5).max(12),

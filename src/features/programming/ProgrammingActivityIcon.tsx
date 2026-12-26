@@ -2,6 +2,14 @@ import { Blocks, ChartNoAxesCombined, CircuitBoard, Code2, GitBranch, ListTree, 
 import type { Activity } from "../../types";
 
 const activityIcons: Record<string, LucideIcon> = {
+  "cohort-lab": ChartNoAxesCombined,
+  "pipeline-lab": Workflow,
+  "stack-lab": ListTree,
+  "schedule-lab": Workflow,
+  "compare-lab": ChartNoAxesCombined,
+  "coverage-lab": GitBranch,
+  "window-lab": Blocks,
+  "grid-lab": Blocks,
   "array-lab": Blocks,
   "algorithm-sort": ListTree,
   "binary-search": GitBranch,

@@ -448,17 +448,36 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
         packet.style.setProperty("--route-length", `${Math.max(10, length)}px`);
       });
     }
-    if (!source || !freeEnd) {
+    if (!source) {
       preview.setAttribute("d", "");
       return;
     }
     const start = port(source.i, source.side);
-    const aim = destination ? port(destination.i, destination.side) : {
+    const aim = destination ? port(destination.i, destination.side) : !freeEnd ? {
+      x: start.x + (start.side === "left" ? -1 : 1) * 36,
+      y: start.y, side: start.side === "left" ? "right" : "left",
+    } : {
       x: Math.max(0, Math.min(stage.width, freeEnd.x - stage.left)),
       y: Math.max(0, Math.min(stage.height, freeEnd.y - stage.top)),
       side: freeEnd.x - stage.left >= start.x ? "left" : "right",
     };
     preview.setAttribute("d", route(start, aim));
+  }
+
+  function revealRoute(index) {
+    if (motionOff() || !paths[index]) return;
+    const [wire, tip] = paths[index];
+    const length = wire.getTotalLength();
+    if (!length) return;
+    wire.animate([{ strokeDasharray: String(length), strokeDashoffset: String(length) },
+      { strokeDasharray: String(length), strokeDashoffset: "0" }], { duration: 280, easing: "ease-out" });
+    tip.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 180, duration: 110, fill: "backwards" });
+  }
+
+  function revealPiece(index) {
+    if (motionOff()) return;
+    layer.children[index].animate([{ opacity: 0, scale: ".83" }, { opacity: 1, scale: "1.04", offset: .68 },
+      { opacity: 1, scale: "1" }], { duration: 250, easing: "ease-out" });
   }
 
   function renderField() {
@@ -631,11 +650,13 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
       connections.splice(index < 0 ? connections.length : index, index < 0 ? 0 : 1, [source.i, target.i, kind, source.side, side]);
     }
     applyLinkEdit(`${fromLabel} → ${toLabel} · ${remove ? labels.removed : labels.added}`);
+    if (!remove) revealRoute(index < 0 ? connections.length - 1 : index);
   }
 
   function choosePort(port) {
     if (source && source.i !== port.i) { finishLink(port, true); return; }
     if (source?.side === port.side && source.i === port.i) { clearLink(); return; }
+    destination = freeEnd = undefined;
     source = port;
     showLinkState();
   }
@@ -658,6 +679,11 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     button.setAttribute("aria-label", `${labels.connect} ${label} · ${labels[side]}`);
     button.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-describedby", "canvas-hint");
+    button.addEventListener("focus", () => {
+      if (!source || gesture || source.i === i) return;
+      destination = { i, side };
+      showLinkState();
+    });
     button.addEventListener("pointerdown", (event) => {
       if (!event.isPrimary || event.button !== 0) return;
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
@@ -724,7 +750,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
         }
       });
       node.addEventListener("click", () => {
-        if (source) finishLink({ i }, true);
+        if (source) finishLink(destination?.i === i ? destination : { i }, true);
         else if (canSelect) select(i);
       });
       if (!edit.move) {
@@ -820,6 +846,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     if (edit.connect) clearLink();
     clearFeedback();
     render();
+    revealPiece(current.length - 1);
     if (canSelect) select(current.length - 1, true);
     else if (edit.move || edit.connect) layer.lastElementChild.firstElementChild.focus();
     save();
@@ -966,6 +993,7 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   }
 
   function showFrame(index, persist = false) {
+    const prior = steps[frame];
     frame = Math.max(0, Math.min(steps.length - 1, index));
     const { nodes: visibleNodes, links: visibleLinks } = steps[frame];
     const authored = initial();
@@ -979,6 +1007,8 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     rebuildEdges();
     renderNodes();
     render();
+    visibleNodes.forEach((id, i) => { if (!prior.nodes.includes(id)) revealPiece(i); });
+    visibleLinks.forEach((id, i) => { if (!prior.links.includes(id)) revealRoute(i); });
     board.dataset.frame = String(frame + 1);
     if (persist) window.any?.saveState({ frame });
   }
@@ -1179,7 +1209,11 @@ const canvasStyle = `
   .recipe .canvas-lines { pointer-events:none; }
   .recipe .canvas-lines path { vector-effect:non-scaling-stroke; stroke-linecap:round; stroke-linejoin:round; }
   .recipe :is(.canvas-wire,.canvas-tip) { stroke:var(--canvas-violet); stroke-width:1.8; fill:none; }
-  .recipe #canvas-preview { stroke:var(--interaction-accent); stroke-width:2.2; stroke-dasharray:4 5; fill:none; }
+  .recipe #canvas-preview { stroke:var(--interaction-accent); stroke-width:2.6; stroke-dasharray:6 5; fill:none; }
+  @keyframes canvas-draft { to { stroke-dashoffset:-22; } }
+  @media(prefers-reduced-motion:no-preference) {
+    html:not([data-practice-motion=reduced]) .recipe [data-linking] #canvas-preview { animation:canvas-draft .8s linear infinite; }
+  }
   .recipe .canvas-packet { fill:none; stroke:var(--canvas-blue); stroke-width:3.5; stroke-dasharray:7px var(--route-length);
     filter:drop-shadow(0 0 3px #6877f4aa); animation:canvas-route 2.4s linear infinite; }
   .recipe .canvas-packet:nth-child(even) { animation-delay:-1.05s; }
@@ -1202,7 +1236,7 @@ const canvasStyle = `
   .recipe .canvas-node[data-shape="text"] { --piece:var(--surface-bright); }
   .recipe button.canvas-node:active { cursor:grabbing; scale:1; }
   .recipe [data-linking] button.canvas-node { cursor:crosshair; }
-  .recipe .canvas-piece[data-destination] .canvas-node { border-color:#5869dd; box-shadow:0 0 0 3px #506bdd25,0 6px 14px #33425a28; }
+  .recipe .canvas-piece[data-destination] .canvas-node { border-color:var(--focus); box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 22%,transparent); }
   .recipe button.canvas-port { position:absolute; top:50%; translate:0 -50%; width:24px; height:var(--interaction-control-size);
     background:transparent; border:0; border-radius:8px; color:var(--focus); padding:0; box-shadow:none; cursor:crosshair; touch-action:none; }
   .recipe .canvas-port[data-side="left"] { right:calc(100% - 1px); }
@@ -1212,11 +1246,11 @@ const canvasStyle = `
     transition:scale .14s,background .14s; }
   .recipe .canvas-port[data-side="left"]::before { left:calc(100% - 4px); translate:-50% -50%; }
   .recipe .canvas-port[data-side="right"]::before { left:4px; translate:-50% -50%; }
-  .recipe .canvas-port:is(:hover,:focus-visible,[aria-pressed="true"])::before { background:#596ed8; color:#596ed8; scale:1.18; }
-  .recipe .canvas-node[data-tone="mint"] { --piece:#e1f3ea; --piece-line:#a0c5b3; --piece-ink:#1e5749; }
-  .recipe .canvas-node[data-tone="iris"] { --piece:#eee9ff; --piece-line:#b8ace0; --piece-ink:#51367a; }
-  .recipe .canvas-node[data-tone="peach"] { --piece:#ffeddf; --piece-line:#d9aa8d; --piece-ink:#794932; }
-  .recipe .canvas-node[data-tone="stone"] { --piece:#f2f1ed; --piece-line:#c5c3c0; --piece-ink:#4d5666; }
+  .recipe .canvas-port:is(:hover,:focus-visible,[aria-pressed="true"])::before { background:var(--focus); color:var(--focus); scale:1.18; }
+  .recipe .canvas-node[data-tone="mint"] { --piece:var(--success-fill); --piece-line:var(--success-line); --piece-ink:var(--success-ink); }
+  .recipe .canvas-node[data-tone="iris"] { --piece:var(--violet-fill); --piece-line:var(--canvas-violet); --piece-ink:var(--violet-ink); }
+  .recipe .canvas-node[data-tone="peach"] { --piece:var(--notice-fill); --piece-line:var(--notice-line); --piece-ink:var(--notice-ink); }
+  .recipe .canvas-node[data-tone="stone"] { --piece:var(--activity-control); --piece-line:var(--line); --piece-ink:var(--ink); }
   .recipe .canvas-node svg { inline-size:clamp(13px,3.5vw,22px); fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
   .recipe .canvas-node bdi,.recipe #canvas-label { font-family:inherit; font-size:clamp(.66rem,1.8vw,.8rem); font-weight:800; line-height:1.25; }
   .recipe .canvas-node bdi { display:block; max-inline-size:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

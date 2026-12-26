@@ -56,7 +56,9 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     const next = get("writing-drill-next");
     function updateDrillFeedback() {
       const state = attempts[drill];
-      compare.disabled = !state.text.trim() || state.compared;
+      compare.hidden = state.compared;
+      compare.disabled = !state.text.trim();
+      next.toggleAttribute("data-any-primary", state.compared);
       get("writing-drill-feedback").hidden = !state.compared;
       get("writing-drill-sample").textContent = state.compared ? drills[drill].sample : "";
       get("writing-drill-reason").textContent = state.compared ? drills[drill].reason : "";
@@ -71,12 +73,22 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       updateDrillFeedback();
     }
     function move(offset) {
+      if (!drills[drill + offset]) return;
       drill += offset;
       showDrill();
+      if (!window.any.motion.matches) {
+        get("writing-drill-pattern").animate([{ translate:(offset * 10) + "px 0", opacity:.25 }, { translate:"0 0", opacity:1 }],
+          { duration:180, easing:"ease-out" });
+      }
       input.focus({ preventScroll: true });
       save();
     }
-    input.addEventListener("input", () => { attempts[drill].text = input.value; updateDrillFeedback(); save(); });
+    input.addEventListener("input", () => {
+      attempts[drill].text = input.value;
+      attempts[drill].compared = false;
+      updateDrillFeedback();
+      save();
+    });
     compare.addEventListener("click", () => {
       attempts[drill].compared = true;
       window.any.markHelp("solution");
@@ -111,7 +123,10 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
 const style = `
   .recipe details.writing-drills:not([open]) > :not(summary) { display:none; }
   .writing-drills summary { cursor:pointer; min-height:44px; align-content:center; }
-  .writing-drill-body { display:grid; gap:.4rem; }
+  .writing-drill-body { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-3); padding-block-start:var(--space-2); }
+  .writing-drill-body > * { grid-column:1 / -1; }
+  .writing-drill-body .writing-drill-head { grid-column:2; grid-row:1; }
+  .writing-drill-body .writing-drill-pattern { grid-column:1; grid-row:1; overflow-wrap:anywhere; }
   .recipe[data-scene-kind=writing] { row-gap:0; }
   .recipe[data-scene-kind=writing] > [data-any-figure] { display:grid; gap:.75rem; }
   .recipe .writing-evidence,.recipe .writing-workbench { min-inline-size:0; }
@@ -127,7 +142,6 @@ const style = `
     .recipe[data-scene-kind=writing] > [data-any-figure]:has(.writing-evidence) {
       grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:1.05rem; align-items:start;
     }
-    .recipe .writing-evidence + .writing-workbench { border-inline-start:1px solid var(--lab-grid); padding-inline-start:1.05rem; }
     .recipe .writing-evidence + .writing-workbench .writing-editor { padding-block-start:0; }
   }
   .recipe :is(.writing-checklist,.chart-data) { inline-size:100%; color:var(--lab-ink); font-size:.86rem; }
@@ -143,14 +157,18 @@ const style = `
   .recipe[data-scene-kind=writing] > [data-any-result] { padding:0; border:0; border-radius:0; background:transparent; min-block-size:0; }
   .recipe .writing-comparison { display:grid; gap:.66rem; padding-block:.66rem .3rem; }
   @media (prefers-reduced-motion:no-preference) {
-    .recipe .writing-comparison { animation:scene-enter 160ms ease-out; }
+    html:not([data-practice-motion=reduced]) .recipe :is(.writing-version,.writing-drill-feedback,.writing-count[data-word-goal]) {
+      animation:writing-arrival var(--disclosure-duration) var(--ease-out) backwards;
+    }
+    html:not([data-practice-motion=reduced]) .recipe .writing-model { animation-delay:45ms; }
+    @keyframes writing-arrival { from { opacity:.35; translate:0 5px; } }
   }
   .recipe .writing-pair { display:grid; gap:.8rem; grid-template-columns:minmax(0,1fr); }
   @media (min-width:480px) {
     .recipe .writing-pair:has(.writing-first-panel:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
-  .recipe .writing-version { display:grid; align-content:start; gap:.26rem; padding-block:.07rem .18rem; padding-inline:.65rem .16rem; border-inline-start:2px solid var(--accent-line); }
-  .recipe .writing-model { border-inline-start-color:var(--notice-line); }
+  .recipe .writing-version { display:grid; align-content:start; gap:.26rem; padding:var(--space-3); border-radius:var(--radius-control); background:var(--accent); }
+  .recipe .writing-model { background:var(--notice-fill); }
   .recipe .writing-version > strong { color:var(--primary); font-size:.79rem; }
   .recipe .writing-model > strong { color:var(--notice-ink); }
   .recipe .writing-version > span { display:block; text-align:start; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
@@ -163,8 +181,12 @@ const style = `
   .writing-drills label { color:var(--body-ink); font-size:.88rem; }
   .writing-drills textarea { min-block-size:3rem; background:var(--paper); color:var(--ink); border-radius:10px; padding:.5rem .64rem; }
   .writing-drill-actions button { min-block-size:44px; padding-inline:.58rem; border-radius:10px; }
-  .writing-drill-actions button:first-child { color:var(--on-accent); }
-  .writing-drill-feedback { display:grid; gap:.25rem; padding-inline-start:.6rem; border-inline-start:2px solid var(--success-line); color:var(--body-ink); font-size:.84rem; }
+  .writing-drill-actions { justify-content:flex-end; }
+  .writing-drill-actions button[data-any-primary] { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+  .writing-drill-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:var(--muted); }
+  .writing-drill-actions svg { inline-size:18px; block-size:18px; }
+  .writing-drill-actions:dir(rtl) svg { transform:scaleX(-1); }
+  .writing-drill-feedback { display:grid; gap:.25rem; padding:var(--space-3); border-radius:var(--radius-control); background:var(--success-fill); color:var(--body-ink); font-size:.84rem; }
   html[data-any-embedded] .recipe[data-scene-kind=writing] {
     --lab-paper:#262d35; --lab-ink:#e6ecf0; --lab-muted:#b6c5ce;
     --lab-grid:#4b555e; --lab-active:#aed1ff; --lab-compare:#efc18c; --lab-quiet:#c3b9ed;
@@ -182,7 +204,7 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
   const task1 = format === "task1";
   const paragraph = format === "paragraph";
   const labels = {
-    data: "View chart data", checks: task1 ? "Check my report" : "Check my sentence", first: "Your first version",
+    data: "View chart data", checks: task1 ? "Check my report" : paragraph ? "Check my paragraph" : "Check my sentence", first: "Your first version",
     sample: task1 ? "Sample report" : paragraph ? "Sample paragraph" : "Sample sentence", hide: "Hide sample", words: "words",
   };
   const language = 'lang="' + html(exampleLang ?? lang) + '" dir="' + (exampleLang ? (rightToLeft.test(exampleLang) ? "rtl" : "ltr") : "auto") + '"';
@@ -197,9 +219,9 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
     <label id="writing-drill-task" for="writing-drill-draft"></label>
     <textarea id="writing-drill-draft" rows="2" maxlength="360" ${language}></textarea>
     <div class="writing-drill-actions">
-      <button id="writing-drill-compare" type="button">Compare sentence</button>
-      <button id="writing-drill-previous" type="button">Previous</button>
-      <button id="writing-drill-next" type="button">Next exercise</button>
+      <button id="writing-drill-previous" type="button" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="writing-drill-compare" data-any-primary type="button">Compare sentence</button>
+      <button id="writing-drill-next" type="button" title="Next exercise" aria-label="Next exercise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     </div>
     <div id="writing-drill-feedback" class="writing-drill-feedback" role="status" tabindex="-1" hidden>
       <strong id="writing-drill-sample" ${language}></strong><span id="writing-drill-reason"></span>

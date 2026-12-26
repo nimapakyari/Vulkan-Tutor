@@ -268,6 +268,11 @@ function mountArrayLab({ model, labels, notes, question, hint, topic, guided }) 
 
 export function arrayLab(recipe) {
   const model = deriveArrayLab(recipe);
+  // A distinct value has exactly one physical cell. Preserve value-based answers
+  // and saved selections, and keep the separate picker for duplicate values.
+  const directRead = recipe.topic === "read" && recipe.values.length > 1 &&
+    new Set(recipe.values).size === recipe.values.length;
+  if (directRead) model.choices = recipe.values.map(String);
   const { labels, question, hint, notes } = arrayLabCopy(recipe, model.frames);
   const guide = recipe.mode === "guided";
   const maxCapacity = Math.max(...model.frames.map(({ cells }) => cells.length));
@@ -278,11 +283,15 @@ export function arrayLab(recipe) {
     '<button type="button" class="scene-action" id="' + id + '" ' + attributes + '>' + content + '</button>';
   const cells = Array.from({ length: maxCapacity }, (_, index) => {
     const body = '<b class="array-value"></b><span aria-hidden="true" class="array-index">' + index + '</span>';
+    if (directRead && index < recipe.values.length) {
+      return '<li><button type="button" class="array-cell-body" id="array-choice-' +
+        recipe.values[index] + '" aria-pressed="false">' + body + '</button></li>';
+    }
     return '<li>' + (selectable && model.choices.includes(String(index))
       ? '<button type="button" class="array-cell-body" id="array-cell-' + index + '" aria-pressed="false">' + body + '</button>'
       : '<span class="array-cell-body">' + body + '</span>') + '</li>';
   }).join("");
-  const choiceButtons = selectable ? "" : '<div class="scene-actions array-choices" role="group" aria-label="' + html(labels.choices) + '">' +
+  const choiceButtons = selectable || directRead ? "" : '<div class="scene-actions array-choices" role="group" aria-label="' + html(labels.choices) + '">' +
     model.choices.map(token => button(choiceId(model.answerKind, token),
       token === "none" ? html(choiceName(token)) : '<bdi dir="ltr">' + html(token) + '</bdi>', 'aria-pressed="false"')).join("") + '</div>';
   const costChart = recipe.topic === "cost"
@@ -291,7 +300,7 @@ export function arrayLab(recipe) {
         '</span><svg aria-hidden="true" viewBox="0 0 8 1" dir="ltr" preserveAspectRatio="none"><rect width="0" height="1" rx=".15"/></svg><b dir="ltr"></b></div>').join("") + '</div>'
     : "";
   const figure = '<figcaption class="array-prompt">' + arrayQuestionMarkup(question) + '</figcaption>' +
-    '<div class="array-bench" data-any-object><div class="array-reads"><span>' + html(labels.length) +
+    '<div class="array-bench" data-any-object><div class="array-reads"' + (directRead ? " hidden" : "") + '><span>' + html(labels.length) +
     ' <b id="array-length" dir="ltr"></b></span><span>' + html(labels.capacity) + ' <b id="array-capacity" dir="ltr"></b></span>' +
     '<span id="array-count" hidden><span id="array-count-label"></span> <b dir="ltr"></b></span>' +
     '</div>' +

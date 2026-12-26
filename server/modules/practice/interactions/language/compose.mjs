@@ -17,8 +17,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const bank = tiles.map((_, index) => get("compose-tile-" + index));
   const picked = tiles.map((_, index) => get("compose-picked-" + index));
   const tileMotion = new WeakMap();
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const canAnimate = event => event.detail > 0 && !motion.matches && document.documentElement.dataset.practiceMotion !== "reduced";
+  const canAnimate = event => event.detail > 0 && !window.any.motion.matches;
   const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "cubic-bezier(.23,1,.32,1)";
   const saved = window.any.initialState;
   const selected = Array.isArray(saved?.selected) ? [...new Set(saved.selected.filter((tile) =>
@@ -64,7 +63,12 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
     const source = position < 0 ? bank[index] : picked[index];
     const destination = position < 0 ? picked[index] : bank[index];
     const from = canAnimate(event) && source.getBoundingClientRect();
-    source.getAnimations().forEach(animation => animation.cancel());
+    const neighbors = from ? picked.filter(tile => tile !== source && !tile.hidden)
+      .map(tile => [tile, tile.getBoundingClientRect()]) : [];
+    source.removeAttribute("data-compose-moving");
+    tileMotion.get(source)?.cancel();
+    tileMotion.get(destination)?.cancel();
+    for (const [tile] of neighbors) { tile.removeAttribute("data-compose-moving"); tileMotion.get(tile)?.cancel(); }
     if (position < 0) {
       selected.splice(insertion ?? selected.length, 0, index);
       insertion = null;
@@ -78,10 +82,21 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       const to = destination.getBoundingClientRect();
       const x = from.left + (from.width - to.width) / 2 - to.left;
       const y = from.top + (from.height - to.height) / 2 - to.top;
-      destination.getAnimations().forEach(animation => animation.cancel());
+      // Keep the rest of the sentence legible as a word leaves or wraps.
+      for (const [tile, start] of neighbors) {
+        const end = tile.getBoundingClientRect();
+        const dx = start.left - end.left, dy = start.top - end.top;
+        if (Math.abs(dx) + Math.abs(dy) < 1) continue;
+        tileMotion.set(tile, tile.animate([{ transform:`translate(${dx}px,${dy}px)` }, { transform:"none" }],
+          { duration:180, easing }));
+      }
       destination.setAttribute("data-compose-moving", "");
-      const animation = destination.animate([{ transform: `translate(${x}px, ${y}px)`, opacity: .68 },
-        { transform: "none", opacity: 1 }], { duration: 180, easing });
+      const lift = Math.min(18, Math.hypot(x, y) * .16);
+      const animation = destination.animate([
+        { transform: `translate(${x}px, ${y}px) scale(.96)`, opacity: .68 },
+        { transform: `translate(${x * .5}px, ${y * .5 - lift}px) scale(1.04)`, opacity: 1, offset:.5 },
+        { transform: "none", opacity: 1 },
+      ], { duration: 240, easing });
       tileMotion.set(destination, animation);
       const unlock = () => {
         if (tileMotion.get(destination) !== animation) return;
@@ -222,17 +237,17 @@ const composeStyle = `
   .compose-draft[data-count]:not([data-count="0"]) { border-style:solid; border-color:var(--activity-line); }
   #compose-placeholder { flex:1; padding-inline:.2rem; color:var(--muted); font-size:.86rem; }
   #compose-gap {
-    display:grid; place-items:center; inline-size:2.2rem; min-block-size:2.2rem; color:#436f61;
-    background:#f3f7ed; border:1.5px dashed #7a9d91; border-radius:7px; font-weight:750;
+    display:grid; place-items:center; inline-size:2.2rem; min-block-size:2.2rem; color:var(--success-ink);
+    background:var(--success-fill); border:1.5px dashed var(--success-line); border-radius:7px; font-weight:750;
   }
-  .compose-placed #compose-end { font-weight:800; color:#245d51; margin-inline-start:-.34rem; }
+  .compose-placed #compose-end { font-weight:800; color:var(--success-ink); margin-inline-start:-.34rem; }
   .compose-draft .compose-placed {
     display:inline-flex; align-items:center; gap:.34rem; min-block-size:44px;
-    border-radius:7px; border:1px solid var(--brand-ice); background:var(--success-fill); color:var(--success-ink);
+    border-radius:7px; border:1px solid var(--success-line); background:var(--success-fill); color:var(--success-ink);
     padding:.22rem .43rem; max-inline-size:100%; text-align:start; box-shadow:none; font-size:.91rem; font-weight:675;
   }
-  .compose-placed span { color:#435f55; font-weight:550; }
-  .compose-placed:focus-visible { outline-color:#156957; }
+  .compose-placed span { color:var(--success-ink); font-weight:550; }
+  .compose-placed:focus-visible { outline-color:var(--focus); }
   .compose-draft .compose-placed[data-adjust] { background:var(--notice-fill); color:var(--rose-ink); border-color:var(--notice-line); }
   .compose-draft .compose-placed[data-adjust] span { color:inherit; }
   .recipe[data-scene-kind=compose] > [data-any-controls] { display:grid; gap:.45rem; margin-block-start:.55rem; }
@@ -241,7 +256,7 @@ const composeStyle = `
   .compose-bank button { min-block-size:44px; padding:.23rem .6rem; font-size:.88rem; font-weight:650; }
   .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { border-style:dashed; border-color:var(--activity-line); background:transparent; color:var(--muted); }
   .compose-actions button { min-block-size:44px; padding:.2rem .58rem; font-size:.87rem; }
-  .compose-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:var(--workspace-line); }
+  .compose-actions button:not([data-any-primary]) { background:transparent; border-color:transparent; color:var(--muted); }
   .recipe[data-scene-kind=compose] > [data-any-result] {
     display:grid; gap:.36rem; padding:.4rem .65rem; min-block-size:2.25rem; align-items:start;
     background:var(--accent); color:var(--ink); font-size:.86rem;
@@ -252,9 +267,9 @@ const composeStyle = `
   .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--notice-fill); color:var(--notice-ink); }
   #compose-reply, #compose-example {
     grid-row:1; justify-self:start; border-radius:7px; padding:.31rem .52rem; font-weight:730;
-    background:#dcf1e6; color:#25544a; font-size:.91rem;
+    background:var(--success-fill); color:var(--success-ink); font-size:.91rem;
   }
-  [data-compose-state=adjust] #compose-reply { background:#f4dfd0; color:#623c32; }
+  [data-compose-state=adjust] #compose-reply { background:var(--notice-fill); color:var(--notice-ink); }
   @media (min-width:500px) {
     .compose-card { padding:.88rem; }
     .compose-draft { padding:.25rem .43rem; }

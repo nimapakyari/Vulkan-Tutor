@@ -10,6 +10,7 @@ export const arrayLabStyle = `
   .array-reads,.array-board,.array-old-board {
     display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);
   }
+  .array-reads[hidden] { display:none; }
   .array-reads {
     column-gap:var(--interaction-row-gap); color:var(--interaction-muted);
     font-size:var(--interaction-label-size);

@@ -1,0 +1,148 @@
+.lesson-completion {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+  width: 100%;
+  min-inline-size: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+/* Use a quieter tonal action while the activity owns the primary accent. */
+:root[data-dark] .lesson-completion {
+  --completion-tone: color-mix(in srgb, var(--interaction-accent) 24%, var(--lesson-surface));
+  --completion-hover: color-mix(in srgb, var(--interaction-accent) 32%, var(--lesson-surface));
+  --completion-text: var(--ink);
+}
+:root[data-dark] .lesson-completion :is(.lesson-completion-button,.completion-keep):enabled {
+  border-color:color-mix(in srgb, var(--interaction-accent) 33%, transparent);
+  box-shadow:none;
+  background-image:none;
+}
+:root[data-dark] .completion-count { background: rgb(0 0 0 / 16%); }
+:root[data-dark] .completion-fill { block-size: 3px; background: var(--interaction-accent); }
+.completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: end;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+}
+.completion-building, .completion-status[data-control] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.completion-status[data-control] { color: var(--success-ink); min-block-size: var(--control-large); }
+/* Both choices contribute to the intrinsic size. Switching actions never moves the reading surface. */
+.completion-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.completion-switch > * { grid-area: 1 / 1; }
+:is(.lesson-completion-button, .completion-keep) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-large);
+  max-inline-size: 100%;
+  padding: var(--space-2) clamp(.85rem, 2cqi, 1.35rem);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(175deg, rgb(255 255 255 / 9%), transparent 58%), var(--completion-tone,var(--primary));
+  box-shadow: inset 0 1px rgb(255 255 255 / 18%), 0 3px 7px color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--completion-text,var(--on-primary));
+  font-weight: 760;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.lesson-completion-button, .completion-keep) svg, .completion-count { flex: none; }
+:is(.lesson-completion-button, .completion-keep):dir(rtl) .lucide-arrow-right { scale: -1 1; }
+:is(.lesson-completion-button, .completion-keep):disabled:not([aria-busy]) { color: var(--body-ink); background: var(--accent); box-shadow: none; }
+:is(.lesson-completion-button, .completion-keep):disabled:not([aria-busy]) .completion-fill { display: none; }
+.completion-count {
+  padding: .14rem .45rem;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 15%);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+.completion-fill {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 4px;
+  background: color-mix(in srgb, var(--on-primary) 60%, transparent);
+  transform-origin: left center;
+}
+.completion-fill:dir(rtl) { transform-origin: right center; }
+.completion-skip {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto;
+  justify-content: center;
+  align-items: stretch;
+  gap: var(--space-2);
+  font-size: .9rem;
+  min-inline-size: 0;
+}
+.lesson-completion .completion-skip p {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--muted);
+  font-size: .84rem;
+  line-height: 1.4;
+}
+.completion-skip button { white-space: normal; padding-inline: var(--space-3); min-block-size: var(--control-large); }
+.completion-skip .subtle-button { color: var(--muted); border-color: var(--soft-line); border-radius: var(--radius-pill); }
+.completion-switch > [inert] { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.lesson-completion-button, .completion-keep):hover:not(:disabled) { background-color: var(--completion-hover,var(--primary-hover)); }
+}
+@media (max-width: 715px) {
+  .completion-skip button { padding-inline: var(--space-2); }
+  .lesson-completion {
+    /* The floating assistant stays on the physical right in both writing directions. */
+    justify-items: center;
+    padding-right: calc(var(--orb-size) + var(--space-2));
+  }
+  .completion-actions { justify-content: center; }
+  :is(.lesson-completion-button, .completion-keep) { font-size: .91rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-completion[data-motion=on] {
+    .completion-fill { transition: transform var(--page-duration) var(--ease-out); }
+    .completion-skip, :is(.lesson-completion-button, .completion-keep), .completion-skip > * {
+      transition: opacity var(--press-duration) var(--ease-out), translate var(--disclosure-duration) var(--ease-out),
+        transform var(--press-duration) var(--ease-spring), background-color var(--press-duration) var(--ease-out);
+    }
+    .completion-switch > button[inert] { transform: scale(.94); }
+    .completion-skip[inert] p { translate: 0 var(--space-1); }
+    .completion-skip[inert] .completion-keep { translate: 7px 0; }
+    .completion-skip[inert] .subtle-button { translate: -7px 0; }
+    .completion-skip:not([inert]) { transition-duration: var(--disclosure-duration); }
+    :is(.lesson-completion-button, .completion-keep):active:not(:disabled) { transform: scale(.97); }
+    [data-ready-pulse] { animation: completion-ready var(--page-duration) var(--ease-spring); }
+    [data-ready-pulse]::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(112deg, transparent 34%, rgb(255 255 255 / 23%) 50%, transparent 66%);
+      animation: completion-light var(--page-duration) var(--ease-out) both;
+    }
+  }
+}
+@keyframes completion-ready { 40% { scale: 1.035; } 76% { scale: .995; } }
+@keyframes completion-light { from { translate: -105% 0; } to { translate: 105% 0; } }
+@media (forced-colors: active) {
+  :is(.lesson-completion-button, .completion-keep) { border-color: ButtonText; }
+  .completion-fill { display: none; }
+}

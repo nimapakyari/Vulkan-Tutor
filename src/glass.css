@@ -28,7 +28,9 @@
   --chrome-inset: clamp(12px, 1.65vw, 24px);
   background: var(--surface-grain) var(--lesson-surface);
 }
-.app-shell[data-page="library"] { background: var(--surface-grain) var(--dashboard-surface); }
+.app-shell[data-page="library"] { background:var(--surface-grain),
+  radial-gradient(ellipse at 50% 12%,color-mix(in srgb,var(--surface-bright) 80%,transparent),transparent 64%),
+  var(--dashboard-surface); }
 .top-bar {
   position: sticky;
   z-index: 5;
@@ -119,7 +121,7 @@
   scroll-padding-block: calc(var(--chrome-top) + var(--space-4)) var(--space-4);
 }
 .lesson-pane { background: var(--surface-grain) var(--lesson-surface); }
-.lesson-copy > section > :is(p, ul, ol, blockquote, .lesson-table) { max-inline-size: min(100%, 80ch); }
+.lesson-reading > section > :is(p, ul, ol, blockquote, .lesson-table) { max-inline-size: min(100%, 80ch); }
 .lesson-inner h1 { line-height: 1.13; font-size: clamp(31px, 3.4cqi, 47px); letter-spacing: -.04em; }
 .lesson-inner h1:dir(rtl) { line-height: 1.29; }
 .lesson-copy { color: var(--body-ink); }

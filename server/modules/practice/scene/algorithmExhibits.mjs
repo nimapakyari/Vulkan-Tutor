@@ -42,7 +42,7 @@ function growthExhibit({ nested }) {
 }
 
 export function algorithmExhibitFor(lesson) {
-  if (["flashcards", "writing"].includes(lesson.scenePlan?.kind) || lesson.scenePlan?.chart) return;
+  if (lesson.scenePlan?.kind || lesson.scenePlan?.kinds?.length || lesson.scenePlan?.recipe || lesson.scenePlan?.chart) return;
   const search = searchExhibitFor(lesson);
   if (search) return { spec: search, intent: searchExhibitIntent };
   if ((lesson.scenePlan?.count ?? 1) !== 1 || lesson.scenePlan?.scene?.experience === "exercise" || lesson.scenePlan?.scene?.mode === "3d") return;

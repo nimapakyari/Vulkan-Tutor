@@ -96,7 +96,7 @@ function NarratedMarkdownBlock({ tag: Tag, node, children, className, ...props }
     return <Tag className={className} {...props}>{children}</Tag>;
   }
   const heading = Tag === "h2" || Tag === "h3";
-  const revealOnSelect = Tag === "p" || Tag === "li";
+  const revealOnSelect = Tag !== "div";
   const fa = language.startsWith("fa");
   const kind = heading ? (fa ? "خواندن این بخش" : "Read this section") :
     Tag === "div" ? (fa ? "خواندن این جدول" : "Read this table") : (fa ? "خواندن این بند" : "Read this paragraph");

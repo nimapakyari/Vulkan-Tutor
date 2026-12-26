@@ -31,10 +31,10 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
   const defaultProvider = demo ? "demo" : "codex";
   const connections = new Map([
     ["codex", { id: "codex", name: "Codex", available: Boolean(codex), command: codex, defaultModel: codexModel,
-      local: false, setup: "Install and sign in to Codex.", models: modelsFrom(env.ANY_CODEX_MODELS, codexModel, { efforts, speeds: serviceTiers }), run: runCodex }],
+      local: false, setup: "Install and sign in to Codex.", models: modelsFrom(env.ANY_CODEX_MODELS ?? "gpt-6.3-astra", codexModel, { efforts, speeds: serviceTiers }), run: runCodex }],
     ["openai", { id: "openai", kind: "openai", name: "OpenAI API", available: Boolean(env.OPENAI_API_KEY), apiKey: env.OPENAI_API_KEY,
       defaultModel: openaiModel, local: false, setup: "Set OPENAI_API_KEY on the server.",
-      models: modelsFrom(env.ANY_OPENAI_MODELS, openaiModel) }],
+      models: modelsFrom(env.ANY_OPENAI_MODELS ?? "gpt-6.3-astra", openaiModel) }],
     ["anthropic", { id: "anthropic", kind: "anthropic", name: "Anthropic", available: Boolean(env.ANTHROPIC_API_KEY), apiKey: env.ANTHROPIC_API_KEY,
       defaultModel: anthropicModel, local: false, setup: "Set ANTHROPIC_API_KEY on the server.",
       models: modelsFrom(env.ANY_ANTHROPIC_MODELS, anthropicModel) }],

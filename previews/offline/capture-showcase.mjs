@@ -64,7 +64,7 @@ async function captureApp(base) {
         return { x: left, y: top, width: right - left, height: Math.min(innerHeight, bottom + inset) - top };
       }) : undefined;
       const path = name ? join(output, name + ".png") : undefined;
-      const style = content ? ".tutor-launch, [data-lesson-completion], .english-focus-dock { visibility: hidden !important; }" : undefined;
+      const style = content ? ".tutor-launch, [data-lesson-completion], .english-focus .lesson-completion { visibility: hidden !important; }" : undefined;
       const screenshot = await page.screenshot({ path, clip, style, animations: "disabled" });
       if (name) console.log("Captured " + name);
       return screenshot;

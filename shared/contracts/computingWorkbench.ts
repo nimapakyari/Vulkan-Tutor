@@ -29,7 +29,12 @@ const tree = z.strictObject({
 const trace = z.strictObject({
   type: z.literal("state-trace"),
   fields: z.array(text(21)).min(1).max(5),
-  frames: z.array(z.strictObject({ label: text(32), note: text(110), values: z.array(text(26)).min(1).max(5) })).min(2).max(8),
+  frames: z.array(z.strictObject({
+    label: text(32), note: text(110), values: z.array(text(26)).min(1).max(5),
+    lines: z.array(z.string().max(92).regex(/^[^\r\n]*\S[^\r\n]*$/)).min(1).max(8).optional(),
+    focusLine: index.optional(),
+  }).refine(frame => frame.focusLine === undefined || frame.focusLine < (frame.lines?.length ?? 0),
+    "Highlight a line present in this frame.")).min(2).max(8),
 });
 const transitions = z.strictObject({
   type: z.literal("transition-trace"),
@@ -101,7 +106,7 @@ type Tree = z.infer<typeof tree>;
 type Edge = { from: number; to: number; label: string; cost?: number; decision?: "pass" | "fail" };
 type GraphView = { view: "graph"; nodes: Graph["nodes"]; edges: Edge[]; start: number; paths: number[][]; wrongPath: number[]; featureLabel?: string };
 type MatrixPanel = { label: string; rows: string[][] };
-type Frame = { label: string; note: string; values: string[]; matrix?: MatrixPanel; series?: Measure[] };
+type Frame = { lines?: string[]; focusLine?: number; label: string; note: string; values: string[]; matrix?: MatrixPanel; series?: Measure[] };
 type TraceView = { view: "trace"; fields: string[]; frames: Frame[]; trend?: boolean };
 type GridView = { view: "grid"; panels: MatrixPanel[]; field: string; answer: string;
   bits?: number; equation: string; note?: string };

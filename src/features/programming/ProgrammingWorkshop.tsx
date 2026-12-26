@@ -1,3 +1,4 @@
+import { milliseconds } from "../../../shared/practice/motionDuration";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { ActivityNext } from "../practice/ActivityFrame";
@@ -8,15 +9,16 @@ const directions = {
   fa: { title: "آزمایشگاه آرایه", steps: ["با راهنما", "مستقل"] },
 };
 
-export function ProgrammingWorkshop({ activities, language, title, motion = true }: {
-  activities: ReactNode[]; language: TeachingLanguage; title?: string; motion?: boolean;
+export function ProgrammingWorkshop({ activities, language, title, steps, lessonId, motion = true }: {
+  activities: ReactNode[]; language: TeachingLanguage; title?: string; steps?: string[]; lessonId?: string; motion?: boolean;
 }) {
   const uid = useId();
   const [active, setActive] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const panels = useRef<HTMLDivElement>(null);
   const change = useRef<{ height: number; direction: number }>(null);
-  const labels = directions[language];
+  const names = steps ?? directions[language].steps;
+  const heading = title ?? (steps ? (language === "fa" ? "تمرین‌های درس" : "Lesson activities") : directions[language].title);
 
   function choose(index: number) {
     if (index === active) return;
@@ -33,7 +35,7 @@ export function ProgrammingWorkshop({ activities, language, title, motion = true
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!start || !surface || !panel || !motion || reduced.matches) return;
     const style = getComputedStyle(surface);
-    const duration = Number.parseFloat(style.getPropertyValue("--disclosure-duration")) || 200;
+    const duration = milliseconds(style.getPropertyValue("--disclosure-duration"), 200);
     const options = { duration, easing: style.getPropertyValue("--ease-out").trim() || "ease-out" };
     const entry = panel.animate([
       { opacity: .48, transform: `translateX(${start.direction * 6}px)` },
@@ -71,23 +73,26 @@ export function ProgrammingWorkshop({ activities, language, title, motion = true
     return () => { entry.cancel(); finish(); reduced.removeEventListener("change", reduceMotion); };
   }, [active, motion]);
 
-  return <section className="programming-workshop" lang={language} dir={language === "fa" ? "rtl" : "ltr"} aria-label={title ?? labels.title}>
-    <div className="programming-tabs" data-motion={motion ? undefined : "off"} role="tablist" aria-label={title ?? labels.title}>
-      {labels.steps.map((name, index) => <button key={name} type="button" role="tab" id={uid + "-tab-" + index}
+  return <section className="programming-workshop" lang={language} dir={language === "fa" ? "rtl" : "ltr"} aria-label={heading}>
+    <div className="programming-tabs" data-motion={motion ? undefined : "off"} role="tablist" aria-label={heading}>
+      {names.map((name, index) => <button key={name} type="button" role="tab" id={uid + "-tab-" + index}
         ref={node => { tabs.current[index] = node; }}
+        data-practice-target={lessonId && lessonId + "-activity-" + index}
         aria-controls={uid + "-panel-" + index} aria-selected={index === active} tabIndex={index === active ? 0 : -1}
         onClick={() => choose(index)} onKeyDown={event => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
-          const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+          const forward = event.key === (language === "fa" ? "ArrowLeft" : "ArrowRight");
+          const next = event.key === "Home" ? 0 : event.key === "End" ? names.length - 1 :
+            (index + (forward ? 1 : -1) + names.length) % names.length;
           choose(next);
           tabs.current[next]?.focus();
         }}>{name}</button>)}
     </div>
     <div className="programming-panels" ref={panels}>
-      {labels.steps.map((name, index) => <div key={name} id={uid + "-panel-" + index} role="tabpanel"
+      {names.map((name, index) => <div key={name} id={uid + "-panel-" + index} role="tabpanel"
         aria-labelledby={uid + "-tab-" + index} hidden={index !== active}>
-        {index === active && <ActivityNext.Provider value={index === 0 ? () => { choose(1); tabs.current[1]?.focus(); } : undefined}>
+        {index === active && <ActivityNext.Provider value={index + 1 < names.length ? () => { choose(index + 1); tabs.current[index + 1]?.focus(); } : undefined}>
           {activities[index]}
         </ActivityNext.Provider>}
       </div>)}

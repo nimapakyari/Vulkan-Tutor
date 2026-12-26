@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebookKind,
@@ -6,7 +6,7 @@ import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebo
 import { SelectionBookmark } from "./SelectionBookmark";
 import { lessonPracticeParts, type LessonPracticePart } from "../../../shared/practice/slots";
 import { lessonLayout, lessonSections } from "../../../shared/practice/lessonSections";
-import { NarrationButton, NarrationLanguage, readNarration } from "./Narration";
+import { NarrationLanguage } from "./Narration";
 import { BidiText } from "./BidiText";
 import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 
@@ -45,17 +45,16 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, visualPractice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, programming, completion, heading }: {
+  onReview, practice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, completion, heading }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; heading?: ReactNode; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
-  visualPractice?: readonly boolean[]; openingPractice?: number; references?: readonly Reference[];
+  openingPractice?: number; references?: readonly Reference[];
   renderFocusedLayout?: (reading: ReactNode, exercises: ReactNode[]) => ReactNode;
   teachingLanguage?: "en" | "fa";
   studyLanguage?: string;
-  programming?: boolean;
   completion?: ReactNode;
 }) {
 
@@ -115,58 +114,20 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const anchors = sections.flatMap(({ layout }) => layout.flatMap((part) =>
     part.columns?.flat() ?? part.flow ?? [])).filter((part) => "practiceIndex" in part);
   const numberedSlots = new Set(anchors.map(({ practiceIndex }) => practiceIndex));
-  const practiceIndices = [...(practice?.keys() ?? [])];
-  const unnumberedSlots = practiceIndices.filter(index => !numberedSlots.has(index));
-  const anchoredOrder = anchors.flatMap(({ practiceIndex }) => practiceIndex === null ? unnumberedSlots : [practiceIndex]);
-  const practiceOrder = new Set([...anchoredOrder, ...practiceIndices]);
-  const primaryVisuals = new Set([...practiceOrder].filter(index => practice?.[index] && visualPractice?.[index]).slice(0, 2));
-  const primaryVisualOrder = [...primaryVisuals].join(",");
-  const isCode = (kind: string) => kind === "javascript" || kind === "python" || kind === "code";
-  const codeColumn = programming && primaryVisuals.size === 0 && sections.some(({ layout }) => layout.some(part =>
-    (part.columns?.flat() ?? part.flow ?? []).some(piece => "body" in piece &&
-      lessonTaskParts(piece.body).some(task => "kind" in task && isCode(task.kind)))));
-  const hasCompletion = Boolean(completion);
-  useLayoutEffect(() => {
-    const layout = article.current;
-    if (!layout || (!primaryVisualOrder && !codeColumn)) return;
-    const slots = [...layout.querySelectorAll<HTMLElement>("[data-primary-visual]")];
-    const tail = layout.querySelector<HTMLElement>("[data-lesson-completion]");
-    const stackVisuals = () => {
-      const gap = Number.parseFloat(getComputedStyle(layout).getPropertyValue("--lesson-visual-gap")) || 0;
-      const heights = slots.map(slot => slot.getBoundingClientRect().height);
-      const tailHeight = tail?.getBoundingClientRect().height ?? 0;
-      let offset = 0;
-      for (const [index, slot] of slots.entries()) {
-        if (index > 0) offset += gap;
-        slot.style.setProperty("--lesson-visual-offset", `${offset}px`);
-        offset += heights[index];
-      }
-      layout.style.setProperty("--lesson-visual-height", `${offset}px`);
-      if (tail) layout.style.setProperty("--lesson-tail-height", `${gap + tailHeight}px`);
-    };
-    stackVisuals();
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(stackVisuals);
-    });
-    slots.forEach(slot => observer.observe(slot));
-    if (tail) observer.observe(tail);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      layout.style.removeProperty("--lesson-visual-height");
-      layout.style.removeProperty("--lesson-tail-height");
-      slots.forEach(slot => slot.style.removeProperty("--lesson-visual-offset"));
-    };
-  }, [body, lessonId, primaryVisualOrder, codeColumn, hasCompletion]);
+  // Keep the same mounted tasks on both sides of the responsive breakpoint.
+  const hasPracticeTask = !focusedIntro && lessonTaskParts(reading).some(part => "kind" in part && part.kind !== "read");
+  const activities: ReactNode[] = [];
+  const checks: ReactNode[] = [];
   const jumpSections = (practice?.length ?? 0) >= 8 ? sections.filter(({ title }) => title) : [];
   const shown = new Set<number>();
   const renderPractice = (requested: number | null, remaining = false, compact = false) => practice?.flatMap((activity, index) => {
     if (!activity || shown.has(index) || (requested === null ? (!remaining && numberedSlots.has(index)) : requested !== index)) return [];
     shown.add(index);
-    return [<div key={index} className="lesson-inline-slot" data-compact={compact || undefined}
-      data-primary-visual={primaryVisuals.has(index) || undefined}>{activity}</div>];
+    const slot = <div key={`activity-${index}`} className="lesson-inline-slot" data-compact={compact || undefined}
+      data-primary-visual={!compact || undefined}>{activity}</div>;
+    if (compact || focusedIntro) return [slot];
+    activities.push(slot);
+    return [];
   }) ?? [];
 
   const seenPrompts = new Map<string, number>();
@@ -176,7 +137,6 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     return item.success && item.data.image ? [item.data] : [];
   })[0];
   let photoShown = false;
-  let codePlaced = false;
   function renderFlow(parts: LessonPracticePart[], scope: string, blockId: string) {
     const items: ReactNode[] = [];
     for (let index = 0; index < parts.length; index++) {
@@ -215,12 +175,15 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
           const occurrence = seenPrompts.get(signature) ?? 0;
           seenPrompts.set(signature, occurrence + 1);
           const stable = signature + "/" + occurrence;
-          const panel = <LessonTaskPanel onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
+          const inlineReading = hasPracticeTask && piece.kind === "read" && !piece.starter;
+          const panel = <LessonTaskPanel compactReading={inlineReading} onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
             previousSlot={slot} task={piece} inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />;
-          if (codeColumn && !codePlaced && isCode(piece.kind)) {
-            codePlaced = true;
-            items.push(<div key={stable} className="lesson-inline-slot" data-primary-visual>{panel}</div>);
-          } else (focusedIntro ? supplemental : items).push(panel);
+          if (inlineReading) items.push(panel);
+          else if (focusedIntro) supplemental.push(panel);
+          else {
+            const target = piece.kind === "choice" || piece.kind === "solve" ? checks : activities;
+            target.push(<div key={stable} className="lesson-inline-slot" data-primary-visual>{panel}</div>);
+          }
         });
         continue;
       }
@@ -246,7 +209,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       <LessonTaskPanel onReview={onReview} lessonId={lessonId} slot={section.id + "/practice"} task={section.legacy}
         inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />
     </details>;
-    if (focusedIntro && legacy) supplemental.push(legacy);
+    if (legacy) (focusedIntro ? supplemental : activities).push(legacy);
     return <section key={section.id} id={lessonId + "-" + section.id} data-lesson-section={section.id} tabIndex={-1}>
       <LessonGlossary value={onEnglishSave ? { englishNotebook: true,
         save: (text, _category, kind, note) => onEnglishSave({ lessonId, text, kind, note, blockId: section.id }) } :
@@ -256,28 +219,47 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
         <div key={partIndex} className="lesson-columns">
           {part.columns.map((column, index) => <div className="lesson-column" key={index}>{renderFlow(column, section.id + "/" + partIndex + "/" + index, section.id)}</div>)}
         </div> : <Fragment key={partIndex}>{renderFlow(part.flow, section.id + "/" + partIndex, section.id)}</Fragment>)}
-      {!focusedIntro && legacy}
       </LessonGlossary>
       {!anchors.length && sectionIndex === 0 && renderPractice(null)}
     </section>;
   });
+  const remaining = renderPractice(null, true);
+  const split = !focusedIntro && activities.length + checks.length > 0;
+  const practiceStack = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const stack = practiceStack.current;
+    const pane = stack?.closest<HTMLElement>(".lesson-pane");
+    if (!split || !stack || !pane || !window.ResizeObserver) return;
+    // A tall practice area scrolls with the lesson until its last control is visible.
+    const observer = new ResizeObserver(() => {
+      stack.style.setProperty("--practice-clearance", (pane.clientHeight - stack.offsetHeight) + "px");
+    });
+    observer.observe(stack);
+    observer.observe(pane);
+    return () => {
+      observer.disconnect();
+      stack.style.removeProperty("--practice-clearance");
+    };
+  }, [split]);
   const articleNode = <article className="lesson-copy lesson-layout"
-    data-two-column={primaryVisuals.size > 0 || codeColumn || undefined} data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
-    {heading}
+    data-two-column={split || undefined} data-reading-only={(!split && !focusedIntro) || undefined}
+    data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
     <LessonTarget key={`target:${lessonId}`} target={target} />
-    <div className="lesson-narration-header"><NarrationButton label={teachingLanguage === "fa" ? "خواندن کل درس" : "Read entire lesson"}
-      content={() => {
-        const parts = readNarration(article.current);
-        return parts.length ? parts : [{ text: title, language: locale }];
-      }} /></div>
+    <div className="lesson-reading">
+    {heading}
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
       {jumpSections.map((section) => <a key={section.id} href={`#${lessonId}-${section.id}`} dir="auto">
         <BidiText text={section.title} />
       </a>)}
     </nav>}
     {content}
-    {renderPractice(null, true)}
-    {completion && <div data-lesson-completion>{completion}</div>}
+    {remaining}
+    </div>
+    {(split || completion) && <div ref={practiceStack} className="lesson-practice-stack">
+      {activities}
+      {checks}
+      {completion && <div data-lesson-completion>{completion}</div>}
+    </div>}
     {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave}
       onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
   </article>;

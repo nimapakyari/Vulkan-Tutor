@@ -31,7 +31,7 @@ export type SubjectModule = {
   version: SubjectModuleProfile["version"];
   interactionModule: InteractionModule;
   subject: CourseSubject;
-  defaultLength: { min: number; max: number };
+  defaultLength: { min: number; max: number } | null;
   lessonMinutes: number;
   resolve(request: string): SubjectModuleProfile | undefined;
 };
@@ -41,7 +41,7 @@ function latinDigits(value: string) {
     .replace(/٫/gu, ".");
 }
 
-const studyEnglish = /\b(?:english\b.{0,30}\b(?:language|grammar|courses?|classes|vocab(?:ulary)?|fluenc[ey]|speaking|pronunciation|learn|writing|reading|collocations?|tenses?|communication|for work|for interviews?)|(?:english|language) proficiency|(?:learn|learning|studying|study|improve|practice|practise|speak|speaking|write|writing|conversational|spoken|business|academic|general)\s+(?:my\s+|your\s+)?english|grammar|collocations?)\b|(?:زبان|یادگیری|گرامر|مکالم[هة]|مهارت|آموزش|واژگان|انگلیسی نوشتن|اسپیکینگ|ریدینگ|رایتینگ).{0,26}انگلیسی|انگلیسی.{0,16}(?:روزمره|عمومی|حرف بزن|برای|بلد|گرامر|یاد\s*بگیر|تمرین|مکالم[هة]|تقویت|صحبت|بنویس|نوشتن)/iu;
+const studyEnglish = /\b(?:english\b.{0,30}\b(?:language|grammar|courses?|classes|vocab(?:ulary)?|fluenc[ey]|speaking|pronunciation|learn|writing|reading|collocations?|tenses?|communication|for work|for (?:(?:technical|coding|programming|software engineering) )?interviews?)|(?:english|language) proficiency|(?:learn|learning|studying|study|improve|practice|practise|speak|speaking|write|writing|conversational|spoken|business|academic|general)\s+(?:my\s+|your\s+)?english|grammar|collocations?)\b|(?:زبان|یادگیری|گرامر|مکالم[هة]|مهارت|آموزش|واژگان|انگلیسی نوشتن|اسپیکینگ|ریدینگ|رایتینگ).{0,26}انگلیسی|انگلیسی.{0,16}(?:روزمره|عمومی|حرف بزن|برای|بلد|گرامر|یاد\s*بگیر|تمرین|مکالم[هة]|تقویت|صحبت|بنویس|نوشتن)/iu;
 const ielts = /\bielts\b|آیلتس|ایلتس/iu;
 const generalEnglish = /\bgeneral english\b|(?:english|انگلیسی)\s*(?:روزمره|عمومی)|زبان عمومی|(?:mainly|primarily)\s+(?:for\s+)?(?:work|everyday)/iu;
 const examTransfer = /\b(?:also|secondary|useful)\b.{0,30}\bielts\b|(?:آیلتس|ایلتس)\s+هم\s+(?:به\s+درد|کاربرد)|(?:به\s+درد|مفید).{0,14}(?:آیلتس|ایلتس)\s+هم/iu;
@@ -105,7 +105,7 @@ export const subjectModules = [
   { id: "english", version: 1, interactionModule: "language", subject: "language", resolve: englishRequest,
     defaultLength: { min: 15, max: 30 }, lessonMinutes: 5 },
   { id: "programming", version: 1, interactionModule: "computing", subject: "computing", resolve: programmingRequest,
-    defaultLength: { min: 12, max: 32 }, lessonMinutes: 6 },
+    defaultLength: null, lessonMinutes: 5 },
 ] as const satisfies readonly SubjectModule[];
 
 export const subjectDefinition = (id?: string) => subjectModules.find(module => module.id === id);

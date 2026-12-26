@@ -1,7 +1,7 @@
 import { readBody, sendJson } from "../../http/transport.mjs";
 import { hasLocalVoice } from "../../voice.mjs";
 import { sceneBookmarks } from "../practice/sceneBookmarks.mjs";
-import { compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe, tracksEnglishProgress } from "../practice/recipe.mjs";
+import { labLayoutMarker, compileSceneRecipe, figurePanelAttribute, hasFigurePanel, isVisualRecipe, tracksEnglishProgress } from "../practice/recipe.mjs";
 import { englishProgressAttribute } from "../../../shared/subjectModules/english/study.ts";
 import { supportsCompactScene } from "../../../shared/practice/composedProjection.mjs";
 import { activityDesign } from "../../../shared/practice/activityDesign.ts";
@@ -22,7 +22,7 @@ function publicView(view) {
       ? { ...stored, recipe: { ...stored.recipe, visual: true } } : stored;
     const source = recipes?.[index] ?? (index === 0 ? recipe : undefined);
     if (!source || activity.recipe?.kind !== source.kind) return activity;
-    if (!activity.html.includes(activityDesignMarker) ||
+    if (!activity.html.includes(activityDesignMarker) || !activity.html.includes(labLayoutMarker(source.kind)) ||
         (focused && tracksEnglishProgress(source.kind) && !activity.html.includes(englishProgressAttribute)) ||
         (source.kind === "canvas" && !activity.html.includes(canvasLayoutMarker)) ||
         (source.kind === "compose" && !activity.html.includes('data-compose-layout="in-context"')) ||

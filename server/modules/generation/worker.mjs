@@ -1,7 +1,7 @@
 import { outlineSchema } from "../../../shared/contracts/course.ts";
 import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
 import { courseLength, courseLengthIssue } from "../../../shared/course/length.ts";
-import { numberedSceneAnchors, singleSceneAnchor } from "../../../shared/practice/slots.ts";
+import { lessonPracticeParts, numberedSceneAnchors, singleSceneAnchor } from "../../../shared/practice/slots.ts";
 import { lessonTaskParts, runnableLessonLanguage } from "../../../shared/practice/lessonTasks.ts";
 import { hasAuthoredScene } from "../../../shared/practice/plannedScene.mjs";
 import { randomUUID } from "node:crypto";
@@ -15,8 +15,10 @@ import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
   buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
   readChapterRefinement, readCourseOutline, readCourseLessonBlocks,
+  caseInstructions,
 } from "./prompts.mjs";
 
+import { explanationOnly } from "./learningPath.mjs";
 import { alignPractice } from "./practiceAlignment.mjs";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
 import { sceneEngineEnabled } from "../practice/scene/rollout.mjs";
@@ -26,16 +28,31 @@ const lease = 24_000;
 const storageRetryDelay = 8_000;
 const storageFull = error => error?.code === "ENOSPC" ||
   (error?.code === "ERR_SQLITE_ERROR" && (error.errcode & 255) === 13);
-const validBlock = (planned, block) => block && !planned.deferred && (!planned.learning?.runnableExercise ||
+// Mixed batches sometimes leak an adjacent task into a worked example. Keep
+// Markdown and ordinary code fences. A task with no explanation needs a retry.
+function workedExample(body) {
+  return lessonPracticeParts(body).flatMap(part => "body" in part ? lessonTaskParts(part.body) : [])
+    .flatMap(part => "body" in part ? [part.body] : []).join("\n\n").trim();
+}
+const validBlock = (planned, block) => block && !planned.deferred &&
+  (!explanationOnly(planned) || Boolean(workedExample(block.body))) && (!planned.learning?.runnableExercise ||
   lessonTaskParts(block.body).some(piece => "kind" in piece && runnableLessonLanguage(piece) === planned.learning.runnableExercise &&
     piece.starter && piece.cases?.length));
 
 function authoredLesson(job, planned, block, id) {
   const { body, scenes } = block;
   const recipe = block.recipe ?? (scenes?.size === 1 ? scenes.get(1) : undefined);
-  const exhibit = !hasAuthoredScene(planned.scenePlan) && sceneEngineEnabled() && job.provider !== "demo" &&
-    interactionModuleEnabled("computing") && algorithmExhibitFor({ ...planned, body });
-  const plan = exhibit ? {
+  const requested = planned.scenePlan;
+  // A generic run instruction can describe the native editor itself. Preserve explicitly planned companion scenes.
+  const editorOnly = Boolean(planned.learning?.runnableExercise && (!requested ||
+    (requested.form === "run" && !requested.kind && !requested.kinds?.length &&
+      (requested.count ?? 1) === 1 && !hasAuthoredScene(requested) && !requested.recipe)));
+  const quiet = explanationOnly(planned);
+  // An inferred example must not replace a chosen widget or add a second task.
+  const exhibit = !quiet && !editorOnly && !recipe && !hasAuthoredScene(requested) && sceneEngineEnabled() &&
+    job.provider !== "demo" && interactionModuleEnabled("computing") && !lessonTaskParts(body).some(part => "kind" in part) &&
+    algorithmExhibitFor({ ...planned, body });
+  const plan = quiet || editorOnly ? undefined : exhibit ? {
     scene: exhibit.intent, form: exhibit.intent.experience === "demonstrate" ? "inspect" : "adjust",
     action: exhibit.spec.title, observation: exhibit.spec.description.slice(0, 190),
   } : planned.scenePlan ?? (recipe ? {
@@ -73,7 +90,8 @@ function authoredLesson(job, planned, block, id) {
     ...(!hasScene && !compatible && sceneDraft && { priorDraft: sceneDraft }) });
   return {
     ...planned, id, courseId: job.courseId, question: job.question, scenePlan,
-    body: count > 1 ? numberedSceneAnchors(body, count) : scenePlan ? singleSceneAnchor(body) : body,
+    practiceBrief: editorOnly ? "" : planned.practiceBrief,
+    body: quiet ? workedExample(body) : count > 1 ? numberedSceneAnchors(body, count) : scenePlan ? singleSceneAnchor(body) : body,
     courseTitle: job.outline.title, courseGoal: job.outline.goal, teachingLanguage: language, activities: [],
   };
 }
@@ -99,7 +117,7 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
   }
 
   function reviewLesson(lesson, planned, selection, signal) {
-    if (selection.provider === "demo" || hasAuthoredScene(lesson.scenePlan)) return lesson;
+    if (selection.provider === "demo" || explanationOnly(planned) || hasAuthoredScene(lesson.scenePlan)) return lesson;
     return alignPractice(lesson, planned, prompt => registry.generate(selection, "review", prompt, () => {},
       { signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), maxOutputTokens: 480 }), signal);
   }
@@ -109,7 +127,7 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
     for (let index = chapter.start; index < chapter.end; index++) {
       if (outline.lessons[index].deferred) indices.push(index);
     }
-    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages);
+    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = attempt ? prompt + "\nThe previous plan was incomplete. Keep the listed titles and return a full lesson object for each one." : prompt;
@@ -285,8 +303,10 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const openingReferences = mergeSubjectReferences(profile, researched, [], openingRequest);
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;
+        const opening = store.read(job.id);
+        if (!opening?.scenePlan && !opening?.practiceBrief) return;
         // Handle failure immediately, even while the text writer is still streaming.
-        firstPractice = preparePractice(store.read(job.id), { selection, signal: abort.signal, requireVerified: true })
+        firstPractice = preparePractice(opening, { selection, signal: abort.signal, requireVerified: true })
           .then((activities) => activities.some((activity) => activity.validation?.state === "verified")
             ? null : new Error("The first practice has not passed verification."), (error) => error);
       }
@@ -379,8 +399,14 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         context.compilerLanguages = compilerLanguages;
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);
         if (!previousId) context.course = null;
+        // Keep editor contracts and local commands visible across generation batches.
+        const previousText = previous && (programmingChapterWriting
+          ? previous.body.replace(/<!-- any:tts[\s\S]*?-->/g, "").trim()
+          : previous.body);
+        const excerptSize = programmingChapterWriting ? 2400 : 900;
         const buildSection = (from, end) => buildCourseSectionPrompt(job, outline, from, end, previous && {
-          title: previous.title, excerpt: previous.body.slice(0, 900), conclusion: previous.body.slice(-450), nextStep: previous.nextStep,
+          title: previous.title, excerpt: previousText.slice(0, excerptSize),
+          conclusion: previousText.slice(excerptSize).slice(-450), nextStep: previous.nextStep,
         }, context.sourcePassages, context, predecessor);
         if (focusedEnglish && chapter) {
           const draft = await authorEnglishChapter({ job, owner, outline, chapter, ready, directions: chapterDirections(job, chapter),
@@ -402,8 +428,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           const drafted = new Map();
           for (let attempt = 0; attempt < 2 && numbers.some(number => !drafted.has(number)); attempt++) {
             const missing = numbers.filter(number => !drafted.has(number));
-            const scope = attempt ? "\nKeep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." :
-              "\nWrite these lessons as a coherent programming chapter. Keep guided and transfer inputs distinct and preserve the course objectives.";
+            const scope = attempt ? "\nPrevious blocks were missing or failed validation. For tested code, verify the starter, case limits and JSON syntax. Keep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." :
+              "\nWrite these lessons as a coherent programming chapter. Build on the last result. Demonstrate the decision in explain lessons and let the learner make it in practice lessons.";
             store.builds.progress(job, owner, `Writing ${chapter.title}`);
             const deadline = AbortSignal.timeout(180_000);
             const signal = AbortSignal.any([abort.signal, deadline]);
@@ -430,8 +456,37 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
               }
             }
           }
-          if (numbers.some(number => !drafted.has(number))) throw new Error("The programming chapter is missing complete lessons.");
-          for (const number of numbers) await publishLesson(drafted.get(number), true);
+          for (const number of numbers) {
+            const planned = outline.lessons[number - 1];
+            let block = drafted.get(number);
+            if (!block) {
+              const runtime = planned.learning?.runnableExercise;
+              const format = runtime ? [
+                caseInstructions,
+                "Use this exact structure. Replace the sample exercise with the actual objective.",
+                "~~~task-" + runtime,
+                "Implement the requested function.",
+                "--- starter ---",
+                runtime === "python" ? "def solve(value):\n    return None" : runtime === "javascript" ?
+                  "function solve(value) { return undefined; }" : "// Editable starter source",
+                "--- cases ---",
+                'Return one raw JSON array with 2–4 objects. Each has string fields "name", "check", and "expected". Do not use a nested code fence.',
+                "~~~",
+              ].join("\n") : explanationOnly(planned)
+                ? "Show one complete worked example with its result. No response, task or scene."
+                : "Include the planned learner action and its response format.";
+              store.builds.progress(job, owner, "Rebuilding lesson " + number);
+              const recovery = `Write exactly one complete lesson. Start with :::lesson ${number} on its own line and close with :::end on its own line. Start with a short explanation in plain language. Write in ${outline.language === "fa" ? "Persian" : "English"}. Do not wrap the whole lesson in a fence.
+Course goal: ${JSON.stringify(outline.goal)}
+${format}
+Lesson: ${JSON.stringify(planned)}`;
+              const raw = await registry.generate(selection, "course", recovery, () => {},
+                { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(130_000)]), maxOutputTokens: 3500 });
+              block = readCourseLessonBlocks(raw).get(number);
+              if (!validBlock(planned, block)) throw new Error("Missing required lesson content or runnable test cases.");
+            }
+            await publishLesson(block, true);
+          }
           continue;
         }
         const prompt = outline ? buildSection(ready + 1, through) :
@@ -499,7 +554,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         if (ready === outline.lessons.length) store.builds.finish(job.id, owner);
         else store.builds.wait(job.id, owner);
       } else if (legacyFirstPractice && !abort.signal.aborted) {
-        store.builds.progress(job, owner, "Preparing the first practice");
+        if (firstPractice) store.builds.progress(job, owner, "Preparing the first practice");
         const error = await firstPractice;
         if (error) throw error;
         if (!abort.signal.aborted) store.builds.finish(job.id, owner);

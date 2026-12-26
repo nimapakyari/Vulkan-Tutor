@@ -1,3 +1,4 @@
+import { UpdateCheck, wasSolved } from "../study/LessonChecks";
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { InteractionActionIcon, InteractionActions } from "./InteractionCard";
 import { workspaceStorage } from "../../app/workspaceStorage";
@@ -35,8 +36,9 @@ export function ActivityFrame({ lesson, index, onAttempt, onSpeak, onRepair, onC
   const sequenceNext = useContext(ActivityNext);
   const advance = onAdvance ?? sequenceNext;
   const activityId = lesson.id + "/" + (activity?.id ?? index);
+  const update = useContext(UpdateCheck);
   const solvedKey = "activity-solved/" + activityId;
-  const [solved, setSolved] = useState(() => completedCorrectly ?? Boolean(advance && workspaceStorage.getItem(solvedKey)));
+  const [solved, setSolved] = useState(() => completedCorrectly ?? wasSolved(activityId));
   const [replays, setReplays] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -47,16 +49,23 @@ export function ActivityFrame({ lesson, index, onAttempt, onSpeak, onRepair, onC
   }, [hasNext]);
   const persian = teachingLanguage === "fa";
   function markSolved() {
-    if (!advance) return;
+    update?.(activityId, true);
     focusNext.current = true;
     setSolved(true);
-    if (!inlineReview) workspaceStorage.setItem(solvedKey, "true");
+    if (!inlineReview) { try { workspaceStorage.setItem(solvedKey, "true"); } catch { /* Session only. */ } }
+  }
+  function clearSolved() {
+    update?.(activityId, false);
+    focusNext.current = false;
+    setSolved(false);
+    try { workspaceStorage.removeItem(solvedKey); } catch { /* Session only. */ }
   }
   function restart() {
-    workspaceStorage.removeItem(solvedKey);
-    workspaceStorage.removeItem("any-activity/" + activityId);
-    workspaceStorage.removeItem("any-activity/" + activityId + "/updated");
-    setSolved(false);
+    clearSolved();
+    try {
+      workspaceStorage.removeItem("any-activity/" + activityId);
+      workspaceStorage.removeItem("any-activity/" + activityId + "/updated");
+    } catch { /* Remount with in-memory state when storage is disabled. */ }
     setReplays(count => count + 1);
     onRestart?.();
     requestAnimationFrame(() => stage.current?.focus({ preventScroll: true }));
@@ -70,6 +79,7 @@ export function ActivityFrame({ lesson, index, onAttempt, onSpeak, onRepair, onC
         if (!supportsEnglishActivityCompletion(activity) && attempt.correct === true) markSolved();
       }}
       onSpeak={onSpeak} onCoach={(request, signal) => onCoach(request, index, signal)}
+      onLocalReset={update && !inlineReview ? clearSolved : undefined}
       onLocalVerdict={correct => { if (correct) markSolved(); }}
       onRepair={onRepair} onState={onState} onStateChange={onStateChange} onComplete={outcome => {
         onComplete?.(outcome);

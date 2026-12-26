@@ -145,7 +145,7 @@ export function offlineCourses() {
       id: "demo-programming", title: "Practical Programming", subject: "computing", updated: 2, parentCourseId: "demo-english",
       subjectModule: { id: "programming", version: 1, track: "general" },
       goal: "Build a system diagram, run JavaScript, and work through data structures and models.",
-      chapters: demoProgrammingChapters({ ...readValue, body: readValue.body + "\n\n## Try it in JavaScript\n\n" + javascriptPractice }),
+      chapters: demoProgrammingChapters({ ...readValue, body: readValue.body + "\n\n" + javascriptPractice }),
     }),
     sampleCourse({
       id: "demo-general", title: "How We Observe the Sky", subject: "astronomy", updated: 1, parentCourseId: "demo-programming",

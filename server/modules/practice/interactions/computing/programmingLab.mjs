@@ -51,7 +51,7 @@ function fitFigure(state, states, copy, observedOnly = false) {
     `<line class="programming-lab-residual" x1="${xPosition(x)}" x2="${xPosition(x)}" y1="${yPosition(actual)}" y2="${yPosition(predicted)}"/>`).join("");
   const points = rows.map(({ x, actual }) =>
     `<circle class="programming-lab-observation" cx="${xPosition(x)}" cy="${yPosition(actual)}" r="5"/>`).join("");
-  const trend = observedOnly ? "" : `<path class="programming-lab-fit" d="M52 ${yPosition(rows[0].predicted)} L432 ${yPosition(rows.at(-1).predicted)}"/>`;
+  const trend = observedOnly ? "" : `<path class="programming-lab-fit" pathLength="1" d="M52 ${yPosition(rows[0].predicted)} L432 ${yPosition(rows.at(-1).predicted)}"/>`;
   const plot = svg(observedOnly ? copy.actual : copy.fit, `
     <path d="M52 25V186H445" class="programming-lab-axis"/>
     <text class="programming-lab-scale" x="41" y="46" text-anchor="end">${yMax}</text>
@@ -224,8 +224,21 @@ const style = `
     border-radius:var(--interaction-radius);font-size:var(--interaction-label-size);background:var(--interaction-surface)}
   .programming-lab-verdict[data-verdict=correct]{background:var(--success-fill);color:var(--success-ink)}
   .programming-lab-verdict[data-verdict=incorrect]{background:var(--notice-fill);color:var(--notice-ink)}
-  .programming-lab-preview,.programming-lab-fit{animation:programming-lab-show var(--disclosure-duration) var(--ease-out)}
-  @keyframes programming-lab-show{from{opacity:.52}to{opacity:1}}
+  #programming-lab-stage{display:grid;gap:var(--space-2);min-inline-size:0}
+  .programming-lab-choice-group {margin-block:var(--space-2);gap:var(--space-2)}
+  .programming-lab-choice-group button {flex:1 0 auto;font-variant-numeric:tabular-nums}
+  @media(prefers-reduced-motion:no-preference){
+    html:not([data-practice-motion=reduced]) .programming-lab-fit{animation:programming-line-in .36s var(--ease-out)}
+    html:not([data-practice-motion=reduced]) .programming-lab-grid li{animation:programming-lab-show .22s var(--ease-out) backwards}
+    html:not([data-practice-motion=reduced]) .programming-lab-grid li:nth-child(2){animation-delay:45ms}
+    html:not([data-practice-motion=reduced]) .programming-lab-grid li:nth-child(n+3){animation-delay:90ms}
+    html:not([data-practice-motion=reduced]) .programming-lab-track span{transition-duration:.36s,.16s}
+    .programming-lab-ticks>div:nth-child(2) span{transition-delay:28ms}
+    .programming-lab-ticks>div:nth-child(3) span{transition-delay:56ms}
+    .programming-lab-ticks>div:nth-child(n+4) span{transition-delay:84ms}
+  }
+  @keyframes programming-line-in{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+  @keyframes programming-lab-show{from{opacity:.52;translate:0 5px}to{opacity:1;translate:0}}
   @media(prefers-reduced-motion:reduce){.programming-lab-preview,.programming-lab-fit{animation:none}}
   html[data-practice-motion=reduced] :is(.programming-lab-preview,.programming-lab-fit){animation:none}
 `;

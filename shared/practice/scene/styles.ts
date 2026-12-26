@@ -127,6 +127,11 @@ export const sceneStyles = `
 .vk-scene .vk-scene-stage:is([data-camera],[data-view3d][data-draggable]) { touch-action: none; }
 .vk-scene .vk-scene-stage[data-dragging] { cursor: grabbing; }
 .vk-scene .vk-scene-stage > :is(canvas,svg) { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.vk-scene .vk-wire-preview { pointer-events:none; z-index:2; color:var(--scene-action); }
+.vk-wire-preview path { fill:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:round; stroke-dasharray:6 5; }
+.vk-wire-preview circle { r:4px; fill:currentColor; stroke:var(--scene-paper); stroke-width:2; }
+.vk-wire-preview[data-target] path { stroke-dasharray:none; }
+.vk-wire-preview[data-target] circle { r:7px; }
 .vk-scene .vk-scene-stage svg text { pointer-events: none; }
 .vk-scene .vk-scene-stage [data-node] { cursor: pointer; }
 .vk-scene .vk-scene-stage [data-drag] { cursor: grab; touch-action: none; }

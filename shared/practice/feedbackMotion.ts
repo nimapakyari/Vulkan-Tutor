@@ -1,5 +1,5 @@
 // Serialized into the practice frame with its other offline helpers.
-export function installFeedbackMotion() {
+export function installFeedbackMotion(ms: typeof import("./motionDuration.ts").milliseconds) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const regions = [
     "[data-any-result]", "[data-any-feedback]", "output[aria-live]", "[role=status]:not(.screen-reader-only)",
@@ -30,7 +30,7 @@ export function installFeedbackMotion() {
   document.addEventListener("DOMContentLoaded", () => {
     const rootStyle = getComputedStyle(document.documentElement);
     const easing = rootStyle.getPropertyValue("--ease-out").trim() || "cubic-bezier(.23, 1, .32, 1)";
-    const duration = Number.parseFloat(rootStyle.getPropertyValue("--press-duration")) || 140;
+    const duration = ms(rootStyle.getPropertyValue("--press-duration"), 140);
     const scene = document.querySelector("[data-vulkan-scene]");
     const captions = () => Array.from(scene?.querySelectorAll<HTMLElement>(".vk-scene-step,.vk-scene-progress-current") ?? []);
     const captionText = (element: HTMLElement) => element.textContent?.trim().replace(/\s+/gu, " ");

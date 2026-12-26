@@ -1,4 +1,6 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useMemo, type ReactNode } from "react";
+
+import { useDarkMode } from "./WorkspaceTheme";
 
 const GemSmoke = lazy(() => import("@paper-design/shaders-react").then(({ GemSmoke }) => ({ default: GemSmoke })));
 
@@ -9,13 +11,14 @@ class ShaderBoundary extends Component<{ children: ReactNode }, { failed: boolea
 }
 
 export function BrandGlass({ phase }: { phase: "still" | "idle" | "engaged" | "working" }) {
-  const [themeValues] = useState(() => {
+  const dark = useDarkMode();
+  const themeValues = useMemo(() => {
     const theme = getComputedStyle(document.documentElement);
     const color = (name: string) => theme.getPropertyValue("--" + name).trim();
     return { colors: ["brand-glass-slate", "brand-glass-pearl", "brand-glass-sand", "brand-glass-ivory", "lesson-surface"].map(color),
       inner: color("brand-inner-glow"), back: color("brand-transparent"),
       speeds: { still: 0, idle: Number(color("brand-speed-idle")), engaged: Number(color("brand-speed-engaged")), working: Number(color("brand-speed-working")) } };
-  });
+  }, [dark]);
   return <ShaderBoundary><Suspense fallback={null}>
     <GemSmoke className="brand-glass-canvas" width="100%" height="100%" shape="metaballs" colors={themeValues.colors}
       colorBack={themeValues.back} colorInner={themeValues.inner} speed={themeValues.speeds[phase]} frame={64} size={.82} scale={.98}

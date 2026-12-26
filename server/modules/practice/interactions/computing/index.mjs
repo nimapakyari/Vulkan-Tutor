@@ -5,3 +5,4 @@ export { codeTrace } from "./codeTrace.mjs";
 export { arrayLab } from "./arrayLab.mjs";
 export { programmingLab } from "./programmingLab.mjs";
 export { computingWorkbench } from "./workbench.mjs";
+export { cohortLab, pipelineLab, stackLab, scheduleLab, compareLab, coverageLab, windowLab, gridLab } from "./problemLabs.mjs";

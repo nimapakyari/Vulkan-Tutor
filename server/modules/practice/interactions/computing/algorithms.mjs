@@ -28,15 +28,23 @@ function mountBinary({ targets, traces, labels }) {
     const focused = document.activeElement;
     const current = traces[selected][position - 1];
     const target = targets[selected];
+    const upcoming = traces[selected][position];
     choices.forEach((button, index) => button.setAttribute("aria-pressed", String(index === selected)));
     elements.forEach((cell, index) => {
-      if (!current) cell.dataset.state = "candidate";
-      else cell.dataset.state = index === current.middle ? (current.test === "match" ? "match" : "middle") :
-        index < current.low || index > current.high ? "discarded" : "candidate";
+      const available = upcoming?.middle !== undefined && index >= upcoming.low && index <= upcoming.high;
+      cell.dataset.state = index === current?.middle ? (current.test === "match" ? "match" : "middle") :
+        available ? "candidate" : "discarded";
+      cell.querySelector("button").disabled = !available;
     });
+    if (current?.middle !== undefined) {
+      const row = get("search-array");
+      const cell = elements[current.middle];
+      if (cell.offsetLeft < row.scrollLeft || cell.offsetLeft + cell.offsetWidth > row.scrollLeft + row.clientWidth) {
+        row.scrollLeft = cell.offsetLeft - (row.clientWidth - cell.offsetWidth) / 2;
+      }
+    } else if (!current) get("search-array").scrollLeft = 0;
     back.disabled = position === 0;
     next.disabled = position >= traces[selected].length;
-    get("search-target-current").textContent = target;
     status.dataset.stage = current?.test ?? "ready";
     const order = current?.test === "right" ? "<" : current?.test === "left" ? ">" : "=";
     if (!current || current.test === "missing") status.textContent = current ? labels.missing : labels.ready;
@@ -53,9 +61,18 @@ function mountBinary({ targets, traces, labels }) {
       }
     }
     get("search-count").textContent = Math.min(position, traces[selected].filter(({ middle }) => middle !== undefined).length);
+    if (get("search-array").contains(focused) && focused.disabled) {
+      const destination = upcoming?.middle !== undefined ? elements[upcoming.low].querySelector("button") : next.disabled ? back : next;
+      destination.focus({ preventScroll: true });
+    }
     if (focused === next && next.disabled) back.focus({ preventScroll: true });
     else if (focused === back && back.disabled) next.focus({ preventScroll: true });
   }
+  elements.forEach((cell, index) => cell.querySelector("button").addEventListener("click", () => {
+    const upcoming = traces[selected][position];
+    if (index === upcoming.middle) { position++; show(); return; }
+    status.textContent = index < upcoming.middle ? labels.higher : labels.lower;
+  }));
   choices.forEach((button, index) => button.addEventListener("click", () => { selected = index; position = 0; show(); }));
   back.addEventListener("click", () => { position--; show(); });
   next.addEventListener("click", () => { position++; show(); });
@@ -66,29 +83,26 @@ export function binarySearch({ lang, prompt, values, targets }) {
   const persian = lang === "fa";
   const labels = persian
     ? { target: "هدف", count: "مقایسه‌ها", back: "گام قبل", next: "مقایسهٔ بعد", array: "آرایهٔ مرتب‌شده",
-      ready: "پیش‌بینی کن اول کدام اندیس بررسی می‌شود.", left: "نیمهٔ چپ را نگه دار", right: "نیمهٔ راست را نگه دار",
+      higher: "کمی به راست برو.", lower: "کمی به چپ برو.", ready: "خانهٔ وسط را انتخاب کن. اگر دو تا بود، سمت چپ را بزن.", left: "نیمهٔ چپ را نگه دار", right: "نیمهٔ راست را نگه دار",
       match: "تطابق در اندیس", missing: "بازهٔ جست‌وجو خالی است. مقدار هدف پیدا نشد." }
     : { target: "Target", count: "Comparisons", back: "Previous step", next: "Next comparison", array: "Sorted array",
-      ready: "Predict which index is checked first.", left: "Keep the left half", right: "Keep the right half",
+      higher: "Try closer to the right.", lower: "Try closer to the left.", ready: "Pick the middle cell. For an even count, take the left middle.", left: "Keep the left half", right: "Keep the right half",
       match: "Found at index", missing: "The search window is empty. The target is absent." };
-  const navigation = persian
-    ? actionButton("search-back", labels.back, "previous", { iconOnly: true }) +
-      actionButton("search-forward", labels.next, "next", { primary: true })
-    : `<button type="button" id="search-back">${labels.back}</button>
-      <button type="button" id="search-forward" data-any-primary>${labels.next}</button>`;
+  const navigation = actionButton("search-back", labels.back, "previous", { iconOnly: true }) +
+    actionButton("search-forward", labels.next, "next", { primary: true });
   const traces = targets.map((target) => traceBinarySearch(values, target));
   return {
-    figure: `<p class="computing-prompt">${html(prompt)}</p><ol id="search-array" class="search-array" data-any-object dir="ltr"
-      aria-label="${labels.array}">${values.map((value, index) =>
-      `<li><small>${index}</small><b>${value}</b></li>`).join("")}</ol>`,
-    controls: `<div class="computing-group" role="group" aria-label="${labels.target}">${targets.map((target, index) =>
-      `<button type="button" id="search-target-${index}" aria-pressed="false" dir="ltr">${target}</button>`).join("")}</div>
-      <div class="computing-group">${navigation}</div>`,
-    result: `<span class="computing-status"><span>${labels.target} <bdi id="search-target-current" dir="ltr"></bdi> ·
-      ${labels.count} <bdi id="search-count" dir="ltr"></bdi></span><span id="search-decision"></span></span>`,
+    figure: `<p class="computing-prompt">${html(prompt)}</p>
+      <div class="computing-group" role="group" aria-label="${labels.target}">${labels.target} ${targets.map((target, index) =>
+        `<button type="button" id="search-target-${index}" aria-pressed="false" dir="ltr">${target}</button>`).join("")}</div>
+      <ol id="search-array" class="search-array" data-any-object dir="ltr" aria-label="${labels.array}">${values.map((value, index) =>
+        `<li><small>${index}</small><button type="button" aria-label="${persian ? "اندیس" : "Index"} ${index} · ${value}">${value}</button></li>`).join("")}</ol>`,
+    controls: `<div class="computing-group">${navigation}</div>
+      <small>${labels.count} <bdi id="search-count" dir="ltr"></bdi></small>`,
+    result: `<span id="search-decision"></span>`,
     mount: mountBinary, data: { targets, traces, labels }, style: computingStyle,
     steps: [click("search-forward", "search-decision", traces[0][0].test, "data-stage"),
-      click("search-target-1", "search-target-current", String(targets[1])),
+      click("search-target-1", "search-target-1", "true", "aria-pressed"),
       click("search-forward", "search-decision", traces[1][0].test, "data-stage")],
   };
 }
@@ -152,15 +166,18 @@ export function classifier({ lang, prompt, positiveLabel, samples }) {
 
 const computingStyle = `
   .recipe .computing-prompt { margin:0 0 .45rem; font-weight:740 }
-  .recipe .search-array { display:flex; flex-wrap:wrap; justify-content:center; gap:.36rem; list-style:none; padding:0; margin:.6rem 0; }
-  .recipe .search-array li { display:grid; gap:.15rem; min-inline-size:2.2rem; text-align:center; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .recipe .search-array small { font-size:.73rem; min-block-size:1.1rem; }
-  .recipe .search-array b { border:1px solid #bac8db; border-radius:8px; color:var(--ink); background:#f9fafc; padding:.34rem .28rem; transition:background 160ms,color 160ms; }
-  .recipe .search-array [data-state=middle] b { background:#e0eafd; border-color:#8faadb; color:#213e73; }
-  .recipe .search-array [data-state=match] b { background:#d9f0e4; border-color:#81aaa0; color:#185a52; }
-  .recipe .search-array [data-state=discarded] b { background:#eaeaf0; border-color:#e0e1e6; color:#617089; }
-  .recipe .computing-group,.recipe .computing-status { display:flex; flex-wrap:wrap; align-items:center; gap:.36rem; }
-  .recipe .computing-status { justify-content:space-between; }
+  .recipe #search-array { position:relative; display:flex; gap:.22rem; list-style:none; padding:.25rem; margin:.6rem 0; overflow-x:auto; scrollbar-width:thin; }
+  .recipe #search-array li { display:grid; flex:1 0 2.15rem; gap:.15rem; text-align:center; font-variant-numeric:tabular-nums; }
+  .recipe #search-array small { font-size:.78rem; color:var(--interaction-muted); }
+  .recipe #search-array button { border:1px solid var(--interaction-outline); padding:.25rem .15rem; color:var(--ink);
+    min-inline-size:0; background:var(--interaction-field); opacity:1; }
+  .recipe #search-array [data-state=middle] button { background:var(--interaction-selection); color:var(--interaction-accent); box-shadow:inset 0 -3px currentColor; }
+  .recipe #search-array [data-state=match] button { background:var(--success-fill); color:var(--success-ink); box-shadow:inset 0 -3px currentColor; }
+  .recipe #search-array [data-state=discarded] button { color:var(--interaction-muted); background:transparent; border-color:transparent; text-decoration:line-through; }
+  .recipe .computing-group { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
+  @media(prefers-reduced-motion:no-preference) {
+    html:not([data-practice-motion=reduced]) .recipe #search-array button {transition:background-color .18s ease,color .18s ease,box-shadow .18s ease}
+  }
   .recipe[dir=rtl] :is(#search-back,#search-forward) .scene-action-icon { transform:scaleX(-1); }
   .recipe .classifier-key { margin:0 0 .38rem; color:var(--muted); font-size:.83rem; }
   .recipe .classifier-table { width:100%; border-collapse:separate; border-spacing:0; font-size:clamp(.72rem, 3vw, .87rem); }

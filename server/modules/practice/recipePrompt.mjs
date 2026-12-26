@@ -19,7 +19,7 @@ const actionMenu = [
   [["motion-lab"], "Examine a visible movement or footwork with linked landmarks"],
   [["phase-lab", "refraction", "orbit", "rc"], "Explore a specialized physics model"],
   [["sequence-lab", "decision-lab"], "Rebuild an order or compare the consequences of a decision"],
-  [["canvas"], "Arrange or wire parts"],
+  [["canvas"], "Replay directed flow or ask the learner to connect parts and check the resulting topology"],
   [["step-motion", "diagram"], "Follow changing states or inspect a structure"],
   [["search-strategy", "source-compare"], "Compare evidence or research methods"],
   [["ux-scale", "palette-audit", "color-context", "focus-order"], "Explore a design trade-off"],
@@ -31,23 +31,38 @@ const actionMenu = [
   [["focus", "compose", "register-shift", "clause-scope", "voice-shift", "tense-timeline", "dialogue"], "Change wording or compare meaning in context"],
   [["match-lab", "gap-lab", "word"], "Connect collocations, fill words in context, or compare one term across situations"],
   [["reading-evidence", "reading-headings"], "Find textual evidence or read for the main idea"],
-  [["language-lab", "writing"], "Practise language production or a chart-based IELTS Task 1 response with its evidence and feedback"],
+  [["language-lab"], "Write, revise or rehearse an authentic reply, paragraph or IELTS Task 2 argument"],
+  [["writing"], "Draft a response with evidence, a model and self-checks, including IELTS Academic Task 1"],
   [["listening-set"], "Follow one spoken passage and answer several questions"],
-  [["event-lab", "code-trace"], "Follow a code trace or replay effects of events"],
+  [["event-lab"], "Replay events with duplicate keys and inspect the effect of an idempotency guard"],
+  [["code-trace"], "Step through two executions of real code and predict where watched values diverge"],
   [["classifier", "algorithm-sort", "binary-search", "buffer-trace"], "Explore a computed algorithm or data structure"],
-  [["computing-workbench"], "Change retrieval strategy and context depth, compare threshold errors, tune training updates, inspect a simulated MCP exchange, or follow a computed graph, trace or matrix"],
+  [["stack-lab"], "Scrub linked pseudocode, calls and values to predict a final write"],
+  [["schedule-lab"], "Schedule concurrent work with dependencies and limited resources"],
+  [["compare-lab"], "Compare approaches on shared inputs under a resource budget"],
+  [["cohort-lab"], "Select matching observations to see the conditional share change, from next tokens to API error rates"],
+  [["pipeline-lab"], "Assemble a working sequence from dependencies. Allow independent steps in any order and diagnose the first broken prerequisite"],
+  [["coverage-lab"], "Build a minimal test suite that exposes several bugs"],
+  [["window-lab"], "Find an optimal contiguous interval by moving its endpoints"],
+  [["grid-lab"], "Reconstruct a missing dynamic programming state from its dependencies"],
+  [["computing-workbench"], "Predict token merges, attention or decoding, adjust neuron bias or temperature, tune a model, inspect retrieval, grounding or MCP, or trace state, paths, bit operations and matrix entries"],
   [["array-lab"], "Predict or perform one array operation and compare its state trace"],
   [["programming-lab"], "Compare a fitted slope, queue service rate, responsive CSS breakpoint, or register bit mask against a computed outcome"],
 ];
 
 export function sceneRecipeSelection(kinds) {
-  const allowed = kinds && new Set(kinds);
+  // The subject module ranks tools for this particular question. Keep that order in the
+  // prompt, including within a group of similar actions, without hiding alternatives.
+  const rank = new Map(kinds?.map((kind, index) => [kind, index]));
+  const priority = kind => rank.get(kind) ?? 0;
   const menu = actionMenu.flatMap(([choices, description]) => {
-    const active = availableInteractionKinds(choices).filter(kind => !allowed || allowed.has(kind));
-    return active.length ? [`• ${description} → ${active.join(" or ")}.`] : [];
-  });
+    const active = availableInteractionKinds(choices).filter(kind => !kinds || rank.has(kind));
+    active.sort((a, b) => priority(a) - priority(b));
+    return active.length ? [{ rank: priority(active[0]), line: `• ${description} → ${active.join(" or ")}.` }] : [];
+  }).sort((a, b) => a.rank - b.rank).map(entry => entry.line);
   return `Choose by learner action across subject boundaries:\n${menu.join("\n")}
-Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. Give exploration a contrast worth examining. Use tools across subjects when they fit the action. Keep a text-only request or genuinely verbal goal in its own medium.`;
+Use the menu as options, with no quota. First identify a mistake this learner could plausibly make. Choose an action whose result distinguishes that mistake from a sound decision. State what visibly changes in observation. If replacing the activity with a sentence loses nothing, omit it unless explicitly requested.
+Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. For exploration, specify two settings with observably different results. For practice, name a goal the tool can actually check. Use tools across subjects when they fit the action. Keep a text-only request or genuinely verbal goal in its own medium.`;
 }
 
 function recipeLanguage(targetLanguage, language) {
@@ -69,8 +84,9 @@ export function sceneRecipeDirections(kinds = [...recipeRegistry.keys()], { stan
     "After the Markdown, write :::scene JSON for a single built-in or one :::scene N JSON line per numbered placement, N matching the inline anchor. Emit exactly the approved count. Put these lines before :::end. ";
   if (active.some(kind => ["decision-lab", "inspect-lab", "diagram", "writing"].includes(kind))) descriptions.push(diagramObjects);
   const deckLanguage = active.includes("flashcards") ? " In flashcards use the requested termLanguage and meaningLanguage." : "";
-  return `${placement}Include v:1, kind (match the plan if specified), lang:"${language}" and title (≤72), plus the fields below. Match the scene to the prose. ${recipeLanguage(targetLanguage, language)}${deckLanguage} Supply data only. Learning code belongs only in code.source and code.sample.
+  return `${placement}Include v:1, kind (match the plan if specified), lang:"${language}" and title (≤72), plus the fields below. Match the scene to the prose. ${recipeLanguage(targetLanguage, language)}${deckLanguage} Supply data only. Put executable examples only in code.source and code.sample. stack-lab.lines is inert pseudocode.
 ${activityDesignGuidance}
+Use short labels for objects and a single instruction for the decision. Keep setup in the lesson. Start the figure close to the interesting change. Limit optional controls, options and frames to those that affect the outcome. When showing steps, keep identities stable so movement reveals what changed. Where supported, show the effect of an incorrect choice and one actionable retry cue.
 ${descriptions.join("\n")}`;
 }
 
@@ -90,7 +106,7 @@ export function openingRecipeKinds(subject, goal = "", profile) {
   ].flatMap(([matcher, kinds]) => matcher.test(goal) ? kinds : []);
   const bySubject = {
     computing: ["code-trace", "canvas", "algorithm-sort", "binary-search", "buffer-trace"],
-    ai: ["classifier", "code-trace", "chart"],
+    ai: ["computing-workbench", "classifier", "programming-lab", "distribution", "code-trace", "chart"],
     arts: ["inspect-lab", "motion-lab", "studio", "palette-audit", "color-context", "ux-scale", "focus-order"],
     astronomy: ["phase-lab", "orbit", "motion-lab"],
     engineering: ["parameter-lab", "canvas", "rc", "code-trace", "studio"],
@@ -102,7 +118,7 @@ export function openingRecipeKinds(subject, goal = "", profile) {
       /\b(?:relative clauses?|word placement|vocabulary|tenses?|register|grammar|collocations?|listening|dictation)\b/i.test(goal) ?
         ["gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
         ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence", "listening-set"],
-    mathematics: ["studio", "algorithm-sort"],
+    mathematics: ["parameter-lab", "distribution", "plot-lab", "studio", "algorithm-sort"],
     music: ["notation", "fretboard", "guitar-score"],
     physics: ["refraction", "orbit", "motion-lab", "parameter-lab", "studio"],
   };

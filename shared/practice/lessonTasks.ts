@@ -21,13 +21,15 @@ export function lessonAnswerNumber(raw: string): number | undefined {
   return Number.isFinite(number) ? number : undefined;
 }
 
+export const caseLimits = { name: 48, check: 240, expected: 160, total: 4000, min: 2, max: 4 } as const;
+
 function readCases(raw: string | undefined): LessonCodeCase[] | undefined {
-  if (!raw || raw.length > 4000) return;
+  if (!raw || raw.length > caseLimits.total) return;
   try {
     const data = JSON.parse(raw);
-    if (!Array.isArray(data) || data.length < 2 || data.length > 4) return;
+    if (!Array.isArray(data) || data.length < caseLimits.min || data.length > caseLimits.max) return;
     const fields = (value: unknown, max: number) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
-    if (!data.every((item) => item && fields(item.name, 48) && fields(item.check, 240) && fields(item.expected, 160) &&
+    if (!data.every((item) => item && fields(item.name, caseLimits.name) && fields(item.check, caseLimits.check) && fields(item.expected, caseLimits.expected) &&
       !/[\r\n]/.test(item.expected))) return;
     if (new Set(data.map(({ name }) => name.trim())).size !== data.length) return;
     return data.map(({ name, check, expected }) => ({ name: name.trim(), check: check.trim(), expected: expected.trim() }));

@@ -1,3 +1,5 @@
+import { animatePanelHeight } from "../practice/panelMotion";
+import { useTaskCheck } from "./LessonChecks";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +18,7 @@ import { InteractionActions, InteractionCard, InteractionHeader } from "../pract
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-type Work = { draft: string; turns?: unknown[]; checked?: boolean; firstReviewedDraft?: string;
+type Work = { trial?: string; expected?: string; passedCases?: string; draft: string; turns?: unknown[]; checked?: boolean; firstReviewedDraft?: string;
   review?: { draft: string; answer: string } };
 type CaseResult = Pick<LessonCodeCase, "name" | "expected"> & { actual: string; passed: boolean };
 function readWork(key: string, starter: string, previousKey?: string): Work {
@@ -83,6 +85,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   const verdict = useRef<HTMLDivElement>(null);
   const answerFeedback = useContext(AnswerFeedback);
   const focusVerdict = useRef(false);
+  const compact = choice.options.every(option => option.length <= 8 && !/\s/u.test(option));
   const selected = choice.options.includes(work.draft) ? work.draft : "";
   const checked = Boolean(selected && work.checked);
   const isAnswer = selected === choice.options[choice.answer];
@@ -100,7 +103,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
     focusVerdict.current = isAnswer && event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
     onCheck();
   }}>
-    <fieldset className="lesson-choice-options" aria-labelledby={promptId} aria-describedby={feedbackId} disabled={correct}>
+    <fieldset className="lesson-choice-options" data-compact={compact || undefined} aria-labelledby={promptId} aria-describedby={feedbackId} disabled={correct}>
       {choice.options.map(option => <label key={option} data-selected={option === selected || undefined}>
         <input type="radio" name={promptId} checked={option === selected} onChange={() => onSelect(option)} />
         <span dir="auto">{option}</span>
@@ -115,9 +118,9 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   </form>;
 }
 
-export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en", studyLanguage }: {
+export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en", studyLanguage }: {
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
-  task: LessonTask; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa"; studyLanguage?: string;
+  task: LessonTask; compactReading?: boolean; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa"; studyLanguage?: string;
 }) {
   const key = "lesson-work/" + lessonId + "/" + slot;
   const answerFeedback = useContext(AnswerFeedback);
@@ -125,15 +128,35 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const feedbackId = useId();
   const sourceId = useId();
   const patternId = useId();
+  const panel = useRef<HTMLElement>(null);
   const numberInput = useRef<HTMLInputElement>(null);
   const [work, setWork] = useState(() => readWork(key, task.starter, previousSlot && "lesson-work/" + lessonId + "/" + previousSlot));
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
-  const [running, setRunning] = useState<"code" | "cases" | null>(null);
+  const [trialResult, setTrialResult] = useState<CaseResult>();
+  const [running, setRunning] = useState<"code" | "cases" | "trial" | null>(null);
   const [output, setOutput] = useState("");
   const [resultView, setResultView] = useState<"output" | "cases">("output");
   const [caseResults, setCaseResults] = useState<CaseResult[]>([]);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
+  // Measure only React result changes, leaving typing and native details alone.
+  const height = useRef<number>(0);
+  const animation = useRef<Animation | undefined>(undefined);
+  useLayoutEffect(() => {
+    const card = panel.current;
+    if (!card) return;
+    const previous = height.current;
+    const start = animation.current?.playState === "running" ? card.getBoundingClientRect().height : previous;
+    animation.current?.cancel();
+    height.current = card.getBoundingClientRect().height;
+    if (start) animation.current = animatePanelHeight(card, start, height.current);
+    const observer = new ResizeObserver(() => {
+      if (animation.current?.playState !== "running") height.current = card.getBoundingClientRect().height;
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [work.checked, output, caseResults, resultView, error, trialResult, work.review]);
   const execution = useRef<AbortController | null>(null);
   useEffect(() => () => { execution.current?.abort(); }, []);
   useEffect(() => {
@@ -159,6 +182,11 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const numeric = task.answer !== undefined;
   const enteredNumber = lessonAnswerNumber(work.draft);
   const correct = numeric && work.checked === true && enteredNumber === task.answer;
+  const taskId = "task-" + promptId;
+  const casesKey = task.cases && JSON.stringify(task.cases);
+  useTaskCheck(taskId, Boolean(task.choice || numeric || canRun && task.cases), Boolean(correct ||
+    (task.choice && work.checked && work.draft === task.choice.options[task.choice.answer]) ||
+    (casesKey && work.passedCases === casesKey)));
   const showReview = Boolean(onReview && !numeric && !task.choice && (!task.cases || compiler && !canRun));
   const reviewed = inlineFeedback && work.review?.draft === work.draft && work.review.answer;
   function executionMessage(result: CodeRunResult) {
@@ -186,16 +214,26 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
   }
-  async function run(mode: "code" | "cases", trigger?: HTMLElement) {
+  async function run(mode: "code" | "cases" | "trial", trigger?: HTMLElement) {
     if (!runtime || !canRun || execution.current) return;
     const controller = new AbortController();
     execution.current = controller;
-    setRunning(mode); setResultView(mode === "cases" ? "cases" : "output");
+    setRunning(mode);
+    if (mode !== "trial") setResultView(mode === "cases" ? "cases" : "output");
     if (mode === "cases") setCaseResults([]);
+    else if (mode === "trial") setTrialResult(undefined);
     else setOutput("");
     setError("");
     try {
-      if (mode === "cases" && task.cases) {
+      if (mode === "trial") {
+        const result = await runLessonCode(runtime, work.draft + "\n\n" + work.trial, controller.signal);
+        if (controller.signal.aborted) return;
+        const expected = work.expected?.trim() ?? "";
+        const actual = result.stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+        const passed = result.status === "ok" && actual === expected;
+        setTrialResult({ name: "trial", expected, actual: executionMessage(result) || actual, passed });
+        answerFeedback(passed, trigger);
+      } else if (mode === "cases" && task.cases) {
         const results: CaseResult[] = [];
         for (const { name, check, expected } of task.cases) {
           const result = await runLessonCode(runtime, work.draft + "\n\n" + check, controller.signal);
@@ -205,6 +243,7 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
         }
         if (!controller.signal.aborted) {
           setCaseResults(results);
+          setWork(current => ({ ...current, passedCases: results.every(item => item.passed) ? casesKey : undefined }));
           if (results.length) answerFeedback(results.every(({ passed }) => passed), trigger);
         }
       } else {
@@ -221,12 +260,13 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
   const label = code ? t("Your code", "کد تو") : speaking ? ("Your transcript for feedback") :
     rewrite ? "Your revision" : "Your answer";
   function changeDraft(draft: string) {
-    setWork((previous) => ({ ...previous, draft, checked: false }));
+    setWork((previous) => ({ ...previous, draft, passedCases: undefined, checked: false }));
     execution.current?.abort();
     execution.current = null;
     setRunning(null);
+    setTrialResult(undefined);
     setOutput("");
-    setCaseResults([]);
+    setCaseResults(previous => previous.length ? [] : previous);
     setError("");
   }
   const textarea = <label><span className={rewrite || inlineFeedback ? "lesson-rewrite-label" : "scene-accessible-heading"}>{label}</span><textarea
@@ -234,21 +274,42 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
     dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
     spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
   const runnable = canRun && work.draft.trim() && !running;
+  const runLabel = t("Run code", "اجرای کد");
   const codeActions = runtime && <>
-    <button type="button" className={task.cases ? undefined : "code-run-primary"} disabled={!runnable} onClick={() => void run("code")}>
-      <Play size={14} aria-hidden="true" /> {running === "code" ? t("Running…", "در حال اجرا…") : t("Run code", "اجرای کد")}
-    </button>
-    {task.cases && <button type="button" className="code-run-primary" disabled={!runnable} onClick={event => void run("cases", event.currentTarget)}>
-      <FlaskConical size={14} aria-hidden="true" /> {running === "cases" ? t("Testing…", "در حال آزمون…") : t("Run test cases", "اجرای آزمون‌ها")}
+    {task.cases && <button type="button" className="code-run-secondary" disabled={!runnable}
+      aria-label={runLabel} title={runLabel} onClick={() => void run("code")}>
+      <Play size={16} aria-hidden="true" /> {t("Run", "اجرا")}
     </button>}
-    {running && <button type="button" onClick={() => execution.current?.abort()}><Square size={13} aria-hidden="true" /> {t("Stop", "توقف")}</button>}
+    {running ? <button type="button" className="code-run-stop" onClick={() => execution.current?.abort()}>
+      <Square size={13} aria-hidden="true" /> {t("Stop", "توقف")}
+    </button> : <button type="button" className="code-run-primary" disabled={!runnable}
+      aria-keyshortcuts="Control+Enter Meta+Enter" onClick={event => void run(task.cases ? "cases" : "code", event.currentTarget)}>
+      {task.cases ? <FlaskConical size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+      {task.cases ? t("Run test cases", "اجرای آزمون‌ها") : runLabel}
+    </button>}
   </>;
+  const reviewControls = (unavailable || showReview && !reviewed) && <InteractionActions>
+      {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>{t("Check again", "بررسی دوباره")}</button>}
+      {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
+        disabled={!work.draft.trim() || busy}
+        onClick={() => void review()}>{busy ? t("Reviewing…", "در حال بررسی…") : inlineFeedback ? focusedReviewLabel : t(reviewLabel, "بازخورد روی کد")}</button>}
+    </InteractionActions>;
+  if (compactReading) return <div className="lesson-reading-action" id={taskId}>
+    <div id={promptId}><LessonMarkdown body={task.prompt} direction={teachingLanguage === "fa" ? "rtl" : "ltr"} /></div>
+    <details>
+      <summary>{teachingLanguage === "fa" ? "پاسخ من" : "Your response"}</summary>
+      {textarea}
+      {reviewControls}
+      {error && <p role="alert">{error}</p>}
+      {storageError && <p role="status">Your browser could not save this draft.</p>}
+    </details>
+  </div>;
   const title = numeric ? "Calculate the answer" : code ? t("Code practice", "تمرین کدنویسی") : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
     task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
-  return <InteractionCard variant={inlineFeedback ? "language" : "general"} className="lesson-task" dir={persianCode ? "rtl" : "ltr"}
-    lang={persianCode ? "fa" : undefined} data-task-kind={task.kind}>
-    <InteractionHeader title={title}
-      status={reviewed ? <span className="english-activity-status" data-status="complete">Reviewed</span> : undefined} />
+  return <InteractionCard ref={panel} variant={inlineFeedback ? "language" : "general"} className="lesson-task" id={taskId} tabIndex={-1} dir={persianCode ? "rtl" : "ltr"}
+    lang={persianCode ? "fa" : undefined} data-task-kind={task.kind} data-recall={Boolean(task.choice || numeric) || undefined}>
+    {(inlineFeedback || !(task.choice || numeric)) && <InteractionHeader title={title} action={code ? <div ref={setToolbar} /> : undefined}
+      status={reviewed ? <span className="english-activity-status" data-status="complete">Reviewed</span> : undefined} />}
     <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction={persianCode ? "rtl" : "ltr"} /></div>
     {rewrite && <div className="lesson-rewrite-source">
       <blockquote id={sourceId} lang="en" dir="auto">{rewrite.source}</blockquote>
@@ -278,18 +339,13 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
         {work.checked && (correct ? <><Check size={17} aria-hidden="true" /> Correct</> :
           <><CircleAlert size={16} aria-hidden="true" /> {enteredNumber === undefined ? "Enter a number." : "Check your calculation and try again."}</>)}
       </div>
-    </form> : code ? <Suspense fallback={textarea}><CodeEditor label={label} language={codeLanguage} value={work.draft} starter={task.starter} onChange={changeDraft}
+    </form> : code ? <Suspense fallback={textarea}><CodeEditor toolbar={toolbar} label={label} language={codeLanguage} value={work.draft} starter={task.starter} onChange={changeDraft}
       onExecute={runnable ? () => void run(task.cases ? "cases" : "code") : undefined}
       actions={codeActions} locale={teachingLanguage} /></Suspense> : textarea}
     {rewrite && firstVersion && <details className="lesson-rewrite-history">
       <summary>First reviewed version</summary><p dir="auto">{firstVersion}</p>
     </details>}
-    {(unavailable || showReview && !reviewed) && <InteractionActions>
-      {unavailable && !offlinePreview && !capabilities.isFetching && <button type="button" onClick={() => void capabilities.refetch()}>{t("Check again", "بررسی دوباره")}</button>}
-      {showReview && !reviewed && <button type="button" data-ai-review className={inlineFeedback && work.draft.trim() ? "task-primary" : undefined}
-        disabled={!work.draft.trim() || busy}
-        onClick={() => void review()}>{busy ? t("Reviewing…", "در حال بررسی…") : inlineFeedback ? focusedReviewLabel : t(reviewLabel, "بازخورد روی کد")}</button>}
-    </InteractionActions>}
+    {reviewControls}
     {unavailable && <p role="status">{unavailable}</p>}
     {reviewed && <div className="lesson-task-review" role="status"><LessonMarkdown body={reviewed} direction="ltr" /></div>}
     {output && caseResults.length > 0 && <div className="code-result-controls" role="group" aria-label={t("Execution result", "نتیجهٔ اجرا")}>
@@ -308,6 +364,23 @@ export function LessonTaskPanel({ task, lessonId, slot, previousSlot, onReview, 
       </li>)}</ul>
     </div>}
     {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}
+    {task.cases && (runtime === "javascript" || runtime === "python") && <details className="code-trial">
+      <summary>{t("Try your own test", "آزمون دلخواه")}</summary>
+      <label>{t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
+        <input dir="ltr" spellCheck={false} autoComplete="off" maxLength={240} disabled={Boolean(running)}
+          placeholder={task.cases[0].check} value={work.trial ?? ""} onChange={event => {
+            setTrialResult(undefined); setWork({ ...work, trial: event.target.value });
+          }} />
+      </label>
+      <label>{t("Expected last line", "آخرین خط مورد انتظار")}
+        <input dir="ltr" maxLength={160} disabled={Boolean(running)} value={work.expected ?? ""} onChange={event => {
+          setTrialResult(undefined); setWork({ ...work, expected: event.target.value });
+        }} />
+      </label>
+      <button type="button" disabled={!runnable || !work.trial?.trim() || !work.expected?.trim()}
+        onClick={event => void run("trial", event.currentTarget)}>{t("Run my test", "اجرای آزمون من")}</button>
+      <div role="status">{trialResult && <span>{trialResult.passed ? t("Passed", "موفق") : t("Got", "خروجی")} <code dir="auto">{trialResult.actual || t("No output", "بدون خروجی")}</code></span>}</div>
+    </details>}
     {storageError && <p role="status">Your browser could not save this draft.</p>}
   </InteractionCard>;
 }

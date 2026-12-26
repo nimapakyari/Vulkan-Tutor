@@ -10,6 +10,8 @@ const serialized = (data) => JSON.stringify(data).replaceAll("<", "\\u003c");
 export const hasFigurePanel = kind => recipeRegistry.get(kind)?.figurePanel === true;
 export const isVisualRecipe = kind => recipeRegistry.get(kind)?.visual === true;
 export const figurePanelAttribute = 'data-figure-panel="integrated-v2"';
+const compactLabs = new Set(["code-trace", "algorithm-sort", "binary-search", "buffer-trace", "array-lab", "computing-workbench", "stack-lab", "coverage-lab", "compare-lab", "pipeline-lab", "cohort-lab"]);
+export const labLayoutMarker = kind => compactLabs.has(kind) ? ' data-lab-revision="compact-1"' : "";
 const englishProgressRecipes = new Set([
   "clause-scope", "compose", "dialogue", "focus", "gap-lab", "language-lab", "listening-set",
   "match-lab", "reading-evidence", "reading-headings", "register-shift", "tense-timeline",
@@ -42,7 +44,7 @@ export function compileSceneRecipe(input, eventImages) {
       ...(recipe.kind === "media" && recipe.moments && { moments: true }),
     },
     ...(recipe.kind === "media" && { mediaAsset: recipe.asset }),
-    html: `<main class="recipe" data-any-scene data-activity-design="${design.version}" data-scene-kind="${recipe.kind}"${hasFigurePanel(recipe.kind) ? " " + figurePanelAttribute : ""}${tracksEnglishProgress(recipe.kind) ? " " + englishProgressAttribute : ""} lang="${recipe.lang}" dir="${recipeDirection(recipe.lang)}">
+    html: `<main class="recipe" data-any-scene data-activity-design="${design.version}" data-scene-kind="${recipe.kind}"${labLayoutMarker(recipe.kind)}${hasFigurePanel(recipe.kind) ? " " + figurePanelAttribute : ""}${tracksEnglishProgress(recipe.kind) ? " " + englishProgressAttribute : ""} lang="${recipe.lang}" dir="${recipeDirection(recipe.lang)}">
     <style>${stage.sharedStyle === false ? "" : recipeStyle}${stage.style ?? ""}</style>
     ${regions}
     <script>${script}</script>

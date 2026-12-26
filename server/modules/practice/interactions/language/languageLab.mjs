@@ -148,10 +148,19 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     progress.hidden = turns.length === 1;
     showSupport();
   }
+  let turnMotion = [];
   function move(offset) {
     if (!turns[index + offset]) return;
     index += offset;
+    turnMotion.forEach(animation => animation.cancel());
     showTurn();
+    if (!window.any.motion.matches) {
+      const direction = getComputedStyle(document.documentElement).direction === "rtl" ? -offset : offset;
+      const easing = getComputedStyle(task).getPropertyValue("--ease-out").trim() || "ease-out";
+      turnMotion = [prompt, task.closest(".lab-task-card")].filter(element => !element.hidden).map((element, i) =>
+        element.animate([{ opacity:.4, translate:direction * 10 + "px 0" }, { opacity:1, translate:"0 0" }],
+          { duration:180, delay:i * 35, fill:"backwards", easing }));
+    }
     (focused ? task : heading).focus({ preventScroll: true });
     save();
   }
@@ -240,12 +249,11 @@ const style = `
     font-size:.81rem; font-weight:740; text-wrap:nowrap; font-variant-numeric:tabular-nums; }
   .recipe .lab-context,.recipe .lab-instructions { display:grid; gap:var(--space-2); min-inline-size:0; }
   .recipe .lab-situation { margin:0; font-size:.87rem; font-weight:500; color:var(--muted); }
-  .recipe .lab-task-card { display:grid; gap:var(--space-1); min-inline-size:0; padding:var(--space-3);
-    border:1px solid var(--soft-line); border-radius:var(--radius-control); background:var(--accent); }
+  .recipe .lab-task-card { display:grid; gap:var(--space-2); min-inline-size:0; }
   .recipe .lab-task { margin:0; font:740 1.03rem/1.45 var(--activity-heading-font); color:var(--ink); }
   .recipe .lab-target { margin:0; font:780 1.25rem/1.26 var(--activity-heading-font); color:var(--ink); overflow-wrap:anywhere; }
   .recipe .lab-prompt { display:flex; min-inline-size:0; align-items:center; gap:var(--space-2); padding-inline:var(--space-3) var(--space-1);
-    border-inline-start:2px solid var(--accent-line); background:var(--stage); border-radius:var(--radius-control); }
+    background:var(--stage); border-radius:var(--radius-control) var(--radius-control) var(--radius-control) var(--space-1); }
   .recipe .lab-cue { flex:1; margin:0; padding-block:var(--space-2); font-size:.94rem; line-height:1.5; overflow-wrap:anywhere; }
   .recipe .lab-editor { display:grid; min-inline-size:0; gap:var(--space-1); }
   .recipe .lab-editor label { font-size:.86rem; font-weight:680; color:var(--body-ink); }
@@ -254,7 +262,7 @@ const style = `
     color:var(--on-accent); font-size:.85rem; font-weight:580; overflow-wrap:anywhere; }
   html .recipe .lab-editor textarea { min-block-size:4.75rem; font-size:1rem; text-align:start; }
   html .recipe .lab-editor textarea[data-mode=essay] { min-block-size:8rem; }
-  .recipe .lab-tip { color:var(--notice-ink); font-size:.84rem; margin:0; padding-inline-start:var(--space-2); border-inline-start:2px solid var(--notice-line); }
+  .recipe .lab-tip { color:var(--notice-ink); font-size:.84rem; margin:0; padding:var(--space-2) var(--space-3); background:var(--notice-fill); border-radius:var(--radius-control); }
   .recipe .lab-timer { display:flex; gap:var(--space-1) var(--space-2); align-items:center; flex-wrap:wrap; }
   .recipe .lab-timer > span { flex:1 1 9rem; min-inline-size:0; font-size:.84rem; color:var(--muted); }
   .recipe .lab-clock-tools { display:flex; align-items:center; margin-inline-start:auto; }
@@ -281,7 +289,7 @@ const style = `
   .recipe #lab-reason { font-size:.84rem; color:var(--muted); }
   .recipe #lab-reply { padding:.3rem .4rem; background:var(--success-fill); border-radius:5px; }
   .recipe #lab-follow-up { display:grid; gap:.18rem; padding:.46rem .65rem;
-    border-inline-start:2px solid var(--accent-line); background:var(--accent); color:var(--on-accent);
+    background:var(--accent); color:var(--on-accent);
     border-radius:var(--radius-control); overflow-wrap:anywhere; }
   .recipe #lab-follow-up strong { font-size:.78rem; }
   html .recipe .lab-response-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1) var(--space-2); }
