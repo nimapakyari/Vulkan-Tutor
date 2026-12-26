@@ -96,7 +96,8 @@ it("shows matching JSON-RPC messages only after the learner approves the simulat
   expect(result).toMatchObject({ id: request.id, result: { resultType: "complete", content: [{ text: "15" }] } });
 });
 
-it("builds one programming chapter with two workbench models through the course API", async () => {
+it.each(["normal", "partial timeout", "empty timeout", "long chapter"])("builds a programming chapter through the course API (%s)", async mode => {
+  let interrupted = false;
   const scratch = join(process.cwd(), ".demo-state", "e2e");
   await mkdir(scratch, { recursive: true });
   const stateDir = await mkdtemp(join(scratch, "workbench-course-"));
@@ -106,10 +107,11 @@ it("builds one programming chapter with two workbench models through the course 
     { ...recipe({ type: "binary-grid", width: 4, left: 7, right: 1, operation: "add" }),
       title: "Enter a bit sum", prompt: "Add the rows and enter the lowest four bits." },
   ];
+  if (mode === "long chapter") exercises.push(...exercises.map(item => ({ ...item, title: item.title + " again" })));
   const plan = { title: "Represent decisions", goal: "Calculate outcomes in graphs and binary arithmetic.", subject: "computing",
-    chapters: [{ title: "Read inputs", objective: "Calculate two bounded outcomes.", lessonCount: 2 }],
+    chapters: [{ title: "Read inputs", objective: "Calculate two bounded outcomes.", lessonCount: exercises.length }],
     lessons: exercises.map(({ title, prompt }, index) => ({ title,
-      objective: ["Choose a low-cost path in a graph.", "Calculate the result of binary addition."][index],
+      objective: ["Choose a low-cost path in a graph.", "Calculate the result of binary addition."][index % 2],
       scenePlan: { kind: "computing-workbench", form: "assemble", action: prompt, observation: "Check the computed result." } })) };
   const api = createApi({ directory: process.cwd(), stateDir, providerAdapters: [{ id: "workbench-fixture", name: "Fixture",
     available: true, local: true, defaultModel: "fixture", models: [{ id: "fixture", name: "Fixture", efforts: [], speeds: [] }],
@@ -121,6 +123,11 @@ it("builds one programming chapter with two workbench models through the course 
           "Use the supplied values to reason about the result. Check the calculation one step at a time.",
           "", "<!-- any:practice -->", ":::scene " + JSON.stringify(exercise), ":::end"].join("\n")).join("\n") :
         ":::plan " + JSON.stringify(plan);
+      if (range && mode.endsWith("timeout") && !interrupted) {
+        interrupted = true;
+        if (mode === "partial timeout") update(answer.split(":::lesson 2")[0] + ":::lesson 2\nUnfinished");
+        throw new DOMException("Deadline reached", "TimeoutError");
+      }
       update(answer);
       return answer;
     },
@@ -132,7 +139,7 @@ it("builds one programming chapter with two workbench models through the course 
     const post = (path, body) => fetch(origin + path, { method: "POST", body: JSON.stringify(body),
       headers: { origin, "Content-Type": "application/json" } });
     const requestId = randomUUID();
-    const question = "Teach shortest paths in data structures and binary arithmetic in 2 lessons";
+    const question = "Teach shortest paths in data structures and binary arithmetic in " + exercises.length + " lessons";
     const options = { provider: "workbench-fixture", model: "fixture", research: false, buildAll: true };
     const preview = await post("/api/course-plans", { question, options });
     expect(preview.status).toBe(200);
@@ -145,9 +152,14 @@ it("builds one programming chapter with two workbench models through the course 
       expect(data.course?.buildState).toBe("complete");
       return data;
     }, { timeout: 20_000, interval: 100 });
-    expect(view.lessons).toHaveLength(2);
-    expect(prompts.filter(prompt => /Write only lessons/u.test(prompt))).toHaveLength(1);
-    expect(prompts.some(prompt => prompt.includes('type:"shortest-path"') && prompt.includes("Write only lessons 1 through 2"))).toBe(true);
+    expect(view.lessons).toHaveLength(exercises.length);
+    const ranges = prompts.flatMap(prompt => prompt.match(/Write only lessons \d+ through \d+/gu) ?? []);
+    const expected = mode === "long chapter" ? ["Write only lessons 1 through 3", "Write only lessons 4 through 4"] :
+      ["Write only lessons 1 through 2"];
+    if (mode === "empty timeout") expected.push("Write only lessons 1 through 1");
+    if (mode.endsWith("timeout")) expected.push("Write only lessons 2 through 2");
+    expect(ranges).toEqual(expected);
+    expect(prompts.some(prompt => prompt.includes('type:"shortest-path"') && prompt.includes(expected[0]))).toBe(true);
     for (const lesson of view.lessons) {
       const opened = await (await fetch(origin + id + "?lesson=" + lesson.id)).json();
       expect(opened.lesson.activities[0]).toMatchObject({ recipe: { kind: "computing-workbench" }, validation: { state: "verified" } });

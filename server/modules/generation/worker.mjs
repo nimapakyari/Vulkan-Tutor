@@ -247,6 +247,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     const targetChapter = job.options.targetChapter;
     const openingRequest = targetChapter ? `${job.question}\nAdd exactly one lesson to the existing chapter ${JSON.stringify(targetChapter.title)}. Its learning objective is ${JSON.stringify(targetChapter.objective)}. Build on that chapter's most recent lesson without replanning the course.` : job.question;
     let missed = 0;
+    // Bound each response independently of the chapter length and checkpoint between batches.
+    let programmingBatchSize = 3;
     let planIssue;
     let firstPractice;
     const paced = Boolean(job.paced);
@@ -395,7 +397,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           continue;
         }
         if (programmingChapterWriting && chapter) {
-          const end = Math.min(limit, target);
+          const end = Math.min(limit, target, ready + programmingBatchSize);
           const numbers = Array.from({ length: end - ready }, (_, index) => ready + index + 1);
           const drafted = new Map();
           for (let attempt = 0; attempt < 2 && numbers.some(number => !drafted.has(number)); attempt++) {
@@ -403,10 +405,30 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
             const scope = attempt ? "\nKeep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." :
               "\nWrite these lessons as a coherent programming chapter. Keep guided and transfer inputs distinct and preserve the course objectives.";
             store.builds.progress(job, owner, `Writing ${chapter.title}`);
-            const raw = await registry.generate(selection, "course", buildSection(missing[0], missing.at(-1)) + scope,
-              () => {}, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(180_000)]), maxOutputTokens: Math.min(24_000, 7000 + missing.length * 1250) });
+            const deadline = AbortSignal.timeout(180_000);
+            const signal = AbortSignal.any([abort.signal, deadline]);
+            let raw = "";
+            let timeoutError;
+            try {
+              raw = await registry.generate(selection, "course", buildSection(missing[0], missing.at(-1)) + scope,
+                text => { raw = text; }, { signal, maxOutputTokens: 7000 + missing.length * 1250 });
+            } catch (error) {
+              abort.signal.throwIfAborted();
+              if (!deadline.aborted && error?.name !== "TimeoutError") throw error;
+              timeoutError = error;
+              programmingBatchSize = 1;
+            }
             const blocks = readCourseLessonBlocks(raw);
             for (const number of missing) if (validBlock(outline.lessons[number - 1], blocks.get(number))) drafted.set(number, blocks.get(number));
+            if (timeoutError) {
+              // Only publish a contiguous prefix of complete, validated blocks.
+              const gap = numbers.findIndex(number => !drafted.has(number));
+              if (gap > 0) numbers.length = gap;
+              if (gap === 0) {
+                if (attempt) throw timeoutError;
+                numbers.length = 1;
+              }
+            }
           }
           if (numbers.some(number => !drafted.has(number))) throw new Error("The programming chapter is missing complete lessons.");
           for (const number of numbers) await publishLesson(drafted.get(number), true);
@@ -493,6 +515,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         job.options.revision ? "The revision couldn’t finish. Your lessons are unchanged." :
         job.options.chapterRequest ? "The chapter instructions couldn’t be applied. Your plan and lessons are unchanged." :
         outline && ready === outline.lessons.length ? "The first practice couldn’t finish. Your lessons are saved." :
+        outline && error?.name === "TimeoutError" ? `Generation timed out. Retry to resume at lesson ${ready + 1}.` :
         outline ? `Lesson ${ready + 1} couldn’t finish. Ready lessons are saved.` :
         "The course plan couldn’t finish. Your request is saved.";
       if (!closed && writeBuild(() => store.builds.fail(job.id, owner, message))?.changes) console.error("[Vulkan] course:", error.name);
