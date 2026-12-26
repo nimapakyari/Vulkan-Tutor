@@ -45,7 +45,7 @@ async function captureApp(base) {
   try {
     const page = await context.newPage();
     const englishContent = ".english-focus-intro, .english-focus-work";
-    const lessonContent = ".lesson-layout > h1, .lesson-layout > [data-lesson-section], [data-primary-visual]";
+    const lessonContent = ".lesson-layout > .lesson-reading, .lesson-practice-stack [data-primary-visual]";
     const capture = async (name, content) => {
       await page.evaluate(async () => {
         await document.fonts.ready;
@@ -94,7 +94,7 @@ async function captureApp(base) {
     await page.evaluate(() => document.activeElement?.blur());
     await capture("lesson", lessonContent);
 
-    await page.setViewportSize({ width: 1320, height: 1050 });
+    await page.setViewportSize({ width: 1320, height: 1480 });
     await page.goto(base + "/?course=demo-programming&lesson=demo-programming-2");
     const editor = page.locator('[data-task-kind="javascript"]');
     await editor.locator(".cm-content").fill("function readAt(values, index) {\n  return values[index];\n}");
@@ -102,7 +102,7 @@ async function captureApp(base) {
     await editor.getByText("3 of 3 cases passed").waitFor();
     await capture("code-tests", lessonContent);
 
-    await page.setViewportSize({ width: 1320, height: 840 });
+    await page.setViewportSize({ width: 1320, height: 1100 });
     await page.goto(base + "/?course=demo-physics-3d&lesson=demo-physics-3d-2");
     const spatial = page.frameLocator('iframe[title="Follow the hinges into a flat net"]');
     await spatial.locator('[data-renderer="webgl"]').waitFor();
@@ -112,7 +112,7 @@ async function captureApp(base) {
     await unfold.blur();
     await capture("physics-3d", lessonContent);
 
-    await page.setViewportSize({ width: 1320, height: 1010 });
+    await page.setViewportSize({ width: 1320, height: 1280 });
     await page.goto(base + "/?course=demo-guitar");
     const guitar = page.frameLocator("iframe.activity-frame");
     const note = guitar.locator("#guitar-score-note-2");
@@ -121,7 +121,7 @@ async function captureApp(base) {
     await note.blur();
     await capture("guitar", lessonContent);
 
-    await page.setViewportSize({ width: 1320, height: 770 });
+    await page.setViewportSize({ width: 1320, height: 1080 });
     await page.goto(base + "/?course=demo-english-conversation");
     const conversationFrame = 'iframe[title="Ask about another way to York"]';
     const conversation = page.frameLocator(conversationFrame);
