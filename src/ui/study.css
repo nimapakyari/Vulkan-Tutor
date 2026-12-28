@@ -246,12 +246,12 @@
 }
 .lesson-layout[data-reading-only] .lesson-reading pre { margin-block: var(--space-4); }
 .lesson-layout[data-reading-only] .completion-skip[inert] { display: none; }
-@container study-reading (min-width: 44rem) {
+@container study-reading (min-width: 46rem) {
   .lesson-layout[data-reading-only] .lesson-reading { padding-block-start: var(--space-3); }
   .app-shell[data-page=study] .lesson-inner:has(.lesson-layout[data-two-column]) { max-inline-size: var(--lesson-spread); }
   .lesson-layout[data-two-column] {
     display:grid;
-    grid-template-columns:minmax(0, .91fr) minmax(0, 1.09fr);
+    grid-template-columns:var(--lesson-tracks);
     gap:var(--lesson-column-gap);
     align-items:start;
   }
@@ -683,4 +683,10 @@
   background: var(--interaction-field);
   color: var(--ink);
   font: inherit;
+}
+
+/* Keep long lines readable while letting tables and visual examples use the full column. */
+:is(.lesson-layout[data-two-column] .lesson-reading,.english-focus-intro) [data-lesson-section] > :is(p,ol,ul,blockquote) {
+  max-inline-size: 72ch;
+  text-wrap: pretty;
 }

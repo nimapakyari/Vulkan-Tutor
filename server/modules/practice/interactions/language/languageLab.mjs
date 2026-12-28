@@ -171,10 +171,9 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     turnMotion.forEach(animation => animation.cancel());
     showTurn();
     if (!window.any.motion.matches) {
-      const direction = getComputedStyle(document.documentElement).direction === "rtl" ? -offset : offset;
       const easing = getComputedStyle(task).getPropertyValue("--ease-out").trim() || "ease-out";
       turnMotion = [prompt, task.closest(".lab-task-card")].filter(element => !element.hidden).map((element, i) =>
-        element.animate([{ opacity:.4, translate:direction * 10 + "px 0" }, { opacity:1, translate:"0 0" }],
+        element.animate([{ opacity:.4, translate:"0 " + offset * 5 + "px" }, { opacity:1, translate:"0 0" }],
           { duration:180, delay:i * 35, fill:"backwards", easing }));
     }
     (focused ? task : heading).focus({ preventScroll: true });

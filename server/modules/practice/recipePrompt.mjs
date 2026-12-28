@@ -176,7 +176,7 @@ export function buildSceneBatchRepair(lesson, slots, instructions, targetLanguag
       original: prior && isInteractionAvailable(prior.kind) ? prior : undefined, before: parts[at - 1]?.body?.trim().slice(-170),
       after: parts[at + 1]?.body?.trim().slice(0, 150) };
   });
-  const newKinds = requested.filter(slot => !slot.original).map(slot => slot.kind);
+  const newKinds = requested.filter(slot => !slot.original || slot.kind === "language-lab").map(slot => slot.kind);
   return `Write only the requested replacements as :::scene N JSON lines. Preserve each position, goal and learner language. Supply data only.
 ${requested.some(slot => slot.original) ? scenePatchDirections : ""}
 ${newKinds.length ? sceneRecipeDirections(newKinds.every(Boolean) ? newKinds : undefined, { repair: true, language, targetLanguage }) : recipeLanguage(targetLanguage, language) + " " + activityDesignGuidance}

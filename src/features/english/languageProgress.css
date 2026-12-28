@@ -12,9 +12,15 @@
 }
 .language-progress-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgb(22 57 43 / 12%); }
 .language-progress-content:not([hidden]) { display: grid; gap: var(--space-5); min-inline-size: 0; }
-.language-progress-content .english-chapter-totals dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.language-progress-content .english-evidence-actions { gap: 1px; display: flex; flex-wrap: wrap; justify-content: flex-end; max-inline-size: 100%; }
-.language-progress-content .english-evidence-list li { flex-wrap: wrap; }
+.language-progress-content .english-chapter-totals dl { grid-template-columns:repeat(2, minmax(0,1fr)); background:none; padding:0; }
+.language-progress-content .english-chapter-totals { gap:var(--space-4); }
+.language-progress-content .english-chapter-totals dt { font-size:.86rem; color:var(--muted); }
+.language-progress-content .english-chapter-totals dd { color:var(--ink); font-size:1.25rem; font-weight:720; }
+.language-progress-content .english-evidence-actions button:last-child:is(:hover,:focus-visible) { background:var(--error-fill); color:var(--error-ink); }
+.language-progress-content .english-evidence-actions { margin-inline-start:auto; gap: 1px; display: flex; flex-wrap: wrap; justify-content: flex-end; max-inline-size: 100%; }
+.language-progress-content .english-evidence-list li { flex-wrap:wrap; padding-block:var(--space-3); scroll-margin-block:var(--space-3); }
+.language-progress-content .english-evidence-list li + li { border-color:color-mix(in srgb,var(--soft-line) 58%,transparent); }
+.english-evidence-list .english-progress-error { flex-basis:100%; margin:0; font-size:.88rem; }
 .language-progress-content .english-evidence-copy { flex: 1 1 11rem; }
 .language-memory-editor { display: grid; gap: var(--space-2); flex-basis: 100%; }
 .language-memory-editor label { display: grid; gap: var(--space-1); }
@@ -23,10 +29,10 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-small);
-  background: var(--lesson-surface);
+  background: var(--stage);
   color: var(--ink);
   font: inherit;
-  font-size: .91rem;
+  font-size: 1rem;
   resize: vertical;
 }
 .language-memory-editor .dialog-actions { margin: 0; }

@@ -67,7 +67,7 @@ export function savedRoutes({ request, response, url, store }) {
         const text = recipe ? [recipe.term, ...(recipe.bookmarks ?? []).map(bookmark => bookmark?.term)].join("\n") :
           sections.get(item.blockId) ?? lesson.body;
         return englishNotebookTextPresent(text, item.text, language) || (item.kind === "pattern" && englishLessonParts(text)
-          .some(block => block.kind === "pattern" && englishNotebookTextPresent(block.pattern, item.text, language)));
+          .some(block => (block.kind === "pattern" || block.kind === "study") && englishNotebookTextPresent(block.pattern, item.text, language)));
       });
       if (actual.length) repo.encounter(course, lesson, actual);
       response.writeHead(204, { "Cache-Control": "no-store" });

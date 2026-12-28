@@ -4,7 +4,7 @@ import { lessonPracticeParts } from "../../shared/practice/slots";
 import { LessonChecks } from "../features/study/LessonChecks";
 import { offlinePreview } from "./offlinePreview";
 import { installIconTooltips } from "../../shared/ui/iconTooltips";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { json, post } from "./apiClient";
 import {
@@ -24,8 +24,6 @@ import { LessonPicker } from "../features/study/LessonPicker";
 import { ChapterOpening } from "../features/study/ChapterOpening";
 import { StudyEnding } from "../features/study/StudyEnding";
 import { courseReadyToFinish } from "../features/courses/buildRequests";
-import { TutorLauncher } from "../features/study/TutorLauncher";
-import { LessonTutor } from "../features/study/LessonTutor";
 import { LessonSkeleton } from "../features/study/StudyFeedback";
 import { InlinePractice } from "../features/practice/InlinePractice";
 import { ActivityLoading } from "../features/practice/ActivityLoading";
@@ -38,13 +36,11 @@ import { englishNotebookKey, recordEnglishNotebookEncounter, saveEnglishNotebook
 import { studyLanguageForCourse, studyLanguageName, type EnglishNotebookEncounter, type EnglishNotebookSave,
   type EnglishNotebookSource } from "../../shared/contracts/englishNotebook";
 import type { SavedItem, SaveItemInput } from "../../shared/contracts/study";
-import { NewCourseDialog } from "../features/courses/NewCourseDialog";
-import { CourseRevisionDialog, discardCourseRevisionDraft } from "../features/courses/CourseRevisionDialog";
 import type { Activity, Course } from "../types";
-import { coursePlanTitle, useCoursePlans } from "../features/courses/useCoursePlans";
-import { CourseQuiz } from "../features/practice/CourseQuiz";
-import { ArrayAssessmentAction, ArrayChapterAssessment } from "../features/programming/ArrayChapterAssessment";
+import { coursePlanTitle, discardCourseRevisionDraft, useCoursePlans } from "../features/courses/useCoursePlans";
+import { ChapterAssessmentAction } from "../features/study/ChapterAssessmentAction";
 import { programmingActivityIcon } from "../features/programming/ProgrammingActivityIcon";
+import { ProgrammingProgress } from "../features/programming/ProgrammingProgress";
 import { ProgrammingWorkshop } from "../features/programming/ProgrammingWorkshop";
 import { useEnglishStudy } from "../features/english/useEnglishStudy";
 import { workspaceStorage } from "./workspaceStorage";
@@ -53,6 +49,14 @@ import { z } from "zod";
 import { useWorkspacePreferences } from "../ui/useWorkspacePreferences";
 import { AnswerFeedback, OutputMuted, SoundButton, useWorkspaceSound } from "../ui/WorkspaceSound";
 
+const loadCourseBuilder = () => import("../features/courses/NewCourseDialog");
+const prepareBuilder = () => { void loadCourseBuilder().catch(() => {}); };
+const NewCourseDialog = lazy(() => loadCourseBuilder().then(({ NewCourseDialog }) => ({ default: NewCourseDialog })));
+const CourseRevisionDialog = lazy(() => import("../features/courses/CourseRevisionDialog").then(module => ({ default: module.CourseRevisionDialog })));
+const CourseQuiz = lazy(() => import("../features/practice/CourseQuiz").then(module => ({ default: module.CourseQuiz })));
+const ArrayChapterAssessment = lazy(() => import("../features/programming/ArrayChapterAssessment").then(module => ({ default: module.ArrayChapterAssessment })));
+const LessonTutor = lazy(() => import("../features/study/LessonTutor").then(module => ({ default: module.LessonTutor })));
+const TutorLauncher = lazy(() => import("../features/study/TutorLauncher").then(module => ({ default: module.TutorLauncher })));
 const loadLessonContent = () => import("../features/study/LessonContent");
 const LessonContent = lazy(() => loadLessonContent().then((module) => ({ default: module.LessonContent })));
 const EnglishFocusLesson = lazy(() => import("../features/english/EnglishFocusLesson").then(module => ({ default: module.EnglishFocusLesson })));
@@ -61,6 +65,13 @@ const EnglishStudyProgressDialog = lazy(() => import("../features/english/Englis
 const englishDraftSchema = z.json();
 const WorkspaceSettings = lazy(() => import("../features/settings/WorkspaceSettings").then((module) => ({ default: module.WorkspaceSettings })));
 const VoiceSettingsPanel = lazy(() => import("../features/settings/VoiceSettings").then((module) => ({ default: module.VoiceSettingsPanel })));
+
+// Defer the first mount, then keep drafts, pending requests and native dialog close/focus behavior intact.
+function DeferredDialog({ open, children }: { open: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(open);
+  useEffect(() => { if (open) setVisited(true); }, [open]);
+  return open || visited ? <Suspense fallback={null}>{children}</Suspense> : null;
+}
 
 function isVisualPractice(activity: Activity) {
   return activity.validation?.keyCheck === "scene-build-incomplete" ||
@@ -185,7 +196,7 @@ export function App() {
   const arrayChapterId = programmingCourse && course.referenceChapter === "arrays-v1" ? course.id + ":1" : undefined;
   const arrayChapterEnd = arrayChapterId && chapter?.id === arrayChapterId && chapter.position === chapter.count;
   const lessonChapterEnd = chapter && chapter.position === chapter.count && (programmingCourse || chapterIds.length > 1) ? chapter : undefined;
-  const arrayAssessmentAction = arrayChapterId && (course?.lessonCount ?? 0) >= 16 && !offlinePreview && <ArrayAssessmentAction
+  const arrayAssessmentAction = arrayChapterId && (course?.lessonCount ?? 0) >= 16 && !offlinePreview && <ChapterAssessmentAction
     language={teachingLanguage} onOpen={() => setArrayAssessmentOpen(true)} />;
   const practiceChapter = chapter && (programmingCourse || chapterIds.length > 1) && chapter.position === chapter.count ? chapter : undefined;
   const openingChapterReady = Boolean(course?.buildOpeningTotal && chapter?.id === course.id + ":1");
@@ -223,6 +234,8 @@ export function App() {
     lessonChapter(outline, outlineBuildId, pendingStart) : undefined;
   const tutorLauncher = readyLesson && !pendingChapter && !showEnding && <TutorLauncher ref={tutorLaunchButton}
     working={Boolean(work.conversation.pending)} open={chatOpen} motion={preferences.motion} onOpen={() => {
+      // A late lesson chunk must not steal focus back from the chat composer.
+      lessonFocus.current = null;
       tutorLaunchLesson.current = readyLesson.id;
       setChatLesson(readyLesson.id);
     }} />;
@@ -567,7 +580,7 @@ export function App() {
 
     {!work.studying ? <CourseLibrary courses={work.courses} drafts={plans.drafts} loading={work.initializing} error={work.libraryError} holdEmpty={holdEmptyLibrary}
       onRetryLibrary={work.retryLibrary}
-      onNew={(parent) => openBuilder(undefined, parent)} onOpen={open} onRetry={work.retryBuild} onStop={work.stop} onOpenPlan={(id) => openBuilder(id)}
+      onPrepareNew={prepareBuilder} onNew={(parent) => openBuilder(undefined, parent)} onOpen={open} onRetry={work.retryBuild} onStop={work.stop} onOpenPlan={(id) => openBuilder(id)}
       onSettings={() => setSettingsOpen(true)} onRevise={openRevision}
       motion={preferences.motion} soundEnabled={sound.enabled} onToggleSound={toggleSound}
       onDeletePlan={(draft) => { setDeleteError(""); setDeleteTarget({ id: draft.id, title: coursePlanTitle(draft), plan: true }); }}
@@ -581,7 +594,7 @@ export function App() {
                 lessons={chapterEnding ? lessonCountInChapter : completedLessons}
                 chapterTotal={chapterEnding ? chapter?.count : undefined} teachingLanguage={teachingLanguage}
                 extra={arrayChapterEnd ? arrayAssessmentAction : chapterEnding && !offlinePreview ?
-                  <ArrayAssessmentAction language={teachingLanguage} onOpen={openChapterAssessment} /> : undefined}
+                  <ChapterAssessmentAction language={teachingLanguage} onOpen={openChapterAssessment} /> : undefined}
                 motion={preferences.motion} celebrate={Boolean(ending?.celebrate)}
                 onCourse={() => setLessonMenuOpen(true)}
                 onLesson={() => { setEnding(undefined); lessonFocus.current = { courseId: course.id, lessonId: lesson?.id }; }}
@@ -726,12 +739,12 @@ export function App() {
               <button type="button" className="icon-button" aria-label="Dismiss message" onClick={work.clearError}><X size={16} /></button>
             </div>}
             {voice.error && <div className="composer-error" role="status"><CircleAlert size={17} /><span>{voice.error}</span></div>}
-            {tutorLauncher}
+            <Suspense fallback={null}>{tutorLauncher}</Suspense>
           </div>
         </main>
       </div>
     </div>}
-    {readyLesson && <LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} teachingLanguage={teachingLanguage} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
+    {readyLesson && <Suspense fallback={null}><LessonTutor lessonNumber={lessonNumber} lesson={readyLesson} teachingLanguage={teachingLanguage} open={chatOpen && !pendingChapter && !showEnding} onClose={() => setChatLesson("")}
       onAfterClose={() => {
         const openedFromLauncher = tutorLaunchLesson.current === readyLesson.id;
         tutorLaunchLesson.current = null;
@@ -743,14 +756,14 @@ export function App() {
           onClick={() => { setChatLesson(""); setSavedOpen(true); }}><Bookmark size={19} aria-hidden="true" /></button>}</>}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
       onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.courseId)}
-      onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
+      onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} /></Suspense>}
     <Dialog title="Settings" className="workspace-settings-dialog" open={!work.studying && settingsOpen} onClose={() => setSettingsOpen(false)}>
       {settingsOpen && <Suspense fallback={<p className="settings-status" role="status">Opening settings…</p>}>
         {offlinePreview ? <VoiceSettingsPanel /> : <WorkspaceSettings settings={preferences} onChange={setPreferences} />}
       </Suspense>}
     </Dialog>
     {!offlinePreview && <>
-    <NewCourseDialog key={"plan-" + activePlanId} open={!work.studying && !settingsOpen && newCourseOpen} defaults={preferences.course} initialGoal={starterGoal}
+    {activePlanId && <Suspense fallback={null}><NewCourseDialog key={"plan-" + activePlanId} open={!work.studying && !settingsOpen && newCourseOpen} defaults={preferences.course} initialGoal={starterGoal}
       draft={plans.drafts.find((draft) => draft.id === activePlanId)} onClose={() => setNewCourseOpen(false)}
       parents={work.courses.filter(({ lessonCount }) => lessonCount > 0)}
       parentCourseId={parentCourseId} onParentChange={setParentCourseId}
@@ -762,40 +775,29 @@ export function App() {
         const target = document.querySelector<HTMLElement>(`[data-course-id="${CSS.escape(activePlanId)}"] .library-course:not(:disabled)`)
           ?? document.querySelector<HTMLElement>(".new-course");
         target?.focus({ preventScroll: true });
-      }} />
+      }} /></Suspense>}
     {work.courses.filter(({ id }) => revisionIds.includes(id)).map((target) =>
-      <CourseRevisionDialog key={"revision-" + target.id} course={target} open={revisionId === target.id && page === "library"}
-        onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} />)}
+      <Suspense fallback={null} key={"revision-" + target.id}><CourseRevisionDialog course={target} open={revisionId === target.id && page === "library"}
+        onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} /></Suspense>)}
     {programmingCourse && <Dialog title="Programming progress" className="program-progress" open={englishProgressOpen} onClose={() => setEnglishProgressOpen(false)}>
-      <strong>{lessons.filter(l => l.completed).length} of {lessons.length} lessons complete</strong>
-      {Array.from(new Set(lessons.toReversed().map(l => l.chapter?.id))).map(id => {
-        const group = lessons.filter(l => l.chapter?.id === id);
-        const done = group.filter(l => l.completed).length;
-        return <label key={id ?? "single"}>{group[0].chapter?.title ?? "Lessons"} · {done}/{group.length}
-          <progress value={done} max={group.length} /></label>;
-      })}
-      {Boolean(slot.data?.memory.skills.length) && <section>
-        <h3>Recent practice</h3>
-        {slot.data?.memory.skills.map(skill => <label key={skill.skill}>{skill.skill} · {skill.correct} correct in {skill.attempts} attempts
-          <progress max={skill.attempts} value={skill.correct} /></label>)}
-      </section>}
+      <ProgrammingProgress lessons={lessons} skills={slot.data?.memory.skills} />
     </Dialog>}
-    {focusedEnglish && course && <Suspense fallback={null}><EnglishStudyProgressDialog key={studyLanguage} open={englishProgressOpen && work.studying}
+    {focusedEnglish && course && <DeferredDialog open={englishProgressOpen}><EnglishStudyProgressDialog key={studyLanguage} open={englishProgressOpen && work.studying}
       onClose={() => setEnglishProgressOpen(false)} study={englishStudy.data} languageName={languageName}
       loading={englishStudy.isPending} error={englishStudy.isError} onRetry={() => void englishStudy.refetch()}
       onForget={changeLearningMemory} onEdit={changeLearningMemory} autoAdvance={englishAutoAdvance}
       onAutoAdvanceChange={changeEnglishAutoAdvance}
-      onOpenSource={entry => { setEnglishProgressOpen(false); open(entry.courseId, entry.lessonId); }} /></Suspense>}
-    {course && <CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "") + (quizChapter?.purpose ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
+      onOpenSource={entry => { setEnglishProgressOpen(false); open(entry.courseId, entry.lessonId); }} /></DeferredDialog>}
+    {course && <DeferredDialog open={quizOpen}><CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "") + (quizChapter?.purpose ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
       subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language={teachingLanguage}
       programming={programmingCourse} open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
-      onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} />}
-    {course && arrayChapterId && <ArrayChapterAssessment key={arrayChapterId} courseId={course.id} chapterId={arrayChapterId}
+      onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} /></DeferredDialog>}
+    {course && arrayChapterId && <DeferredDialog open={arrayAssessmentOpen}><ArrayChapterAssessment key={arrayChapterId} courseId={course.id} chapterId={arrayChapterId}
       language={teachingLanguage} open={work.studying && arrayAssessmentOpen} onClose={() => setArrayAssessmentOpen(false)}
       onReviewLesson={position => {
         const target = lessons.find(step => step.chapter?.id === arrayChapterId && step.chapter.position === position);
         if (target) open(course.id, target.id, null, preferences.motion);
-      }} />}
+      }} /></DeferredDialog>}
     <Dialog title={englishNotebook ? languageName + " notebook" : "Saved"} lang={lessonLanguage}
       className={englishNotebook ? "saved-dialog language-saved-dialog" : "saved-dialog"} open={Boolean(course && savedOpen)} onClose={() => setSavedOpen(false)}
       onAfterClose={() => runDialogAction(savedAction)}>

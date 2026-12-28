@@ -17,6 +17,12 @@ export type CoursePlanDraft = {
 
 const prefix = "vulkan-course-plan/";
 
+export const revisionDraftKey = (id: string) => "vulkan-course-revision/" + id;
+
+export function discardCourseRevisionDraft(id: string) {
+  try { workspaceStorage.removeItem(revisionDraftKey(id)); } catch { /* Storage may be disabled. */ }
+}
+
 function storedPlans(): CoursePlanDraft[] {
   try {
     return workspaceStorage.keys().filter((key) => key.startsWith(prefix)).flatMap((key) => {

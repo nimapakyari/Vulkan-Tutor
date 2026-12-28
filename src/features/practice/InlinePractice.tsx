@@ -164,13 +164,13 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
   };
   const repeatedHeading = title.trim().toLowerCase() === lesson.title.trim().toLowerCase();
-  const compactHeading = mounted && !bookmarkButton && !headerIcon && labTurns < 2 &&
-    ((inlineReview && ["compose", "edit-lab", "recall-lab", "language-lab"].includes(activity.recipe?.kind ?? "")) || (repeatedHeading && !status));
+  const compactHeading = mounted && labTurns < 2 &&
+    (repeatedHeading || (inlineReview && ["compose", "language-lab"].includes(activity.recipe?.kind ?? "")));
   const renderHeader = (reset?: ReactNode) => <>
     {compactHeading
       ? <header className="interaction-header" data-activity-region="header">
         <h2 id={headingId} className="screen-reader-only">{title}</h2>
-        {status}{reset}
+        <div className="interaction-header-meta">{status}{bookmarkButton}{reset}</div>
       </header>
       : <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
       progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={reset ? <>{bookmarkButton}{reset}</> : bookmarkButton} />}

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { buildCourseQuizPrompt, readCourseQuizSet } from "./quizPrompts.mjs";
 import { subjectVocabulary } from "../subjects/index.mjs";
-import { inspectSceneRecipeLine, readNumberedSceneRecipes } from "./recipeInput.mjs";
+import { inspectSceneRecipeLine, inspectNumberedSceneRecipes } from "./recipeInput.mjs";
 import { checkTeachingScene, readPractice } from "./artifact.mjs";
 import { demoPracticeFixture } from "../../adapters/ai/demo.mjs";
 import { compileSceneRecipe } from "./recipe.mjs";
@@ -219,7 +219,9 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
             runSignal.throwIfAborted();
             if (!recover || attempt > 0) throw error;
             reason = `The previous replacement failed verification. ${error.message}`;
-            original = [replacement, inspected.draft, draftBefore].find(candidate => candidate?.kind === kind);
+            // A failed patch can keep carrying the same invalid fields into every retry.
+            const regenerate = draftBefore && kind === "language-lab" && !instructions && !recipe;
+            original = regenerate ? undefined : [replacement, inspected.draft, draftBefore].find(candidate => candidate?.kind === kind);
           }
         }
       };
@@ -261,8 +263,9 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
             }, 450);
             const raw = await generateWithModel("repair", buildSceneBatchRepair({ ...lesson, ...revisionContext }, slots, instructions, targetLanguage),
               Math.min(10_000, repairTokens));
-            const replacements = readNumberedSceneRecipes(raw, originals);
-            const remaining = await Promise.all(pending.map(({ number }) => place(number - 1, replacements.get(number))));
+            const { recipes: replacements, issues } = inspectNumberedSceneRecipes(raw, originals);
+            const remaining = await Promise.all(pending.map(({ number }) =>
+              issues.has(number) ? { number, reason: issues.get(number) } : place(number - 1, replacements.get(number))));
             if (sceneIndex !== undefined && remaining.some(Boolean)) throw new Error("The selected scene could not be updated.");
             for (const issue of remaining.filter(Boolean)) reportSceneFailure(lesson, issue.reason, issue.number - 1);
           } catch (error) {

@@ -1,3 +1,5 @@
+import { splitPreferences } from "../course/learningPreferences.ts";
+
 export const excerpt = (text, limit) => typeof text === "string" ? text.slice(0, limit) : "";
 const trims = (values, count, fields) => (values ?? []).slice(0, count).map((value) => {
   const next = { ...value };
@@ -39,6 +41,7 @@ export function compactStudyContext(context, lesson, outline, focus) {
   const start = Math.max(0, Math.min(current - 5, steps.length - 12));
   return {
     course: course && { ...course, language: context.course.teachingLanguage },
+    learnerPreferences: excerpt(splitPreferences(lesson?.question).brief.trim(), 850) || undefined,
     currentPosition: current < 0 ? undefined : current + 1,
     totalLessons: steps.length,
     outline: steps.slice(start, start + 12).map(({ title, objective, nextStep }, index) => ({

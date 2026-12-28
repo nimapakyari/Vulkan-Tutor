@@ -30,8 +30,8 @@ export function ReadingSettings() {
     function place() {
       const box = trigger.current?.getBoundingClientRect();
       if (!box || !panel.current) return;
-      panel.current.style.top = box.bottom + 8 + "px";
-      panel.current.style.right = Math.max(12, innerWidth - box.right) + "px";
+      panel.current.style.setProperty("--anchor-bottom", box.bottom + 8 + "px");
+      panel.current.style.setProperty("--anchor-right", innerWidth - box.right + "px");
     }
     const menu = panel.current;
     menu?.addEventListener("beforetoggle", place);

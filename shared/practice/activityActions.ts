@@ -32,6 +32,70 @@ export function installActivityActions() {
     // Move the live controls, keeping the original listeners and saved state.
     const listen = document.getElementById("phrase-listen");
     if (listen) document.querySelector(".phrase-top")?.append(listen);
+    // Saved recipes create the input only after the learner spots the error.
+    // Return the original before the next sentence replaces all its children.
+    const original = document.getElementById("phrase-original");
+    const sentence = document.getElementById("phrase-sentence");
+    if (original && sentence) {
+      const syncEdit = () => {
+        const input = sentence.querySelector<HTMLInputElement>("#phrase-input");
+        if (input && !input.readOnly && !original.hidden) {
+          if (input.previousSibling !== original) input.before(original);
+        } else if (sentence.contains(original)) sentence.before(original);
+      };
+      const observer = new MutationObserver(syncEdit);
+      observer.observe(sentence, { childList:true, subtree:true, attributes:true, attributeFilter:["readonly"] });
+      syncEdit();
+    }
+    const guide = document.getElementById("writing-drills-toggle");
+    const tips = document.getElementById("writing-tip");
+    if (guide && tips && document.getElementById("writing-join")) {
+      const guidePanel = guide.closest("details");
+      if (guidePanel) {
+        // Read the question before opening its optional sentence scaffold.
+        tips.after(guidePanel);
+        if (guide.textContent === "Build it sentence by sentence") guide.textContent = "Sentence guide";
+      }
+    }
+    const table = document.querySelector<HTMLTableElement>(".writing-evidence .chart-data table");
+    if (table?.tHead && table.tBodies[0]) {
+      const output = document.createElement("output");
+      output.className = "writing-values";
+      output.hidden = true;
+      const summary = table.closest("details")?.querySelector("summary");
+      if (summary && document.documentElement.hasAttribute("data-language-practice")) summary.textContent = "Compare values";
+      table.closest("details")?.after(output);
+      const chosen: HTMLButtonElement[] = [];
+      for (const row of table.tBodies[0].rows) {
+        for (const cell of Array.from(row.cells).slice(1)) {
+          const column = table.tHead.rows[0].cells[cell.cellIndex];
+          if (!column) continue;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = cell.textContent;
+          cell.setAttribute("aria-label", cell.textContent ?? "");
+          const text = [column.textContent, row.cells[0].textContent, cell.textContent].join(" · ");
+          button.setAttribute("aria-label", text);
+          button.setAttribute("aria-pressed", "false");
+          button.addEventListener("click", () => {
+            const index = chosen.indexOf(button);
+            if (index >= 0) chosen.splice(index, 1);
+            else {
+              if (chosen.length === 2) chosen.shift()?.setAttribute("aria-pressed", "false");
+              chosen.push(button);
+            }
+            button.setAttribute("aria-pressed", String(index < 0));
+            output.hidden = !chosen.length;
+            output.replaceChildren(...chosen.map(item => {
+              const value = document.createElement("span");
+              value.textContent = item.getAttribute("aria-label");
+              return value;
+            }));
+          });
+          cell.replaceChildren(button);
+        }
+      }
+    }
     const prompt = document.querySelector(".compose-prompt");
     if (prompt) document.querySelector(".compose-card")?.prepend(prompt);
     const task = document.querySelector(".lab-instructions");

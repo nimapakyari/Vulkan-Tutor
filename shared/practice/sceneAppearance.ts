@@ -181,6 +181,7 @@ export const sceneAppearance = `
     text-align:right;
   }
   html .recipe .chart-value::before { background:var(--canvas-blue); }
+  html .recipe .chart-value[data-series="2"]::before { background:var(--canvas-teal); }
   html .recipe .chart-value[data-series="1"]::before { background:var(--canvas-copper); }
   html .recipe .chart-gap { border-color:var(--line); }
   html .recipe[data-scene-kind=chart] .scene-chart { border:1px solid var(--accent-hover); border-radius:14px;
@@ -316,6 +317,7 @@ export const sceneAppearance = `
   html[data-dark] .recipe .guitar-score-bar [data-active] :is(path,text) { fill:var(--primary); stroke:var(--primary); }
   html[data-any-embedded] .recipe[data-scene-kind=writing] { --lab-paper:var(--stage); --lab-ink:var(--ink); --lab-muted:var(--muted); --lab-grid:var(--soft-line); }
   html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.scene-chart) { --lab-active:var(--canvas-blue); --lab-compare:var(--canvas-copper); --lab-quiet:var(--canvas-violet); }
+  html .recipe[data-scene-kind=writing]:has(#scene-draft[hidden]) [data-draft-review] .draft-actions:has([data-ai-review]:disabled) { display:none; }
   html .recipe[data-scene-kind=writing] { --write-rule:var(--soft-line); --write-sample:var(--notice-ink); --write-first:var(--on-accent); gap:.65rem; }
   html .recipe[data-scene-kind=writing] > [data-any-controls] { margin-block-start:0; }
   html .recipe .writing-count[data-word-goal] { color:var(--success-ink); }
@@ -529,7 +531,7 @@ export const sceneAppearance = `
   }
   html [data-any-scene] > [data-any-controls]:has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])),
   html [data-any-scene] > [data-any-controls] :is([data-any-action-row],.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
-    border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2); inline-size:100%;
+    border-block-start:0; padding-block-start:var(--space-2); inline-size:100%;
   }
   html [data-single-step],
   html .phrase-top:has(#phrase-count[data-single-step]) + .phrase-track,
@@ -570,7 +572,7 @@ export const sceneAppearance = `
     color:var(--disabled-ink); border-color:var(--soft-line); background:transparent;
   }
   html [data-vulkan-scene] [data-any-action-row] {
-    border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2);
+    border-block-start:0; padding-block-start:var(--space-2);
   }
   html [data-any-scene] > [data-any-controls]:empty { display:none; }
   html [data-any-scene] [data-any-controls] [data-any-primary]:not([aria-pressed]):not([data-ai-review]):not(:disabled):not([aria-disabled=true]) {
@@ -655,7 +657,94 @@ export const sceneAppearance = `
   html[data-language-practice] .recipe :is([data-any-controls],[data-any-action-row],.scene-actions,.draft-actions,[data-any-result],.compose-actions,.lab-task-card) {
     border:0!important; box-shadow:none;
   }
-  html .recipe .phrase-top {align-items:center;gap:.5rem}
+  html #growth-chart :is(.gain-axis,.gain-target-label) {
+    fill:var(--ink); font-size:15px; font-weight:630; paint-order:stroke;
+    stroke:var(--stage); stroke-width:2.5px; stroke-linejoin:round;
+  }
+  html .recipe[data-scene-kind=language-lab] > [data-any-figure] {
+    overflow-x:clip; overflow-clip-margin:4px;
+  }
+  html[data-any-embedded] .recipe[data-scene-kind=array-lab] > [data-any-figure] {background:transparent;padding:0}
+  html[data-any-embedded] .recipe[data-scene-kind=array-lab] .array-choices {margin-block-start:var(--space-1);gap:var(--space-2)}
+  html[data-any-embedded] .recipe[data-scene-kind=array-lab] .array-choices button {
+    border-radius:var(--radius-chip)!important; background:var(--interaction-field); font-size:.95rem;
+    border-color:var(--accent-line); color:var(--interaction-ink);
+  }
+  html[data-any-embedded] .recipe[data-scene-kind=array-lab] .array-choices button[aria-pressed=true] {
+    color:var(--on-accent); background:var(--accent); box-shadow:inset 0 -2px var(--primary);
+  }
+  html .recipe .experiment-view :is(.experiment-goal,.experiment-context) {
+    border:0; border-radius:var(--radius-control); font-size:.94rem; line-height:1.5;
+  }
+  html[data-any-embedded] .recipe > [data-any-figure] > figcaption:first-child:not(.chart-legend) {
+    color:var(--interaction-ink); font-size:1rem; font-weight:630; line-height:1.5; text-wrap:pretty;
+  }
+  html[data-any-embedded] .recipe > [data-any-figure]:has(> #lab-body) {
+    padding:0; background:transparent;
+  }
+  html .recipe #lab-body > :is(.problem-fields,table) {margin-block:.2rem}
+  /* Functional hierarchy shared by saved lessons and freshly built recipes. */
+  html[data-any-embedded] .recipe > [data-any-controls]:not(:empty) {
+    gap:var(--space-2); row-gap:var(--space-3);
+  }
+  html[data-any-embedded] .recipe :is([data-any-controls],.draft-actions,.lab-navigation) > button:not([data-activity-icon],[data-helper],[data-any-speech]) {
+    line-height:1.35; font-size:.875rem; font-weight:665; text-wrap:balance; overflow-wrap:anywhere;
+  }
+  html[data-any-embedded] .recipe > [data-any-result]:not([data-result-empty]) {
+    overflow-wrap:anywhere; font-size:.95rem; line-height:1.55; text-wrap:pretty;
+  }
+  html[data-any-embedded] .recipe :is(.writing-tip,.lab-context,.compose-context,#writing-drill-task) {
+    line-height:1.55; font-size:.94rem; color:var(--muted);
+  }
+  html .recipe .writing-editor .writing-drills {font-size:.94rem}
+  html .recipe .writing-editor .writing-drills summary {color:var(--primary);width:fit-content}
+  html .recipe .writing-evidence .chart-data button {
+    font:inherit; font-variant-numeric:tabular-nums; background:transparent; color:var(--ink);
+    min-height:40px; padding:.25rem; border:0; inline-size:100%; overflow-wrap:anywhere;
+  }
+  html .recipe .writing-evidence .chart-data button:is(:hover,[aria-pressed=true]) {
+    background:var(--accent); color:var(--on-accent);
+  }
+  html .recipe .writing-evidence .chart-data button[aria-pressed=true] { box-shadow:inset 0 -2px var(--primary); }
+  html .recipe .writing-evidence .chart-data table {min-width:17rem}
+  html .recipe .writing-evidence .chart-data {max-inline-size:100%;overflow:auto}
+  html .recipe .writing-drill-feedback {border-inline-start:0;background:var(--accent);border-radius:var(--radius-control);padding:var(--space-3)}
+  html .recipe .writing-drill-feedback strong {line-height:1.5;font-size:1rem;color:var(--on-accent)}
+  html .recipe .writing-values {display:flex;flex-wrap:wrap;gap:var(--space-2);color:var(--primary);font-size:.94rem;overflow-wrap:anywhere;line-height:1.5}
+  html .recipe .writing-values span {border-radius:var(--radius-control);background:var(--accent);padding:.36em .62em;color:var(--on-accent)}
+  html .recipe .phrase-top {align-items:center;gap:.65rem}
+  html .recipe [data-any-figure] > #phrase-original {display:none}
+  html .recipe #phrase-sentence #phrase-original {
+    color:var(--muted); text-decoration-color:var(--error-ink);
+    text-decoration-thickness:.09em; margin-inline-end:.36em;
+  }
+  html .recipe #phrase-sentence #phrase-input {
+    padding:0 .14em; border:0; border-bottom:2px solid var(--primary); border-radius:0;
+    min-inline-size:0; max-inline-size:100%; background:transparent; font-size:inherit;
+  }
+  html .recipe #phrase-sentence #phrase-input[aria-invalid=true] {border-bottom-color:var(--error-ink)}
+  html .recipe #phrase-sentence #phrase-input:read-only {color:var(--success-ink);border-color:transparent}
+  html .recipe #phrase-sentence:has(#phrase-input:read-only) {line-height:1.65}
+  html .recipe #phrase-sentence #phrase-input:focus-visible {
+    outline:2px solid transparent; border-bottom:3px solid var(--primary);
+    background:color-mix(in srgb,var(--primary) 9%,transparent); border-radius:.24em .24em 0 0;
+  }
+  html .recipe [data-any-figure]:has(#phrase-input:read-only) #phrase-instruction {display:none}
+  html .recipe [data-any-figure]:has(#phrase-input:read-only) .phrase-top:has([data-single-step]):has(#phrase-listen[hidden]) {display:none}
+  html .recipe .writing-pair {align-items:start}
+  html .recipe:has(#writing-count) .writing-pair:has(.writing-first-panel) {grid-template-columns:minmax(0,1fr)}
+  html .recipe .compose-draft[data-sent] .compose-placed span#compose-end:not([hidden]) {display:inline}
+
+  html .recipe #phrase-sentence {font-size:clamp(1.08rem,3.7vw,1.26rem);padding-block:.28em}
+  html .recipe #phrase-sentence button {border-radius:.4em!important}
+  html .recipe .phrase-track {height:2px}
+  html .recipe #phrase-count {font-size:.875rem}
+  html .recipe .phrase-top #phrase-instruction {font-size:1.05rem;line-height:1.5}
+  @media(prefers-reduced-motion:no-preference){
+    html:not([data-practice-motion=reduced]) .recipe #phrase-original {animation:correct-word .18s var(--ease-out)}
+    html:not([data-practice-motion=reduced]) .recipe #phrase-sentence button {transition:background-color .14s,color .14s}
+  }
+  @keyframes correct-word {from {opacity:.3}}
   html .recipe .phrase-top #phrase-instruction {flex:1}
   html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]) {
     background:transparent; color:var(--muted); border:0; box-shadow:none; padding:0;

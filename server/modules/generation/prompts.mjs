@@ -1,4 +1,4 @@
-import { explanationOnly, learningPath, lessonSequence } from "./learningPath.mjs";
+import { earlierDecisions, explanationOnly, learningPath, lessonSequence, practiceGuidance } from "./learningPath.mjs";
 import { caseLimits } from "../../../shared/practice/lessonTasks.ts";
 import { chapterRefinementSchema, courseSubjects, maxChapterLessons, maxCourseChapters } from "../../../shared/contracts/course.ts";
 import { courseChapters } from "../../../shared/practice/courseChapters.ts";
@@ -23,7 +23,7 @@ export { readNumberedSceneRecipes, readSceneRecipeLine } from "../practice/recip
 export { buildCourseQuizPrompt, readCourseQuizSet } from "../practice/quizPrompts.mjs";
 export { buildLessonQuestionPrompt, readLessonAnswer } from "../learner/tutorPrompts.mjs";
 
-const courseStructure = `${courseTeachingStructure} Use a scene when an action, changing state or a spatial view helps the learner understand or practice the objective. Favor observation and short demonstrations as early lessons introduce concepts. Use guided and independent exercises when the learner has the prerequisites. For each scene name the object, the learner action and a result they can see. Choose the simplest effective medium. Add a second activity only when it teaches another part of the objective. Respect a requested number of distinct practice targets where reasonable.`;
+const courseStructure = `${courseTeachingStructure} Use a scene where inspecting or changing something makes the skill easier to understand. Specify the object, the action and a visible outcome. Respect explicit requests for distinct practice targets.`;
 const pathStructure = profile => subjectAuthoring("path", profile) ?? courseStructure;
 const activityPlanning = (profile, focus) => subjectAuthoring("activities", profile, focus) ?? scenePlanningDirections();
 const subjectLessonLayout = profile => subjectAuthoring("layout", profile) ?? "";
@@ -50,10 +50,11 @@ Write short sentences with natural pauses at clause boundaries. Split a long cha
 Use editable code for implementation or debugging. For predicting behavior, a single trace can be sufficient. For other skills, let learners complete the task with the scene controls or a short response.
 For a planned histogram that inspects or regroups observations, give the raw values for each group in the lesson body, with units and repeats, before the scene anchor. Keep counts and summaries consistent with those values. If a source has only grouped counts, use the published counts without inventing exact observations. Use a labeled illustrative dataset when learning the effect of changing bins needs access to raw observations.
 Use authentic examples or label made-up numbers as illustrative. Explain new terms where they are needed. For a practice lesson give the approved transfer a new input, constraint or situation and a success criterion that is observable. Keep its solution hidden until the learner has a chance to try. For specialist depth include an assumption, boundary case or tradeoff where it matters. Be brief around visuals and let the scene show the changing state. Put single or numbered <!-- any:practice --> markers on their own lines where learners need them, in approved order. Omit markers for text-only lessons. Skip repeated H1, extra HTML and end-of-lesson recaps that repeat the worked example.`;
-const spokenLesson = `Narration is enabled. Write like a calm tutor speaking one thought at a time. Use punctuation to pace a contrast, a question, or a multi-step example. Keep those pauses in the spoken version. Above any paragraph or table with ambiguous numbers, notation, units, acronyms, or code, put one hidden Markdown comment: <!-- any:tts en-US | At the ninety-fifth percentile, the response took two point five milliseconds. -->. Follow it with a blank line. Match the language of the spoken text (for example, fa-IR for Persian prose). Write decimals, ranges and symbols the way you would say them. Explain what code does, including the relevant input and output. Preserve the visible symbols and values. Keep spoken alternatives under 1,700 characters, reuse ordinary prose directly, and add a language-marked comment for a foreign-language example that needs a different voice. Do not add acting directions, speech markup, or a second visible copy.`;
+const spokenLesson = `Narration is enabled. Write like a calm tutor speaking one thought at a time. Use punctuation to pace a contrast, question or example. Read ordinary prose as written. Only if pronunciation is ambiguous or a passage needs a different voice, put one hidden single-line Markdown comment immediately BEFORE the matching paragraph or table with a blank line between them. Example for a paragraph reading "The response took 2.5 ms.": <!-- any:tts en-US | The response took two point five milliseconds. -->
+The comment speaks only the immediately following block. Never repeat a previous paragraph, summarize a future task or place it before a heading, quotation, list, code fence, task, diagram or practice marker. Match the language of that block (for example, fa-IR for Persian). Preserve its meaning, numbers and units. Read decimals, ranges, symbols and inline code naturally. Keep each spoken alternative under 1,700 characters. Omit acting directions, speech markup and visible duplicates.`;
 const concreteOpening = "Open with a small, realistic example from the requested subject. Introduce the concept through a small observation the learner can understand. Use specific input or evidence. Prefer one tiny worked case in the actual language, tool, or domain. Reuse its entities across nearby lessons when that keeps attention on the new idea. Save analogies, extra setup, generalization and edge cases for after the basic example. Introduce jargon at its first use in plain language. Match the starting point to the learner. In an advanced course keep the example small and make the reasoning deeper.";
-const progression = `Before returning a plan, compare neighboring objectives. If the same reasoning solves both, combine them and use any required spare slot for a genuinely new decision, failure case or application. Keep explicit lengths. Recall an earlier skill only when it unlocks a later problem. For each transition check which prerequisite the learner can now use. Bridge any missing step before raising difficulty. Change one demand at a time (concept, input complexity or amount of guidance). Default to one meaningful action. Add another only for distinct evidence or a requested format.`;
-const concretePlanning = progression + " Start with a recognizable task from the learner’s actual subject and stated level. Give the first lesson one small worked case with a concrete input and observable result. Teach only prerequisites that this case needs. Explain necessary vocabulary where it first matters. Split a step only when it needs its own reasoning or practice. Reuse a concrete example for guided practice before posing a new context for transfer. Keep advanced goals and requested course length.";
+const progression = `Compare adjacent objectives. If the same reasoning solves both, combine them and use any required spare slot for a new decision, failure case or application. Keep explicit lengths. Bridge missing prerequisites. Raise one demand at a time (concept, complexity or amount of guidance). Add a second activity only for distinct evidence or a requested format.`;
+const concretePlanning = progression + " Open with one recognizable case at the learner’s level. Give a concrete input and observable result. Introduce vocabulary where it matters. Preserve advanced goals.";
 const generalLessonOpening = "Ground the lesson in one concrete case. Show the deciding step and why it works, then contrast a tempting alternative that changes the outcome. Ask for a prediction where it reveals understanding.";
 const depthAndPrerequisites = "For each later lesson list up to three prerequisite lesson numbers in learning.prerequisites when the connection is real. Use learning.depth foundation for vocabulary and first methods, core for guided decisions, advanced for conditions or tradeoffs. Prefer a small prerequisite bridge to reteaching the previous lesson. Give the last substantial lesson an independent task with an observable standard.";
 export const caseInstructions = `Tests run in a fresh isolated browser runtime. Use ${caseLimits.min}–${caseLimits.max} distinct cases. Hard character limits per string: name ≤${caseLimits.name}, check ≤${caseLimits.check}, expected ≤${caseLimits.expected}. Total JSON ≤${caseLimits.total}. Keep each check a short call. Move repeated fixtures and test helpers into the starter, leaving the core function for the learner. Use deterministic output: round decimals, sort unordered collections, avoid time and random IDs. No network, external files, external databases, browser APIs or package installation in checks. For library or backend projects test a pure function with small in-memory data and show how it connects to the real framework separately.`;
@@ -142,7 +143,7 @@ ${depthAndPrerequisites}
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
 Public reference excerpts: ${JSON.stringify(publicEvidence(references))}
-${predecessor ? `This is a new course continuing the predecessor below. Build on completed work and pick up from the last relevant skill. Introduce a new capability and avoid repeating material unless it is a brief prerequisite check. Predecessor: ${JSON.stringify(predecessor)}\n` : ""}
+${predecessor ? `This is a new course continuing the predecessor below. Check a relevant prior difficulty in a fresh case. Completion alone says nothing about independent use. Introduce a new capability and avoid repeating material unless it is a brief prerequisite check. Predecessor: ${JSON.stringify(predecessor)}\n` : ""}
 
 Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}${priorOutline && refinement ? `
@@ -181,7 +182,7 @@ ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
 Public reference excerpts: ${JSON.stringify(publicEvidence(references, question))}. Cite the exact page for the claim it supports.
 ${referenceImageInstruction(references)}
-${predecessor ? "Continue from this predecessor, building on completed skills: " + JSON.stringify(predecessor) : ""}
+${predecessor ? "Build on the preceding course and recheck a relevant prior difficulty within the new task: " + JSON.stringify(predecessor) : ""}
 Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}`;
 }
@@ -242,9 +243,12 @@ export function chapterDirections(job, chapter) {
     chapter.number >= from + Number(scope === "later")).map(({ text }) => text);
 }
 
-export function buildChapterPlanPrompt(outline, chapter, indices, directions = [], compilerLanguages = [], options = {}, question = "", evidence = []) {
+export function buildChapterPlanPrompt(outline, chapter, indices, directions = [], compilerLanguages = [], options = {}, question = "", evidence = [], attempts = []) {
   const objective = chapter.objective;
   const profile = activeSubjectProfile(outline.subjectModule);
+  const recall = profile?.id === "english"
+    ? "Earlier planned language, not proof of mastery. Reuse relevant forms with recallFrom and new cues: " + JSON.stringify(recallCandidates(outline.lessons, chapter.start))
+    : chapter.start >= 2 ? "Possible earlier skills for recallFrom, only if the new objective uses them: " + JSON.stringify(earlierDecisions(outline.lessons, chapter.start)) : "";
   const focus = [chapter.title, objective, ...indices.map(index => outline.lessons[index].title), ...directions].join(" ");
   const surrounding = courseChapters(outline).filter(({ number }) => Math.abs(number - chapter.number) === 1)
     .map(({ title, objective }) => ({ title, objective }));
@@ -261,7 +265,8 @@ ${lessonTeachingPreferences(options)}
 Previous two lessons (build on these outcomes and avoid duplicating the same action): ${JSON.stringify(outline.lessons.slice(Math.max(0, chapter.start - 2), chapter.start).map(({ title, objective, scenePlan }) => ({ title, objective, action: scenePlan?.action, tools: scenePlan?.kinds ?? scenePlan?.kind })))}
 Explain one skill per lesson. Sequence prerequisites inside this chapter and let learners practice in a new situation. Use global lesson numbers for prerequisites and recallFrom.
 ${subjectGuidance("plan", profile, evidence)}
-${profile?.id === "english" ? "Earlier planned language, not proof of mastery. Reuse relevant forms with recallFrom and new cues: " + JSON.stringify(recallCandidates(outline.lessons, chapter.start)) : ""}
+${recall}
+${practiceGuidance(attempts)}
 ${outlineFormat()}
 ${learningPath(profile)}
 ${courseSceneChoices(outline.subject, focus, profile)}
@@ -315,7 +320,7 @@ export function buildCourseSectionPrompt(job, outline, from, through, previous, 
   return `${vulkanTutorVoiceFor(language)}
 
 Write only lessons ${from} through ${through}, in order, for the saved course "${outline.title}".
-${profile?.id === "programming" && from === 1 ? "Assume only prerequisites the learner states. Orient them to the project before its first decision." : "Use the preceding lesson and neighboring objectives to identify what is already understood. Begin at the next useful decision."} When the plan overlaps, test a different consequence or boundary case within its objective. Before a difficult step, show the missing link on the same example. Honor required activities and omit optional drills that repeat their answers.
+${profile?.id === "programming" && from === 1 ? "Assume only prerequisites the learner states. Orient them to the project before its first decision." : "Treat earlier lessons as material introduced, not evidence of mastery. Begin at the next useful decision."} When the plan overlaps, test a different consequence or boundary case within its objective. Before a difficult step, show the missing link on the same example. Honor required activities and omit optional drills that repeat their answers.
 ${onlyExplanation ? "Give only a short worked explanation, usually under 120 words. Show why each step follows. Use a plain code example if useful. No exercise, task markup, interactive scene or extra assignment." :
   `Subject teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", "", "", subject)}
 ${lessonWriting(profile)}
@@ -335,7 +340,7 @@ ${courseLanguageFor(profile, language)}
 ${lessonTeachingPreferences(job.options)}
 ${blockFormat}
 ${chapter && through === chapter.end && through !== outline.lessons.length ? "Finish this chapter with an observable result and explain what it lets the learner do next. Avoid adding another quiz." : ""}
-Follow the saved objectives and the depth specified for each lesson. Check nearby practice and change the decision, material or constraint as the learner advances. Use the supplied earlier skills as a short recall cue and reserve upcoming methods for their own lesson. Carry forward a previous artifact only when the learner will use or improve it here.
+Follow the saved objectives and the depth specified for each lesson. Check nearby practice and change the decision, material or constraint as the learner advances. For practice with recallFrom, let the learner retrieve the earlier decision before showing it. Build that cue into the existing task. For explanations, work it through instead. Reserve upcoming methods for their own lesson. Carry forward a previous artifact only when the learner will use or improve it here.
 
 Course goal: ${outline.goal}
 ${outline.chapters?.length && chapter ? `Current chapter: ${JSON.stringify(chapter)}\n` : ""}Ordered course path: ${JSON.stringify(outlineSummary)}
@@ -345,9 +350,10 @@ References: ${JSON.stringify(sourceContext(sources))}
 Public reference excerpts: ${JSON.stringify(publicEvidence(outline.references ?? [], lessons.map(({ title, objective }) => title + " " + objective).join(" ")))}
 ${referenceImageInstruction(outline.references ?? [])}
 ${predecessor ? `Predecessor course: ${JSON.stringify(predecessor)}\n` : ""}
-Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2), gaps: learner.recentEvidence?.slice(0, 3), notes: learner.notes?.slice(0, 2) })}
+${onlyExplanation ? "" : practiceGuidance(context?.recentEvidence)}
+Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2), attempts: learner.recentEvidence?.slice(0, 3), notes: learner.notes?.slice(0, 2) })}
 ${sourceGuidance}
-${suppliedGuidance(outline.references ?? [])}For a public excerpt use its exact URL, only for claims the excerpt supports. Leave out a source list when nothing was cited.
+${suppliedGuidance(outline.references ?? [])}Prefer the primary source closest to this decision. Link a supported claim where the learner uses it, using the exact supplied URL. Flag any unresolved conflict and identify invented practice data as illustrative. Leave out a source list when nothing was cited.
 Learner request: ${job.question}
 ${profile?.id === "english" ? "" : "Final edit for each lesson unless more detail was requested: aim for 5–7 short sentences in two or three small paragraphs. Keep the reason, one worked example and its consequence. Let a table or code show the values once. Remove duplicate walkthroughs, editor disclaimers unrelated to this step and repeated task instructions. Keep required setup, safety, tests and links intact."}`;
 }

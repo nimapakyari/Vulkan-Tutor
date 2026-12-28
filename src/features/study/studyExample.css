@@ -1,0 +1,53 @@
+.study-example,.study-recall,.study-detail { display:grid; gap:var(--space-2); min-inline-size:0; }
+.study-recall {container-type:inline-size; gap:var(--space-4)}
+.study-recall[data-view=recall] .study-cue-line>span {flex-basis:100%;font-weight:650}
+@container (max-width:22rem) {
+  .study-recall .study-cue-line input {flex-basis:100%}
+  .study-recall .study-cue-line button {padding-inline:.42em}
+}
+.study-choices,.study-cue-line { display:flex; align-items:center; flex-wrap:wrap; gap:.38em; }
+.study-choices button:not(.narration-button),.study-compare,.study-cue-line button {
+  display:inline-flex; gap:.32em; align-items:center; justify-self:start;
+  min-block-size:2.55em; max-inline-size:100%; padding:.4em .72em; border:0;
+  border-radius:var(--radius-control); font:630 .95em/1.5 var(--font-ui);
+  color:var(--ink); background:var(--stage); cursor:pointer; overflow-wrap:anywhere; text-align:start;
+}
+.study-cue-line>span { flex:1 0 7em; max-inline-size:100%; overflow-wrap:anywhere; }
+.study-cue-line input { flex:2 1 10em; min-inline-size:0; padding:.4em; color:var(--ink); font-size:1em;
+  background:transparent; border:0; border-block-end:1px solid var(--line); border-radius:0; }
+.study-compare,.study-cue-line button { background:transparent; color:var(--primary); font-size:.9em; }
+.study-choices button[aria-pressed=true],.study-choices button:hover,.study-cue-line button:hover,.study-compare:hover {
+  background:var(--accent); color:var(--on-accent);
+}
+.study-choices button[aria-pressed=true] { box-shadow:inset 0 -2px var(--primary); }
+.study-choices button span { font-variant-numeric:tabular-nums; color:var(--muted); }
+.study-example[data-view=anatomy] .study-choices { gap:.24em }
+.study-example[data-view=anatomy] button:not(.narration-button) { padding-inline:.4em; font-size:1em }
+.study-example[data-view=network] .study-choices { padding-inline-start:1em; display:grid; gap:.32em; }
+.study-example[data-view=network] .study-choices button { position:relative }
+.study-example[data-view=network] .study-choices button::before {
+  content:""; position:absolute; inset-inline-start:-.8em; inset-block-start:-.35em; height:calc(50% + .35em);
+  width:.8em; border-inline-start:2px solid var(--accent-line); border-block-end:2px solid var(--accent-line); border-end-start-radius:.5em;
+}
+.study-example[data-view=network] .study-choices button:not(:last-child)::after {
+  content:""; position:absolute; inset-inline-start:-.8em; inset-block-start:31%; height:72%; border-inline-start:2px solid var(--accent-line);
+}
+.study-detail { padding-block:var(--space-2); }
+:is(.study-detail,.study-pair) mark { background:var(--accent); color:var(--on-accent); font-weight:720; border-radius:.22em }
+.study-detail > p:last-child { color:var(--body-ink); font-size:.94em; line-height:1.55; }
+.study-pair { display:flex; gap:var(--space-3); flex-wrap:wrap; align-items:baseline; padding-block-start:var(--space-2); }
+.study-pair p {flex:1 1 14em}
+.study-unfold { display:grid; grid-template-rows:1fr; }
+.study-unfold[inert] { grid-template-rows:0fr; opacity:0; }
+.study-unfold > div { overflow:clip; overflow-clip-margin:2px; min-block-size:0; }
+:is(.study-compare,.study-cue-line button)[aria-expanded=true] svg { rotate:180deg; }
+@media (pointer:coarse) {
+  .study-example button,.study-cue-line :is(button,input) {min-block-size:44px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .study-example .study-detail { animation:study-insight 190ms var(--ease-out) }
+  html:not([data-workspace-motion=reduced]) .study-unfold { transition:grid-template-rows 220ms var(--ease-out), opacity 170ms; }
+  html:not([data-workspace-motion=reduced]) .study-unfold[inert] {transition-duration:140ms}
+  html:not([data-workspace-motion=reduced]) .study-choices button { transition:background-color 140ms, box-shadow 140ms }
+}
+@keyframes study-insight { from {opacity:.25; translate:0 4px} }

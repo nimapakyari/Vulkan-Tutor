@@ -6,7 +6,7 @@ const copy = {
   en: {
     back: "Previous step", next: "Next step", undo: "Undo last node", check: "Check answer", path: "Selected path",
     graph: "Directed graph", edges: "Connections", step: "Step", of: "of", from: "From", to: "To", rule: "Weight or condition",
-    correct: "Correct.", incorrect: "Try again.", graphRetry: "Check the direction and condition of each connection.",
+    correct: "Correct.", incorrect: "Try again.", graphCost: "You reached the destination. Can another route cost less?", graphRetry: "Check the direction and condition of each connection.",
     gridRetry: "Compare the operands and try again.", traceRetry: "Compare the current state with what changes in the next step.",
     predict: "Predict the next value for", reveal: "Reveal result", start: "Start", bit: "Bit", unset: "Unset", result: "Result",
     total: "Path weight", progress: "Trace progress",
@@ -16,7 +16,7 @@ const copy = {
   fa: {
     back: "گام قبل", next: "گام بعد", undo: "برداشتن آخرین گره", check: "بررسی پاسخ", path: "مسیر انتخاب‌شده",
     graph: "گراف جهت‌دار", edges: "اتصال‌ها", step: "گام", of: "از", from: "مبدأ", to: "مقصد", rule: "وزن یا شرط",
-    correct: "درست است.", incorrect: "دوباره امتحان کن.", graphRetry: "جهت و شرط هر اتصال را بررسی کن.",
+    correct: "درست است.", incorrect: "دوباره امتحان کن.", graphCost: "به مقصد رسیدی. مسیر کم‌هزینه‌تری هم هست؟", graphRetry: "جهت و شرط هر اتصال را بررسی کن.",
     gridRetry: "عملوندها را مقایسه کن و دوباره امتحان کن.", traceRetry: "وضعیت فعلی را با تغییری که در گام بعد رخ می‌دهد مقایسه کن.",
     predict: "مقدار این مورد را در گام بعد پیش‌بینی کن", reveal: "نمایش نتیجه", start: "شروع", bit: "بیت", unset: "انتخاب‌نشده", result: "نتیجه",
     total: "وزن مسیر", progress: "پیشرفت ردگیری",
@@ -235,7 +235,9 @@ function mountGraph(data, mount) {
     });
     button("check", () => {
       const pass = graph.paths.some(expected => expected.length === graphPath.length && expected.every((n, i) => graphPath[i] === n));
-      submit(routeName(graphPath), routeName(route), pass, pass ? labels.correct : labels.graphRetry);
+      const reached = graphPath.at(-1) === route.at(-1);
+      const hint = reached && get("cost") ? labels.graphCost : labels.graphRetry;
+      submit(routeName(graphPath), routeName(route), pass, pass ? labels.correct : hint);
     });
   } else {
     const step = offset => {

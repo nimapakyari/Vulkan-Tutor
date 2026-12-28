@@ -75,10 +75,11 @@ export function chartVisual(graph, interactive = false, { tableLabel = graph.uni
     return `<text class="scene-axis" x="${xs[index]}" y="213" text-anchor="middle" font-size="${displayed.length > 12 ? 11 : 13}"
       direction="auto">${html(displayed)}${shortened ? `<title>${html(label)}</title>` : ""}</text>`;
   }).join("");
+  const tones = ["active", "compare", "third"];
   const lines = () => series.map((_, index) => {
-    const tone = index ? "compare" : "active";
+    const tone = tones[index];
     const points = xs.map((x, position) => x + "," + ys[index][position]).join(" ");
-    return `<polyline class="scene-path scene-${tone}" points="${points}" ${index ? 'stroke-dasharray="8 5"' : ""}/>` +
+    return `<polyline class="scene-path scene-${tone}" points="${points}" ${index === 2 ? 'stroke-dasharray="2 6"' : index ? 'stroke-dasharray="8 5"' : ""}/>` +
       xs.map((x, position) => `<circle class="scene-fill scene-${tone}" cx="${x}" cy="${ys[index][position]}" r="3"/>`).join("") +
       (interactive ? `<circle id="scene-dot-${index}" class="scene-fill scene-${tone}" cx="${xs[0]}" cy="${ys[index][0]}" r="8"/>` : "");
   }).join("");
@@ -90,7 +91,7 @@ export function chartVisual(graph, interactive = false, { tableLabel = graph.uni
       ${series.map((_, index) => {
         const value = ys[index][group];
         const left = round(x + (index - series.length / 2) * width + 2);
-        const tone = index ? "compare" : "active";
+        const tone = tones[index];
         if (value === zero) return `<path class="scene-path scene-${tone}" d="M${left} ${zero}h${round(width - 4)}"/>`;
         return `<rect class="scene-fill scene-${tone}" x="${left}" y="${Math.min(zero, value)}" width="${round(width - 4)}"
           height="${round(Math.abs(zero - value))}" rx="${Math.min(4, round(Math.abs(zero - value) / 2))}"/>`;
@@ -102,14 +103,16 @@ export function chartVisual(graph, interactive = false, { tableLabel = graph.uni
   const cursor = !bars && interactive ? `<path class="scene-grid" id="scene-cursor" d="M${xs[0]} 28V192" style="stroke:#8697ab;stroke-width:2" />` : "";
   const gap = !bars && interactive && series.length === 2 ? `<path class="chart-gap-marker" id="chart-gap-marker"
     d="${chartGapPath(xs[0] + 11, ys[0][0], ys[1][0])}"/>` : "";
-  const barPattern = bars && series.length === 2 ? `<defs><pattern id="chart-stripes" width="6" height="6" patternUnits="userSpaceOnUse">
+  const barPattern = bars && series.length >= 2 ? `<defs><pattern id="chart-stripes" width="6" height="6" patternUnits="userSpaceOnUse">
     <rect width="6" height="6" style="fill:var(--lab-compare)"/>
     <path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" class="chart-stripe"/>
+  </pattern><pattern id="chart-dots" width="5" height="5" patternUnits="userSpaceOnUse">
+    <rect width="5" height="5" style="fill:var(--lab-third)"/><circle cx="2" cy="2" r="1" style="fill:var(--paper)"/>
   </pattern></defs>` : "";
   const legend = series.map(({ name }, index) =>
-    `<span class="chart-legend-item" style="color:var(--lab-${index ? "compare" : "active"})">
-      ${bars ? `<span class="chart-key${index ? " chart-key-striped" : ""}" aria-hidden="true"></span>` :
-        `<span aria-hidden="true">${index ? "╍" : "━"}</span>`} <bdi>${html(name)}</bdi></span>`).join("　");
+    `<span class="chart-legend-item" style="color:var(--lab-${tones[index]})">
+      ${bars ? `<span class="chart-key${index === 2 ? " chart-key-dots" : index ? " chart-key-striped" : ""}" aria-hidden="true"></span>` :
+        `<span aria-hidden="true">${index === 2 ? "┈" : index ? "╍" : "━"}</span>`} <bdi>${html(name)}</bdi></span>`).join("　");
   const legendTag = interactive ? "figcaption" : "div";
   const graphic = svg(unit + " · " + series.map(({ name }) => name).join(", "),
     `${barPattern}<text class="scene-axis" x="62" y="20" direction="auto">${html(unit)}</text>${axis}${ticks}${cursor}${bars ? columns() : lines()}${gap}`,

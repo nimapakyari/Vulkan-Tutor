@@ -29,7 +29,8 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
   const [tab, setTab] = useState<typeof tabs[number]>("Overview");
   const [editing, setEditing] = useState<string>();
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<{ entry: string; message: string }>();
+  const failedRow = useRef<HTMLParagraphElement>(null);
   const totals = study?.totals;
   const returnFocus = useRef<string>(null);
   const saving = useRef(false);
@@ -38,19 +39,24 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
     if (pending || editing || !returnFocus.current) return;
     const target = document.getElementById(returnFocus.current) ?? document.getElementById(id + "Memory");
     target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
     returnFocus.current = null;
   }, [editing, id, pending]);
 
-  async function changeMemory(action: () => Promise<void>, failureMessage: string, focusId: string) {
+  useLayoutEffect(() => {
+    if (failure) failedRow.current?.closest("li")?.scrollIntoView({ block: "nearest" });
+  }, [failure, tab]);
+
+  async function changeMemory(entry: string, action: () => Promise<void>, failureMessage: string, focusId: string) {
     if (saving.current) return;
     saving.current = true;
     setPending(true);
-    setFailure("");
+    setFailure(undefined);
     try {
       await action();
       returnFocus.current = focusId;
       setEditing(undefined);
-    } catch { setFailure(failureMessage); }
+    } catch { setFailure({ entry, message: failureMessage }); }
     finally {
       saving.current = false;
       setPending(false);
@@ -60,12 +66,12 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
   function cancelNote(entry: string) {
     if (saving.current) return;
     returnFocus.current = id + entry;
-    setFailure("");
+    setFailure(undefined);
     setEditing(undefined);
   }
 
   return <Dialog title={languageName + " progress"} open={open} onClose={onClose} className="english-progress-dialog" busy={pending}
-    onAfterClose={() => { setTab("Overview"); setEditing(undefined); setFailure(""); }}>
+    onAfterClose={() => { setTab("Overview"); setEditing(undefined); setFailure(undefined); }}>
     <div className="english-progress-body">
       <div className="language-progress-tabs" role="tablist" aria-label="Learning progress" onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -82,7 +88,7 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
         <p role="alert">Couldn’t open your language progress.</p>
         {onRetry && <button className="subtle-button" type="button" onClick={onRetry}>Try again</button>}
       </div>}
-      <div className="language-progress-content" role="tabpanel" id={id + "Overview-panel"} aria-labelledby={id + "Overview"}
+      <div className="language-progress-content ui-panel-arrive" role="tabpanel" id={id + "Overview-panel"} aria-labelledby={id + "Overview"}
         hidden={tab !== "Overview"} tabIndex={0}>
         {totals && <section className="english-chapter-totals" aria-label={languageName + " course totals"}>
           <dl>
@@ -91,6 +97,8 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
             <div><dt>Practice questions</dt><dd>{totals.practiceQuestions}</dd></div>
             <div><dt>Quizzes submitted</dt><dd>{totals.quizAttempts}</dd></div>
           </dl>
+          {totals.lessonsTotal > 0 && <progress className="resume-steps" aria-label="Lessons complete"
+            value={totals.lessonsComplete} max={totals.lessonsTotal} />}
         </section>}
         {Boolean(study?.review?.due.length) && <section className="english-evidence" aria-label="Ready to review">
           <h3>Ready to review</h3>
@@ -104,10 +112,10 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
             </li>)}
           </ul>
         </section>}
-        <label className="english-auto-advance"><input type="checkbox" checked={autoAdvance}
-          onChange={event => onAutoAdvanceChange(event.target.checked)} />Advance after completed short activities</label>
+        <label className="english-auto-advance"><input className="settings-switch" type="checkbox" checked={autoAdvance}
+          onChange={event => onAutoAdvanceChange(event.target.checked)} />Advance automatically after short activities</label>
       </div>
-      <div className="language-progress-content" role="tabpanel" id={id + "Memory-panel"} aria-labelledby={id + "Memory"}
+      <div className="language-progress-content ui-panel-arrive" role="tabpanel" id={id + "Memory-panel"} aria-labelledby={id + "Memory"}
         hidden={tab !== "Memory"} tabIndex={0}>
         {study && <section className="english-evidence" aria-label="Learning memory">
           <p className="english-progress-note">{study.memory.length > 0
@@ -119,7 +127,7 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                 <p dir="auto"><BidiText text={entry.question || entry.skill} /></p>
                 <span className="english-evidence-result" data-outcome={entry.outcome}>{outcomes[entry.outcome]}</span>
                 {support[entry.help] && <span>{support[entry.help]}</span>}
-                {editing === entry.id ? <form className="language-memory-editor" onKeyDown={event => {
+                {editing === entry.id ? <form className="language-memory-editor ui-panel-arrive" onKeyDown={event => {
                   if (event.key === "Escape" && !event.nativeEvent.isComposing && !pending) {
                     event.preventDefault();
                     event.stopPropagation();
@@ -128,7 +136,7 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                 }} onSubmit={event => {
                   event.preventDefault();
                   const fields = new FormData(event.currentTarget);
-                  void changeMemory(() => onEdit(entry.id, String(fields.get("note") ?? "").trim()),
+                  void changeMemory(entry.id, () => onEdit(entry.id, String(fields.get("note") ?? "").trim()),
                     "Couldn’t save your note. Try again.", id + entry.id);
                 }}>
                   <label>Your note<textarea name="note" dir="auto" rows={2} maxLength={500} defaultValue={entry.note} autoFocus /></label>
@@ -142,15 +150,15 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                 <button className="icon-button" type="button" title="Open lesson" aria-label={`Open lesson for ${entry.skill}`}
                   onClick={() => onOpenSource(entry)}><ArrowUpRight size={17} aria-hidden="true" /></button>
                 <button className="icon-button" id={id + entry.id} type="button" title="Edit learning note" aria-label={`Edit learning note for ${entry.skill}`}
-                  disabled={pending} onClick={() => { setFailure(""); setEditing(entry.id); }}><Pencil size={16} aria-hidden="true" /></button>
+                  disabled={pending || Boolean(editing)} onClick={() => { setFailure(undefined); setEditing(entry.id); }}><Pencil size={16} aria-hidden="true" /></button>
                 <button className="icon-button" type="button" title="Remove from learning memory"
-                  aria-label={`Remove ${entry.skill} from learning memory`} disabled={pending}
-                  onClick={() => { void changeMemory(() => onForget(entry.id), "Couldn’t remove that item. Try again.", id + "Memory"); }}><Trash2 size={16} aria-hidden="true" /></button>
+                  aria-label={`Remove ${entry.skill} from learning memory`} disabled={pending || Boolean(editing)}
+                  onClick={() => { void changeMemory(entry.id, () => onForget(entry.id), "Couldn’t remove that item. Try again.", id + "Memory"); }}><Trash2 size={16} aria-hidden="true" /></button>
               </div>}
+              {failure?.entry === entry.id && <p ref={failedRow} className="english-progress-error" role="alert">{failure.message}</p>}
             </li>)}
           </ul>
         </section>}
-        {failure && <p className="english-progress-error" role="alert">{failure}</p>}
       </div>
     </div>
   </Dialog>;

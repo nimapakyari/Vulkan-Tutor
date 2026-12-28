@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { maxHistogramBins } from "./sceneParameters.ts";
+export { isScenePlot, maxHistogramBins, sceneDragParameter } from "./sceneParameters.ts";
 // @ts-expect-error The shared legacy expression compiler is implemented in JavaScript.
 import { compileExpression } from "../../server/modules/practice/sceneExpressions.mjs";
 
@@ -14,7 +16,6 @@ export const revolutionSegments = 56;
 export const tubeSegments = 48;
 export const tubeSides = 12;
 export const defaultSceneStepMs = 1400;
-export const maxHistogramBins = 32;
 const expression = label(160);
 const scalar = z.union([number, expression]);
 const vector = z.tuple([scalar, scalar, scalar]);
@@ -117,14 +118,6 @@ export type PredictionPoint = z.infer<typeof sketchPoint>;
 export type ScenePlot = Extract<SceneNode, { kind: "graph" | "data-chart" }>;
 export type SceneEndpoint = z.infer<typeof endpoint>;
 export type SceneConnection = z.infer<typeof connection>;
-
-export function isScenePlot(node: SceneNode): node is ScenePlot {
-  return node.kind === "graph" || node.kind === "data-chart";
-}
-
-export function sceneDragParameter(node: SceneNode) {
-  return node.kind === "graph" && node.cursor?.draggable ? node.cursor.parameter : node.drag?.parameter;
-}
 
 type CompiledExpression = number | [string, ...CompiledExpression[]] | ["read", string];
 export function compileSceneExpression(source: SceneExpression, names: ReadonlySet<string>): CompiledExpression {

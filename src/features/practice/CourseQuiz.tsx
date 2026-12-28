@@ -72,7 +72,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   });
   const allLessons = Array.from({ length: lessonCount }, (_, index) => index + 1);
   const availableLessons = chapter?.lessonNumbers ?? allLessons;
-  const lessonNumbers = selection ? selection.filter(number => availableLessons.includes(number)) : availableLessons;
+  const selected = selection && new Set(selection);
+  const lessonNumbers = selected ? availableLessons.filter(number => selected.has(number)) : availableLessons;
   const scoped = Boolean(chapter || selection);
   const selectionKey = lessonNumbers.join(",");
   const selectionQuery = useQuery({
@@ -153,10 +154,9 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     onClose();
   }
 
-  function chooseLesson(number: number) {
+  function chooseLessons(numbers: number[]) {
     build.reset();
-    setSelection(lessonNumbers.includes(number) ? lessonNumbers.filter(value => value !== number) :
-      [...lessonNumbers, number].sort((a, b) => a - b));
+    setSelection(numbers);
   }
 
   function generate(replace: boolean) {
@@ -212,6 +212,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     chapter ? (programming ? t("Chapter assessment", "ارزیابی فصل") : purpose === "quiz" ? "Chapter quiz" : "Chapter practice") :
     activated ? subjectModule?.track === "ielts-academic" ? "IELTS practice" :
       studyLanguageName(profileStudyLanguage(subjectModule)) + " practice" : labels.title;
+
   return <Dialog title={title} lang={language} className={"quiz-dialog" + activeDialog + (activated ? " quiz-dialog--english" : "")}
     open={open} onClose={dismiss} footer={showingQuiz || lessonOnlyPractice ? null : actions}>
     {open && (lessonOnlyPractice ? <p className="dialog-empty">Use the audio exercises inside this course to practise Listening.</p> :
@@ -238,13 +239,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     </div> : <div className="course-quiz quiz-config ui-panel-arrive" key="setup" ref={panelTitle} tabIndex={-1}>
       <fieldset className="quiz-lesson-range" disabled={build.isPending}>
         <legend>{chapter?.title ?? labels.scope}</legend>
-        <div className="quiz-lesson-picks">
-          {availableLessons.map(number => <button type="button" key={number}
-            aria-label={labels.one + " " + number.toLocaleString(language)}
-            aria-pressed={lessonNumbers.includes(number)} onClick={() => chooseLesson(number)}>
-            {number.toLocaleString(language)}
-          </button>)}
-        </div>
+        <LessonPicker available={availableLessons} chosen={lessonNumbers} onChange={chooseLessons} language={language} />
       {!lessonNumbers.length && <small role="status">{t("Select at least one lesson.", "دست‌کم یک درس را انتخاب کن.")}</small>}
       </fieldset>
       {options.english && <EnglishQuizSetup settings={options.english} skills={skills} disabled={build.isPending} allowFullReading={allowFullReading} allowFullWriting={allowFullWriting}
@@ -287,7 +282,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
         </label>}
       </div>
       <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
-        disabled={build.isPending} placeholder={programming ? t("For example, focus on edge cases and debugging.", "مثلاً روی حالت‌های مرزی و خطایابی تمرکز کن.") : labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
+        disabled={build.isPending} placeholder={programming ? t("For example, focus on edge cases and debugging.", "مثلاً روی حالت‌های مرزی و خطایابی تمرکز کن.") : activated ? labels.placeholder :
+          t("For example, ask me to apply the main ideas to a new situation.", "مثلاً ایده‌های اصلی را در موقعیتی تازه از من بپرس.")} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
       {activated && quiz && !build.isPending && <p className="quiz-assessment-note">A new set replaces the saved quiz for these lessons.</p>}
       {checkingSavedQuiz && <ActivityLoading label={labels.open + "…"} compact />}
       {failedSavedQuiz && <div className="dialog-recovery">
@@ -301,6 +297,39 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
       {build.isPending && <ActivityLoading label={labels.writing + "…"} compact />}
     </div>)}
   </Dialog>;
+}
+
+function LessonPicker({ available, chosen, onChange, language }: {
+  available: number[]; chosen: number[]; onChange: (lessons: number[]) => void; language: "en" | "fa";
+}) {
+  const [expandedOnce, setExpandedOnce] = useState(false);
+  const compact = available.length > 16;
+  const selected = new Set(chosen);
+  const number = new Intl.NumberFormat(language);
+  const fa = language === "fa";
+  const lessons = (!compact || expandedOnce) && <div className="quiz-lesson-picks">
+    {available.map(value => {
+      const pressed = selected.has(value);
+      const label = number.format(value);
+      return <button type="button" key={value} aria-label={(fa ? "درس " : "Lesson ") + label}
+        aria-pressed={pressed} onClick={() => onChange(pressed ? chosen.filter(n => n !== value) : [...chosen, value])}>
+        {label}
+      </button>;
+    })}
+  </div>;
+  if (!compact) return lessons;
+  return <details className="quiz-scope" onToggle={event => { if (event.currentTarget.open) setExpandedOnce(true); }}>
+    <summary>{fa ? "انتخاب درس‌ها" : "Select lessons"}
+      <span>{number.format(chosen.length)} / {number.format(available.length)}</span>
+    </summary>
+    <div className="quiz-scope-actions">
+      <button className="subtle-button" type="button" disabled={chosen.length === available.length}
+        onClick={() => onChange(available)}>{fa ? "انتخاب همه" : "Select all"}</button>
+      <button className="subtle-button" type="button" disabled={!chosen.length}
+        onClick={() => onChange([])}>{fa ? "پاک کردن انتخاب" : "Clear selection"}</button>
+    </div>
+    {lessons}
+  </details>;
 }
 
 function EnglishQuizSetup({ settings, skills, disabled, allowFullReading, allowFullWriting, onChange }: { settings: EnglishQuizSettings;

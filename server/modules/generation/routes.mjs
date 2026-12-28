@@ -9,6 +9,7 @@ import { buildCoursePlanPrompt, courseOutlineAvailabilityIssue, readCourseOutlin
 import { researchCourse } from "../sources/research.mjs";
 import { explicitDocumentURLs } from "../sources/publicDocument.mjs";
 import { predecessorContext } from "./context.mjs";
+import { enhancePrompt } from "./enhancePrompt.mjs";
 import { reviseCourse } from "./revisions.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
 import { applySubjectProfile, availableSubjectModules, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
@@ -94,6 +95,9 @@ export async function generationRoutes({ request, response, url, store, registry
       ...(focusedEnglishStudy({ id, version }) && { capabilities: { focusedStudy: true } }) })) });
   }
   if (method === "GET" && pathname === "/api/model-usage") return sendJson(response, 200, { usage: store.records.usage.summary() });
+  if (method === "POST" && (pathname === "/api/course-prompts/enhance" || pathname === "/api/course-prompts/intake")) {
+    return enhancePrompt({ request, response, registry, store, shutdownSignal, intake: pathname.endsWith("/intake") });
+  }
   if (method === "POST" && pathname === "/api/course-plans") return generatePlan({ request, response, registry, store, shutdownSignal, codeRunner });
   const revisionPath = /^\/api\/course\/([^/]+)\/revisions\/(preview|apply)$/.exec(pathname);
   if (method === "POST" && revisionPath) return reviseCourse({ id: decodeURIComponent(revisionPath[1]), action: revisionPath[2],

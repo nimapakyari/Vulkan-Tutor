@@ -1,10 +1,14 @@
-import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree, SlidersHorizontal, Sparkles, Square, Undo2 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
+import type { IntakeQuestion } from "../../../shared/course/learningPreferences";
 import type { CourseOptions } from "../../../shared/contracts/course";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { courseChapters } from "../../../shared/practice/courseChapters";
 import { detectSubjectModule } from "../../../shared/subjectModules/registry";
+import { json, post } from "../../app/apiClient";
+import "./coursePrompt.css";
+import { CourseIntake } from "./CourseIntake";
 import { Dialog } from "../../ui/Dialog";
 import { CourseOption, CourseOptionsPanel } from "../settings/CourseOptionsPanel";
 import { BidiText } from "../study/BidiText";
@@ -21,12 +25,20 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   onApprove: () => Promise<boolean>;
 }) {
   const goalId = useId();
+  const enhancementStatus = useId();
   const setupFormId = useId();
   const planTip = useId();
   const buildTip = useId();
   const lessonAccordion = useId();
   const [goal, setGoal] = useState(draft?.question ?? initialGoal ?? "");
   const [options, setOptions] = useState<CourseOptions>(draft?.options ?? defaults ?? {});
+  const [promptAction, setPromptAction] = useState<"enhance" | "intake">();
+  const [intake, setIntake] = useState<IntakeQuestion[]>();
+  const enhancing = promptAction !== undefined;
+  const tailoring = promptAction === "intake";
+  const [original, setOriginal] = useState<string>();
+  const [rewriteError, setRewriteError] = useState("");
+  const rewrite = useRef<AbortController | null>(null);
   const [editingSetup, setEditingSetup] = useState(false);
   const [excluded, setExcluded] = useState<number[]>([]);
   const [instruction, setInstruction] = useState("");
@@ -57,15 +69,74 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
     const body = target.closest(".dialog-body");
     if (body) body.scrollTop = 0;
     target.focus({ preventScroll: true });
-  }, [open, showPlan]);
+  }, [open, showPlan, intake]);
+
+  useLayoutEffect(() => {
+    if (!open) setPromptAction(undefined);
+    return () => {
+      rewrite.current?.abort();
+      rewrite.current = null;
+    };
+  }, [open]);
+
+  function cancelRewrite() {
+    rewrite.current?.abort();
+    rewrite.current = null;
+    setPromptAction(undefined);
+  }
+
+  function finishIntake(revised?: string) {
+    if (revised && revised !== goal) {
+      setOriginal(goal);
+      setGoal(revised);
+    }
+    returnToGoal.current = true;
+    setIntake(undefined);
+  }
+
+  async function assist(action: "enhance" | "intake") {
+    if (rewrite.current || pending || !goal.trim()) return;
+    const field = goalField.current;
+    const body = field?.closest(".dialog-body");
+    if (field && body && field.clientHeight <= body.clientHeight) field.scrollIntoView({ block: "nearest" });
+    const controller = new AbortController();
+    rewrite.current = controller;
+    setPromptAction(action);
+    setRewriteError("");
+    try {
+      const result = await json<{ question: string } | { questions: IntakeQuestion[] }>(`/api/course-prompts/${action}`,
+        post({ question: goal, parentCourseId, options }, controller.signal));
+      if (controller.signal.aborted) return;
+      if ("questions" in result) return setIntake(result.questions);
+      setOriginal(goal);
+      setGoal(result.question);
+      if (goalField.current) goalField.current.scrollTop = 0;
+    } catch (reason) {
+      if (!controller.signal.aborted) setRewriteError((reason as Error).message);
+    } finally {
+      if (controller === rewrite.current) {
+        rewrite.current = null;
+        setPromptAction(undefined);
+      }
+    }
+  }
+
+  function undoEnhancement() {
+    if (original === undefined) return;
+    setGoal(original);
+    setOriginal(undefined);
+    setRewriteError("");
+    goalField.current?.focus({ preventScroll: true });
+  }
 
   function close() {
     if (pending === "build") return;
+    if (intake) return finishIntake();
     onClose();
   }
 
   async function draftPlan(refinement?: PlanRefinement) {
-    if (!goal.trim() || pending) return;
+    if (!goal.trim() || pending || enhancing) return;
     if (!refinement) setEditingSetup(false);
     if (!await onPreview(goal, options, refinement)) return;
     if (!refinement?.lessonIndices) setExcluded([]);
@@ -82,6 +153,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
     setEditingSetup(true);
   }
 
+  const enhanceLabel = promptAction === "enhance" ? "Cancel enhancement" : "Enhance prompt";
   const footer = showPlan && outline ? <div className="dialog-actions course-plan-actions">
     {pending === "revision" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
       <button type="button" className="secondary-button" disabled={Boolean(pending)} onClick={changeSetup}><ArrowLeft size={16} /> Course setup</button>}
@@ -91,12 +163,12 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   </div> : <div className="dialog-actions course-start-actions">
     {pending === "plan" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
       <span className="course-action">
-        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || !goal.trim()}
+        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || enhancing || !goal.trim()}
           onClick={() => void draftPlan()}><ListTree size={16} /> Preview plan</button>
         <span role="tooltip" id={planTip}>Review and edit the lesson outline before building.</span>
       </span>}
     <span className="course-action">
-      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || !goal.trim()}>
+      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || enhancing || !goal.trim()}>
         {pending ? <><LoaderGrid />{pending === "build" ? "Queuing…" : "Planning…"}</> : <>Build course <ArrowRight size={16} /></>}
       </button>
       <span role="tooltip" id={buildTip}>{options.buildAll ? "Start writing all lessons in the background." :
@@ -104,10 +176,10 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
     </span>
   </div>;
 
-  return <Dialog title={showPlan ? "Course plan" : "What would you like to learn?"}
+  return <Dialog title={intake ? "Tailor my course" : showPlan ? "Course plan" : "What would you like to learn?"}
     className={"new-course-dialog" + (showPlan ? " course-plan-dialog" : "")}
-    open={open} onClose={close} onAfterClose={onAfterClose} busy={pending === "build"} footer={footer}>
-    {open && (showPlan && outline ? <div className="course-plan ui-panel-arrive">
+    open={open} onClose={close} onAfterClose={onAfterClose} busy={pending === "build"} footer={intake ? undefined : footer} closeLabel={intake ? "Discard answers" : undefined}>
+    {open && (intake ? <CourseIntake questions={intake} goal={goal} onReturn={finishIntake} /> : showPlan && outline ? <div className="course-plan ui-panel-arrive">
       <div className="course-plan-heading">
         {parentTitle && <p className="course-builder-lineage"><GitBranch size={16} />Continues <bdi>{parentTitle}</bdi></p>}
         <h3 dir="auto" tabIndex={-1} ref={planHeading}><BidiText text={outline.title} /></h3>
@@ -210,24 +282,50 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       {pending === "revision" && <p className="screen-reader-only" role="status">Revising your learning path</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </div> : <form id={setupFormId} className="study-form new-course-form ui-panel-arrive"
-      onSubmit={(event) => { event.preventDefault(); if (goal.trim() && !pending) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
+      onSubmit={(event) => { event.preventDefault(); if (goal.trim() && !pending && !enhancing) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
       <div className="course-builder-input">
-        <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
-          <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={4} maxLength={3500} data-initial-focus disabled={Boolean(pending)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }}
-            placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => setGoal(event.target.value)} />
-        </label>
+        <div className="course-prompt-editor" data-revised={Boolean(original && !enhancing && !rewriteError) || undefined}>
+          <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
+            <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={6} maxLength={3500}
+              aria-describedby={rewriteError ? enhancementStatus : undefined} data-initial-focus disabled={Boolean(pending)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }}
+              placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => {
+                if (rewrite.current) cancelRewrite();
+                setRewriteError("");
+                setGoal(event.target.value);
+              }} />
+          </label>
+          <div className="course-prompt-tools">
+            {original !== undefined && !enhancing && <button type="button" disabled={Boolean(pending)}
+              onClick={undoEnhancement} aria-label="Restore previous prompt" title="Restore previous prompt">
+              <Undo2 size={17} aria-hidden="true" />
+            </button>}
+            <button type="button" className="enhance-prompt" disabled={Boolean(pending) || tailoring || !goal.trim()}
+              onClick={enhancing ? cancelRewrite : () => assist("enhance")} aria-label={enhanceLabel} data-pending={promptAction === "enhance" || undefined}>
+              <span className="prompt-tip">{enhanceLabel}</span>
+              {promptAction === "enhance" ? <Square size={13} fill="currentColor" aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+        <button type="button" className="tailor-course" disabled={Boolean(pending) || !goal.trim() || promptAction === "enhance"}
+          onClick={tailoring ? cancelRewrite : () => assist("intake")}>
+          {tailoring ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel <small>Preparing questions…</small></>
+            : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small></>}
+        </button>
+        <span role="status" className="screen-reader-only">{tailoring ? "Preparing questions…" : enhancing ? "Enhancing prompt…" :
+          !rewriteError && original !== undefined ? "Prompt updated. Edit it or restore the previous prompt." : ""}</span>
+        {rewriteError && <p id={enhancementStatus} className="error-text" role="alert">{rewriteError}</p>}
       </div>
       {parents.length > 0 && <CourseOption label="Continue from" icon={GitBranch} className="course-branch-picker"
-        value={parentCourseId ?? ""} disabled={Boolean(pending)} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
+        value={parentCourseId ?? ""} disabled={Boolean(pending) || enhancing} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
         <option value="">Start a separate course</option>
         {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
       </CourseOption>}
-      <CourseOptionsPanel showTeachingLanguage detectedMode={detectedMode} options={options} onChange={setOptions} disabled={Boolean(pending)} />
+      <CourseOptionsPanel showTeachingLanguage detectedMode={detectedMode} options={options} onChange={setOptions} disabled={Boolean(pending) || enhancing} />
       {pending === "plan" && <p className="screen-reader-only" role="status">Planning your course…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </form>)}

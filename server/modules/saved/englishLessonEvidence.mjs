@@ -34,7 +34,7 @@ export function recordCompletedEnglishLesson(store, course, lesson) {
   };
   const sections = lessonSections(lesson.body).map(({ id, body }) => ({ id,
     text: markdownLines(body).filter(line => !line.inCode).map(line => line.text).join("\n"),
-    patterns: englishLessonParts(body).filter(block => block.kind === "pattern") }));
+    patterns: englishLessonParts(body).filter(block => (block.kind === "pattern" || block.kind === "study")) }));
   for (const target of fromPlan(store, lesson)) {
     const found = sections.find(section => englishNotebookTextPresent(section.text, target, language) ||
       section.patterns.some(pattern => englishNotebookTextPresent(pattern.pattern, target, language)));

@@ -47,7 +47,7 @@ export const demoSceneStyle = `
 .gain-handle { fill: #b7ddf8; stroke: #23364b; stroke-width: 2; cursor: grab; touch-action: none; }
 .gain-handle:active { cursor: grabbing; }
 .gain-target { fill: #30445c; stroke: var(--scene-compare); stroke-dasharray: 2 3; cursor: pointer; }
-.gain-axis,.gain-target-label { fill: #c4d1e1; font-size: 11px; }
+.gain-axis,.gain-target-label { fill: var(--ink, #263648); font-size: 15px; }
 .gain-controls { display: grid; padding: .65rem .2rem 0; gap: .3rem; }
 .gain-controls label { color: var(--muted); font-size: .82rem; }
 .gain-controls input { width: 100%; min-height: 32px; margin: 0; }

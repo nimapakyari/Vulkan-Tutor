@@ -194,7 +194,7 @@ export function demoPresentSimple(index) {
   const choices = [...wrong];
   choices.splice(index % 3, 0, key);
   return { title, explanation, recipe: { v: 1, lang: "en", kind: "gap-lab", title,
-    prompt: "Complete the sentence in natural English.", rounds: [{ before, after, choices, accept: [key], reason,
+    prompt: "Complete the sentence in natural English.", rounds: [{ before, after, choices, accept: [key], reason: reason.replace(/\*([^*]+)\*/g, "“$1”"),
       hint: "Check the subject, the auxiliary, and what the sentence describes." }] } };
 }
 

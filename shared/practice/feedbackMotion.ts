@@ -2,7 +2,7 @@
 export function installFeedbackMotion(ms: typeof import("./motionDuration.ts").milliseconds) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const regions = [
-    "[data-any-result]", "[data-any-feedback]", "output[aria-live]", "[role=status]:not(.screen-reader-only)",
+    ".writing-values", "[data-any-result]", "[data-any-feedback]", "output[aria-live]", "[role=status]:not(.screen-reader-only)",
     "[data-any-figure] figcaption", ".vk-scene-step", ".vk-scene-details",
     ".vk-scene-progress-current", ".vk-scene-chart-note", "[data-histogram-reading]",
   ].join(",");
@@ -11,7 +11,7 @@ export function installFeedbackMotion(ms: typeof import("./motionDuration.ts").m
   const shown = new Set<HTMLElement>();
   const animations = new Map<HTMLElement, Animation>();
   const targets = () => document.querySelectorAll<HTMLElement>(regions);
-  const signature = (element: HTMLElement) => element.getClientRects().length ?
+  const signature = (element: HTMLElement) => !element.hidden && element.textContent?.trim() && element.getClientRects().length ?
     (element.innerText ?? element.textContent ?? "").trim().replace(/\s+/gu, " ") : "";
 
   function arm() {
@@ -36,7 +36,7 @@ export function installFeedbackMotion(ms: typeof import("./motionDuration.ts").m
     const captionText = (element: HTMLElement) => element.textContent?.trim().replace(/\s+/gu, " ");
     let lastCaptions = new Map(captions().map(element => [element, captionText(element)]));
     let wasPlaying = false;
-    new MutationObserver(() => {
+    const observer = new MutationObserver(() => {
       const prompted = performance.now() <= until;
       if (reduced.matches || (!prompted && !scene)) return;
       const stepChanges = new Set<HTMLElement>();
@@ -73,9 +73,16 @@ export function installFeedbackMotion(ms: typeof import("./motionDuration.ts").m
         const clear = () => { if (animations.get(element) === animation) animations.delete(element); };
         void animation.finished.then(clear, clear);
       }
-    }).observe(document.body, {
+    });
+    // In reduced motion even a busy scene should incur no per-mutation work.
+    const observe = () => observer.observe(document.body, {
       childList: true, characterData: true, subtree: true, attributes: true,
       attributeFilter: ["hidden", "aria-hidden", "data-tone", "data-result", "data-playing"],
+    });
+    if (!reduced.matches) observe();
+    reduced.addEventListener("change", () => {
+      if (reduced.matches) observer.disconnect();
+      else observe();
     });
   });
   document.addEventListener("click", event => {

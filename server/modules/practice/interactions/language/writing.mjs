@@ -30,16 +30,36 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   checks.forEach((box, index) => { box.checked = saved?.checks?.[index] === true; });
   if (checklist && checks.some((box) => box.checked)) checklist.open = true;
 
+  function showRevision() {
+    if (!shown || !original) return;
+    const before = original.split(/(\s+)/u);
+    const now = draft.value.trim().split(/(\s+)/u);
+    let from = 0;
+    let end = before.length;
+    let tail = now.length;
+    while (from < end && before[from] === now[from]) from++;
+    while (end > from && tail > from && before[end - 1] === now[tail - 1]) { end--; tail--; }
+    if (end <= from || (from === 0 && end === before.length)) {
+      firstText.textContent = original;
+      return;
+    }
+    const changed = document.createElement("mark");
+    changed.textContent = before.slice(from, end).join("");
+    firstText.replaceChildren(before.slice(0, from).join(""), changed, before.slice(end).join(""));
+  }
   function render() {
     comparison.hidden = !shown;
     firstPanel.hidden = !original;
     revise.hidden = !original;
     firstText.textContent = original ?? "";
+    showRevision();
     trigger.setAttribute("aria-expanded", String(shown));
     trigger.textContent = shown ? hide : focused ? "Sample" : reveal;
   }
   function offerAssembly() {
-    if (join) join.hidden = Boolean(draft.value.trim()) || attempts.some(attempt => !attempt.text.trim());
+    if (!join) return;
+    join.hidden = Boolean(draft.value.trim()) || attempts.some(attempt => !attempt.text.trim());
+    draft.hidden = patternPractice.open && !draft.value.trim();
   }
   function updateDraft() {
     const value = draft.value.trim();
@@ -60,6 +80,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     const previous = get("writing-drill-previous");
     const next = get("writing-drill-next");
     if (join) {
+      patternPractice.addEventListener("toggle", offerAssembly);
       join.onclick = () => {
         if (draft.value.trim() || attempts.some(attempt => !attempt.text.trim())) return;
         draft.value = attempts.map(attempt => attempt.text.trim()).join(" ");
@@ -122,6 +143,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     showDrill();
   }
   draft.addEventListener("input", () => { updateDraft(); save(); });
+  draft.addEventListener("blur", showRevision);
   checklist?.addEventListener("change", save);
   revise.addEventListener("click", () => {
     draft.focus();
@@ -185,6 +207,7 @@ const style = `
     html:not([data-practice-motion=reduced]) .recipe .writing-model { animation-delay:45ms; }
     @keyframes writing-arrival { from { opacity:.35; translate:0 5px; } }
   }
+  .recipe #writing-first mark {color:var(--on-accent); background:var(--accent); border-radius:.18em;}
   .recipe .writing-pair { display:grid; gap:.8rem; grid-template-columns:minmax(0,1fr); }
   @media (min-width:480px) {
     .recipe .writing-pair:has(.writing-first-panel:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -275,6 +298,8 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
         { action: "click", control: "writing-drill-compare", verify: [{ target: "writing-drill-sample", expected: drills[0].sample }] },
         { action: "click", control: "writing-drill-next", verify: [{ target: "writing-drill-pattern", expected: drills[1].pattern }] },
       ] : []),
+      ...(joinDrills ? [{ action: "click", control: "writing-drills-toggle",
+        verify: [{ target: "writing-tip", expected: tip }] }] : []),
       { action: "input", control: "scene-draft", value: "✎", verify: [{ target: "scene-draft", expected: "✎", attribute: "value" }] },
       { action: "click", control: "scene-reveal", verify: [{ target: "writing-first", expected: "✎" }, sampleCheck] },
       { action: "input", control: "scene-draft", value: "✎✓", verify: [{ target: "scene-draft", expected: "✎✓", attribute: "value" },

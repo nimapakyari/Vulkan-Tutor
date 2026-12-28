@@ -1,0 +1,172 @@
+.course-prompt-editor {
+  position: relative;
+  min-inline-size: 0;
+  --prompt-tool: 38px;
+}
+
+/* Keep the same physical gutter when dir=auto changes with the first letter. */
+.new-course-form .course-prompt-editor .prompt-field textarea {
+  padding-right: calc(var(--prompt-tool) + 14px);
+  min-block-size: max(6.25rem, calc(2 * var(--prompt-tool) + 18px));
+}
+
+.course-prompt-tools {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: grid;
+  gap: 4px;
+}
+
+.course-prompt-tools button {
+  display: grid;
+  place-items: center;
+  inline-size: var(--prompt-tool);
+  block-size: var(--prompt-tool);
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: var(--body-ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.course-prompt-tools .enhance-prompt:enabled,
+.course-prompt-tools button:enabled:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.course-prompt-tools button:disabled { opacity: .55; cursor: default; }
+.course-prompt-tools button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+@media (pointer: coarse) {
+  .course-prompt-editor { --prompt-tool: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-workspace-motion="reduced"]) .course-prompt-tools button svg {
+    animation: prompt-tool-arrive 180ms var(--ease-out);
+  }
+  @keyframes prompt-tool-arrive {
+    from { opacity: .4; transform: scale(.8) rotate(-15deg); }
+  }
+}
+
+/* Keep the tooltip in sync when the same button changes to Cancel under the pointer. */
+.enhance-prompt { position: relative; }
+.enhance-prompt .prompt-tip {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: calc(100% + 4px);
+  width: max-content;
+  max-width: 13rem;
+  visibility: hidden;
+  pointer-events: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--ink);
+  color: var(--on-primary);
+  font: 650 var(--text-caption)/1.4 var(--font-ui);
+}
+.enhance-prompt:focus-visible .prompt-tip { visibility: visible; }
+@media (hover: hover) {
+  .enhance-prompt:hover:enabled .prompt-tip { visibility: visible; transition: visibility 0s 350ms; }
+}
+
+.enhance-prompt[data-pending]::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-workspace-motion="reduced"]) .enhance-prompt[data-pending]::before {
+    animation: prompt-rewriting .85s linear infinite;
+  }
+  @keyframes prompt-rewriting { to { transform: rotate(1turn); } }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-workspace-motion="reduced"]) .course-prompt-editor[data-revised] textarea {
+    animation: prompt-revised 290ms var(--ease-out);
+  }
+  @keyframes prompt-revised {
+    from { background-color: var(--accent); }
+  }
+}
+
+.tailor-course, .intake-back, .intake-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: none;
+  min-block-size: 40px;
+  padding: 0 var(--space-2);
+  color: var(--body-ink);
+  font: 670 .9rem/1.4 var(--font-ui);
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+.tailor-course { justify-self: start; padding: 0 var(--space-1); }
+.tailor-course:disabled { cursor: default; opacity: .65; }
+.tailor-course small, .course-intake small {
+  display: block;
+  color: var(--muted);
+  font: 620 var(--text-caption)/1.45 var(--font-ui);
+}
+.intake-step, .intake-choices { display: grid; gap: var(--space-2); }
+.intake-step h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--ink);
+  font: 680 1.08rem/1.4 var(--font-ui);
+}
+.intake-step h3:focus { outline: none; }
+.intake-step h3 small { margin-block-end: var(--space-2); }
+.course-intake bdi { overflow-wrap: anywhere; }
+.intake-choices label, .intake-review {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 48px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--answer-surface);
+  padding: .65rem .85rem;
+  color: var(--body-ink);
+  text-align: start;
+  font: 540 1rem/1.42 var(--font-ui);
+  cursor: pointer;
+}
+.intake-review { justify-content: space-between; padding-block: var(--space-2); }
+.intake-review svg { flex: none; }
+.intake-choices input { flex: none; margin: 0; inline-size: 17px; block-size: 17px; accent-color: var(--accent); }
+.intake-choices label:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--answer-surface));
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+.intake-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+.intake-actions > * { min-block-size: 44px; }
+.intake-actions .primary-button { min-inline-size: 6.25rem; }
+.intake-back { margin-inline-end: auto; }
+@media (pointer: coarse) {
+  .tailor-course { min-block-size: 44px; }
+}
+@media (hover: hover) {
+  :is(.tailor-course:enabled,.intake-back,.intake-skip,.intake-review,.intake-choices label):hover {
+    background: color-mix(in srgb, var(--accent) 8%, var(--answer-surface));
+    color: var(--ink);
+  }
+}

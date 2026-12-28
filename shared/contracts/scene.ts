@@ -43,7 +43,7 @@ export const chartEvidenceSchema = z.object({
   type: z.enum(["bar", "line"]).optional(),
   labels: z.array(text(16)).min(2).max(8),
   unit: text(28),
-  series: z.array(z.object({ name: text(30), values: z.array(number).min(2).max(8) })).min(1).max(2),
+  series: z.array(z.object({ name: text(30), values: z.array(number).min(2).max(8) })).min(1).max(3),
 }).refine(({ type, labels, series }) => series.every(({ values }) => values.length === labels.length) &&
   (type !== "bar" || new Set(labels.map((label) => label.normalize("NFKC").toLowerCase())).size === labels.length),
 "Use one value per label and distinct categories for a bar chart.");

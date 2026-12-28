@@ -130,7 +130,8 @@
   --menu-row-size: var(--control-size);
   --menu-radius: var(--radius-surface);
   --menu-hover: var(--stage);
-  --study-measure: 1240px;
+  --lesson-tracks: minmax(0, 1.12fr) minmax(22rem, .88fr);
+  --study-measure: 1426px;
   --study-gutter: clamp(18px, 3.1vw, 52px);
   --study-gutter-compact: clamp(15px, 4vw, 36px);
   --lesson-picker-measure: 23rem;

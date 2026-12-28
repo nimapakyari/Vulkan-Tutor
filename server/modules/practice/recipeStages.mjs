@@ -152,7 +152,7 @@ export function chart({ graph, control, lang, playback }) {
   const { labels, series, unit } = graph;
   const bars = graph.type === "bar";
   const short = labels.length <= 5;
-  const gaps = series.length < 2 ? undefined : series[1].values.map((value, index) => {
+  const gaps = series.length !== 2 ? undefined : series[1].values.map((value, index) => {
     const delta = Number((value - series[0].values[index]).toPrecision(15));
     return delta > 0 ? "+" + delta : String(delta).replace(/^-/, "−");
   });

@@ -292,7 +292,7 @@ const composeStyle = `
     padding-inline:.55rem; gap:0; background:var(--success-fill);
   }
   .compose-draft[data-sent] .compose-placed { padding-inline:.14rem; border:none; }
-  .compose-draft[data-sent] .compose-placed span { display:none; }
+  .compose-draft[data-sent] .compose-placed span:not(#compose-end) { display:none; }
   .compose-draft[data-sent] + #compose-reply + .compose-bank { display:none; }
   .compose-draft[aria-invalid=true] + #compose-reply { color:var(--ink); background:var(--accent); }
   .compose-card .compose-draft[aria-invalid=true] { border-color:var(--error-ink); }

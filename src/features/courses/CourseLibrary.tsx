@@ -29,6 +29,7 @@ const previewSubjects: Partial<Record<CourseSubject, string>> = {
 type Actions = {
   onOpen: (id: string) => void;
   onNew: (parent?: string) => void;
+  onPrepareNew?: () => void;
   onRevise: (course: Course) => void;
   onOpenPlan: (id: string) => void;
   onDeletePlan: (draft: CoursePlanDraft) => void;
@@ -122,6 +123,7 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
           <Motion.div className="dashboard-launch" layout={position} layoutDependency={layout}>
             {!offlinePreview && <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
               disabled={loading || Boolean(error)} aria-haspopup="dialog"
+              onFocus={actions.onPrepareNew} onPointerEnter={actions.onPrepareNew}
               onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>}
           </Motion.div>
         </div>

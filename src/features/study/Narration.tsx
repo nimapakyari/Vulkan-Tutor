@@ -21,7 +21,7 @@ export function readNarration(root: Element | null, heading?: Element | null): S
   const next = start < 0 ? -1 : blocks.findIndex((element, index) =>
     index > start && /^H[1-6]$/.test(element.tagName) && element.tagName <= heading!.tagName);
   return blocks.slice(Math.max(start, 0), next < 0 ? blocks.length : next)
-    .filter(element => !element.closest("[hidden],[aria-hidden=true]") && element.getClientRects().length > 0)
+    .filter(element => !element.closest("[hidden],[inert],[aria-hidden=true]") && element.getClientRects().length > 0)
     .map(element => ({ text: element.dataset.narrationText ?? "", language: element.dataset.narrationLang ?? "en-US" }))
     .filter(({ text }) => text);
 }

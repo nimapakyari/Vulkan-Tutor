@@ -343,7 +343,20 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
   const topic = topicFor(requestIn(prompt));
   const studyCode = demoMultilingualCode(prompt);
   const reference = prompt.match(/"link":"(\/api\/course\/[\w%.-]+\/sources\/[\w-]+\?page=\d+&part=\d+)"/)?.[1];
-  if (prompt.startsWith("Create one optional follow-up practice")) {
+  if (prompt.startsWith("Create five optional course setup questions")) {
+    result = JSON.stringify({ questions: [
+      { question: "What have you tried so far?", choices: ["Starting from scratch", "Read an introduction", "Followed a worked example", "Finished a small project"] },
+      { question: "What do you want to do first?", choices: ["Explain the basics", "Solve everyday problems", "Build a project", "Prepare for a test"] },
+      { question: "How much time can you spend?", choices: ["10 minutes a day", "30 minutes a day", "An hour a day", "Two hours each weekend"] },
+      { question: "What usually gets in your way?", choices: ["Unfamiliar terms", "Deciding where to start", "Working without hints", "Help me find out"] },
+      { question: "How would you like to check progress?", choices: ["Teach someone else", "Solve a new problem", "Improve my first attempt", "Take a timed test"] },
+    ] });
+  } else if (prompt.startsWith("Rewrite one course request")) {
+    const { question } = JSON.parse(prompt.split("\n").at(-1));
+    result = question + (/\p{Script=Arabic}/u.test(question)
+      ? "\nیک مثال را مرحله به مرحله توضیح بده و سپس یک تمرین مشابه بده تا خودم حل کنم."
+      : "\nWalk me through one example, then give me a similar problem to solve on my own.");
+  } else if (prompt.startsWith("Create one optional follow-up practice")) {
 
     const { question } = JSON.parse(prompt.split("\n").at(-1));
     if (/^(thanks|thank you)[.!?\s]*$/iu.test(question)) {

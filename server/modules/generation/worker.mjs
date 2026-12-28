@@ -142,8 +142,10 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
     for (let index = chapter.start; index < chapter.end; index++) {
       if (outline.lessons[index].deferred) indices.push(index);
     }
-    const evidence = subjectVocabulary(outline.subjectModule, store, [chapter.title, chapter.objective, job.question].join(" "));
-    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence);
+    const topic = [chapter.title, chapter.objective, job.question].join(" ");
+    const evidence = subjectVocabulary(outline.subjectModule, store, topic);
+    const attempts = ready > 0 ? store.memory(job.courseId).evidence : [];
+    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence, attempts);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = attempt ? prompt + "\nThe previous plan was incomplete. Keep the listed titles and return a full lesson object for each one." : prompt;

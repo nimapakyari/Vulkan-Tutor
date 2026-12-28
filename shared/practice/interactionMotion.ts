@@ -17,14 +17,21 @@ html[data-any-embedded] :is(.recipe,.vk-scene) :is(button,select,input,textarea)
     background-repeat:no-repeat; background-position:left bottom; animation:vk-underline 250ms var(--ease-out);
   }
   html:not([data-practice-motion=reduced]) .recipe :is(#lab-tip,#lab-follow-up,#lab-example,.draft-review-feedback,
+    #writing-so-far,.writing-drill-feedback,.writing-values,
     #headings-contrast,#scope-suggestion,#voice-model,#tense-model,#register-model,#word-gloss,.lab-revision[open] > p):not([hidden],:empty) {
     animation:vk-ink-in 230ms var(--ease-out) both;
   }
   html:not([data-practice-motion=reduced]) .recipe :is(.guitar-score-notes button[aria-pressed=true],
-    .tense-event[data-in-window],.scope-member[aria-pressed=true]) { animation:vk-settle 290ms var(--ease-out); }
+    .scope-member[aria-pressed=true]) { animation:vk-settle 290ms var(--ease-out); }
+  html:not([data-practice-motion=reduced]) .recipe .tense-event[data-in-window] {
+    animation:vk-window 230ms var(--ease-out);
+  }
+  @keyframes vk-window { from { opacity:.42; } }
   @keyframes vk-settle { from { scale:.94; } 60% { scale:1.035; } }
   @keyframes vk-ink-in { from { opacity:.12; translate:0 5px; } }
   @keyframes vk-underline { from { background-size:0% 2px; } }
+  html:not([data-practice-motion=reduced]) .recipe .chart-data button {transition:background-color .17s,box-shadow .17s}
+  html:not([data-practice-motion=reduced]) .recipe .chart-data button[aria-pressed=true] {animation:vk-settle 230ms var(--ease-out)}
   html:not([data-practice-motion=reduced]) .scene-chart :is(.chart-band,.chart-group .scene-fill) {
     transition:opacity var(--press-duration) var(--ease-out);
   }

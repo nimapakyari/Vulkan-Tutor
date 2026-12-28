@@ -3,7 +3,7 @@ export const recipeStyle = `
   .recipe {
     --lab-paper:var(--interaction-surface,var(--lesson-surface)); --lab-ink:var(--interaction-ink,var(--ink));
     --lab-muted:var(--interaction-muted,var(--muted));
-    --lab-active:var(--canvas-teal); --lab-compare:var(--canvas-copper); --lab-quiet:var(--muted);
+    --lab-active:var(--canvas-teal); --lab-compare:var(--canvas-copper); --lab-third:var(--canvas-teal); --lab-quiet:var(--muted);
     --lab-grid:var(--soft-line);
   }
   .recipe > [data-any-figure] {
@@ -93,6 +93,10 @@ export const recipeStyle = `
   .recipe .scene-svg .scene-axis { fill:var(--lab-muted) }
   .recipe .scene-svg .scene-grid { stroke:var(--lab-grid); fill:none }
   .recipe .scene-active { --scene-tone:var(--lab-active) }
+  .recipe .scene-third { --scene-tone:var(--lab-third) }
+  .recipe .scene-chart-bars .chart-group rect.scene-third { fill:url(#chart-dots) }
+  .recipe .chart-key.chart-key-dots { background:radial-gradient(var(--paper) 1px,currentColor 1px) 0 0/5px 5px }
+  .recipe .chart-data { overflow:auto }
   .recipe .scene-compare { --scene-tone:var(--lab-compare) }
   .recipe .scene-quiet { --scene-tone:var(--lab-quiet) }
   .recipe .scene-path { fill:none; stroke:var(--scene-tone); stroke-width:3; stroke-linecap:round; stroke-linejoin:round }

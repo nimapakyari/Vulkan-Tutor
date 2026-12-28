@@ -1,3 +1,4 @@
+import { revisionDraftKey as draftKey } from "./useCoursePlans";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,12 +9,6 @@ import type { Course, CourseView } from "../../types";
 import { Dialog } from "../../ui/Dialog";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "../study/BidiText";
-
-const draftKey = (id: string) => "vulkan-course-revision/" + id;
-
-export function discardCourseRevisionDraft(id: string) {
-  try { workspaceStorage.removeItem(draftKey(id)); } catch { /* Storage may be disabled. */ }
-}
 
 function readDraft(id: string) {
   try {

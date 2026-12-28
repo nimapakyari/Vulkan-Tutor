@@ -48,7 +48,7 @@ function ServiceFields({ value, onChange, model = true, voice = false }: {
     {voice && <label>Voice <span>optional</span>
       <input maxLength={100} value={value.voice ?? ""} onChange={event => onChange({ ...value, voice: clearEmpty(event.target.value) })} />
     </label>}
-    <label>Server token variable <span>optional</span>
+    <label className="voice-token">Server token variable <span>optional</span>
       <input placeholder="ANY_VOICE_TOKEN_MY_SERVICE" maxLength={64} value={value.tokenVariable ?? ""}
         pattern="ANY_VOICE_TOKEN_[A-Z0-9_]+" onChange={event => onChange({ ...value, tokenVariable: clearEmpty(event.target.value) })} />
     </label>
@@ -160,7 +160,7 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
         </div>
       </details>
       {error && <p className="settings-status" role="alert">{error}</p>}
-      {(changed || confirmed) && <div className="voice-save-actions">
+      {(changed || confirmed) && <div className="voice-save-actions ui-panel-arrive">
         <button className="primary-button" type="submit" aria-disabled={submitting || !changed || undefined}>
           {submitting && <LoaderGrid />}{submitting ? "Saving…" : "Save voice settings"}
         </button>

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ListChecks, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, RotateCcw } from "lucide-react";
 import { arrayAssessmentAnswerSchema, arrayAssessmentSize, type ArrayAssessment, type ArrayAssessmentAnswer,
   type ArrayAssessmentQuestion, type ArrayAssessmentUpdate } from "../../../shared/contracts/programmingAssessment";
 import { json, post } from "../../app/apiClient";
 import { workspaceStorage } from "../../app/workspaceStorage";
-import { Dialog, openFromButton } from "../../ui/Dialog";
+import { Dialog } from "../../ui/Dialog";
 import { ActivityLoading } from "../practice/ActivityLoading";
 
 const text = {
@@ -44,13 +44,6 @@ function readEdits(key: string): AssessmentEdits {
     }
   } catch { /* The server session can still be opened. */ }
   return {};
-}
-
-export function ArrayAssessmentAction({ language, onOpen }: { language: "en" | "fa"; onOpen: () => void }) {
-  return <button className="secondary-button programming-assessment-action" type="button" onClick={event => openFromButton(event, onOpen)} lang={language} dir="auto">
-    <ListChecks size={17} aria-hidden="true" />
-    {language === "fa" ? "ارزیابی اختیاری فصل" : "Optional chapter assessment"}
-  </button>;
 }
 
 function ArrayQuestion({ question, answer, onAnswer, labels }: {

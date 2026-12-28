@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Bookmark, Mic, Square, X } from "lucide-react";
+import { ArrowUp, Bookmark, CircleHelp, Compass, Lightbulb, Mic, Square, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import { Dialog } from "../../ui/Dialog";
 import type { Lesson } from "../../types";
@@ -119,9 +119,14 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
       <span className="tutor-aura-halo" />
     </span>
     {empty && !draft && <div className="tutor-start">
-      <div className="tutor-starters" role="group" aria-label={t("Suggested questions", "سؤال‌های پیشنهادی")}>
-        {[t("Show me a worked example.", "یک مثال دیگر نشان می‌دهی؟"), t("Explain the tricky part in simpler words.", "از کجا شروع کنم؟"), t("Quiz me with one question at a time.", "یک تمرین کوتاه می‌دهی؟")].map(question =>
-          <button type="button" key={question} onClick={() => startDraft(question)}>{question}</button>)}
+      <div className="tutor-starters ui-panel-arrive" role="group" aria-label={t("Suggested questions", "سؤال‌های پیشنهادی")}>
+        {[
+          { icon: Lightbulb, question: t("Show me a worked example.", "یک مثال دیگر نشان می‌دهی؟") },
+          { icon: Compass, question: t("Where should I start?", "از کجا شروع کنم؟") },
+          { icon: CircleHelp, question: t("Quiz me with one question at a time.", "یک تمرین کوتاه می‌دهی؟") },
+        ].map(({ icon: Icon, question }) => <button type="button" key={question} onClick={() => startDraft(question)}>
+          <Icon size={17} aria-hidden="true" />{question}
+        </button>)}
       </div>
     </div>}
     <LessonQuestions lesson={lesson} language={teachingLanguage} pending={pending} preview={preview} anchor={anchor} />

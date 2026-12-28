@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { isScenePlot, maxHistogramBins, sceneDragParameter, type SceneSpec } from "./sceneSpec.ts";
+import { isScenePlot, maxHistogramBins, sceneDragParameter } from "./sceneParameters.ts";
+import type { SceneSpec } from "./sceneSpec.ts";
 
 type View = SceneSpec["presentation"]["mode"];
 type ExploreField = "interactions" | "parameters" | "derived" | "distances";
