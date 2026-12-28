@@ -616,7 +616,10 @@ html[data-workspace-motion=reduced] *, html[data-workspace-motion=reduced] *::be
   max-width: 100%; margin-inline: auto; padding: .5rem .65rem; border-radius: .6rem;
   background: var(--ink); color: var(--surface-bright); font-size: .76rem; line-height: 1.4; pointer-events: none; visibility: hidden;
 }
-.course-action:hover [role=tooltip], .course-action:focus-within [role=tooltip] { visibility: visible; }
+.course-action:has(:focus-visible) [role=tooltip] { visibility: visible; }
+@media (hover: hover) {
+  .course-action:has(button:enabled:hover) [role=tooltip] { visibility: visible; transition: visibility 0s 450ms; }
+}
 
 .workspace-controls .lesson-navigation { display:flex; align-items:center; gap:0; justify-self:start; max-width:100%; min-width:0; pointer-events:auto; }
 .workspace-bar, .workspace-bar .glass-surface, .workspace-bar .glass-surface::after { box-shadow:none; }

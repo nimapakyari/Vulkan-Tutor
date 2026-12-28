@@ -81,7 +81,6 @@
   grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; padding: 0; gap: var(--space-2);
 }
 .course-core-options label { grid-template-columns: minmax(0,1fr); align-items:center; gap:var(--space-1); font-size:.79rem; }
-.course-core-options .course-length-field { grid-column: 1 / -1; }
 :is(.course-core-options, .course-branch-picker) select {
   border-color: var(--line); border-radius: var(--radius-control); min-block-size: 44px; padding-inline-start: 10px;
   padding-inline-end: 27px; background: var(--stage); font-size: .88rem; font-weight: 650;
@@ -91,8 +90,8 @@
 :is(.course-core-options, .course-branch-picker) .option-select .select-leading { inset-inline-start:11px; inset-inline-end:auto; color:var(--on-accent); }
 :is(.course-core-options, .course-branch-picker) .option-select .select-chevron { inset-inline-end:9px; }
 @container course-options (max-width: 325px) {
-  .course-core-options label:not(.course-length-field) .select-leading { display: none; }
-  .course-core-options label:not(.course-length-field) .option-select select { padding-inline-start: 12px; }
+  .course-core-options label .select-leading { display: none; }
+  .course-core-options label .option-select select { padding-inline-start: 12px; }
 }
 
 .new-course-dialog .primary-button .loader-grid { color: inherit; }

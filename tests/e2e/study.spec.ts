@@ -53,6 +53,10 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await expect(setup).toBeVisible();
   await expect(page).toHaveURL(target + "/");
   await expect(setup.getByLabel("Course length")).toBeVisible();
+  await expect(setup.getByRole("combobox", { name: "Explanation depth" })).toBeVisible();
+  await expect(setup.getByRole("combobox", { name: "Teaching language" })).toHaveCount(0);
+  await expect(setup.getByRole("button", { name: "Tailor my course" })).toHaveCount(0);
+  await setup.getByRole("button", { name: "Advanced" }).click();
   await expect(setup.getByRole("combobox", { name: "Teaching language" })).toHaveValue("");
   await expect(setup.getByRole("switch", { name: "Search the web" })).toBeChecked();
   expect((await setup.getByRole("switch", { name: "Search the web" }).boundingBox())!.width).toBeLessThan(60);
@@ -60,6 +64,8 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await expect(setup.getByRole("combobox", { name: /provider|model/i })).toHaveCount(0);
   await setup.getByLabel("Course length").selectOption("short");
   await setup.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach me to compare chart figures");
+  await expect(setup.getByRole("button", { name: "Enhance prompt" })).toBeVisible();
+  await expect(setup.getByRole("button", { name: /Tailor my course/ })).toBeVisible();
   await setup.getByRole("button", { name: "Preview plan" }).click();
   const path = setup.getByRole("list", { name: "Planned lessons" });
   await expect(path.locator("details")).toHaveCount(2);
@@ -725,6 +731,7 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await expectBottomSheet(newCourse);
   await expect(newCourse.getByRole("button", { name: "Preview plan" })).toBeInViewport({ ratio: 1 });
   await expect(newCourse.getByLabel("Course length")).toBeVisible();
+  await newCourse.getByRole("button", { name: "Advanced" }).click();
   await expect(newCourse.getByRole("switch", { name: "Search the web" })).toHaveCount(1);
   await expect(newCourse.getByRole("button", { name: "Preview plan" })).toBeInViewport({ ratio: 1 });
   expect(await newCourse.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);

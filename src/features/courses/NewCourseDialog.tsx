@@ -31,12 +31,14 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const buildTip = useId();
   const lessonAccordion = useId();
   const [goal, setGoal] = useState(draft?.question ?? initialGoal ?? "");
+  const hasGoal = Boolean(goal.trim());
   const [options, setOptions] = useState<CourseOptions>(draft?.options ?? defaults ?? {});
   const [promptAction, setPromptAction] = useState<"enhance" | "intake">();
   const [intake, setIntake] = useState<IntakeQuestion[]>();
   const enhancing = promptAction !== undefined;
   const tailoring = promptAction === "intake";
   const [original, setOriginal] = useState<string>();
+  const hideTools = !hasGoal && original === undefined;
   const [rewriteError, setRewriteError] = useState("");
   const rewrite = useRef<AbortController | null>(null);
   const [editingSetup, setEditingSetup] = useState(false);
@@ -95,7 +97,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   }
 
   async function assist(action: "enhance" | "intake") {
-    if (rewrite.current || pending || !goal.trim()) return;
+    if (rewrite.current || pending || !hasGoal) return;
     const field = goalField.current;
     const body = field?.closest(".dialog-body");
     if (field && body && field.clientHeight <= body.clientHeight) field.scrollIntoView({ block: "nearest" });
@@ -136,7 +138,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   }
 
   async function draftPlan(refinement?: PlanRefinement) {
-    if (!goal.trim() || pending || enhancing) return;
+    if (!hasGoal || pending || enhancing) return;
     if (!refinement) setEditingSetup(false);
     if (!await onPreview(goal, options, refinement)) return;
     if (!refinement?.lessonIndices) setExcluded([]);
@@ -153,7 +155,6 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
     setEditingSetup(true);
   }
 
-  const enhanceLabel = promptAction === "enhance" ? "Cancel enhancement" : "Enhance prompt";
   const footer = showPlan && outline ? <div className="dialog-actions course-plan-actions">
     {pending === "revision" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
       <button type="button" className="secondary-button" disabled={Boolean(pending)} onClick={changeSetup}><ArrowLeft size={16} /> Course setup</button>}
@@ -163,12 +164,12 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   </div> : <div className="dialog-actions course-start-actions">
     {pending === "plan" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
       <span className="course-action">
-        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || enhancing || !goal.trim()}
+        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || enhancing || !hasGoal}
           onClick={() => void draftPlan()}><ListTree size={16} /> Preview plan</button>
         <span role="tooltip" id={planTip}>Review and edit the lesson outline before building.</span>
       </span>}
     <span className="course-action">
-      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || enhancing || !goal.trim()}>
+      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || enhancing || !hasGoal}>
         {pending ? <><LoaderGrid />{pending === "build" ? "Queuing…" : "Planning…"}</> : <>Build course <ArrowRight size={16} /></>}
       </button>
       <span role="tooltip" id={buildTip}>{options.buildAll ? "Start writing all lessons in the background." :
@@ -282,7 +283,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       {pending === "revision" && <p className="screen-reader-only" role="status">Revising your learning path</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </div> : <form id={setupFormId} className="study-form new-course-form ui-panel-arrive"
-      onSubmit={(event) => { event.preventDefault(); if (goal.trim() && !pending && !enhancing) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
+      onSubmit={(event) => { event.preventDefault(); if (hasGoal && !pending && !enhancing) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
       <div className="course-builder-input">
         <div className="course-prompt-editor" data-revised={Boolean(original && !enhancing && !rewriteError) || undefined}>
           <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
@@ -299,23 +300,27 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
                 setGoal(event.target.value);
               }} />
           </label>
-          <div className="course-prompt-tools">
+        </div>
+        <div className="course-prompt-tools" inert={hideTools} aria-hidden={hideTools}>
+          <div className="course-prompt-actions" role="group" aria-label="Refine your prompt">
+            {(hasGoal || hideTools) && <>
+              <button type="button" disabled={Boolean(pending) || tailoring}
+                onClick={enhancing ? cancelRewrite : () => assist("enhance")}>
+                {promptAction === "enhance" ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel enhancement</>
+                  : <><Sparkles size={16} aria-hidden="true" /> Enhance prompt</>}
+              </button>
+              <button type="button" disabled={Boolean(pending) || promptAction === "enhance"}
+                onClick={tailoring ? cancelRewrite : () => assist("intake")}>
+                {tailoring ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel questions</>
+                  : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small></>}
+              </button>
+            </>}
             {original !== undefined && !enhancing && <button type="button" disabled={Boolean(pending)}
-              onClick={undoEnhancement} aria-label="Restore previous prompt" title="Restore previous prompt">
-              <Undo2 size={17} aria-hidden="true" />
+              className="restore-prompt" onClick={undoEnhancement} aria-label="Restore previous prompt" title="Restore previous prompt">
+              <Undo2 size={16} aria-hidden="true" />
             </button>}
-            <button type="button" className="enhance-prompt" disabled={Boolean(pending) || tailoring || !goal.trim()}
-              onClick={enhancing ? cancelRewrite : () => assist("enhance")} aria-label={enhanceLabel} data-pending={promptAction === "enhance" || undefined}>
-              <span className="prompt-tip">{enhanceLabel}</span>
-              {promptAction === "enhance" ? <Square size={13} fill="currentColor" aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
-            </button>
           </div>
         </div>
-        <button type="button" className="tailor-course" disabled={Boolean(pending) || !goal.trim() || promptAction === "enhance"}
-          onClick={tailoring ? cancelRewrite : () => assist("intake")}>
-          {tailoring ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel <small>Preparing questions…</small></>
-            : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small><ArrowRight size={15} aria-hidden="true" /></>}
-        </button>
         <span role="status" className="screen-reader-only">{tailoring ? "Preparing questions…" : enhancing ? "Enhancing prompt…" :
           !rewriteError && original !== undefined ? "Prompt updated. Edit it or restore the previous prompt." : ""}</span>
         {rewriteError && <p id={enhancementStatus} className="error-text" role="alert">{rewriteError}</p>}

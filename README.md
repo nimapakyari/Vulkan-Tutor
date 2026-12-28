@@ -29,7 +29,11 @@ On supported Linux distributions that need Chromium system libraries, replace th
 
 1. Sign in to the Codex CLI, or configure another provider below.
 2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
-3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. **Course mode** selects the course’s interaction tools. **Teaching language** selects the language used for explanations. English is the default. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
+3. Enter what you want to learn. Two optional tools appear below your prompt. **Enhance prompt** suggests a rewrite you can undo. **Tailor my course** asks five questions and lets you review the answers before applying them.
+4. Choose the course length and explanation depth. Open **Advanced** to override the automatic course mode, change the teaching language or exercise difficulty, or switch web search on or off.
+5. Choose **Build course** to start with the prompt as written, or **Preview plan** to edit the outline first.
+
+For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
 
 Vulkan recognizes general English, IELTS Academic and IELTS General Training requests. Describe what you want to do and include a starting level or target when relevant. English courses share a vocabulary notebook. Depending on the goal, you can recall a phrase in a new context, repair a sentence, compare chart evidence or build and revise a paragraph from your own sentences. You can practise from a lesson or chapter and use timed section practice for Academic IELTS.
 
