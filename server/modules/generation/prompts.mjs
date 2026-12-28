@@ -369,12 +369,23 @@ export function readCourseOutline(text, reportIssue = () => {}, options = {}) {
     reportIssue: typeof reportIssue === "function" ? reportIssue : undefined, checkAvailability: courseOutlineAvailabilityIssue });
 }
 
+// A restarted model stream can append the same page header mid-sentence.
+// Keep the latest attempt within this page, never the next lesson's content.
+function latestLessonAttempt(markdown, number) {
+  let start = 0;
+  for (const match of markdown.matchAll(/:::lesson[ \t]+([1-9]\d*)[ \t]*\r?\n/g)) {
+    if (match[1] !== String(number)) break;
+    start = match.index + match[0].length;
+  }
+  return markdown.slice(start);
+}
+
 export function readCourseLessonBlocks(text) {
   const lessons = new Map();
   const pattern = /^:::lesson[ \t]+([1-9]\d*)[ \t]*\r?\n([\s\S]*?)^:::end[ \t]*\r?$/gm;
   const directive = /^[ \t]*:::(scene|review)(?:\s|$)/;
   for (const [, number, markdown] of text.matchAll(pattern)) {
-    const lines = markdown.trim().split(/\r?\n/);
+    const lines = latestLessonAttempt(markdown, number).trim().split(/\r?\n/);
     const firstDirective = lines.findIndex((line) => directive.test(line));
     const privateStart = firstDirective < 0 ? lines.length : firstDirective;
     const trailers = new Map();
@@ -411,6 +422,7 @@ export function previewCourseSection(text, number) {
   const marker = new RegExp("^:::lesson[ \\t]+" + number + "[ \\t]*\\r?\\n", "m");
   const start = marker.exec(text);
   if (!start) return "";
-  return text.slice(start.index + start[0].length).split(/^[ \t]*:::/m)[0]
+  const page = text.slice(start.index + start[0].length).split(/^:::end[ \t]*\r?$/m, 1)[0];
+  return latestLessonAttempt(page, number).split(/^[ \t]*:::/m)[0]
     .replace(/\n[ \t]*:{1,3}[^\n]*$/, "").trim().slice(0, 20_000);
 }
