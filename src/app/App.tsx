@@ -1,10 +1,11 @@
+import { lessonSpeechLanguages } from "../features/study/speechLanguages";
 import { ReadingSettings } from "../ui/ReadingSettings";
 import { ThemeButton } from "../ui/WorkspaceTheme";
 import { lessonPracticeParts } from "../../shared/practice/slots";
 import { LessonChecks } from "../features/study/LessonChecks";
 import { offlinePreview } from "./offlinePreview";
 import { installIconTooltips } from "../../shared/ui/iconTooltips";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { json, post } from "./apiClient";
 import {
@@ -111,7 +112,14 @@ export function App() {
     preferences.soundscape === "auto" ? (work.studying ? "focus" : "mira") : preferences.soundscape,
     preferences.soundscape === "auto",
   );
-  const voice = useSpeech(work.localVoice, !sound.enabled);
+  const speechLanguages = useMemo(() => lessonSpeechLanguages(lesson?.body ?? "", studyLanguage, teachingLanguage),
+    [lesson?.body, studyLanguage, teachingLanguage]);
+  const voice = useSpeech(work.localVoice, !sound.enabled, speechLanguages);
+  // Older language exercises used the teaching locale for their example audio.
+  function speakExample(text: string, locale?: string) {
+    const inherited = !locale || locale.split("-")[0] === teachingLanguage;
+    return voice.speak(text, inherited && studyLanguage ? studyLanguage : locale);
+  }
   function toggleSound() {
     if (sound.enabled) voice.stop();
     sound.toggle();
@@ -532,7 +540,7 @@ export function App() {
         onQuickSave={offlinePreview || studyLanguage ? undefined : quickSave}
         language={studyLanguage} teachingLanguage={teachingLanguage} motion={preferences.motion}
         onEnglishSave={englishNotebook ? saveEnglish : undefined}
-        onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} />);
+        onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={speakExample} />);
   const lessonPractice = workshop && practice ?
     [<ProgrammingWorkshop key="workshop" lessonId={readyLesson?.id} language={teachingLanguage}
       steps={arrayWorkshop ? undefined : practice.map((_, i) => (teachingLanguage === "fa" ? "تمرین " : "Lab ") + (i + 1))}
@@ -659,7 +667,7 @@ export function App() {
                           if (!result.success || result.data === null) return;
                           englishStudy.storeDraft(id, result.data as NonNullable<EnglishActivityProgress["draft"]>);
                         }} onEnglishSave={englishNotebook ? saveEnglish : undefined}
-                        onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={voice.speak} /> };
+                        onEnglishEncounter={englishNotebook ? englishEncounter : undefined} onSpeak={speakExample} /> };
                   })}
                   onComplete={async () => { await work.setLessonCompleted(readyLesson, true); recentlyCompletedEnglish.current = readyLesson.id;
                     void englishStudy.refetch(); return true; }}
@@ -791,7 +799,7 @@ export function App() {
     {course && <DeferredDialog open={quizOpen}><CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "") + (quizChapter?.purpose ?? "")} courseId={course.id} lessonCount={lessons.length} chapter={quizChapter}
       subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language={teachingLanguage}
       programming={programmingCourse} open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
-      onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={voice.speak} /></DeferredDialog>}
+      onClose={() => setQuizOpen(false)} record={work.record} coach={work.coach} speak={speakExample} /></DeferredDialog>}
     {course && arrayChapterId && <DeferredDialog open={arrayAssessmentOpen}><ArrayChapterAssessment key={arrayChapterId} courseId={course.id} chapterId={arrayChapterId}
       language={teachingLanguage} open={work.studying && arrayAssessmentOpen} onClose={() => setArrayAssessmentOpen(false)}
       onReviewLesson={position => {

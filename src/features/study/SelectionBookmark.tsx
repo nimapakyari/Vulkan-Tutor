@@ -4,10 +4,11 @@ import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { inferEnglishNotebookKind, type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 
+import { languageForSelection } from "./speechLanguages";
 import { NarrationButton } from "./Narration";
 import { markOffsets, markStyles, useReadingMarks } from "./readingMarks";
 
-type BookmarkPosition = { segments: ReturnType<typeof markOffsets>; language: string; blockId: string; text: string; left: number; top: number;
+type BookmarkPosition = { segments: ReturnType<typeof markOffsets>; language: string; resolved: boolean; blockId: string; text: string; left: number; top: number;
   structured?: { label: string; markdown: string }; };
 
 function formula(node: Element) {
@@ -47,7 +48,7 @@ function selectedMarkdown(range: Range, article: HTMLElement) {
   return (copy.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function readSelection(article: HTMLElement): BookmarkPosition | null {
+function readSelection(article: HTMLElement, studyLanguage?: string): BookmarkPosition | null {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
@@ -72,13 +73,14 @@ function readSelection(article: HTMLElement): BookmarkPosition | null {
   const selectedFormula = math && range.intersectsNode(math) && formula(math);
   const structured = table && table.contains(endpoint ?? null) ? { label: "Save table", markdown: markdownTable(table) } :
     selectedFormula ? { label: "Save formula", markdown: selectedFormula } : undefined;
+  const resolved = languageForSelection(range, studyLanguage);
   return { blockId: section.dataset.lessonSection, text, left, top, segments: markOffsets(article, range),
-    language: origin?.closest("[lang]")?.getAttribute("lang") || "en",
+    resolved: Boolean(resolved), language: resolved || origin?.closest("[lang]")?.getAttribute("lang") || "en",
     structured: structured?.markdown && structured.markdown.length <= 8000 ? structured : undefined };
 }
 
-export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEnglishSave }: {
-  article: RefObject<HTMLElement | null>; lessonId: string; onSave: (input: SaveItemInput) => void;
+export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, onQuickSave, onEnglishSave }: {
+  article: RefObject<HTMLElement | null>; lessonId: string; studyLanguage?: string; onSave: (input: SaveItemInput) => void;
   onQuickSave?: (input: SaveItemInput) => void;
   onEnglishSave?: (input: EnglishNotebookSave) => Promise<boolean>;
 }) {
@@ -104,11 +106,11 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
     let frame = 0;
     const sync = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setPosition(article.current ? readSelection(article.current) : null));
+      frame = requestAnimationFrame(() => setPosition(article.current ? readSelection(article.current, studyLanguage) : null));
     };
     function shortcut(event: KeyboardEvent) {
       if (event.code !== "KeyS" || !event.altKey || !event.shiftKey || !article.current) return;
-      const selected = readSelection(article.current);
+      const selected = readSelection(article.current, studyLanguage);
       if (!selected) return;
       event.preventDefault();
       save(selected);
@@ -127,7 +129,7 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
       window.visualViewport?.removeEventListener("resize", sync);
       document.removeEventListener("keydown", shortcut);
     };
-  }, [article, lessonId]);
+  }, [article, lessonId, studyLanguage]);
 
   if (!position) return marks.failed ? <small role="alert">Marks are available for this session only.</small> : null;
   const notebook = Boolean(onEnglishSave && !position.structured && position.text.length <= 280 &&
@@ -156,7 +158,7 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
         onClick={() => mark()}><Eraser size={17} /></button>
     </>}
     <NarrationButton label="Read selection" className="icon-button"
-      content={() => [{ text: position.text, language: position.language }]} />
+      content={() => [{ text: position.text, language: position.language, resolved: position.resolved }]} />
     {onQuickSave && !notebook && <button type="button" className="icon-button" title="Quick save selection" aria-label="Quick save selection"
       onClick={() => saveSelection(position, true)}><Bookmark size={17} /></button>}
     {notebook && <button type="button" className="icon-button" aria-label="Save to notebook" title="Save to notebook"

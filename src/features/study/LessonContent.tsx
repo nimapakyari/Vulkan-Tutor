@@ -260,7 +260,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       {checks}
       {completion && <div data-lesson-completion>{completion}</div>}
     </div>}
-    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} onSave={onSave}
+    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} studyLanguage={studyLanguage} onSave={onSave}
       onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
   </article>;
   return <LessonReferences value={references?.map(({ url }) => url) ?? []}>

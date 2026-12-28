@@ -112,6 +112,13 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
             onChange={() => edit({ ...draft, playbackTone: "soft" })} />Soft</label>
         </div>
       </fieldset>
+      {playback.provider === "http" && playback.voices && playback.format !== "text" &&
+        <label className="voice-provider">Narration voice
+          <select disabled={submitting} value={playback.voice ?? ""}
+            onChange={event => edit({ ...draft, playback: { ...playback, voice: event.target.value } })}>
+            {playback.voices.map(name => <option key={name} value={name}>{playback.model} · {name}</option>)}
+          </select>
+        </label>}
       <details className="voice-advanced" ref={advanced}>
         <summary>Advanced voice services</summary>
         <div className="voice-advanced-fields">
@@ -125,12 +132,16 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
             </label>
             {playback.provider === "http" && <>
               <label className="voice-provider">Speech request format
-                <select value={playback.format} onChange={event => edit({ ...draft, playback: { ...playback, format: event.target.value === "text" ? "text" : "json" } })}>
-                  <option value="json">Speech JSON</option><option value="text">Plain text</option>
+                <select value={playback.format} onChange={event => edit({ ...draft, playback: { ...playback, format: event.target.value as typeof playback.format } })}>
+                  <option value="json">Speech JSON</option><option value="segments">Multilingual JSON</option><option value="text">Plain text</option>
                 </select>
               </label>
-              <ServiceFields value={playback} model={playback.format === "json"} voice={playback.format === "json"}
-                onChange={value => edit({ ...draft, playback: { ...playback, ...value } })} />
+              <ServiceFields value={playback} model={playback.format !== "text"} voice={playback.format !== "text" && !playback.voices}
+                onChange={value => {
+                  const changedService = value.endpoint !== playback.endpoint || value.model !== playback.model;
+                  edit({ ...draft, playback: { ...playback, ...value,
+                    ...(changedService && { languages: undefined, voices: undefined }) } });
+                }} />
               <label className="voice-language-limit">
                 <input type="checkbox" checked={playback.englishOnly ?? false}
                   onChange={event => edit({ ...draft, playback: { ...playback, englishOnly: event.target.checked || undefined } })} />

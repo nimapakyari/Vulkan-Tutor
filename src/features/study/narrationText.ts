@@ -1,6 +1,6 @@
 import type { ElementContent, Root, RootContent } from "hast";
 
-export type SpokenText = { text: string; language: string };
+export type SpokenText = { text: string; language: string; resolved?: boolean };
 
 const byteUnits: Record<string, string> = { ms: "millisecond", GB: "gigabyte", MB: "megabyte", KB: "kilobyte" };
 
@@ -103,4 +103,32 @@ export function speechChunks(source: SpokenText[], max = 1400): SpokenText[] {
     if (line) chunks.push({ text: line, language });
     return chunks;
   });
+}
+
+// A switch of language inside a sentence should not restart the player.
+// Keep a browser-only language in its original position between requests.
+export function groupSpeech(chunks: SpokenText[], supported: (chunk: SpokenText) => boolean) {
+  const queue: (SpokenText & { segments?: SpokenText[] })[] = [];
+  let parts: SpokenText[] = [];
+  let length = 0;
+  function flush() {
+    if (!parts.length) return;
+    queue.push(parts.length === 1 ? parts[0] : {
+      text: parts.map(part => part.text).join(" "), language: parts[0].language, segments: parts,
+    });
+    parts = [];
+    length = 0;
+  }
+  for (const chunk of chunks) {
+    if (!supported(chunk)) {
+      flush();
+      queue.push(chunk);
+      continue;
+    }
+    if (length + chunk.text.length > 240 || parts.length >= 12) flush();
+    parts.push(chunk);
+    length += chunk.text.length + 1;
+  }
+  flush();
+  return queue;
 }

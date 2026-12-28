@@ -21,6 +21,17 @@ const connection = {
   model: z.string().trim().max(100).optional(),
 };
 
+export const speechSegmentsSchema = z.array(z.object({
+  text: z.string().trim().min(1).max(240),
+  language: voiceLanguageSchema,
+})).min(2).max(12);
+
+const speechConnection = {
+  ...connection,
+  format: z.enum(["json", "text", "segments"]),
+  voice: z.string().trim().max(100).optional(),
+};
+
 export const voiceSettingsSchema = z.object({
   playbackSpeed: z.number().min(playbackSpeedRange.min).max(playbackSpeedRange.max).default(playbackSpeedRange.default),
   playbackTone: z.enum(voiceTones).default("natural"),
@@ -30,8 +41,9 @@ export const voiceSettingsSchema = z.object({
   ]),
   playback: z.discriminatedUnion("provider", [
     z.object({ provider: z.enum(["off", "automatic", "browser"]) }),
-    z.object({ provider: z.literal("http"), ...connection, format: z.enum(["json", "text"]),
-      voice: z.string().trim().max(100).optional(), englishOnly: z.boolean().optional() }),
+    z.object({ provider: z.literal("http"), ...speechConnection, englishOnly: z.boolean().optional(),
+      languages: z.array(z.string().regex(/^[a-z]{2,3}$/)).min(1).max(200).optional(),
+      voices: z.array(z.string().trim().min(1).max(100)).min(1).max(64).optional() }),
   ]),
 });
 

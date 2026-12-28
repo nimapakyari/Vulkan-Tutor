@@ -2,7 +2,7 @@ import { apiRequest } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoiceSettings } from "./voiceSettings";
-import { speechChunks, type SpokenText } from "./narrationText";
+import { groupSpeech, speechChunks, type SpokenText } from "./narrationText";
 import { playbackSpeedRange, type VoiceTone } from "../../../shared/contracts/voice";
 
 type Playback = { id?: string; phase: "loading" | "playing" | "error" };
@@ -45,7 +45,7 @@ function browserSpeak({ text, language }: SpokenText, delivery: Delivery, signal
   });
 }
 
-export function useSpeech(localVoice: boolean, muted = false) {
+export function useSpeech(localVoice: boolean, muted = false, split?: (part: SpokenText) => SpokenText[]) {
   const settings = useVoiceSettings();
   const narrationEnabled = Boolean(settings.data && settings.data.playback.provider !== "off");
   const [error, setError] = useState("");
@@ -113,7 +113,7 @@ export function useSpeech(localVoice: boolean, muted = false) {
     return plainAudio.current ??= new Audio();
   }
 
-  async function serverSpeak(chunk: SpokenText, delivery: Delivery, signal: AbortSignal, playing: () => void) {
+  async function synthesize(chunk: SpokenText, signal: AbortSignal) {
     const response = await apiRequest("/api/speak", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(chunk), signal,
@@ -122,7 +122,10 @@ export function useSpeech(localVoice: boolean, muted = false) {
       const detail = await response.json().catch(() => null);
       throw new Error(detail?.error || "The selected voice could not play.");
     }
-    const blob = await response.blob();
+    return response.blob();
+  }
+
+  async function playAudio(blob: Blob, delivery: Delivery, signal: AbortSignal, playing: () => void) {
     signal.throwIfAborted();
     const url = URL.createObjectURL(blob);
     const element = mediaFor(delivery.tone);
@@ -144,8 +147,10 @@ export function useSpeech(localVoice: boolean, muted = false) {
 
   async function narrate(parts: SpokenText[], id?: string) {
     if (muted || !narrationEnabled) return;
-    const queue = speechChunks(parts);
-    if (!queue.length) return;
+    const configured = settings.data?.playback;
+    const chunks = speechChunks(split ? parts.flatMap(split) : parts,
+      configured?.provider === "http" && configured.format === "segments" ? 240 : undefined);
+    if (!chunks.length) return;
     stop();
     setError("");
     const request = new AbortController();
@@ -164,14 +169,29 @@ export function useSpeech(localVoice: boolean, muted = false) {
       if (provider === "off") { stop(); return; }
       const delivery = { speed: currentSettings.playbackSpeed ?? playbackSpeedRange.default, tone: currentSettings.playbackTone ?? "natural" };
       if (delivery.tone === "soft" && (provider === "http" || (provider === "automatic" && localVoice))) prepareSoftAudio();
-      for (const chunk of queue) {
+      function useBrowser(chunk: SpokenText) {
+        const base = chunk.language.split("-")[0];
+        const english = base === "en";
+        return provider === "browser" || (provider === "automatic" && (!localVoice || !english)) ||
+          (voice.provider === "http" && ((voice.englishOnly && !english) ||
+            (voice.languages && !voice.languages.includes(base))));
+      }
+      const queue = voice.provider === "http" && voice.format === "segments"
+        ? groupSpeech(chunks, chunk => !useBrowser(chunk)) : chunks;
+      // Prepare at most one upcoming phrase while the current voice plays.
+      const prepare = (chunk?: SpokenText) => chunk && !useBrowser(chunk)
+        ? synthesize(chunk, signal).then(blob => ({ blob }), (error: unknown) => ({ error })) : undefined;
+      let pending = prepare(queue[0]);
+      for (const [index, chunk] of queue.entries()) {
+        const audio = await pending;
         signal.throwIfAborted();
-        const english = chunk.language.split("-")[0] === "en";
-        const browser = provider === "browser" || (provider === "automatic" && (!localVoice || !english)) ||
-          (voice.provider === "http" && voice.englishOnly && !english);
-        if (!browser) {
-          try { await serverSpeak(chunk, delivery, signal, playing); continue; }
-          catch (reason) {
+        pending = prepare(queue[index + 1]);
+        if (audio) {
+          try {
+            if ("error" in audio) throw audio.error;
+            await playAudio(audio.blob, delivery, signal, playing);
+            continue;
+          } catch (reason) {
             if (provider === "http" || signal.aborted) throw reason;
           }
         }

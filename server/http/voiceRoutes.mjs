@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultVoiceSettings, voiceLanguageSchema, voiceSettingsSchema } from "../../shared/contracts/voice.ts";
+import { defaultVoiceSettings, speechSegmentsSchema, voiceLanguageSchema, voiceSettingsSchema } from "../../shared/contracts/voice.ts";
 import { hasLocalVoice, speech } from "../voice.mjs";
 import { InputError, readBody, responseSignal, sendJson } from "./transport.mjs";
 
@@ -34,9 +34,9 @@ function providerRequest(config, signal, body, accept, headers = {}) {
   });
 }
 
-async function remoteAudio(config, text, language, signal) {
+async function remoteAudio(config, text, language, signal, segments) {
   const plain = config.format === "text";
-  const request = plain ? text : JSON.stringify({ input: text, model: config.model, voice: config.voice });
+  const request = plain ? text : JSON.stringify({ input: text, model: config.model, voice: config.voice, segments });
   const result = await providerRequest(config, signal, request, "audio/*", {
     "Content-Type": plain ? "text/plain; charset=utf-8" : "application/json",
     "Accept-Language": language,
@@ -105,13 +105,20 @@ export function createVoiceRoutes(directory) {
 
     try {
       if (url.pathname === "/api/speak") {
-        const { text, language } = await readBody(request);
+        const { text, language, segments } = await readBody(request);
         const locale = voiceLanguageSchema.parse(language);
         if (typeof text !== "string" || !text.trim() || text.length > 1800) throw new InputError("Enter text up to 1,800 characters.");
         if (playback.provider === "http" && playback.englishOnly && languageBase(locale) !== "en") {
           throw new InputError("The configured voice service is used for English only.");
         }
-        const audio = playback.provider === "http" ? await remoteAudio(playback, text, locale, signal) :
+        const parts = segments === undefined ? undefined : speechSegmentsSchema.parse(segments);
+        if (parts && (playback.provider !== "http" || playback.format !== "segments" ||
+          parts.map(part => part.text).join(" ") !== text || parts[0].language !== locale ||
+          parts.some(part => (playback.englishOnly && languageBase(part.language) !== "en") ||
+            (playback.languages && !playback.languages.includes(languageBase(part.language)))))) {
+          throw new InputError("The voice service cannot read these segments.");
+        }
+        const audio = playback.provider === "http" ? await remoteAudio(playback, text, locale, signal, parts) :
           playback.provider === "automatic" && hasLocalVoice && languageBase(locale) === "en" ?
             { type: "audio/mp4", bytes: await speech(text, locale) } : null;
         if (!audio?.bytes.length) throw new InputError("The selected voice could not play on the server.");
