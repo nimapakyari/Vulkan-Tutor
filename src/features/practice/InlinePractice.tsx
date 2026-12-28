@@ -165,7 +165,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   };
   const repeatedHeading = title.trim().toLowerCase() === lesson.title.trim().toLowerCase();
   const compactHeading = mounted && !bookmarkButton && !headerIcon && labTurns < 2 &&
-    ((inlineReview && activity.recipe?.kind === "compose") || (repeatedHeading && !status));
+    ((inlineReview && ["compose", "edit-lab", "recall-lab", "language-lab"].includes(activity.recipe?.kind ?? "")) || (repeatedHeading && !status));
   const renderHeader = (reset?: ReactNode) => <>
     {compactHeading
       ? <header className="interaction-header" data-activity-region="header">

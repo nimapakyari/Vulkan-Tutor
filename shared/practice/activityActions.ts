@@ -29,6 +29,14 @@ export function installActivityActions() {
   }
   document.addEventListener("DOMContentLoaded", () => {
     for (const control of document.querySelectorAll(actionSelector)) decorate(control);
+    // Move the live controls, keeping the original listeners and saved state.
+    const listen = document.getElementById("phrase-listen");
+    if (listen) document.querySelector(".phrase-top")?.append(listen);
+    const prompt = document.querySelector(".compose-prompt");
+    if (prompt) document.querySelector(".compose-card")?.prepend(prompt);
+    const task = document.querySelector(".lab-instructions");
+    const context = document.querySelector(".lab-context");
+    if (task && context) context.before(task);
     // Older saved lessons render step labels themselves. Only match navigation,
     // never a score, table size, word goal or a fraction in the teaching material.
     const counters = "#phrase-count,#transition-step,#trace-counter,#writing-drill-step,#deck-progress,#reading-step,#listening-progress,#workbench-progress,#scene-worked-progress";

@@ -135,7 +135,7 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
               <ClipboardList size={17} aria-hidden="true" /><span>{label("Create quiz", "ساخت آزمون")}</span><ChevronRight className="course-directional-icon" size={16} aria-hidden="true" />
             </Dropdown.Item>}
             {onProgress && <Dropdown.Item className="lesson-build-action lesson-picker-language-progress lesson-picker-add" onSelect={() => { actionAfterClose.current = onProgress; }}>
-              <ChartNoAxesColumn size={17} aria-hidden="true" />{label("Language progress", "پیشرفت زبان")}
+              <ChartNoAxesColumn size={17} aria-hidden="true" />{languageTheme ? label("Language progress", "پیشرفت زبان") : label("Programming progress", "پیشرفت برنامه‌نویسی")}
             </Dropdown.Item>}
             {activityRevisions.length === 1 && <Dropdown.Item className="lesson-build-action lesson-picker-add lesson-picker-revision"
               disabled={revisionBusy} onSelect={() => { actionAfterClose.current = activityRevisions[0].run; }}>

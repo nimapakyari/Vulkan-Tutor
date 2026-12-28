@@ -1,7 +1,7 @@
 import { ThemeButton } from "../../ui/WorkspaceTheme";
 import { offlinePreview, releaseDownloads } from "../../app/offlinePreview";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowDownRight, ArrowRight, Check, Ellipsis, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDownRight, ArrowRight, Check, Ellipsis, GitBranch, Pause, PencilLine, Play, Plus, RotateCcw, Settings2, Trash2 } from "lucide-react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, LazyMotion, MotionConfig, useIsPresent, useReducedMotion } from "motion/react";
 import * as Motion from "motion/react-m";
@@ -56,8 +56,6 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   courses: Course[]; drafts: CoursePlanDraft[]; loading: boolean; error: string; motion: boolean; onSettings: () => void;
   holdEmpty: boolean; soundEnabled: boolean; onToggleSound: () => void; onRetryLibrary: () => void;
 }) {
-  const [search, setSearch] = useState("");
-  const searchField = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const recovering = useRef(false);
   const jumpFrame = useRef(0);
@@ -73,18 +71,10 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
     })),
   ];
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const normalise = (value: string) => value.normalize("NFKC").toLocaleLowerCase();
-  const term = normalise(search.trim());
-  const visible = nodes.filter(({ title, subject, parent }) => [title, subjectLabels[subject], parent && byId.get(parent)?.title]
-    .some((value) => value && normalise(value).includes(term)));
-  const visibleIds = new Set(visible.map(({ id }) => id));
   const empty = !loading && !error && (holdEmpty || !nodes.length);
   const layout = reduce || loading || error ? undefined : empty ? "empty" : "library";
   const position = layout ? "position" : false;
 
-  useEffect(() => {
-    if (empty) setSearch("");
-  }, [empty]);
   useEffect(() => {
     if (error || loading || !recovering.current) return;
     recovering.current = false;
@@ -93,7 +83,6 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   useEffect(() => () => cancelAnimationFrame(jumpFrame.current), []);
 
   function jump(id: string) {
-    if (!visibleIds.has(id)) setSearch("");
     cancelAnimationFrame(jumpFrame.current);
     jumpFrame.current = requestAnimationFrame(() => {
       const card = document.getElementById(cardId(id));
@@ -105,9 +94,14 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
   return <MotionConfig reducedMotion={reduce ? "always" : "never"} transition={{ layout: { type: "spring", duration: .36, bounce: 0 } }}>
     <LazyMotion features={loadDashboardMotion}>
     <main className="course-library" data-empty={empty || undefined} aria-labelledby="library-title" aria-busy={loading}>
-      <ThemeButton />
+      <div className="dashboard-tools"><ThemeButton />
+            <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
+              aria-label="Settings" title="Settings" aria-haspopup="dialog"
+              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>
+            <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
+      </div>
       <div className="library-hero">
-        <DashboardField motion={motion} layout={layout} engaged={Boolean(term)}
+        <DashboardField motion={motion} layout={layout} engaged={false}
           working={plans.some(({ pending }) => Boolean(pending)) || courses.some(({ buildState }) => activeBuild(buildState))} />
         <div className="library-hero-content">
           <div className="library-hero-title">
@@ -129,10 +123,6 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
             {!offlinePreview && <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
               disabled={loading || Boolean(error)} aria-haspopup="dialog"
               onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>}
-            <button className="icon-button dashboard-settings glass-surface" data-control="glass" data-glass type="button"
-              aria-label="Settings" title="Settings" aria-haspopup="dialog"
-              onClick={(event) => openFromButton(event, onSettings)}><Settings2 aria-hidden="true" /></button>
-            <SoundButton enabled={soundEnabled} onClick={onToggleSound} />
           </Motion.div>
         </div>
       </div>
@@ -155,26 +145,12 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
         {!empty && (!error || nodes.length > 0) && <CourseCollection key="courses" animate={!reduce}>
         <div className="course-library-toolbar">
           <h2 id="library-collection-title" className="library-shelf-title">{offlinePreview ? "Sample courses" : "Your courses"}</h2>
-          <div className="course-search" role="search"><Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search courses" ref={searchField} dir="auto" placeholder={offlinePreview ? "Search sample courses" : "Search your courses"}
-              value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={event => {
-                if (event.key === "Escape" && search && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  setSearch("");
-                }
-              }} />
-            {search && <button type="button" className="icon-button" aria-label="Clear search" onClick={() => {
-              setSearch("");
-              searchField.current?.focus();
-            }}><X size={15} /></button>}
-          </div>
         </div>
         <ul className="library-shelf">
-          {visible.map((node) => <li key={node.id}>
+          {nodes.map((node) => <li key={node.id}>
             <LibraryCard node={node} parent={node.parent ? byId.get(node.parent) : undefined} onJump={jump} {...actions} />
           </li>)}
         </ul>
-        {!visible.length && <p className="library-search-empty" role="status">No courses match <bdi>{search.trim()}</bdi>.</p>}
         </CourseCollection>}
       </AnimatePresence>}
     </main>

@@ -329,11 +329,17 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
         setCheckNotice(message.data.slice(0, 130));
       }
     }
+    function syncTone() {
+      port?.postMessage({kind:"reader", tone:document.documentElement.dataset.readingTone});
+    }
+    const paletteObserver = new MutationObserver(syncTone);
+    paletteObserver.observe(document.documentElement, {attributes:true, attributeFilter:["data-reading-tone"]});
     function connect(event: MessageEvent) {
       if (port || !event.ports[0] || event.source !== ref.current?.contentWindow ||
           event.origin !== "null" || event.data?.app !== "any-practice" || event.data.token !== token) return;
       port = event.ports[0];
       port.onmessage = receive;
+      syncTone();
       framePort.current = port;
       port.postMessage({ kind: "theme", dark: darkMode() });
       port.postMessage({ kind: "audio", muted: mutedRef.current });
@@ -360,6 +366,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       activityFrame.removeEventListener("load", requestHeight);
       resizeAnimation?.cancel();
       window.clearTimeout(measurementTimer);
+      paletteObserver.disconnect();
       sizeObserver?.disconnect();
       narrow?.removeEventListener("change", updateMinimum);
       releaseHeightHold?.();

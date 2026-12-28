@@ -103,7 +103,7 @@ export function useWorkspace() {
     const params = new URLSearchParams();
     if (preferred && preferred !== newCourseKey) params.set("course", preferred);
     if (savedLesson) params.set("lesson", savedLesson);
-    json<Bootstrap>("/api/bootstrap?" + params).then((state) => {
+    json<Bootstrap>("/api/bootstrap?thread=course&" + params).then((state) => {
       if (!mounted) return;
       if (revision === feedRevision.current) setCourses(state.courses);
       setLibraryError("");
@@ -175,7 +175,7 @@ export function useWorkspace() {
       const view = await queryClient.fetchQuery({
         queryKey: ["course-view", id, requested ?? null],
         queryFn: ({ signal }) => json<CourseView>("/api/course/" + encodeURIComponent(id) +
-          (requested ? "?lesson=" + encodeURIComponent(requested) : ""), { signal }),
+          "?thread=course" + (requested ? "&lesson=" + encodeURIComponent(requested) : ""), { signal }),
         staleTime: 0,
       });
       if (viewRequests.current.get(id) !== version || deletedCourses.current.has(id)) return;
@@ -361,8 +361,12 @@ export function useWorkspace() {
 
   function addTurn(lesson: Pick<Lesson, "id" | "courseId">, turn: LessonQuestion) {
     void queryClient.invalidateQueries({ queryKey: ["course-view", lesson.courseId], refetchType: "none" });
-    updateLesson(lesson, current => current.questions.some(item => item.id === turn.id) ? current : {
-      ...current, questions: [...current.questions, turn].sort((a, b) => a.created - b.created),
+    patch(lesson.courseId, value => {
+      const current = value.lesson;
+      if (!current || current.questions.some(item => item.id === turn.id)) return {};
+      const sourceTitle = value.data?.lessons.find(item => item.id === lesson.id)?.title;
+      const next = { ...current, questions: [...current.questions, { ...turn, sourceTitle, sourceLessonId:lesson.id }] };
+      return { lesson: next, data: value.data ? { ...value.data, lesson: next } : null };
     });
   }
 
@@ -433,9 +437,9 @@ export function useWorkspace() {
     return true;
   }
 
-  const conversation = useLessonConversation(lessonId, addTurn, applyMemory);
+  const conversation = useLessonConversation(savedSlot.lesson?.courseId ?? "", addTurn, applyMemory);
   async function reviewTask(lesson: Lesson, prompt: string, draft: string, output: string) {
-    return conversation.review(lesson.id, draft, async () => {
+    return conversation.review(lesson.courseId, draft, async () => {
       const { turn } = await json<{ turn: LessonQuestion }>("/api/lesson-question", post({
         lessonId: lesson.id, question: "Review my answer", exercise: { intent: "review", prompt, draft, output },
       }));

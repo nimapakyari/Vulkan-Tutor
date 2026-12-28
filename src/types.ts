@@ -87,7 +87,7 @@ export type Lesson = {
 };
 
 type QuestionPracticeResult = { state: "ready"; activity: Activity } | { state: "skipped"; reason: string };
-export type LessonQuestion = { exercise?: string | null; savedHeading?: string | null; id: string; question: string; answer: string; created: number;
+export type LessonQuestion = { sourceLessonId?: string; sourceTitle?: string; exercise?: string | null; savedHeading?: string | null; id: string; question: string; answer: string; created: number;
   practiceState?: QuestionPracticeResult["state"] | null };
 export type QuestionEvent =
   | { type: "text"; answer: string }

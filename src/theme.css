@@ -217,45 +217,12 @@
   --interaction-outline: color-mix(in srgb, var(--language-line) 32%, var(--language-card));
 }
 
-/* Ask Vulkan uses the orb palette within the panel. */
 .dialog.tutor-panel {
-  --paper: color-mix(in srgb, var(--orb-depth-mid) 82%, var(--orb-depth-base));
-  --stage: color-mix(in srgb, var(--orb-depth-mid) 68%, var(--orb-depth-base));
-  --rail: color-mix(in srgb, var(--orb-depth-top) 32%, var(--orb-depth-mid));
-  --activity-control: color-mix(in srgb, var(--orb-depth-top) 20%, var(--orb-depth-mid));
-  --ink: #f2f7ff;
-  --body-ink: #d7e4f8;
-  --muted: #a9bad5;
-  --line: #778dad;
-  --soft-line: #455b7c;
-  --accent: color-mix(in srgb, var(--orb-depth-top) 64%, var(--orb-depth-mid));
-  --on-accent: #e9f4ff;
-  --accent-hover: color-mix(in srgb, var(--orb-depth-top) 72%, var(--orb-depth-mid));
-  --accent-line: #82a7d7;
-  --focus: color-mix(in srgb, var(--orb-cyan) 60%, white);
-  --primary: color-mix(in srgb, var(--orb-sky) 72%, var(--focus));
-  --primary-hover: color-mix(in srgb, var(--primary) 72%, white);
-  --primary-pressed: var(--orb-sky);
-  --on-primary: var(--orb-depth-base);
-  --disabled-fill: #23334c;
-  --disabled-ink: #a2b3cc;
-  --success-fill: #183a37;
-  --success-ink: #aff0d9;
-  --notice-fill: #3d3023;
-  --notice-ink: #fcdda9;
-  --error-fill: #392439;
-  --error-ink: #ffd1de;
-  --error-line: #bd7f9d;
-  --violet-fill: #362d53;
-  --violet-ink: #e1d9ff;
-  --rose-fill: #492c42;
-  --rose-ink: #ffd0e1;
-  --glass-rim: var(--soft-line);
-  --glass-glint: color-mix(in srgb, var(--orb-cyan) 50%, transparent);
-  --surface-bright: var(--accent-line);
-  --tutor-control-line: #5e759b;
+  --tutor-control-line:var(--soft-line);
+  --paper:light-dark(#faf9f6,#222225);
+  --stage:light-dark(#f0eee9,#29292d);
+  --activity-control:var(--stage);
 }
-
 
 .icon-tooltip {
   position: fixed; inset: auto; margin: 0; z-index: 100; pointer-events: none;
@@ -340,3 +307,26 @@
 }
 :root[data-dark] :is(input,select,textarea,button) { color-scheme: dark; }
 :root[data-dark] .vk-scene { --scene-danger: var(--error-ink); --scene-plot-darken: var(--ink); }
+
+/* One reader palette, also loaded by the isolated activity frames. */
+[data-reading-tone="Ember"] { --tone:light-dark(#874628,#efb18b); }
+[data-reading-tone="Sage"] { --tone:light-dark(#28614c,#93d8b3); }
+[data-reading-tone="Iris"] { --tone:light-dark(#62478b,#cdb4fb); }
+[data-reading-tone="Ocean"] { --tone:light-dark(#245d82,#98cff2); }
+html:root[data-reading-tone] {
+  color-scheme:light;
+  --primary:var(--tone);
+  --accent:color-mix(in srgb,var(--tone) 13%,var(--page));
+  --lesson-surface:color-mix(in srgb,var(--tone) 5%,var(--page));
+  --language-ink:var(--tone);
+  --language-tint:color-mix(in srgb,var(--tone) 13%,var(--page));
+  --language-line:color-mix(in srgb,var(--tone) 45%,var(--page));
+  --language-card:color-mix(in srgb,var(--tone) 6%,var(--page));
+  --language-paper:var(--page);
+  --interaction-accent:var(--tone);
+  --interaction-selection:var(--language-tint);
+  --interaction-field:var(--language-paper);
+  --interaction-surface:var(--language-card);
+  --focus:var(--tone);
+}
+html:root[data-dark][data-reading-tone] { color-scheme:dark; }

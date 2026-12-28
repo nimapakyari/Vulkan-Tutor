@@ -120,7 +120,7 @@ export function LessonTutor({ lesson, lessonNumber, open, loading, conversation,
     </span>
     {empty && !draft && <div className="tutor-start">
       <div className="tutor-starters" role="group" aria-label={t("Suggested questions", "سؤال‌های پیشنهادی")}>
-        {[t("Can you show me another example?", "یک مثال دیگر نشان می‌دهی؟"), t("Where should I start?", "از کجا شروع کنم؟"), t("Can you give me a short practice question?", "یک تمرین کوتاه می‌دهی؟")].map(question =>
+        {[t("Show me a worked example.", "یک مثال دیگر نشان می‌دهی؟"), t("Explain the tricky part in simpler words.", "از کجا شروع کنم؟"), t("Quiz me with one question at a time.", "یک تمرین کوتاه می‌دهی؟")].map(question =>
           <button type="button" key={question} onClick={() => startDraft(question)}>{question}</button>)}
       </div>
     </div>}

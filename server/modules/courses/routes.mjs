@@ -66,13 +66,13 @@ export async function courseRoutes({ request, response, url, store, courseWorker
       ?? courses.find((course) => course.id === (lessonId ? store.read(lessonId)?.courseId : null))
       ?? courses[0];
     return sendJson(response, 200, {
-      courses, view: current ? publicView(store.courseView(current.id, lessonId)) : null,
+      courses, view: current ? publicView(store.courseView(current.id, lessonId, url.searchParams.get("thread") === "course")) : null,
       voice: hasLocalVoice, openai: Boolean(process.env.OPENAI_API_KEY),
     });
   }
   if (method === "GET" && /^\/api\/course\/[^/]+$/.test(pathname)) {
     const id = decodeURIComponent(pathname.split("/").pop());
-    const view = store.courseView(id, url.searchParams.get("lesson"));
+    const view = store.courseView(id, url.searchParams.get("lesson"), url.searchParams.get("thread") === "course");
     return sendJson(response, view ? 200 : 404, publicView(view) ?? { error: "Course unavailable. Choose another course." });
   }
   if (method === "DELETE" && /^\/api\/course\/[^/]+$/.test(pathname)) {

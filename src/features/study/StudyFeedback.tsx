@@ -29,10 +29,12 @@ export function LessonQuestions({ lesson, language, pending, preview, anchor }: 
   if (!questions.length && !pending) return null;
   return <section className="lesson-questions" aria-labelledby="lesson-questions-title">
     <h2 id="lesson-questions-title" lang={language} dir={language === "fa" ? "rtl" : "ltr"}>{t("Lesson questions", "سؤال‌های درس")}</h2>
-    {questions.map((turn) => {
+    {questions.map((turn, index) => {
       const { id, question, answer } = turn;
       const direction = readingDirection(answer);
       return <div className="lesson-exchange" key={id}>
+        {turn.sourceTitle && turn.sourceLessonId !== questions[index - 1]?.sourceLessonId &&
+          <small className="chat-source" dir="auto">{turn.sourceTitle}</small>}
         {turn.exercise && <details className="tutor-exercise"><summary>{t("Exercise", "تمرین")}</summary><p dir="auto">{turn.exercise}</p></details>}
         {turn.savedHeading && <p className="tutor-saved-turn" dir="auto"><Bookmark size={14} aria-hidden="true" />Saved · {turn.savedHeading}</p>}
         <p className="learner-question" dir={readingDirection(question)}><BidiText text={question} /></p>

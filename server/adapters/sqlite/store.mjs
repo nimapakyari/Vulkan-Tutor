@@ -168,6 +168,9 @@ export function createStore(path) {
   const writeResume = db.prepare("UPDATE courses SET resume_lesson_id=? WHERE id=? AND EXISTS (SELECT 1 FROM lessons WHERE id=? AND course_id=?)");
   const questionColumns = "id,question,answer,created,exercise,saved_heading AS savedHeading,json_extract(practice,'$.state') AS practiceState";
   const selectQuestions = db.prepare(`SELECT ${questionColumns} FROM lesson_questions WHERE lesson_id=? ORDER BY rowid DESC LIMIT ?`);
+  const courseQuestions = db.prepare(`SELECT ${questionColumns}, lesson_id AS sourceLessonId,
+    (SELECT title FROM lessons WHERE id=lesson_id) AS sourceTitle FROM lesson_questions
+    WHERE lesson_id IN (SELECT id FROM lessons WHERE course_id=?) ORDER BY rowid`);
   const pastConversation = db.prepare(`SELECT l.title, q.question, q.answer
     FROM lesson_questions q JOIN lessons l ON l.id=q.lesson_id
     WHERE l.course_id=? AND l.id<>? ORDER BY q.rowid DESC LIMIT 20`);
@@ -327,7 +330,7 @@ export function createStore(path) {
     }
   }
 
-  function courseView(id, lessonId) {
+  function courseView(id, lessonId, courseThread = false) {
     const course = courseAt(id);
     if (!course) return null;
     const chosen = typeof lessonId === "string" ? read(lessonId) : null;
@@ -350,7 +353,7 @@ export function createStore(path) {
     const chapters = ranges.map(({ chapter: _chapter, ...range }) => range);
     return { course, build, chapters, followUps, lessons, memory: memory(course.id), references: builds.references(course.id),
       lesson: lesson ? { ...lesson, chapter: lessons.find(item => item.id === lesson.id)?.chapter ?? lesson.chapter,
-        questions: questions(lesson.id) } : null };
+        questions: courseThread ? courseQuestions.all(course.id) : questions(lesson.id) } : null };
   }
 
   function courseOutline(courseId) {

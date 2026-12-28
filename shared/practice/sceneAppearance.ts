@@ -651,4 +651,24 @@ export const sceneAppearance = `
   html :is(button,[role=button],select,input[type=button],input[type=submit]):not(.canvas-node,.canvas-port,.guitar-board button) {
     border-radius:var(--practice-control-radius)!important;
   }
+
+  html[data-language-practice] .recipe :is([data-any-controls],[data-any-action-row],.scene-actions,.draft-actions,[data-any-result],.compose-actions,.lab-task-card) {
+    border:0!important; box-shadow:none;
+  }
+  html .recipe .phrase-top {align-items:center;gap:.5rem}
+  html .recipe .phrase-top #phrase-instruction {flex:1}
+  html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]) {
+    background:transparent; color:var(--muted); border:0; box-shadow:none; padding:0;
+    inline-size:32px; min-inline-size:32px; block-size:32px; min-block-size:32px;
+  }
+  html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]):is(:hover,:focus-visible) {
+    color:var(--primary); background:var(--accent);
+  }
+  html .recipe :is(.compose-prompt,#phrase-instruction,#lab-task) {
+    grid-column:1/-1; color:var(--ink); font-size:1rem; line-height:1.45; font-weight:680; margin:0;
+  }
+  html[data-language-practice] .recipe .lab-instructions {order:-1}
+  @media (pointer:coarse) {
+    html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]) {min-inline-size:44px; min-block-size:44px}
+  }
 `;

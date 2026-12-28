@@ -1,3 +1,4 @@
+import { ReadingSettings } from "../ui/ReadingSettings";
 import { ThemeButton } from "../ui/WorkspaceTheme";
 import { lessonPracticeParts } from "../../shared/practice/slots";
 import { LessonChecks } from "../features/study/LessonChecks";
@@ -28,7 +29,7 @@ import { LessonTutor } from "../features/study/LessonTutor";
 import { LessonSkeleton } from "../features/study/StudyFeedback";
 import { InlinePractice } from "../features/practice/InlinePractice";
 import { ActivityLoading } from "../features/practice/ActivityLoading";
-import { ActivityRevisionButton, ActivityRevisionDialog } from "../features/practice/ActivityRevisionDialog";
+import { ActivityRevisionDialog } from "../features/practice/ActivityRevisionDialog";
 import { getRelativityExample } from "../features/practice/RelativityScene";
 import { ProposalPanel } from "../features/study/ProposalPanel";
 import { LessonCompletion } from "../features/study/LessonCompletion";
@@ -409,7 +410,7 @@ export function App() {
     savedAction.current = () => {
       open(item.courseId, item.lessonId, item.blockId ? item.lessonId + "-" + item.blockId : null);
       setChatLesson(item.lessonId);
-      work.attachSavedMaterial(item.lessonId, { id: item.id, heading: item.heading || item.lessonTitle });
+      work.attachSavedMaterial(item.courseId, { id: item.id, heading: item.heading || item.lessonTitle });
     };
     setSavedOpen(false);
   }
@@ -513,7 +514,7 @@ export function App() {
         } : undefined}
         onCoach={(target, index, input, signal) => {
           setChatLesson(target.id);
-          return work.review(target.id, input.answer, () => work.coach(target, index, input, signal));
+          return work.review(target.courseId, input.answer, () => work.coach(target, index, input, signal));
         }}
         onQuickSave={offlinePreview || studyLanguage ? undefined : quickSave}
         language={studyLanguage} teachingLanguage={teachingLanguage} motion={preferences.motion}
@@ -542,7 +543,7 @@ export function App() {
           triggerRef={lessonPickerTrigger} open={lessonMenuOpen} setOpen={setLessonMenuOpen} languageTheme={focusedEnglish} teachingLanguage={teachingLanguage}
           chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
           chapterPractice={focusedEnglish ? englishStudy.data?.chapters : undefined}
-          onProgress={focusedLesson && !offlinePreview ? () => setEnglishProgressOpen(true) : undefined}
+          onProgress={(focusedLesson || programmingCourse) && !offlinePreview ? () => setEnglishProgressOpen(true) : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
           activityRevisions={activityRevisions} revisionBusy={work.practice.busy}
           onQuiz={canCreate && !arrayChapterId ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
@@ -550,16 +551,15 @@ export function App() {
           onOpen={(id) => { if (course) open(course.id, id, null, preferences.motion); }} />
         <div className="workspace-actions">
           {course && <div className="workspace-lesson-actions">
-            {focusedLesson && !offlinePreview && <button type="button" className="icon-button glass-surface english-progress-trigger" data-control="glass" data-glass
-              aria-label="Language progress" title="Language progress" onClick={event => openFromButton(event, () => setEnglishProgressOpen(true))}>
+            {(focusedLesson || programmingCourse) && !offlinePreview && <button type="button" className="icon-button glass-surface english-progress-trigger" data-control="glass" data-glass
+              aria-label={programmingCourse ? "Programming progress" : "Language progress"} title={programmingCourse ? "Programming progress" : "Language progress"} onClick={event => openFromButton(event, () => setEnglishProgressOpen(true))}>
               <ChartNoAxesColumn size={18} aria-hidden="true" />
             </button>}
-            <ActivityRevisionButton activities={activityRevisions} busy={work.practice.busy} />
-            <ThemeButton />
-            <SoundButton enabled={sound.enabled} onClick={toggleSound} />
             {!offlinePreview && <button type="button" className="icon-button glass-surface" data-control="glass" data-glass aria-label="Saved" title="Saved"
               disabled={isLoading}
               onClick={(event) => openFromButton(event, () => setSavedOpen(true))}><Bookmark size={19} /></button>}
+            <ReadingSettings />
+            <SoundButton enabled={sound.enabled} onClick={toggleSound} />
           </div>}
         </div>
       </div>
@@ -742,7 +742,7 @@ export function App() {
         {!offlinePreview && <button type="button" className="icon-button" aria-label="Saved" title="Saved" disabled={isLoading}
           onClick={() => { setChatLesson(""); setSavedOpen(true); }}><Bookmark size={19} aria-hidden="true" /></button>}</>}
       conversation={work.conversation} onChange={work.updateQuestion} onSend={sendQuestion} loading={isLoading}
-      onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.id)}
+      onRemoveSavedMaterial={() => work.removeSavedMaterial(readyLesson.courseId)}
       onNext={!draft && nextLesson && course ? () => open(course.id, nextLesson.id, null, preferences.motion) : undefined} />}
     <Dialog title="Settings" className="workspace-settings-dialog" open={!work.studying && settingsOpen} onClose={() => setSettingsOpen(false)}>
       {settingsOpen && <Suspense fallback={<p className="settings-status" role="status">Opening settings…</p>}>
@@ -766,6 +766,20 @@ export function App() {
     {work.courses.filter(({ id }) => revisionIds.includes(id)).map((target) =>
       <CourseRevisionDialog key={"revision-" + target.id} course={target} open={revisionId === target.id && page === "library"}
         onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} />)}
+    {programmingCourse && <Dialog title="Programming progress" className="program-progress" open={englishProgressOpen} onClose={() => setEnglishProgressOpen(false)}>
+      <strong>{lessons.filter(l => l.completed).length} of {lessons.length} lessons complete</strong>
+      {Array.from(new Set(lessons.toReversed().map(l => l.chapter?.id))).map(id => {
+        const group = lessons.filter(l => l.chapter?.id === id);
+        const done = group.filter(l => l.completed).length;
+        return <label key={id ?? "single"}>{group[0].chapter?.title ?? "Lessons"} · {done}/{group.length}
+          <progress value={done} max={group.length} /></label>;
+      })}
+      {Boolean(slot.data?.memory.skills.length) && <section>
+        <h3>Recent practice</h3>
+        {slot.data?.memory.skills.map(skill => <label key={skill.skill}>{skill.skill} · {skill.correct} correct in {skill.attempts} attempts
+          <progress max={skill.attempts} value={skill.correct} /></label>)}
+      </section>}
+    </Dialog>}
     {focusedEnglish && course && <Suspense fallback={null}><EnglishStudyProgressDialog key={studyLanguage} open={englishProgressOpen && work.studying}
       onClose={() => setEnglishProgressOpen(false)} study={englishStudy.data} languageName={languageName}
       loading={englishStudy.isPending} error={englishStudy.isError} onRetry={() => void englishStudy.refetch()}
