@@ -95,7 +95,7 @@ export const embeddedTeachingStage = `
   html[data-any-embedded] .recipe .compose-incoming {
     background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); border-start-start-radius:3px;
   }
-  html[data-any-embedded] .recipe .compose-draft { background:transparent; border-color:var(--line); }
+  html[data-any-embedded] .recipe .compose-draft:not([data-sent]):not([aria-invalid=true]) { background:transparent; border-color:var(--line); }
   html[data-any-embedded] .recipe .compose-prompt { padding-inline:0; }
   html[data-any-embedded] .recipe #compose-placeholder { color:var(--muted); }
   html[data-any-embedded] .recipe .compose-draft .compose-placed {
@@ -108,9 +108,9 @@ export const embeddedTeachingStage = `
   }
   html[data-any-embedded] .recipe #compose-gap { background:var(--success-fill); color:var(--success-ink); border-color:var(--success-line); }
   html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state] {
-    border-inline-start:1px solid var(--success-line); border-radius:0; background:transparent; padding-inline-start:.7rem;
+    border:0; border-radius:12px; padding:.45rem .65rem;
   }
-  html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { border-inline-start-color:var(--notice-line); }
+  html[data-any-embedded] .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--error-fill); color:var(--error-ink); }
   html[data-any-embedded] .recipe #compose-reply, html[data-any-embedded] .recipe #compose-example {
     background:var(--success-fill); color:var(--success-ink);
   }

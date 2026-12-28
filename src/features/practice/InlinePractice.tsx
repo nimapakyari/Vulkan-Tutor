@@ -162,9 +162,14 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     "data-activity-kind": activity.scene ? "scene-engine" : activity.recipe?.kind,
     "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
   };
+  const repeatedHeading = title.trim().toLowerCase() === lesson.title.trim().toLowerCase();
+  const compactHeading = mounted && !bookmarkButton && !headerIcon && labTurns < 2 &&
+    ((inlineReview && activity.recipe?.kind === "compose") || (repeatedHeading && !status));
   const content = <>
-    <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
-      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />
+    {compactHeading
+      ? <h2 id={headingId} className="screen-reader-only">{title}</h2>
+      : <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
+      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />}
     {saveError && saveError === saveTerm && !savedHere && <small className="interaction-save-status" role="status">
       {persian ? "ذخیره نشد. دوباره امتحان کن." : "Couldn’t save. Try again."}</small>}
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>

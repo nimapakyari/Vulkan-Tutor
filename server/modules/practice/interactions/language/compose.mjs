@@ -13,6 +13,8 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const example = get("compose-example");
   const model = get("compose-model");
   const submit = get("compose-send");
+  const cue = get("compose-hint");
+  const verdict = get("compose-verdict");
   const focused = document.documentElement.hasAttribute("data-language-practice");
   const bank = tiles.map((_, index) => get("compose-tile-" + index));
   const picked = tiles.map((_, index) => get("compose-picked-" + index));
@@ -32,13 +34,23 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   const show = (state, text, response = "", sample = "", changed = null) => {
     if (state) result.dataset.composeState = state;
     else delete result.dataset.composeState;
+    const success = state === "sent";
+    const mistake = state === "adjust";
+    const status = success ? labels.correct : mistake ? labels.incorrect : "";
+    verdict.hidden = !status;
+    verdict.textContent = status;
+    draft.toggleAttribute("data-sent", success);
+    draft.setAttribute("aria-invalid", String(mistake));
+    cue.setAttribute("aria-expanded", String(state === "hint"));
+    model.setAttribute("aria-expanded", String(state === "model"));
     note.textContent = text;
     reply.textContent = response;
     reply.hidden = !response;
     example.textContent = sample;
     example.hidden = !sample;
-    submit.hidden = focused && state === "sent";
-    model.hidden = !canCompare;
+    submit.hidden = focused && success;
+    cue.hidden = focused && success;
+    model.hidden = (focused && success) || !canCompare;
     picked.forEach((button, index) => button.toggleAttribute("data-adjust", index === changed));
   };
   function renderDraft() {
@@ -76,6 +88,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       selected.splice(position, 1);
       insertion = position < selected.length ? position : null;
     }
+    if (result.dataset.composeState) show(null, "");
     renderDraft();
     if (fromDraft) bank[index].focus({ preventScroll: true });
     if (from?.width) {
@@ -105,7 +118,6 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       };
       void animation.finished.then(unlock, unlock);
     }
-    if (result.dataset.composeState) show(null, "");
     sent = false;
     save();
   }
@@ -117,7 +129,7 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
   }
   bank.forEach((button, index) => button.addEventListener("click", (event) => toggle(index, event, false)));
   picked.forEach((button, index) => button.addEventListener("click", (event) => toggle(index, event, true)));
-  submit.addEventListener("click", (event) => {
+  submit.addEventListener("click", () => {
     const answer = answers.find(({ order }) => equal(order));
     const different = repair && equal(repair.order) ? repair : null;
     if (!answer && !different && selected.length < Math.min(...answers.map(({ order }) => order.length))) {
@@ -152,16 +164,14 @@ function mountCompose({ tiles, prompt, answers, repair, hint, end, labels }) {
       }
       show("adjust", different?.note ?? hint, different?.reply, "", changed);
     }
-    if (!reply.hidden && canAnimate(event)) {
-      reply.animate([{ opacity: 0.35, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
-        { duration: 155, easing });
-    }
   });
-  get("compose-hint").addEventListener("click", () => {
+  cue.addEventListener("click", () => {
+    if (result.dataset.composeState === "hint") return show(null, "");
     useHelp("hint");
     show("hint", hint);
   });
   model.addEventListener("click", () => {
+    if (result.dataset.composeState === "model") return show(null, "");
     useHelp("solution");
     show("model", answers[0].note, "", phrase(answers[0].order));
   });
@@ -176,6 +186,8 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
   const direction = /^(?:ar|fa|he|ur|ps|ckb)(?:-|$)/i.test(exampleLang) ? "rtl" : "ltr";
   const targetLanguage = `lang="${exampleLang}" dir="${direction}"`;
   const labels = {
+    correct: lang === "fa" ? "✓ درست بود" : "✓ Correct",
+    incorrect: lang === "fa" ? "دوباره امتحان کن" : "Try again",
     draft: "Your reply", bank: "Phrase pieces", remove: "Remove", placeholder: "Build your reply here",
     send: "Send reply", hint: "Get a hint", model: "See an example",
     empty: "Pick a piece to start.", keepGoing: "Keep building your reply.", insert: "Next piece goes here",
@@ -184,7 +196,7 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
   const target = (target, expected, attribute) => ({ target, expected, attribute });
   const first = answers[0];
   return {
-    figure: `<div class="compose-card" data-compose-layout="in-context" data-any-object>
+    figure: `<div class="compose-card" data-compose-layout="conversation" data-any-object>
       <div class="compose-scene">
         <span class="compose-icon" aria-hidden="true">${sceneGlyph(icon, 42)}</span>
         <p class="compose-incoming" ${targetLanguage}>${html(incoming)}</p>
@@ -195,12 +207,14 @@ export function compose({ lang, exampleLang, icon, incoming, prompt, end, tiles,
         ${tiles.map((tile, index) => `<button type="button" class="compose-placed" id="compose-picked-${index}" title="${labels.remove}" lang="${exampleLang}" hidden>${html(tile)}<span aria-hidden="true">×</span></button>`).join("")}
         <span id="compose-gap" role="img" aria-label="${labels.insert}" hidden>+</span>
         <span id="compose-end" aria-hidden="true" hidden>${end}</span>
-      </div><div class="compose-bank" role="group" aria-label="${labels.bank}" dir="${direction}">
+      </div>
+      <span id="compose-reply" ${targetLanguage} aria-live="polite" hidden></span>
+      <div class="compose-bank" role="group" aria-label="${labels.bank}" dir="${direction}">
         ${tiles.map((tile, index) => `<button type="button" id="compose-tile-${index}" aria-pressed="false" lang="${exampleLang}">${html(tile)}</button>`).join("")}</div></div>`,
     controls: `<div class="compose-actions" data-any-action-row><button type="button" id="compose-send" data-any-primary>${labels.send}</button>
-        <button type="button" id="compose-hint">${labels.hint}</button>
-        <button type="button" id="compose-model" hidden>${labels.model}</button></div>`,
-    result: `<span id="compose-reply" ${targetLanguage} hidden></span>
+        <button type="button" id="compose-hint" aria-controls="scene-result" aria-expanded="false">${labels.hint}</button>
+        <button type="button" id="compose-model" aria-controls="scene-result" aria-expanded="false" hidden>${labels.model}</button></div>`,
+    result: `<strong id="compose-verdict" hidden></strong>
       <span id="compose-example" ${targetLanguage} hidden></span><span id="compose-note"></span>`,
     steps: [
       ...first.order.map((index, position) => click("compose-tile-" + index,
@@ -229,7 +243,7 @@ const composeStyle = `
     justify-self:start; margin:0; padding:.42rem .64rem; position:relative;
     background:var(--paper); color:var(--ink); border-radius:8px; font-weight:680; font-size:.94rem;
   }
-  .compose-prompt { margin:0; padding-inline:.15rem; font-weight:740; line-height:1.45; font-size:clamp(.93rem,3.6vw,1.07rem); }
+  .compose-prompt { margin:0; padding-inline:.15rem; font-weight:500; line-height:1.45; font-size:.91rem; }
   .compose-draft {
     display:flex; align-items:center; flex-wrap:wrap; gap:.32rem; min-block-size:3.05rem;
     padding:.18rem .35rem; border-radius:9px; border:1.5px dashed var(--success-line); background:var(--paper);
@@ -265,11 +279,26 @@ const composeStyle = `
   .recipe[data-scene-kind=compose] > [data-compose-state] { margin-block-start:.55rem; }
   .recipe[data-scene-kind=compose] > [data-compose-state=sent] { background:var(--success-fill); color:var(--success-ink); }
   .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--notice-fill); color:var(--notice-ink); }
-  #compose-reply, #compose-example {
+  #compose-example {
     grid-row:1; justify-self:start; border-radius:7px; padding:.31rem .52rem; font-weight:730;
     background:var(--success-fill); color:var(--success-ink); font-size:.91rem;
   }
-  [data-compose-state=adjust] #compose-reply { background:var(--notice-fill); color:var(--notice-ink); }
+  .compose-card #compose-reply {
+    justify-self:start; max-inline-size:94%; padding:.45rem .75rem; border-radius:4px 15px 15px;
+    font-size:.92rem; line-height:1.45; transform-origin:left bottom;
+  }
+  .compose-card .compose-draft[data-sent] {
+    justify-self:end; justify-content:end; border:0; border-radius:15px 15px 4px;
+    padding-inline:.55rem; gap:0; background:var(--success-fill);
+  }
+  .compose-draft[data-sent] .compose-placed { padding-inline:.14rem; border:none; }
+  .compose-draft[data-sent] .compose-placed span { display:none; }
+  .compose-draft[data-sent] + #compose-reply + .compose-bank { display:none; }
+  .compose-draft[aria-invalid=true] + #compose-reply { color:var(--ink); background:var(--accent); }
+  .compose-card .compose-draft[aria-invalid=true] { border-color:var(--error-ink); }
+  #compose-verdict { font-size:.9rem; }
+  #compose-note { color:var(--ink); }
+  .recipe[data-scene-kind=compose] > [data-any-controls]:has(#compose-send[hidden]) { display:none; }
   @media (min-width:500px) {
     .compose-card { padding:.88rem; }
     .compose-draft { padding:.25rem .43rem; }

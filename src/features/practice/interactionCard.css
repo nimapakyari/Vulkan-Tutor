@@ -103,7 +103,7 @@
   .interaction-actions > .icon-button[data-activity-action=reset]:hover { background:var(--interaction-selection); }
 }
 .activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
-.activity-answer-stage[data-activity-solved] { opacity:.74; }
+.activity-answer-stage[data-activity-solved] { opacity:.94; }
 .activity-sequence-footer { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
   padding-block-start:var(--space-3);
   animation:activity-next-in var(--disclosure-duration) var(--ease-out) both; }

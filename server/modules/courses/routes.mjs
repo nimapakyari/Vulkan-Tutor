@@ -25,7 +25,7 @@ function publicView(view) {
     if (!activity.html.includes(activityDesignMarker) || !activity.html.includes(labLayoutMarker(source.kind)) ||
         (focused && tracksEnglishProgress(source.kind) && !activity.html.includes(englishProgressAttribute)) ||
         (source.kind === "canvas" && !activity.html.includes(canvasLayoutMarker)) ||
-        (source.kind === "compose" && !activity.html.includes('data-compose-layout="in-context"')) ||
+        (source.kind === "compose" && !activity.html.includes('data-compose-layout="conversation"')) ||
         (source.kind === "language-lab" && !activity.html.includes('data-lab-layout="card-header"')) ||
         (source.kind === "flashcards" && !activity.html.includes('data-deck-control-layout="review"')) ||
         (source.kind === "writing" && !activity.html.includes('data-writing-layout="in-context"')) ||

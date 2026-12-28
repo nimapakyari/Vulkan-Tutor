@@ -8,6 +8,15 @@ export function installActivityActions() {
     /^(?:(?:check|submit|validate|grade)(?:\s|$)|بررسی(?:\s|$)|ارسال(?:\s|$)|تصحیح(?:\s|$))/iu.test(findLabel(control))));
   function decorate(control: Element) {
     const label = findLabel(control);
+    if (control instanceof HTMLButtonElement && !control.children.length && !control.hasAttribute("data-any-primary")) {
+      const helper = /^(?:get a hint|show hint|hint|راهنما)$/iu.test(label) ? "hint" :
+        /^(?:see an example|show example|نمونه)$/iu.test(label) ? "example" : null;
+      if (helper) {
+        control.dataset.helper = helper;
+        control.dataset.tooltip = label;
+        control.setAttribute("aria-label", label);
+      }
+    }
     const authored = control.getAttribute("data-action");
     const kind = isCheckAction(control) ? "check" : control.getAttribute("data-activity-action") ?? (
       /^(?:reset|start over|restart)(?:\s|$)|^(?:شروع دوباره|بازنشانی|از نو)(?:\s|$)/iu.test(label) ? "reset" :

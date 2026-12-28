@@ -364,7 +364,9 @@ export const sceneAppearance = `
   html .recipe .rc-load-options button[aria-pressed=true] { background:var(--notice-fill); color:var(--notice-ink); border-color:var(--notice-line); }
   html .recipe :is(.compose-actions,.compose-bank,.rc-actions) { gap:.48rem .6rem; }
   html .recipe .compose-actions button:not([data-any-primary]) { color:var(--on-accent); border-color:var(--soft-line); background:var(--paper); }
-  html .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] { color:var(--success-ink); border-color:var(--success-line); background:var(--success-fill); }
+  html .recipe[data-scene-kind=compose] .compose-bank button[aria-pressed=true] {
+    color:var(--muted); border:1px dashed var(--soft-line); background:transparent; text-decoration:line-through;
+  }
   html .recipe[data-scene-kind=compose] > [data-compose-state=sent] { background:var(--success-fill); }
   html .recipe[data-scene-kind=compose] > [data-compose-state=adjust] { background:var(--notice-fill); color:var(--notice-ink); }
 
@@ -590,6 +592,53 @@ export const sceneAppearance = `
       background:var(--accent-hover); border-color:var(--accent-line);
     }
   }
+  html .recipe > [data-any-result][data-answer-verdict]:not([data-result-empty],[hidden]) {
+    position:relative; padding-inline-start:2rem;
+  }
+  html .recipe > [data-answer-verdict]::before {
+    position:absolute; inset-inline-start:.45rem; inset-block-start:.45rem;
+    content:"✓"; color:var(--success-ink); font:800 1rem/1.25 var(--font-ui);
+  }
+  html .recipe > [data-answer-verdict=incorrect]::before { content:"×"; color:var(--error-ink); }
+  html[data-any-embedded] .recipe :is(.lab-task,.writing-editor label) {
+    font-size:var(--interaction-body-size); line-height:1.5; font-weight:600;
+  }
+  html[data-any-embedded] .recipe #lab-follow-up {
+    justify-self:start; max-inline-size:96%; border-radius:4px 15px 15px; background:var(--accent); color:var(--ink);
+  }
+  html[data-any-embedded] .recipe :is(.lab-example,.lab-tip,.writing-checklist) {
+    font-size:.9rem; line-height:1.5; gap:.35rem;
+  }
+  /* Keep assistance reachable without changing the position of the primary action. */
+  html body .recipe button[data-helper]:not([hidden]) {
+    display:inline-grid; place-content:center; flex:0 0 auto; position:relative;
+    inline-size:44px; block-size:44px; min-inline-size:44px; min-block-size:44px; padding:0;
+    font-size:0; background:transparent; color:var(--muted); border:1px solid transparent;
+  }
+  html body .recipe button[data-helper]::before {
+    content:""; inline-size:20px; block-size:20px; background:currentColor;
+    mask:var(--helper-icon) center / contain no-repeat;
+  }
+  .recipe [data-helper=hint] {
+    --helper-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Cpath d='M9 16c0-3-4-3-4-8a7 7 0 0 1 14 0c0 5-4 5-4 8H9Zm0 3h6m-5 3h4'/%3E%3C/svg%3E");
+  }
+  .recipe [data-helper=example] {
+    --helper-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14'/%3E%3C/svg%3E");
+  }
+  html body .recipe button[data-helper]:is(:hover,:focus-visible,[aria-expanded=true]) {
+    color:var(--ink); background:var(--accent); border-color:var(--soft-line);
+  }
+  html .recipe .compose-actions { gap:.25rem; }
+  html .recipe #compose-send { margin-inline-end:auto; }
+  html .recipe .compose-actions:has(#compose-model[hidden])::after {
+    content:""; flex:0 0 44px;
+  }
+  @media (max-width:260px) {
+    html .recipe .compose-actions:has(#compose-model[hidden])::after { display:none; }
+  }
+  html .recipe .compose-card .compose-draft[data-sent] { background:var(--success-fill); }
+  html .recipe .compose-card .compose-draft[aria-invalid=true] { border-color:var(--error-ink); }
+  @media (forced-colors:active) { .recipe button[data-helper]::before { background:ButtonText; forced-color-adjust:none; } }
   /* Diagram pieces, ports and fret positions keep the geometry of the visual model. */
   html :is(button,[role=button],select,input[type=button],input[type=submit]):not(.canvas-node,.canvas-port,.guitar-board button) {
     border-radius:var(--practice-control-radius)!important;

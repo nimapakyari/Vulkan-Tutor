@@ -35,6 +35,16 @@ html[data-any-embedded] :is(.recipe,.vk-scene) :is(button,select,input,textarea)
     transition:scale var(--press-duration) var(--ease-spring),background-color var(--press-duration) ease,
       color var(--press-duration) ease,border-color var(--press-duration) ease;
   }
+  html:not([data-practice-motion=reduced]) .recipe :is(.quiz-choice-bank,.word-choices,[data-step-choices],.computing-group) button {
+    transition:scale 150ms var(--ease-spring),background-color 165ms ease,color 165ms ease,border-color 165ms ease;
+  }
+  html:not([data-practice-motion=reduced]) .recipe :is(.quiz-choice-bank,.word-choices,[data-step-choices],.computing-group) button:active:not(:disabled) {
+    scale:.96;
+  }
+  html:not([data-practice-motion=reduced]) .recipe :is(#lab-follow-up,.lab-tip,.lab-example,#compose-reply,#compose-example):not([hidden]),
+  html:not([data-practice-motion=reduced]) .recipe > [data-any-result][data-feedback-collapse]:not([data-result-empty],[hidden]) {
+    animation:vk-diagram-step 210ms var(--ease-out) backwards;
+  }
   html:not([data-practice-motion=reduced]) .recipe [id^=diagram-frame-]:not([hidden]) {
     animation:vk-diagram-step 210ms var(--ease-out) backwards;
   }
@@ -72,7 +82,7 @@ html[data-any-embedded] :is(.recipe,.vk-scene) :is(button,select,input,textarea)
 .icon-tooltip {
   position:fixed; inset:auto; margin:0; pointer-events:none; padding:var(--space-1) var(--space-2);
   max-inline-size:min(16rem,calc(100vw - 12px)); border:0; border-radius:var(--radius-small);
-  background:var(--ink); color:var(--on-primary); font:650 var(--text-caption)/1.4 var(--font-ui);
+  background:var(--ink); color:var(--paper); font:650 var(--text-caption)/1.4 var(--font-ui);
   overflow-wrap:anywhere; transition:opacity var(--press-duration) var(--ease-out);
 }
 @starting-style { .icon-tooltip:popover-open { opacity:0; } }
@@ -95,13 +105,29 @@ export function installEmptyFeedback() {
         }
         return false;
       }
+      let lastHeight: number | undefined;
+      let reveal: Animation | undefined;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)");
       function sync() {
         const text = hasText();
         const visual = !text && Array.from(result.querySelectorAll("img,svg,canvas,video,meter,progress,button,input,select,textarea")).some(element =>
           !element.closest(excluded) && getComputedStyle(element).visibility === "visible" && element.getClientRects().length > 0);
         const empty = !text && !visual;
         if (empty) result.setAttribute("data-feedback-collapse", "");
+        const wasEmpty = result.hasAttribute("data-result-empty");
         result.toggleAttribute("data-result-empty", empty);
+        // WebKit cannot always interpolate auto height. Measure only on feedback changes.
+        if (CSS.supports("interpolate-size", "allow-keywords") && wasEmpty !== empty) {
+          lastHeight = undefined;
+          return;
+        }
+        const from = reveal?.playState === "running" ? result.getBoundingClientRect().height : lastHeight;
+        reveal?.cancel();
+        const to = lastHeight = result.getBoundingClientRect().height;
+        if (from === undefined || Math.abs(from - to) < 2 || reduce.matches ||
+            document.documentElement.dataset.practiceMotion === "reduced" || !result.getClientRects().length) return;
+        reveal = result.animate([{ height: from + "px", overflow:"clip" }, { height: to + "px", overflow:"clip" }],
+          { duration: to > from ? 230 : 155, easing:"cubic-bezier(.22,1,.36,1)" });
       }
       new MutationObserver(sync).observe(result, { subtree: true, childList: true, characterData: true,
         attributes: true, attributeFilter: ["hidden", "class", "style", "inert", "aria-hidden"] });
