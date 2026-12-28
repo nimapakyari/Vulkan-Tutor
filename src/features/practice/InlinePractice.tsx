@@ -8,7 +8,7 @@ import { inferEnglishNotebookKind, normalizeEnglishNotebookText, type EnglishNot
 import type { useWorkspace } from "../../app/useWorkspace";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { Lesson } from "../../types";
-import { InteractionCard, InteractionHeader } from "./InteractionCard";
+import { ActivityReset, InteractionCard, InteractionHeader } from "./InteractionCard";
 import { readSavedItems, savedItemsKey } from "../saved/SavedPanel";
 import { englishNotebookQueryKey, readEnglishNotebook } from "../saved/EnglishNotebook";
 import type { EnglishActivityOutcome } from "../../../shared/subjectModules/english/study";
@@ -39,6 +39,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   teachingLanguage?: TeachingLanguage;
   headerIcon?: ReactNode;
 }) {
+  const [exampleRun, setExampleRun] = useState(0);
   const persian = teachingLanguage === "fa";
   const activity = lesson.activities[index];
   const container = useRef<HTMLElement>(null);
@@ -165,16 +166,25 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const repeatedHeading = title.trim().toLowerCase() === lesson.title.trim().toLowerCase();
   const compactHeading = mounted && !bookmarkButton && !headerIcon && labTurns < 2 &&
     ((inlineReview && activity.recipe?.kind === "compose") || (repeatedHeading && !status));
-  const content = <>
+  const renderHeader = (reset?: ReactNode) => <>
     {compactHeading
-      ? <h2 id={headingId} className="screen-reader-only">{title}</h2>
+      ? <header className="interaction-header" data-activity-region="header">
+        <h2 id={headingId} className="screen-reader-only">{title}</h2>
+        {status}{reset}
+      </header>
       : <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
-      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={bookmarkButton} />}
+      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={reset ? <>{bookmarkButton}{reset}</> : bookmarkButton} />}
     {saveError && saveError === saveTerm && !savedHere && <small className="interaction-save-status" role="status">
       {persian ? "ذخیره نشد. دوباره امتحان کن." : "Couldn’t save. Try again."}</small>}
+  </>;
+  const content = <>
+    {!mounted && renderHeader()}
     {!mounted ? <button ref={openButton} type="button" className="practice-placeholder" onClick={openActivity}>
-      {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <RelativityScene example={example} /> :
-      <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
+      {persian ? "باز کردن تمرین" : "Open activity"}</button> : example ? <>
+      {renderHeader(<ActivityReset persian={persian} onReset={() => setExampleRun(n => n + 1)} />)}
+      <RelativityScene key={exampleRun} example={example} />
+    </> :
+      <ActivityFrame renderHeader={renderHeader} lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
       key={activity.id ?? index} onAdvance={onAdvance} onRestart={onRestart} completedCorrectly={completedCorrectly}
       initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion} teachingLanguage={teachingLanguage}
       onState={lab || deck || phrases ? (state) => {

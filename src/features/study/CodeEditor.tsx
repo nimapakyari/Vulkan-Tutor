@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Copy, Ellipsis, RotateCcw, Search, WrapText } from "lucide-react";
+import { ActivityReset } from "../practice/InteractionCard";
+import { Copy, Ellipsis, Search, WrapText } from "lucide-react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
@@ -139,8 +140,6 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
     {toolbar && createPortal(
       <div className="lesson-code-bar code-workspace-tools" role="group" aria-labelledby={toolbarLabel}>
         <span className="screen-reader-only" id={toolbarLabel}>{translate("Editor tools", "ابزارهای ویرایشگر")} {languageLabel}</span>
-        <button type="button" className="code-icon" aria-label={restoreLabel} title={restoreLabel}
-          disabled={value === starter} onClick={restore}><RotateCcw size={16} aria-hidden="true" /></button>
         <button type="button" className="code-icon" aria-label={copyLabel} title={copyLabel}
           disabled={!value} onClick={() => void copy()}><Copy size={16} aria-hidden="true" /></button>
         <button type="button" className="code-icon" aria-label={wrapLabel} title={wrapLabel}
@@ -162,6 +161,7 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
             </Dropdown.Content>
           </Dropdown.Portal>
         </Dropdown.Root>
+        <ActivityReset label={restoreLabel} disabled={value === starter} onReset={restore} />
       </div>, toolbar)}
     <div className="code-workspace-editor" ref={element} />
     {actions && <div className="code-workspace-actions" dir={locale === "fa" ? "rtl" : "ltr"}>{actions}</div>}

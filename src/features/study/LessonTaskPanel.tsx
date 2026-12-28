@@ -14,7 +14,7 @@ import { offlinePreview } from "../../app/offlinePreview";
 import { LessonMarkdown } from "./Markdown";
 import { runLessonCode } from "./runLessonCode";
 import { AnswerFeedback, OutputMuted } from "../../ui/WorkspaceSound";
-import { InteractionActions, InteractionCard, InteractionHeader } from "../practice/InteractionCard";
+import { ActivityReset, InteractionActions, InteractionCard, InteractionHeader } from "../practice/InteractionCard";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
@@ -131,6 +131,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const panel = useRef<HTMLElement>(null);
   const numberInput = useRef<HTMLInputElement>(null);
   const [work, setWork] = useState(() => readWork(key, task.starter, previousSlot && "lesson-work/" + lessonId + "/" + previousSlot));
+  const [recordingRun, setRecordingRun] = useState(0);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [trialResult, setTrialResult] = useState<CaseResult>();
@@ -261,8 +262,8 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   }
   const label = code ? t("Your code", "کد تو") : speaking ? ("Your transcript for feedback") :
     rewrite ? "Your revision" : "Your answer";
-  function changeDraft(draft: string) {
-    setWork((previous) => ({ ...previous, draft, passedCases: undefined, checked: false }));
+  function changeDraft(draft: string, restart = false) {
+    setWork(previous => restart ? { draft } : { ...previous, draft, passedCases: undefined, checked: false });
     execution.current?.abort();
     execution.current = null;
     setRunning(null);
@@ -306,18 +307,28 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       {storageError && <p role="status">Your browser could not save this draft.</p>}
     </details>
   </div>;
+  const showHeader = inlineFeedback || !(task.choice || numeric);
+  const reset = <ActivityReset persian={teachingLanguage === "fa"} disabled={busy || (!speaking && work.draft === task.starter && !work.checked && !work.review && !error)}
+    onReset={() => {
+      changeDraft(task.starter, true);
+      if (speaking) setRecordingRun(run => run + 1);
+      (numberInput.current ?? panel.current)?.focus({ preventScroll: true });
+    }} />;
   const title = numeric ? "Calculate the answer" : code ? t("Code practice", "تمرین کدنویسی") : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
     task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
   return <InteractionCard ref={panel} variant={inlineFeedback ? "language" : "general"} className="lesson-task" id={taskId} tabIndex={-1} dir={persianCode ? "rtl" : "ltr"}
     lang={persianCode ? "fa" : undefined} data-task-kind={task.kind} data-recall={Boolean(task.choice || numeric) || undefined}>
-    {(inlineFeedback || !(task.choice || numeric)) && <InteractionHeader title={title} action={code ? <div ref={setToolbar} /> : undefined}
+    {showHeader && <InteractionHeader title={title} action={code ? <div ref={setToolbar} /> : reset}
       status={reviewed ? <span className="english-activity-status" data-status="complete">Reviewed</span> : undefined} />}
-    <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction={persianCode ? "rtl" : "ltr"} /></div>
+    <div className="lesson-task-question">
+      <div className="lesson-task-prompt" id={promptId}><LessonMarkdown body={task.prompt} direction={persianCode ? "rtl" : "ltr"} /></div>
+      {!showHeader && reset}
+    </div>
     {rewrite && <div className="lesson-rewrite-source">
       <blockquote id={sourceId} lang="en" dir="auto">{rewrite.source}</blockquote>
       {rewrite.pattern && <p id={patternId}><span>Pattern</span> <bdi lang="en">{rewrite.pattern}</bdi></p>}
     </div>}
-    {speaking && <VoiceAttempt language={studyLanguage ?? teachingLanguage} onTranscript={transcript => changeDraft(
+    {speaking && <VoiceAttempt key={recordingRun} language={studyLanguage ?? teachingLanguage} onTranscript={transcript => changeDraft(
       [work.draft.trimEnd(), transcript].filter(Boolean).join("\n").slice(0, 20_000))} />}
     {task.choice ? <LessonChoiceForm choice={task.choice} promptId={promptId} feedbackId={feedbackId}
       work={work} onSelect={changeDraft} onCheck={() => setWork(previous => ({ ...previous, checked: true }))} />

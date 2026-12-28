@@ -531,6 +531,14 @@ export const sceneAppearance = `
   html [data-any-scene] > [data-any-controls] :is([data-any-action-row],.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
     border-block-start:1px solid var(--soft-line); padding-block-start:var(--space-2); inline-size:100%;
   }
+  html [data-single-step],
+  html .phrase-top:has(#phrase-count[data-single-step]) + .phrase-track,
+  html .writing-drill-head:has(#writing-drill-step[data-single-step]),
+  html .recipe:has(#reading-step[data-single-step]) .reading-nav,
+  html #scene-worked-track:has(> :only-child) { display:none!important; }
+  html .recipe button:is([data-activity-action=listen],#lab-listen,#deck-listen,#gap-listen,#phrase-listen,[data-any-speech]) svg {
+    inline-size:16px; block-size:16px; flex:none; pointer-events:none;
+  }
   html :is([data-any-scene], [data-vulkan-scene]) form:has(:is(textarea,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=range]))) {
     row-gap: max(var(--space-2), .55rem);
   }

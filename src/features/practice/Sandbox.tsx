@@ -100,7 +100,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
       dark: darkMode(), palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
-      trackCompletion: tracksCompletion,
+      hostReset: embedded, trackCompletion: tracksCompletion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });

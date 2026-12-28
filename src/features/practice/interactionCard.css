@@ -94,13 +94,32 @@
 .interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--interaction-row-gap); }
 .interaction-actions > button { min-block-size: var(--interaction-control-size); }
 .interaction-actions > [data-activity-action=retry] { display:inline-flex; align-items:center; gap:var(--space-2); }
-.interaction-actions > .icon-button[data-activity-action=reset] {
-  display:inline-grid; place-items:center; inline-size:var(--interaction-control-size);
-  color:var(--interaction-accent); background:transparent; border:1px solid var(--interaction-outline);
-  border-radius:var(--interaction-radius); padding:0;
+.interaction-card .activity-reset {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  border-radius: var(--interaction-radius);
+  color: var(--interaction-ink);
+  background: color-mix(in srgb, var(--interaction-accent) 12%, var(--interaction-surface));
+  border: 1px solid color-mix(in srgb, var(--interaction-accent) 36%, var(--interaction-outline));
+  cursor: pointer;
 }
+.activity-reset svg { inline-size: 21px; block-size: 21px; stroke-width: 2.2; }
+.activity-reset:disabled { opacity: .55; cursor: default; }
+.activity-reset:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover:hover) and (pointer:fine) {
-  .interaction-actions > .icon-button[data-activity-action=reset]:hover { background:var(--interaction-selection); }
+  .interaction-card .activity-reset:enabled:hover {
+    background: color-mix(in srgb, var(--interaction-accent) 21%, var(--interaction-surface));
+    border-color: var(--interaction-accent);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .activity-reset svg { transition: rotate 260ms var(--ease-spring); }
+  html:not([data-workspace-motion=reduced]) .activity-reset:enabled:active svg { rotate: -65deg; transition-duration: 90ms; }
 }
 .activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
 .activity-answer-stage[data-activity-solved] { opacity:.94; }
@@ -134,3 +153,5 @@ html[data-workspace-motion=reduced] :is(.activity-answer-stage,.activity-sequenc
   }
   html:not([data-workspace-motion=reduced]) .interaction-card :is(.interaction-actions,.code-workspace-actions,.code-workspace-tools) button:enabled:active { scale:.97; }
 }
+.lesson-task-question { display: flex; gap: var(--space-2); align-items: flex-start; }
+.lesson-task-question > .lesson-task-prompt { min-inline-size: 0; flex: 1; }

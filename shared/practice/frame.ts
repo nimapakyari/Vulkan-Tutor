@@ -24,10 +24,10 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
   dark = false, palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, speechEnabled = true,
   adaptStepChoices = false, motion = true, inlineReview = false, languageTheme = inlineReview, timedLanguagePractice = false, hostExampleCount = false,
-  trackCompletion = inlineReview,
+  hostReset = false, trackCompletion = inlineReview,
 }: { dark?: boolean; palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
   audioMuted?: boolean; speechEnabled?: boolean; adaptStepChoices?: boolean; motion?: boolean; inlineReview?: boolean; languageTheme?: boolean;
-  timedLanguagePractice?: boolean; hostExampleCount?: boolean; trackCompletion?: boolean } = {}) {
+  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; trackCompletion?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   const actionLabel = JSON.stringify(inlineReview ? focusedReviewLabel : reviewLabel);
   return [
@@ -44,6 +44,8 @@ export function practiceDocument(source: string, token: string, initialState: un
     ':where(h1,h2,h3,h4,h5,h6,[role=heading]){font-family:var(--activity-heading-font)}',
     '*,*::before,*::after{box-sizing:border-box} body{margin:0;overflow-wrap:anywhere}',
     '[hidden],html[data-host-sequence-solved] [data-activity-action=reset]{display:none!important}',
+    // The lesson header owns restart. Preserve tools that only clear notes, a sketch or a camera angle.
+    hostReset ? 'html [data-activity-action=reset]:not(#pitch-clear,#workshop-clear,#scene-orbit-reset,#deck-review){display:none!important}' : "",
     'html[data-speech-unavailable] :is([data-any-speech],#listening-play,#gap-listen,#deck-listen,#lab-listen){display:none!important}',
     'html[data-speech-unavailable] #listening-transcript{display:block!important}',
     'html[data-host-sequence-solved] [data-activity-region=actions]:not(:has(:is(button,input,[role=button]):not([hidden],[disabled],[aria-disabled=true],[data-activity-action=reset]))){display:none!important}',

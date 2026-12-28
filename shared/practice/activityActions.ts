@@ -29,6 +29,17 @@ export function installActivityActions() {
   }
   document.addEventListener("DOMContentLoaded", () => {
     for (const control of document.querySelectorAll(actionSelector)) decorate(control);
+    // Older saved lessons render step labels themselves. Only match navigation,
+    // never a score, table size, word goal or a fraction in the teaching material.
+    const counters = "#phrase-count,#transition-step,#trace-counter,#writing-drill-step,#deck-progress,#reading-step,#listening-progress,#workbench-progress,#scene-worked-progress";
+    for (const counter of document.querySelectorAll(counters)) {
+      const sync = () => {
+        const text = (counter.textContent ?? "").trim().replace(/[٠۰]/g, "0").replace(/[١۱]/g, "1");
+        counter.toggleAttribute("data-single-step", /^(?:Review |Step |گام )?[01] *(?:\/|of|از) *1(?: answered)?$/i.test(text));
+      };
+      sync();
+      new MutationObserver(sync).observe(counter, { childList: true, characterData: true, subtree: true });
+    }
     for (const row of document.querySelectorAll("[data-any-scene] > [data-any-controls]")) {
       row.setAttribute("data-activity-region", "actions");
       if (row.children.length && !row.hasAttribute("role") && !row.hasAttribute("aria-label")) {

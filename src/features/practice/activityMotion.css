@@ -1,5 +1,9 @@
-.activity-mount[data-activity-ready] .activity-frame { animation:activity-ready var(--disclosure-duration) var(--ease-out) both; }
-@keyframes activity-ready { from { opacity:.62; } to { opacity:1; } }
-@media (prefers-reduced-motion:reduce) {
-  .activity-mount[data-activity-ready] .activity-frame { animation:none; }
+/* The sandbox needs a paint after becoming visible for pointer hits to reach its document. */
+.activity-mount[aria-busy=false] .activity-frame { animation:activity-hit-ready 80ms; }
+@keyframes activity-hit-ready { from, to { pointer-events:none; } }
+@media (prefers-reduced-motion:no-preference) {
+  .activity-mount[data-activity-ready] .activity-frame {
+    animation:activity-hit-ready 80ms, activity-ready var(--disclosure-duration) var(--ease-out) both;
+  }
 }
+@keyframes activity-ready { from { opacity:.62; } to { opacity:1; } }

@@ -47,7 +47,7 @@ export function NarrationButton({ label, content, className }: {
       if (voice.muted) return;
       if (active) voice.stop();
       else void voice.narrate(content(event.currentTarget), id);
-    }}><Icon size={14} aria-hidden="true" /></button>;
+    }}><Icon size={13} aria-hidden="true" /></button>;
 }
 
 export function NarrationParagraph({ text, language, children }: { text: string; language: string; children?: ReactNode }) {
