@@ -34,7 +34,7 @@ export type ActivityRepairStatus = { pending: boolean; error?: string };
 
 export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
   onComplete, onLocalVerdict, onLocalReset, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
-  sequenceSolved = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
+  sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onRepair?: (error: string) => void;
@@ -52,6 +52,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   motion?: boolean;
   fillViewport?: boolean;
   sequenceSolved?: boolean;
+  restarting?: boolean;
   teachingLanguage?: TeachingLanguage;
 }) {
   const persian = teachingLanguage === "fa";
@@ -100,16 +101,30 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
       dark: darkMode(), palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
-      hostReset: embedded, trackCompletion: tracksCompletion,
+      hostReset: embedded, restarting, trackCompletion: tracksCompletion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
     return { html, token, initial };
   }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets,
-    embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, speechEnabled, motion, restoredState, tracksCompletion]);
+    embedded, restarting, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, speechEnabled, motion, restoredState, tracksCompletion]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
+  // A freshly replaced sandbox can still route hits to the old surface during
+  // its entrance. Expose controls after the visible frame has settled.
+  useLayoutEffect(() => {
+    const frame = ref.current;
+    if (!restarting || !ready || !frame) return;
+    let cancelled = false;
+    const paint = requestAnimationFrame(async () => {
+      const entrance = frame.getAnimations().filter(animation =>
+        animation instanceof CSSAnimation && animation.animationName === "activity-ready");
+      await Promise.allSettled(entrance.map(animation => animation.finished));
+      if (!cancelled) framePort.current?.postMessage({ kind: "mounted" });
+    });
+    return () => { cancelled = true; cancelAnimationFrame(paint); };
+  }, [restarting, ready, token]);
   useEffect(() => {
     if (!libraryKey) return;
     let current = true;

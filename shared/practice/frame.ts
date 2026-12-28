@@ -24,10 +24,10 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
   dark = false, palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, speechEnabled = true,
   adaptStepChoices = false, motion = true, inlineReview = false, languageTheme = inlineReview, timedLanguagePractice = false, hostExampleCount = false,
-  hostReset = false, trackCompletion = inlineReview,
+  hostReset = false, restarting = false, trackCompletion = inlineReview,
 }: { dark?: boolean; palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
   audioMuted?: boolean; speechEnabled?: boolean; adaptStepChoices?: boolean; motion?: boolean; inlineReview?: boolean; languageTheme?: boolean;
-  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; trackCompletion?: boolean } = {}) {
+  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; restarting?: boolean; trackCompletion?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   const actionLabel = JSON.stringify(inlineReview ? focusedReviewLabel : reviewLabel);
   return [
@@ -96,7 +96,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     motion ? '(' + installReadingMotion.toString() + ')(activityMotion);' : '',
     motion ? '(' + installChartEntrance.toString() + ')(activityMotion);' : '',
     '(' + installEmptyFeedback.toString() + ')();',
-    'port1.onmessage=({data:m})=>{if(m.kind==="theme"){document.documentElement.toggleAttribute("data-dark",m.dark===true);return}if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="sequence"){document.documentElement.toggleAttribute("data-host-sequence-solved",m.solved===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
+    'port1.onmessage=({data:m})=>{if(m.kind==="mounted"){document.body.inert=false;return}if(m.kind==="theme"){document.documentElement.toggleAttribute("data-dark",m.dark===true);return}if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="sequence"){document.documentElement.toggleAttribute("data-host-sequence-solved",m.solved===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(["next","reset"].includes(button?.dataset.activityAction)||/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',
@@ -118,6 +118,6 @@ export function practiceDocument(source: string, token: string, initialState: un
     ...(adaptStepChoices ? ['(' + installStepChoices.toString() + ')();'] : []),
     ...enhancements.map((script) => '(' + script + ')();'), '</script>',
     ...libraries.map((bundle) => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>'),
-    '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, interactionMotionStyle, '</style></body></html>',
+    restarting ? '</head><body inert>' : '</head><body>', source, '<style data-any-host-style="">', sceneAppearance, reviewActionStyle, interactionMotionStyle, '</style></body></html>',
   ].join("\n");
 }

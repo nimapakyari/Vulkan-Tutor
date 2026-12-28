@@ -79,7 +79,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
     {renderHeader(<ActivityReset persian={persian} onReset={restart} />)}
     <div className="activity-answer-stage" data-activity-solved={hasNext || undefined} inert={hasNext} ref={stage} tabIndex={-1}>
       <Suspense fallback={<ActivityLoading label={persian ? "در حال باز کردن تمرین…" : "Opening activity…"} />}>
-      <Sandbox key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded sequenceSolved={hasNext}
+      <Sandbox key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded restarting={replays > 0} sequenceSolved={hasNext}
         learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => {
           onAttempt(attempt, index);
           if (!supportsEnglishActivityCompletion(activity) && attempt.correct === true) markSolved();
