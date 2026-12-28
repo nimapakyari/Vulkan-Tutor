@@ -287,7 +287,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
         </label>}
       </div>
       <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
-        disabled={build.isPending} placeholder={labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
+        disabled={build.isPending} placeholder={programming ? t("For example, focus on edge cases and debugging.", "مثلاً روی حالت‌های مرزی و خطایابی تمرکز کن.") : labels.placeholder} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
       {activated && quiz && !build.isPending && <p className="quiz-assessment-note">A new set replaces the saved quiz for these lessons.</p>}
       {checkingSavedQuiz && <ActivityLoading label={labels.open + "…"} compact />}
       {failedSavedQuiz && <div className="dialog-recovery">

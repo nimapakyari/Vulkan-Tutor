@@ -216,14 +216,17 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
             <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
               <span className="english-selected-tab" aria-hidden="true" />
               {activities.map((item, index) => <button key={item.id} id={`${uid}-tab-${index}`} type="button" role="tab"
-                data-english-tab={index} data-status={item.outcome === "incorrect" ? "in-progress" : item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
+                title={item.title} data-english-tab={index} data-status={item.outcome === "incorrect" ? "in-progress" : item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
                 aria-label={`${index + 1}. ${item.title}${item.outcome === "incorrect" ? ", try again" : item.status === "complete" ? ", complete" : item.status === "skipped" ? ", skipped" : ""}`}
                 tabIndex={item.id === chosen.id ? 0 : -1} onClick={() => chooseActivity(index)} onKeyDown={event => navigateTabs(event, index)}>
                 {index + 1}
                 {item.status === "complete" && item.outcome !== "incorrect" && <span className="english-tab-check"><Check size={10} aria-hidden="true" /></span>}
               </button>)}
             </div>
-            <span className="english-focus-count" aria-hidden="true" dir="ltr"><strong>{chosenIndex + 1}</strong> / {activities.length}</span>
+            <span className="english-focus-count" aria-hidden="true" dir="ltr">
+              {activities.map(item => <i key={item.id} data-current={item.id === chosen.id || undefined}
+                data-done={item.status === "complete" && item.outcome !== "incorrect" || undefined} />)}
+            </span>
           </div>}
           {multipleActivities ? activities.map((item, index) => <div key={item.id} className="english-focus-activity"
             id={`${uid}-activity-${index}`} role="tabpanel" aria-labelledby={`${uid}-tab-${index}`} tabIndex={item.id === chosen.id ? 0 : undefined}

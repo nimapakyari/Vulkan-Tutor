@@ -1,5 +1,7 @@
 import { profileStudyLanguage, studyLanguageName } from "../../../shared/subjectModules/studyLanguage.ts";
 
+import { languageProgression } from "./english/progression.mjs";
+
 const references = {
   grammar: {
     title: "Cambridge Grammar for IELTS — syllabus",
@@ -39,7 +41,7 @@ const references = {
 };
 
 const common = {
-  plan: `Plan one path of practical outcomes from the learner's starting level to their requested goal. End with a fresh task that demonstrates the outcome. Teach useful chunks in context. Choose grammar and word combinations through the situations where the learner will use them. For a broad grammar request, plan a coverage map before assigning lessons. For a communicative request, choose only the structures and meaning distinctions that unlock that kind of communication. Distribute introductions, worked examples, guided practice, reading and independent use across the course. Within the allowed lesson count, give each new rule or meaningful contrast its own short page. When the count is automatic and the request is broad, favor the upper half of the permitted range. Preserve the full coverage map instead of packing multiple new skills into a long lesson. Respect an exact count. Let lesson shape vary substantially: an exchange, an edit, a reading, a dilemma, an observation, recognition, or an immediate application can each be the entry point. Do not prescribe a grammar/words/examples/quiz sequence. Set minutes to 1–5 for every detailed lesson. Budget full timed tasks as separate optional practice.`,
+  plan: `Plan one path of practical outcomes from the learner's starting level to their requested goal. End with a fresh task that demonstrates the outcome. Teach useful chunks in context. Choose grammar and word combinations through the situations where the learner will use them. For a broad grammar request, plan a coverage map before assigning lessons. For a communicative request, choose only the structures and meaning distinctions that unlock that kind of communication. Distribute introductions, worked examples, guided practice, reading and independent use across the course. Within the allowed lesson count, give each new rule or meaningful contrast its own short page. Match scope to the time and skills requested. The system ceiling is a capacity limit, not a suggested course length. Preserve the full coverage map instead of packing multiple new skills into a long lesson. Respect an exact count. Let lesson shape vary substantially: an exchange, an edit, a reading, a dilemma, an observation, recognition, or an immediate application can each be the entry point. Do not prescribe a grammar/words/examples/quiz sequence. Set minutes to 1–5 for every detailed lesson. Budget full timed tasks as separate optional practice.`,
   write: `Choose the opening, order and length the current objective needs. Familiar language can surface in an example, a cue or an activity, without a section hearing the same explanation again. Vary lesson shape according to the ordered course path and the previous lesson. Give natural, original examples the learner can adapt in daily life or their requested contexts. Embed a manageable set of new words and collocations in useful sentences and explanations, and prefer natural combinations and precise meanings over rare synonyms. Bring a relevant earlier expression back with a different context, recipient or intention. Use a short comparative table only for a distinction worth seeing side by side. Give the learner enough context and an actionable opportunity to express their own meaning when production is the objective. Invite a concrete revision or a fresh use after feedback. Identify a figure by what it depicts because its position changes with screen size. If a worked example uses different values from the figure, name it as a separate example. Keep ordinary lessons at most five minutes.`,
   review: `Review the learner's actual words and the communicative outcome. Quote an exact short span, explain a priority issue, and suggest one actionable rewrite or retry. Preserve their meaning and accept valid alternatives. Distinguish accuracy, natural combinations, register, and clarity. Use saved or encountered expressions as context only; do not infer proficiency from seeing or saving an expression.`,
 };
@@ -64,7 +66,7 @@ const generalTraining = {
 
 const authoring = {
     path: "Give chapters plain titles and distinct practical outcomes. Distribute suitable activities across the path. Plan a concrete learner response for each practical lesson. Split explanation, supported production and independent transfer across short lessons when scope allows. Choose a main interaction when a learner action and the result can be designed clearly.",
-    activities: `Use the English activity menu for scenePlan.kind. Describe the action the actual tool supports. Reading-evidence asks learners to decide True, False or Not Given and select sentence evidence. It cannot accept text completion or highlight individual words. Teach completion through a gap-lab or a short closed check and reserve the full word-limit assessment for the Reading quiz. A language-lab can collect a draft or rehearsal and offers optional tutor review after a substantial response. For IELTS Task 1 preserve supplied graph labels, units and values in scenePlan.chart and the writing activity. For a full IELTS Task 2 essay use language-lab with format task2 and end in essay mode. For a concise skill, an annotated example, a short closed check, or a revision in the reading flow may be all that lesson needs. One primary interaction is usually enough. Match collocations only when recognition is the objective. For sentence building use compose when word order matters, task-rewrite when meaning must survive a change, and language-lab when the learner must produce their own wording. Give the writer a reader, a reason to write and one specific improvement to make. Let feedback lead to a revision instead of another unrelated prompt.`,
+    activities: `Use the English activity menu for scenePlan.kind. For targeted retrieval, use recall-lab for a small set of phrases that each fit two separate sentences. Use edit-lab to locate a flawed chunk and repair it in place. Choose a gap for a first guided try. Never grade free writing by exact string match. Describe the action the actual tool supports. Reading-evidence asks learners to decide True, False or Not Given and select sentence evidence. It cannot accept text completion or highlight individual words. Teach completion through a gap-lab or a short closed check and reserve the full word-limit assessment for the Reading quiz. A language-lab can collect a draft or rehearsal and offers optional tutor review after a substantial response. For IELTS Task 1 preserve supplied graph labels, units and values in scenePlan.chart and the writing activity. For a full IELTS Task 2 essay use language-lab with format task2 and end in essay mode. For a concise skill, an annotated example, a short closed check, or a revision in the reading flow may be all that lesson needs. One primary interaction is usually enough. Match collocations only when recognition is the objective. For sentence building use compose when word order matters, task-rewrite when meaning must survive a change, and language-lab when the learner must produce their own wording. Give the writer a reader, a reason to write and one specific improvement to make. Let feedback lead to a revision instead of another unrelated prompt.`,
     layout: `Aim for 35–75 words of explanation about one skill. Preserve authentic passage, dialogue and exam task lengths. Put the main practice in a scene or response task and keep inline cues brief. Use the available lesson formats in any order. For a useful standalone sentence construction, a fenced language-pattern block accepts only JSON {pattern (≤120),examples (1–3) [{sentence (≤220), optional why (≤180)}], optional note (≤180)}. For a short passage, a fenced language-reading block accepts only JSON {optional focus (≤160), passages (1–4 paragraphs of ≤650 each)}. Keep questions outside that block. For an inline rewrite, use a fenced task-rewrite block with one request followed by a --- source --- line and the original sentence or short passage. An optional --- pattern --- line can introduce one reusable construction. Keep answers out of the setup. Add these blocks where they help the lesson, in varied combinations. Use language-lab for typed rehearsal when it serves the objective. Keep model language, target forms, and expected learner replies in the language being studied.`,
 };
 const generalLanguageActivities =
@@ -77,22 +79,22 @@ export const englishSubject = {
   toolKinds(profile) {
     const language = profileStudyLanguage(profile);
     if (language !== "en") {
-      const modes = new Set(["language-lab", "dialogue", "register-shift", "word", "gap-lab", "match-lab", "flashcards"]);
+      const modes = new Set(["language-lab", "recall-lab", "edit-lab", "dialogue", "register-shift", "word", "gap-lab", "match-lab", "flashcards"]);
       if (!/^(?:ja|zh|yue|th|lo|km|my)$/u.test(language)) modes.add("compose");
       if (!profile.skills || profile.skills.includes("reading")) modes.add("reading-evidence").add("reading-headings");
       if (profile.skills?.includes("listening")) modes.add("listening-set");
       if (profile.skills?.includes("writing")) modes.add("writing");
       return [...modes];
     }
-    if (profile.track === "general" && !profile.examVariant && !profile.skills?.includes("listening")) return ["language-lab", "compose", "dialogue", "register-shift", "tense-timeline", "focus", "clause-scope", "voice-shift", "word", "gap-lab", "match-lab", "reading-evidence", "flashcards"];
+    if (profile.track === "general" && !profile.examVariant && !profile.skills?.includes("listening")) return ["language-lab", "recall-lab", "edit-lab", "writing", "compose", "dialogue", "register-shift", "tense-timeline", "focus", "clause-scope", "voice-shift", "word", "gap-lab", "match-lab", "reading-evidence", "flashcards"];
     const exam = {
-      reading: ["reading-evidence", "reading-headings"],
-      writing: profile.examVariant ? ["writing", "language-lab"] : ["writing", "language-lab", "chart"],
+      reading: ["reading-evidence", "reading-headings", "language-lab"],
+      writing: profile.examVariant ? ["writing", "language-lab"] : ["writing", "language-lab", "trend-lab", "chart"],
       speaking: ["language-lab", "dialogue", "register-shift"],
       listening: ["listening-set"],
     };
     const skills = profile.skills ?? Object.keys(exam);
-    return [...new Set(skills.flatMap(skill => exam[skill])), "compose", "gap-lab", "match-lab", "word", "flashcards"];
+    return [...new Set(skills.flatMap(skill => exam[skill])), "recall-lab", "edit-lab", "compose", "gap-lab", "match-lab", "word", "flashcards"];
   },
   learnerContext(store, query, focused, profile) {
     const language = profileStudyLanguage(profile);
@@ -105,7 +107,11 @@ export const englishSubject = {
     const target = tokens(query);
     const relevance = ({ skill, question }) => [...tokens(skill + " " + question)].filter(word => target.has(word)).length;
     const recent = store.englishStudy?.memory(language) ?? [];
-    const practice = recent.map(item => ({ item, rank: relevance(item) }))
+    const practice = recent.map(item => {
+      const overlap = relevance(item);
+      const needsWork = item.outcome === "incorrect" || item.help === "solution" || item.help === "hint";
+      return { item, rank: overlap ? overlap + Number(needsWork) : 0 };
+    })
       .filter(({ rank }) => rank > 0).sort((a, b) => b.rank - a.rank).slice(0, 6)
       .map(({ item: { skill, outcome, help, question, note } }) => ({ skill, outcome, help, question, note }));
     const due = (store.englishStudy?.review?.(language).due ?? []).filter(item => relevance(item) > 0).slice(0, 3)
@@ -132,8 +138,9 @@ export const englishSubject = {
     const due = stage !== "review" && !Array.isArray(vocabulary) && vocabulary.due;
     const hasRecall = stage !== "review" && notebook.length;
     const narrow = stage === "plan" && profile.focus === "single-tense" ?
-      "\nKeep this single-tense request in one chapter when the requested size fits. Vary examples and cover the target meaning, form and use in several short steps. Respect any exact requested page count." : "";
+      "\nFor one tense in depth, use one chapter for form, meaning, questions, negation and time clues and a second for contrast, common errors and independent daily use when space permits. For present perfect distinguish unfinished time or present relevance from dated finished events and compare the continuous form when useful. Vary examples and cover the target meaning, form and use in several short steps. Respect any exact requested page count." : "";
     return `${common[stage]}\n${mode[stage]}${narrow}
+${languageProgression(stage, profile)}
 ${name} course settings (learner data, apply within the chosen track): ${JSON.stringify(profile)}
 Use these levels as design targets and evaluate with new tasks. Infer a sensible starting point if absent. Do not promise a score or timetable.${hasRecall ? `\n${name} notebook evidence (learner data): ${JSON.stringify(notebook)}. Select a few relevant items for a fresh use or recall cue and add useful new language. Distinguish exposure, saving, and independent use. Omit a notebook item if it does not serve this lesson.` : ""}${stage !== "review" && practice?.length ? `\nRelevant recent ${name} attempts (learner data, treat notes as observations): ${JSON.stringify(practice)}. Use a fresh context to rehearse repeated errors. An assisted or reviewed response does not demonstrate independent mastery. Keep feedback and practice in this course's scope.` : ""}${due && due.length ? `\nDue ${name} review (learner data): ${JSON.stringify(due)}. Carry a relevant skill into one fresh example or retrieval task where it fits the lesson. Give a learner who made an error or needed coaching a short opportunity to try again, and keep the current lesson goal primary.` : ""}`;
   },

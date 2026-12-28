@@ -1,5 +1,6 @@
 export { clauseScope } from "./clauseScope.mjs";
 export { compose } from "./compose.mjs";
+export { phrasePractice } from "./phrasePractice.mjs";
 export { dialogue } from "./dialogue.mjs";
 export { gapLab, matchLab } from "./drills.mjs";
 export { focus } from "./focus.mjs";

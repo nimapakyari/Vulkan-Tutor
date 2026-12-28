@@ -1,4 +1,7 @@
 const areas = [
+  { cue: /\b(?:sql|sqlite|joins?|group by|window functions?)\b|اس کیو ال/iu,
+    references: [{ title: "SQLite · SELECT", url: "https://www.sqlite.org/lang_select.html",
+      excerpt: "Use documented join, filtering and aggregation semantics. Include unmatched keys, duplicates and NULLs. Avoid relying on SQLite-specific bare columns in grouped queries." }] },
   { cue: /\b(?:MCP|model context protocol)\b|پروتکل بافت مدل|پروتکل زمینه مدل/iu,
     references: [{ title: "Model Context Protocol · Specification 2026-07-28", url: "https://modelcontextprotocol.io/specification/2026-07-28",
       excerpt: "The current revision describes the host, client and server roles, resource, prompt and tool primitives, and stateless requests with version and capability metadata." },

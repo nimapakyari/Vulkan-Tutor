@@ -136,6 +136,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const [trialResult, setTrialResult] = useState<CaseResult>();
   const [running, setRunning] = useState<"code" | "cases" | "trial" | null>(null);
   const [output, setOutput] = useState("");
+  const [table, setTable] = useState<CodeRunResult["table"]>();
   const [resultView, setResultView] = useState<"output" | "cases">("output");
   const [caseResults, setCaseResults] = useState<CaseResult[]>([]);
   const [error, setError] = useState("");
@@ -226,18 +227,18 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     setError("");
     try {
       if (mode === "trial") {
-        const result = await runLessonCode(runtime, work.draft + "\n\n" + work.trial, controller.signal);
+        const result = await runLessonCode(runtime, work.draft, controller.signal, work.trial);
         if (controller.signal.aborted) return;
         const expected = work.expected?.trim() ?? "";
-        const actual = result.stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+        const actual = runtime === "sql" ? result.stdout.trim() : result.stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
         const passed = result.status === "ok" && actual === expected;
         setTrialResult({ name: "trial", expected, actual: executionMessage(result) || actual, passed });
         answerFeedback(passed, trigger);
       } else if (mode === "cases" && task.cases) {
         const results: CaseResult[] = [];
         for (const { name, check, expected } of task.cases) {
-          const result = await runLessonCode(runtime, work.draft + "\n\n" + check, controller.signal);
-          const actual = result.stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
+          const result = await runLessonCode(runtime, work.draft, controller.signal, check);
+          const actual = runtime === "sql" ? result.stdout.trim().slice(0, 220) : result.stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
           const passed = result.status === "ok" && actual === expected;
           results.push({ name, expected, actual: executionMessage(result).slice(0, 220) || actual, passed });
         }
@@ -249,6 +250,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       } else {
         const result = await runLessonCode(runtime, work.draft, controller.signal);
         if (!controller.signal.aborted) {
+          setTable(result.table);
           if (result.status === "ok") setOutput([result.stdout.trimEnd(), result.stderr.trimEnd()].filter(Boolean).join("\n") ||
             t("Finished without printed output.", "برنامه بدون چاپ خروجی تمام شد."));
           else setError(executionMessage(result));
@@ -353,7 +355,12 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       <button type="button" aria-pressed={resultView === "cases"} onClick={() => setResultView("cases")}>{t("Test cases", "آزمون‌ها")}</button>
     </div>}
     {output && <div className="task-output code-result-panel" role="status" hidden={resultView !== "output" && caseResults.length > 0}>
-      <span>{t("Output", "خروجی")}</span><pre dir="auto">{output}</pre></div>}
+      <span>{t("Output", "خروجی")}</span>
+      {table ? <div className="query-result" dir="ltr" tabIndex={0} role="region" aria-label={t("Query results", "نتیجهٔ پرس‌وجو")}>
+        <table><thead><tr>{table.columns.map((name, i) => <th key={i} scope="col">{name}</th>)}</tr></thead>
+          <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j} dir="auto">{cell}</td>)}</tr>)}</tbody>
+        </table>{!table.rows.length && <p>{t("No matching rows", "هیچ ردیفی پیدا نشد")}</p>}
+      </div> : <pre dir="auto">{output}</pre>}</div>}
     {caseResults.length > 0 && <div className="task-output task-case-results code-result-panel" role="status" hidden={resultView !== "cases" && Boolean(output)}><strong>
       {t(`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`,
         `${caseResults.filter(({ passed }) => passed).length} آزمون از ${caseResults.length} موفق بود`)}</strong>
@@ -364,15 +371,15 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       </li>)}</ul>
     </div>}
     {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}
-    {task.cases && (runtime === "javascript" || runtime === "python") && <details className="code-trial">
+    {task.cases && (runtime === "javascript" || runtime === "python" || runtime === "sql") && <details className="code-trial">
       <summary>{t("Try your own test", "آزمون دلخواه")}</summary>
-      <label>{t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
+      <label>{runtime === "sql" ? t("Query to run after your SQL", "پرس‌وجوی بعد از کد شما") : t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
         <input dir="ltr" spellCheck={false} autoComplete="off" maxLength={240} disabled={Boolean(running)}
           placeholder={task.cases[0].check} value={work.trial ?? ""} onChange={event => {
             setTrialResult(undefined); setWork({ ...work, trial: event.target.value });
           }} />
       </label>
-      <label>{t("Expected last line", "آخرین خط مورد انتظار")}
+      <label>{runtime === "sql" ? t("Expected row", "ردیف مورد انتظار") : t("Expected last line", "آخرین خط مورد انتظار")}
         <input dir="ltr" maxLength={160} disabled={Boolean(running)} value={work.expected ?? ""} onChange={event => {
           setTrialResult(undefined); setWork({ ...work, expected: event.target.value });
         }} />

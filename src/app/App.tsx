@@ -668,6 +668,19 @@ export function App() {
                   onEnglishSave={englishNotebook && readyLesson ? saveEnglish : undefined}
                   onEnglishEncounter={englishNotebook && readyLesson ? englishEncounter : undefined}
                   practice={lessonPractice} completion={readyLesson && <footer className="lesson-finish" dir={teachingLanguage === "fa" ? "rtl" : undefined}>
+                  {arrayChapterEnd && arrayAssessmentAction}
+                  {!arrayChapterEnd && !offlinePreview && (practiceChapter || hasEnglishProfile) &&
+                    <button className="subtle-button chapter-practice-action" type="button" onClick={event => openFromButton(event, () => {
+                      if (practiceChapter) {
+                        openChapterAssessment();
+                        return;
+                      } else {
+                        setQuizChapter({ id: readyLesson.id, title: readyLesson.title, lessonNumbers: [lessonNumber], kind: "lesson" });
+                      }
+                      setQuizOpen(true);
+                    })}><ListChecks size={17} aria-hidden="true" />{programmingCourse ?
+                      (teachingLanguage === "fa" ? "ارزیابی اختیاری فصل" : "Chapter assessment") :
+                      practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
                   <LessonCompletion key={readyLesson.id} completed={Boolean(readyLesson.completed)} teachingLanguage={teachingLanguage}
                     count={chapter?.count ?? course?.lessonCount ?? 1} done={chapter ? lessonCountInChapter : completedLessons}
                     motion={preferences.motion}
@@ -693,19 +706,6 @@ export function App() {
                       } else if (next) next();
                       else if (skip) setLessonMenuOpen(true);
                     }} />
-                  {arrayChapterEnd && arrayAssessmentAction}
-                  {!arrayChapterEnd && !offlinePreview && (practiceChapter || hasEnglishProfile) &&
-                    <button className="subtle-button chapter-practice-action" type="button" onClick={event => openFromButton(event, () => {
-                      if (practiceChapter) {
-                        openChapterAssessment();
-                        return;
-                      } else {
-                        setQuizChapter({ id: readyLesson.id, title: readyLesson.title, lessonNumbers: [lessonNumber], kind: "lesson" });
-                      }
-                      setQuizOpen(true);
-                    })}><ListChecks size={17} aria-hidden="true" />{programmingCourse ?
-                      (teachingLanguage === "fa" ? "ارزیابی اختیاری فصل" : "Optional chapter assessment") :
-                      practiceChapter ? "Chapter practice" : "Practice this lesson"}</button>}
                 </footer>} /> : <h1 ref={focusLesson} tabIndex={-1} dir={lessonDirection}>
                   <BidiText text={lessonTitleText} direction={lessonDirection} />
                 </h1>}

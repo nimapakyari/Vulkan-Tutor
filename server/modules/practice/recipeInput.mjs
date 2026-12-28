@@ -18,6 +18,19 @@ function parseRecipe(text, original) {
     const { maxLength: limit, schema } = tool;
     const length = value === data ? json.length : JSON.stringify(value).length;
     if (length > limit) return { issue: `Keep scene JSON within ${limit} characters.` };
+    if (value.kind === "table-lab") {
+      const { filter, columns, group } = value;
+      if (filter === null) delete value.filter;
+      // Accept an explicit equality only when it targets the non-grouping column.
+      if (filter && typeof filter === "object" && !Array.isArray(filter)) {
+        const index = 1 - group;
+        const keys = Object.keys(filter);
+        const column = filter.column ?? filter.field;
+        const match = filter.value ?? filter.equals;
+        if (keys.length === 2 && (column === index || column === columns?.[index]) &&
+          column != null && typeof match === "string") value.filter = match;
+      }
+    }
     if (value?.kind === "illustration") {
       value.task ||= value.title;
       const edit = value.shapeEdit;

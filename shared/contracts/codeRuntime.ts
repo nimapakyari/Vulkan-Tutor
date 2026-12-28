@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const containerCodeLanguages = ["rust", "go"] as const;
-export const runnableCodeLanguages = ["python", "javascript", ...containerCodeLanguages] as const;
+export const runnableCodeLanguages = ["python", "javascript", "sql", ...containerCodeLanguages] as const;
 export type ContainerCodeLanguage = typeof containerCodeLanguages[number];
 export type RunnableCodeLanguage = typeof runnableCodeLanguages[number];
 
@@ -24,6 +24,7 @@ export type CodeRuntimeAvailability = {
 };
 
 export type CodeRunResult = {
+  table?: { columns: string[]; rows: string[][] };
   status: "ok" | "compile-error" | "runtime-error" | "timeout" | "output-limit";
   stdout: string;
   stderr: string;

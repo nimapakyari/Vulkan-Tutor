@@ -8,6 +8,23 @@ html[data-any-embedded] :is(.recipe,.vk-scene) :is(button,select,input,textarea)
   max-inline-size:100%;
 }
 @media (prefers-reduced-motion:no-preference) {
+  html:not([data-practice-motion=reduced]) .recipe :is(.reading-line,.headings-line,.word-choices button,
+    .voice-phrase,.scope-member,.tense-event,.guitar-score-notes button) {
+    transition:background-color 165ms ease,color 165ms ease,box-shadow 200ms var(--ease-out);
+  }
+  html:not([data-practice-motion=reduced]) .recipe :is(.reading-line[data-evidence-key],.reading-line[aria-pressed=true]) {
+    background-image:linear-gradient(to right,var(--primary),var(--primary)); background-size:100% 2px;
+    background-repeat:no-repeat; background-position:left bottom; animation:vk-underline 250ms var(--ease-out);
+  }
+  html:not([data-practice-motion=reduced]) .recipe :is(#lab-tip,#lab-follow-up,#lab-example,.draft-review-feedback,
+    #headings-contrast,#scope-suggestion,#voice-model,#tense-model,#register-model,#word-gloss,.lab-revision[open] > p):not([hidden],:empty) {
+    animation:vk-ink-in 230ms var(--ease-out) both;
+  }
+  html:not([data-practice-motion=reduced]) .recipe :is(.guitar-score-notes button[aria-pressed=true],
+    .tense-event[data-in-window],.scope-member[aria-pressed=true]) { animation:vk-settle 290ms var(--ease-out); }
+  @keyframes vk-settle { from { scale:.94; } 60% { scale:1.035; } }
+  @keyframes vk-ink-in { from { opacity:.12; translate:0 5px; } }
+  @keyframes vk-underline { from { background-size:0% 2px; } }
   html:not([data-practice-motion=reduced]) .scene-chart :is(.chart-band,.chart-group .scene-fill) {
     transition:opacity var(--press-duration) var(--ease-out);
   }

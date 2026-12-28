@@ -11,11 +11,11 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   const checklist = get("writing-checklist");
   const count = get("writing-count");
   const focused = document.documentElement.hasAttribute("data-language-practice");
-  if (focused && get("writing-checklist")) get("writing-checklist").hidden = true;
   const dataSummary = document.querySelector(".writing-evidence .chart-data summary");
   if (focused && dataSummary) dataSummary.textContent = "Data table";
   const patternPractice = get("writing-drills-toggle")?.parentElement;
-  if (focused && patternPractice) get("writing-comparison").parentElement.after(patternPractice);
+  const join = get("writing-join");
+  if (focused && patternPractice && !join) get("writing-comparison").parentElement.after(patternPractice);
   const segmenter = count && Intl.Segmenter && new Intl.Segmenter(draft.lang.split("-")[0], { granularity: "word" });
   const checks = checklist ? [...checklist.querySelectorAll("input")] : [];
   const saved = window.any.initialState;
@@ -38,8 +38,13 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     trigger.setAttribute("aria-expanded", String(shown));
     trigger.textContent = shown ? hide : focused ? "Sample" : reveal;
   }
+  function offerAssembly() {
+    if (join) join.hidden = Boolean(draft.value.trim()) || attempts.some(attempt => !attempt.text.trim());
+  }
   function updateDraft() {
     const value = draft.value.trim();
+    offerAssembly();
+    if (focused && checklist) checklist.hidden = !value && !shown;
     if (focused) trigger.hidden = !shown && !value;
     trigger.disabled = Boolean(count || drills.length) && !shown && !value;
     if (!count) return;
@@ -54,11 +59,25 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     const compare = get("writing-drill-compare");
     const previous = get("writing-drill-previous");
     const next = get("writing-drill-next");
+    if (join) {
+      join.onclick = () => {
+        if (draft.value.trim() || attempts.some(attempt => !attempt.text.trim())) return;
+        draft.value = attempts.map(attempt => attempt.text.trim()).join(" ");
+        patternPractice.open = false;
+        draft.dispatchEvent(new Event("input", { bubbles:true }));
+        draft.focus();
+        if (!window.any.motion.matches) draft.animate([
+          { opacity:.55, translate:"0 -8px" }, { opacity:1, translate:"0 1px", offset:.8 }, { translate:"0 0" },
+        ], { duration:280, easing:"ease-out" });
+      };
+    }
     function updateDrillFeedback() {
       const state = attempts[drill];
       compare.hidden = state.compared;
       compare.disabled = !state.text.trim();
-      next.toggleAttribute("data-any-primary", state.compared);
+      offerAssembly();
+      next.toggleAttribute("data-any-primary", join ? Boolean(state.text.trim()) : state.compared);
+      if (join) compare.toggleAttribute("data-any-primary", false);
       get("writing-drill-feedback").hidden = !state.compared;
       get("writing-drill-sample").textContent = state.compared ? drills[drill].sample : "";
       get("writing-drill-reason").textContent = state.compared ? drills[drill].reason : "";
@@ -67,6 +86,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       get("writing-drill-step").textContent = (drill + 1) + " / " + drills.length;
       get("writing-drill-pattern").textContent = drills[drill].pattern;
       get("writing-drill-task").textContent = drills[drill].task;
+      if (join) get("writing-so-far").textContent = attempts.slice(0, drill).map(item => item.text.trim()).join(" ").trim();
       input.value = attempts[drill].text;
       previous.hidden = previous.disabled = drill === 0;
       next.hidden = next.disabled = drill === drills.length - 1;
@@ -95,7 +115,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       updateDrillFeedback();
       get("writing-drill-feedback").focus({ preventScroll: true });
       save();
-      if (attempts.every(attempt => attempt.compared && attempt.text.trim().length >= 5)) window.any.complete?.({ outcome: "finished" });
+      if (!join && attempts.every(attempt => attempt.compared && attempt.text.trim().length >= 5)) window.any.complete?.({ outcome: "finished" });
     });
     previous.addEventListener("click", () => move(-1));
     next.addEventListener("click", () => move(1));
@@ -125,6 +145,8 @@ const style = `
   .writing-drills summary { cursor:pointer; min-height:44px; align-content:center; }
   .writing-drill-body { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-3); padding-block-start:var(--space-2); }
   .writing-drill-body > * { grid-column:1 / -1; }
+  .recipe #writing-so-far { margin:0; color:var(--body-ink); overflow-wrap:anywhere; line-height:1.55; }
+  .recipe #writing-so-far:empty { display:none; }
   .writing-drill-body .writing-drill-head { grid-column:2; grid-row:1; }
   .writing-drill-body .writing-drill-pattern { grid-column:1; grid-row:1; overflow-wrap:anywhere; }
   .recipe[data-scene-kind=writing] { row-gap:0; }
@@ -138,7 +160,7 @@ const style = `
   .recipe .writing-tip { display:block; color:var(--lab-muted); font-size:.82rem; }
   .recipe .writing-count { display:block; justify-self:end; color:var(--lab-muted); font-size:.81rem; font-variant-numeric:tabular-nums; }
   .recipe .writing-count[data-word-goal] { color:var(--success-ink); }
-  @media (min-width:560px) {
+  @media (min-width:800px) {
     .recipe[data-scene-kind=writing] > [data-any-figure]:has(.writing-evidence) {
       grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:1.05rem; align-items:start;
     }
@@ -199,7 +221,7 @@ const style = `
 
 const rightToLeft = /^(?:ar|ckb|dv|fa|he|ps|sd|ug|ur|yi)(?:-|$)/i;
 
-export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, drills = [] }) {
+export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, drills = [], joinDrills }) {
 
   const task1 = format === "task1";
   const paragraph = format === "paragraph";
@@ -213,12 +235,15 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
   const checklist = checks.length ? '<details class="writing-checklist" id="writing-checklist"><summary>' + labels.checks + '</summary>' +
     checks.map((check) => '<label><input type="checkbox"><span>' + html(check) + '</span></label>').join("") + '</details>' : "";
   const sampleCheck = format ? { target: "writing-sample-label", expected: labels.sample } : { target: "writing-sample", expected: example };
-  const drillsMarkup = drills.length ? `<details class="writing-drills"><summary id="writing-drills-toggle">Practise sentence patterns</summary><div class="writing-drill-body">
+  const drillTitle = joinDrills ? "Build it sentence by sentence" : "Practise sentence patterns";
+  const drillsMarkup = drills.length ? `<details class="writing-drills"><summary id="writing-drills-toggle">${drillTitle}</summary><div class="writing-drill-body">
     <div class="writing-drill-head"><small id="writing-drill-step" dir="ltr"></small></div>
     <strong class="writing-drill-pattern" id="writing-drill-pattern" ${language}></strong>
+    ${joinDrills ? '<p id="writing-so-far" ' + language + '></p>' : ''}
     <label id="writing-drill-task" for="writing-drill-draft"></label>
     <textarea id="writing-drill-draft" rows="2" maxlength="360" ${language}></textarea>
     <div class="writing-drill-actions">
+      ${joinDrills ? '<button id="writing-join" data-any-primary type="button" hidden>Use my sentences</button>' : ''}
       <button id="writing-drill-previous" type="button" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button id="writing-drill-compare" data-any-primary type="button">Compare sentence</button>
       <button id="writing-drill-next" type="button" title="Next exercise" aria-label="Next exercise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>

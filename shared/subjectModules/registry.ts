@@ -103,7 +103,7 @@ export function englishRequest(request: string, forceEnglish = false): z.infer<t
 
 export const subjectModules = [
   { id: "english", version: 1, interactionModule: "language", subject: "language", resolve: englishRequest,
-    defaultLength: { min: 15, max: 30 }, lessonMinutes: 5 },
+    defaultLength: null, lessonMinutes: 5 },
   { id: "programming", version: 1, interactionModule: "computing", subject: "computing", resolve: programmingRequest,
     defaultLength: null, lessonMinutes: 5 },
 ] as const satisfies readonly SubjectModule[];

@@ -1,3 +1,4 @@
+import { trendWinner } from "../practice/trends.ts";
 import * as problems from "./problemLabs.ts";
 import { z } from "zod";
 import { canvasSchema } from "./canvas.ts";
@@ -183,13 +184,65 @@ const illustration = z.object({ ...common, kind: z.literal("illustration"), task
   return new Set(transforms).size > 1 && new Set(frames.map((f) => f.name)).size === frames.length;
 }, "Choose exactly one behavior: mix, frames, pathEdit, shapeEdit, pitches or spots. Refer to existing layers and profile station indices.");
 
+const missingPhrase = text(145).refine(line => line.split("___").length === 2 && !line.includes("____"),
+  "Use one ___ for the missing phrase.");
+const phraseKey = {
+  accept: z.array(text(52)).min(1).max(4), hint: text(105), why: text(155),
+};
+const phraseDeck = { ...common, exampleLang: languageTagSchema.default("en") };
+const differentCues = (lines: string[]) => new Set(lines.map(words)).size === lines.length;
+const stateValue = text(18).regex(/^[^\r\n]+$/u);
+const stateVector = z.array(stateValue).min(2).max(5);
+
+const transitionLab = z.object({
+  ...common, kind: z.literal("transition-lab"),
+  fields: z.array(z.object({ name: text(28), values: z.array(stateValue).min(2).max(4) })).min(2).max(5),
+  start: stateVector,
+  events: z.array(z.object({ action: text(105), after: stateVector, why: text(140) })).min(2).max(6),
+}).refine(({ fields, start, events }) => {
+  const distinct = (values: string[]) => new Set(values.map(value => value.normalize("NFKC").replace(/\s+/gu, " "))).size === values.length;
+  return distinct(fields.map(field => field.name)) && fields.every(field => distinct(field.values)) &&
+    [start, ...events.map(event => event.after)].every(vector => vector.length === fields.length &&
+      vector.every((value, i) => fields[i].values.includes(value))) &&
+    events[0]?.after.some((value, i) => value !== start[i]);
+}, "Use distinct fields and options. Each state needs one listed value per field, in order. The first event must change something.");
+
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
+  transitionLab,
+  z.object({ ...common, kind:z.literal("trend-lab"), unit:text(22),
+    periods:z.tuple([text(24),text(24)]),
+    rows:z.array(z.object({ name:text(36), start:number.nonnegative().multipleOf(.01), end:number.nonnegative().multipleOf(.01) })).min(2).max(6),
+    targets:z.array(z.enum(["highest","lowest","rise","fall","steady"])).min(1).max(5),
+  }).refine(({ periods, rows, targets }) => differentCues(periods) && differentCues(rows.map(row => row.name)) &&
+    new Set(targets).size === targets.length && targets.every(target => trendWinner(rows,target) !== -1),
+    "Use distinct labels, non-repeated targets and one unambiguous winner for every comparison."),
+  z.object({ ...phraseDeck, kind: z.literal("recall-lab"),
+    items: z.array(z.object({ ...phraseKey, cue: missingPhrase, transfer: missingPhrase })).min(2).max(8),
+  }).refine(({ items }) => differentCues(items.flatMap(item => [item.cue, item.transfer])),
+    "Provide two distinct contexts per phrase, without repeating a sentence."),
+  z.object({ ...phraseDeck, kind: z.literal("edit-lab"),
+    items: z.array(z.object({ ...phraseKey, chunks: z.array(text(55)).min(2).max(6),
+      error: z.number().int().min(0).max(5) }).refine(({ chunks, error, accept }) =>
+      error < chunks.length && !accept.some(value => words(value) === words(chunks[error])),
+    "Identify one incorrect chunk and supply a different replacement.")).min(1).max(6),
+  }).refine(({ items }) => differentCues(items.map(item => item.chunks.join(" "))), "Use different sentences."),
   composedSceneSchema,
   arrayLabSchema,
   programmingLabSchema,
   computingWorkbenchSchema,
   problems.cohortLab, problems.pipelineLab, problems.stackLab, problems.scheduleLab, problems.compareLab, problems.coverageLab, problems.windowLab, problems.gridLab,
   illustration,
+  z.object({ ...common, kind: z.literal("table-lab"),
+    columns: z.tuple([text(20), text(20), text(20)]),
+    rows: z.array(z.tuple([text(18), text(18), number.multipleOf(.01)])).min(4).max(8),
+    group: z.union([z.literal(0), z.literal(1)]), filter: text(18).optional(),
+    operation: z.enum(["count", "sum", "mean", "min", "max"]), why: text(150),
+  }).refine(({ columns, rows, group, filter }) => {
+    const kept = filter ? rows.filter(row => row[1 - group] === filter) : rows;
+    const groups = new Set(kept.map(row => row[group]));
+    return differentCues(columns) && (!filter || kept.length < rows.length) &&
+      groups.size >= 2 && groups.size < kept.length;
+  }, "Use distinct headers. Keep at least two groups including one repeated group. A filter must remove some rows."),
   z.object({ ...common, kind: z.literal("plot-lab"), prompt: text(120), view: z.enum(["scatter", "rank", "range", "slope"]),
     axes: z.tuple([text(32), text(32)]), checkpoint: markCheckpoint.optional(),
     marks: z.array(z.object({ label: text(36), x: number, y: number, detail: text(130) })).min(2).max(8),
@@ -470,8 +523,11 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     prompt: text(95), reveal: text(26), example: text(1400), tip: text(110),
     exampleLang: languageTagSchema.optional(), checks: z.array(text(80)).min(1).max(3).optional(), reason: text(150).optional(),
     drills: z.array(z.object({ pattern: text(52), task: text(116), sample: text(165), reason: text(122) })).min(2).max(3).optional(),
+    joinDrills: z.boolean().optional(),
     graph: chartEvidenceSchema.optional(), illustration: z.object({ description: text(120), objects }).optional(),
   }).refine(({ graph, illustration }) => !graph || !illustration, "Give the writing exercise a single visual reference.")
+    .refine(({ joinDrills, format, drills }) => !joinDrills || (format === "paragraph" && Boolean(drills)),
+      "Only join connected sentence drills into a paragraph.")
     .refine(({ format, example, exampleLang, graph, illustration }) => format === "task1" ?
       Boolean(graph || illustration) && (!exampleLang || /^en(?:-|$)/iu.test(exampleLang)) && words(example).split(" ").length >= 150 :
       example.length <= (format === "paragraph" ? 650 : 220),

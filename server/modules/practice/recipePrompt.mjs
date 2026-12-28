@@ -7,8 +7,13 @@ import { studyLanguageName } from "../../../shared/subjectModules/studyLanguage.
 
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
 const actionMenu = [
+  [["transition-lab"], "Act out 2–6 events by updating a small set of live values. Carry each verified state forward, e.g. Git snapshots, batch updates, cache or traversal states"],
+  [["trend-lab"], "Select evidence across two periods, distinguishing final levels from changes before writing a comparison"],
+  [["recall-lab"], "Type useful phrases twice, first in context and later in new sentences from memory"],
+  [["edit-lab"], "Locate the flawed chunk in a sentence, then replace it in place"],
   [["illustration"], "Make or inspect a recognizable object. Mix measured parts, drag precise curve handles, adjust a silhouette, or edit and replay poses"],
   [["composed-scene"], "Compose geometric marks, selectable targets and linked readings. Use depth when viewing another layer or orientation exposes the evidence"],
+  [["table-lab"], "Filter records by tapping a value and choose a column and aggregation to produce a live grouped report"],
   [["plot-lab"], "Read scatter coordinates, rank values, compare intervals, or compare paired changes with slopes"],
   [["chart"], "Inspect recorded values in a categorical bar chart or an evenly spaced time series"],
   [["distribution"], "Compare positions and spread in a numerical distribution"],
@@ -93,8 +98,9 @@ ${descriptions.join("\n")}`;
 export function openingRecipeKinds(subject, goal = "", profile) {
   const selected = subjectToolKinds(profile, goal);
   if (selected) return availableInteractionKinds(selected);
-  const portable = ["illustration", "plot-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
+  const portable = ["illustration", "plot-lab", "trend-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
   const intent = [
+    [/\b(?:group(?:ing| by)|aggregat(?:ion|e)|pivot tables?|spreadsheets?|pandas|sql|data analysis)\b|تجمیع|گروه‌بندی/iu, ["table-lab"]],
     [/\b(?:flash\s?cards?|vocabulary|glossary|word list|memorize|memorise)\b/i, ["word"]],
     [/\b(?:perfume|perfumery|accords?|ratio|mixtures?|sewing|tailor|seam|pocket|pattern)\b/i, ["parameter-lab", "inspect-lab"]],
     [/\b(?:histor(?:y|ical)|archive|wright|evidence|chronolog\w*)\b/i, ["timeline-lab", "inspect-lab", "source-compare"]],
@@ -105,18 +111,18 @@ export function openingRecipeKinds(subject, goal = "", profile) {
     [/\b(?:staff notation|sheet music|musical notation|treble clef|bass clef|sight.?read\w*)\b|نت[‌ -]?خوانی|پارتیتور|خطوط حامل/iu, ["notation"]],
   ].flatMap(([matcher, kinds]) => matcher.test(goal) ? kinds : []);
   const bySubject = {
-    computing: ["code-trace", "canvas", "algorithm-sort", "binary-search", "buffer-trace"],
+    computing: ["transition-lab", "code-trace", "canvas", "algorithm-sort", "binary-search", "buffer-trace"],
     ai: ["computing-workbench", "classifier", "programming-lab", "distribution", "code-trace", "chart"],
     arts: ["inspect-lab", "motion-lab", "studio", "palette-audit", "color-context", "ux-scale", "focus-order"],
     astronomy: ["phase-lab", "orbit", "motion-lab"],
     engineering: ["parameter-lab", "canvas", "rc", "code-trace", "studio"],
     humanities: ["timeline-lab", "inspect-lab", "dialogue", "reading-evidence"],
-    language: /\b(?:writing task 1|graph|overviews?)\b/i.test(goal) ? ["writing", "chart", "language-lab"] :
+    language: /\b(?:writing task 1|graph|overviews?)\b/i.test(goal) ? ["writing", "trend-lab", "chart", "language-lab"] :
       /\b(?:reading|headings?|not given)\b/i.test(goal) ? ["reading-evidence", "reading-headings"] :
       /\b(?:listening|dictation)\b/i.test(goal) ? ["listening-set", "gap-lab", "language-lab"] :
-      /\b(?:task\s*2|essays?|speaking)\b/i.test(goal) ? ["language-lab", "compose", "gap-lab"] :
+      /\b(?:task\s*2|essays?|speaking)\b/i.test(goal) ? ["language-lab", "writing", "edit-lab", "compose", "gap-lab"] :
       /\b(?:relative clauses?|word placement|vocabulary|tenses?|register|grammar|collocations?|listening|dictation)\b/i.test(goal) ?
-        ["gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
+        ["recall-lab", "edit-lab", "gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
         ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence", "listening-set"],
     mathematics: ["parameter-lab", "distribution", "plot-lab", "studio", "algorithm-sort"],
     music: ["notation", "fretboard", "guitar-score"],

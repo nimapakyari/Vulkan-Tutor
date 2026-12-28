@@ -78,7 +78,9 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const deck = activity?.recipe?.kind === "flashcards";
   const bookmarks = activity?.recipe?.bookmarks;
   const lab = activity?.recipe?.kind === "language-lab" && Boolean(bookmarks?.length);
-  const current = bookmarks?.[word ? 0 : turnIndex];
+  const phrases = activity?.recipe?.kind === "recall-lab" || activity?.recipe?.kind === "edit-lab";
+  const [phraseIndex, setPhraseIndex] = useState(-1);
+  const current = bookmarks?.[word ? 0 : phrases ? phraseIndex : turnIndex];
   const term = current?.term ?? (word ? activity.recipe?.term ??
     (activity.html.toLowerCase().includes(`<mark>${activity.title.toLowerCase()}</mark>`) ? activity.title : undefined) : undefined);
   const blockId = `activity-${index}`;
@@ -170,7 +172,12 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
       <ActivityFrame lesson={lesson} index={index} onStateChange={onStateChange} onComplete={onComplete} initialState={initialState}
       key={activity.id ?? index} onAdvance={onAdvance} onRestart={onRestart} completedCorrectly={completedCorrectly}
       initialStateUpdatedAt={initialStateUpdatedAt} inlineReview={inlineReview} timedLanguagePractice={timedLanguagePractice} motion={motion} teachingLanguage={teachingLanguage}
-      onState={lab || deck ? (state) => {
+      onState={lab || deck || phrases ? (state) => {
+        if (phrases) {
+          const item = state && typeof state === "object" && "bookmark" in state ? state.bookmark : -1;
+          setPhraseIndex(typeof item === "number" && Number.isInteger(item) ? item : -1);
+          return;
+        }
         const next = state && typeof state === "object" && "index" in state ? state.index : 0;
         setTurnIndex(typeof next === "number" && Number.isInteger(next) && next >= 0 && next < (bookmarks?.length ?? 0) ? next : 0);
       } : undefined}

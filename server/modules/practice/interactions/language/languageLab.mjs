@@ -29,7 +29,10 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     document.querySelector(".lab-response-actions")?.prepend(hint);
   }
   const saved = window.any.initialState;
+  const previous = get("previous");
+  const version = get("original");
   const entries = turns.map((turn, index) => ({
+    original: typeof saved?.entries?.[index]?.original === "string" ? saved.entries[index].original.slice(0, 3600) : "",
     draft: typeof saved?.entries?.[index]?.draft === "string" ? saved.entries[index].draft.slice(0, turn.mode === "essay" ? 3600 : 1250) : "",
     model: saved?.entries?.[index]?.model === true, cue: saved?.entries?.[index]?.cue === true,
     checked: saved?.entries?.[index]?.checked === true, sent: saved?.entries?.[index]?.sent === true,
@@ -41,7 +44,15 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
   let end = 0;
   let ticker;
   let preparing = false;
-  const save = () => window.any.saveState({ index, entries });
+  function save() {
+    // Prioritize live answers over older comparison copies in the host's 16k state budget.
+    const state = { index, entries: entries.map(entry => ({ ...entry })) };
+    for (const entry of [...state.entries.filter((_, i) => i !== index), state.entries[index]]) {
+      if (JSON.stringify(state).length <= 16_000) break;
+      entry.original = "";
+    }
+    window.any.saveState(state);
+  }
   const normalize = (value) => value.normalize("NFKC").toLocaleLowerCase(exampleLang.split("-")[0]).replace(/[’‘]/g, "'")
     .trim().replace(/[.!?。！]+$/u, "").replace(/\s+/gu, " ").trim();
   const recallMatch = (turn, value) => turn.accept.some((answer) => normalize(answer) === normalize(value));
@@ -83,6 +94,10 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     const turn = turns[index];
     const state = entries[index];
     const recalling = turn.mode === "retrieve";
+    const revising = !recalling && state.original && state.original !== state.draft.trim();
+    previous.hidden = !revising;
+    if (!revising) previous.open = false;
+    if (version.textContent !== state.original) version.textContent = state.original;
     check.hidden = !recalling;
     check.disabled = !draft.value.trim();
     check.textContent = state.checked ? labels.checked : labels.check;
@@ -111,7 +126,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     heading.textContent = turn.mode === "retrieve" ? labels.recall : turn.target;
     cue.textContent = turn.cue ?? "";
     prompt.hidden = !turn.cue;
-    audio.hidden = !turn.cue || conversation(turn);
+    audio.hidden = !window.any.speechAvailable || !turn.cue || conversation(turn);
     task.textContent = turn.task;
     const patterns = get("patterns");
     patterns.replaceChildren(...(turn.patterns ?? []).map((pattern) => {
@@ -152,6 +167,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
   function move(offset) {
     if (!turns[index + offset]) return;
     index += offset;
+    previous.open = false;
     turnMotion.forEach(animation => animation.cancel());
     showTurn();
     if (!window.any.motion.matches) {
@@ -181,7 +197,9 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     if (!answer || state.checked || turn.mode !== "retrieve") return;
     state.checked = true;
     showSupport();
-    window.any.answer({ question: turn.task, answer: answer.slice(0, 500), expected: turn.accept.join(" / "), correct: recallMatch(turn, answer) });
+    if (state.model) window.any.markHelp("solution");
+    else if (state.cue) window.any.markHelp("hint");
+    window.any.check({ question:turn.task, answer:normalize(answer), expected:turn.accept.map(normalize), mode:"words" });
     save();
     reportCompletion();
   });
@@ -196,6 +214,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     entry.model = !entry.model;
     if (entry.model) {
       window.any.markHelp("solution");
+      if (turns[index].mode !== "retrieve") entry.original ||= entry.draft.trim();
       if (entry.draft.trim().length >= 5) entry.compared = true;
     }
     showSupport();
@@ -215,6 +234,8 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     const entry = entries[slot];
     if (!entry || entry.draft.trim() !== event.detail.answer) return;
     entry.reviewed = true;
+    entry.original ||= entry.draft.trim();
+    if (slot === index) showSupport();
     save();
     reportCompletion();
   });
@@ -344,6 +365,8 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       iconButton("hint", labels.hint, hint, 'aria-controls="lab-tip" hidden') + '</div><p class="lab-tip" id="lab-tip" hidden></p>' +
       '<textarea id="lab-draft" aria-describedby="lab-task" lang="' + exampleLang + '" dir="auto" rows="2" maxlength="1250"></textarea>' +
       '<span class="lab-words" id="lab-words" hidden></span></div>' +
+      '<details class="lab-revision" id="lab-previous" hidden><summary>' + (lang === "fa" ? "پیش‌نویس اول" : "Your first draft") +
+      '</summary><p id="lab-original" dir="auto" lang="' + exampleLang + '"></p></details>' +
       '<div id="lab-follow-up" role="status" hidden><strong>' + labels.followUp + '</strong><span id="lab-follow-up-text" lang="' + exampleLang + '" dir="auto"></span></div>',
     controls: '<div class="lab-response-actions" data-any-action-row><button type="button" id="lab-check" data-any-primary hidden>' + labels.check + '</button>' +
       '<button type="button" id="lab-send" data-any-primary aria-controls="lab-follow-up" hidden>' + labels.send + '</button>' +

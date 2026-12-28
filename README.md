@@ -31,7 +31,7 @@ On supported Linux distributions that need Chromium system libraries, replace th
 2. Run `npm run build` and `npm start`, then open [Vulkan](http://127.0.0.1:4391). Open **Settings** beside **New course** to pick the provider and model.
 3. Enter what you want to learn. Choose **Build course** to start, or **Preview plan** to edit the outline first. **Course mode** selects the course’s interaction tools. **Teaching language** selects the language used for explanations. English is the default. For full background generation, turn on **Settings → New courses → Build all lessons**. The server continues requested work when you close the browser.
 
-Vulkan recognizes requests for general English and Academic IELTS automatically. Describe what you want to do and include a starting level or target when relevant. English courses share a vocabulary notebook. You can practise from a lesson or chapter and use timed section practice for Academic IELTS.
+Vulkan recognizes general English, IELTS Academic and IELTS General Training requests. Describe what you want to do and include a starting level or target when relevant. English courses share a vocabulary notebook. Depending on the goal, you can recall a phrase in a new context, repair a sentence, compare chart evidence or build and revise a paragraph from your own sentences. You can practise from a lesson or chapter and use timed section practice for Academic IELTS.
 
 | Provider | Setup |
 | --- | --- |
@@ -63,7 +63,7 @@ docker pull docker.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f0
 docker pull docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 ```
 
-Compile and run single-file Rust or Go programs using the standard library. Each run uses a temporary non-root container with no network or access to host files, a read-only root filesystem, and a private in-memory scratch directory. The runner caps processor time, memory, processes and output. Use `ANY_CONTAINER_CODE=0` to disable Rust and Go execution. Python and JavaScript run in the browser. The static preview shows the Rust and Go editor and source. [Docker run options](https://docs.docker.com/reference/cli/docker/container/run/) · [Rust image](https://hub.docker.com/_/rust/) · [Go image](https://hub.docker.com/_/golang)
+Compile and run single-file Rust or Go programs using the standard library. Each run uses a temporary non-root container with no network or access to host files, a read-only root filesystem, and a private in-memory scratch directory. The runner caps processor time, memory, processes and output. Use `ANY_CONTAINER_CODE=0` to disable Rust and Go execution. Python, JavaScript and SQLite run in the browser. SQL practice starts with an empty in-memory database on each run. You can inspect query results in a table and run checks on different inputs. The static preview shows the Rust and Go editor and source. [Docker run options](https://docs.docker.com/reference/cli/docker/container/run/) · [Rust image](https://hub.docker.com/_/rust/) · [Go image](https://hub.docker.com/_/golang)
 
 Providers can stream plain text. Vulkan parses the plan and scene descriptions, renders built-in interactions locally and checks them in Chromium. A local model can use the same path. Its ability to follow the format, reason through examples and give accurate feedback determines how much of a lesson succeeds. If a practice scene fails its checks, the learner can continue reading and retry. Code exercises include an editor and tutor feedback.
 

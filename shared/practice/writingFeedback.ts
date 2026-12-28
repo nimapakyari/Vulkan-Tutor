@@ -60,6 +60,14 @@ export function installWritingFeedback(coach: (data: z.input<typeof coachMessage
     let pending = false;
     let errorKey: string | undefined;
     const reviews = new Map<string, { answer: string; result: WritingReview }>();
+    const previous = document.createElement("details");
+    previous.className = "lab-revision";
+    const summary = create("summary", scene.lang === "fa" ? "بازخورد نسخهٔ قبلی" : "Feedback on your previous draft");
+    const quoted = create("p");
+    quoted.dir = "auto";
+    previous.append(summary, quoted);
+    if (inlineReview) feedback.after(previous);
+    let previousStep: string | undefined;
     let displayedReview: WritingReview | undefined;
 
     function renderFeedback(result: WritingReview | undefined) {
@@ -91,7 +99,18 @@ export function installWritingFeedback(coach: (data: z.input<typeof coachMessage
       button.disabled = pending || !value || value.length > limit || reviewed;
       button.textContent = pending ? "Reviewing…" : reviewLabel;
       status.textContent = errorKey === key() ? "Feedback is unavailable. Try again." : "";
-      renderFeedback(current?.answer === value ? current.result : undefined);
+      if (!inlineReview) return;
+      // Keep the advice accessible while the learner edits, clearly tied to the
+      // reviewed text. Never present it as a fresh verdict on the edited draft.
+      const revised = current && !reviewed && Boolean(value);
+      if (previousStep !== key() || !revised) previous.open = false;
+      previousStep = key();
+      previous.hidden = !revised;
+      if (revised && current) {
+        if (quoted.textContent !== current.answer) quoted.textContent = current.answer;
+        if (feedback.parentElement !== previous) previous.append(feedback);
+      } else if (feedback.parentElement === previous) previous.before(feedback);
+      renderFeedback(visible ? current?.result : undefined);
     }
     button.addEventListener("click", async (event) => {
       if (!event.isTrusted || pending || !draft || draft.dataset.mode === "retrieve") return;

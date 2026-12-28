@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Copy, Ellipsis, RotateCcw, Search, WrapText } from "lucide-react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
@@ -23,6 +23,10 @@ const workspaceHighlight = HighlightStyle.define([
 
 async function languageExtension(language: string): Promise<Extension> {
   const name = language.toLowerCase();
+  if (name === "sql" || name === "sqlite") {
+    const { sql, SQLite } = await import("@codemirror/lang-sql");
+    return sql({ dialect: SQLite });
+  }
   if (name === "python" || name === "py") return (await import("@codemirror/lang-python")).python();
   if (["javascript", "typescript", "js", "jsx", "ts", "tsx"].includes(name)) {
     const { javascript } = await import("@codemirror/lang-javascript");
@@ -36,7 +40,7 @@ async function languageExtension(language: string): Promise<Extension> {
   return match ? match.load() : [];
 }
 
-const languageLabels: Record<string, string> = { python: "Python", py: "Python", javascript: "JavaScript", js: "JavaScript",
+const languageLabels: Record<string, string> = { sql: "SQL", sqlite: "SQLite", python: "Python", py: "Python", javascript: "JavaScript", js: "JavaScript",
   typescript: "TypeScript", ts: "TypeScript", rust: "Rust", rs: "Rust", go: "Go", golang: "Go" };
 
 export default function CodeEditor({ toolbar, label, language, value, starter, onChange, onExecute, actions, locale = "en" }: {
@@ -126,13 +130,15 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
   }
 
   const languageLabel = languageLabels[language.toLowerCase()] ?? language;
+  const toolbarLabel = useId();
   const findLabel = translate("Find in code", "جست‌وجو در کد");
   const copyLabel = translate("Copy code", "کپی کد");
   const wrapLabel = translate("Wrap long lines", "شکستن خط‌های بلند");
   const restoreLabel = translate("Restore starter code", "بازیابی کد آغازین");
   return <section className="lesson-code-editor code-workspace" aria-label={[label, languageLabel].filter(Boolean).join(" · ")}>
     {toolbar && createPortal(
-      <div className="code-workspace-tools" role="group" aria-label={translate("Editor tools", "ابزارهای ویرایشگر")}>
+      <div className="lesson-code-bar code-workspace-tools" role="group" aria-labelledby={toolbarLabel}>
+        <span className="screen-reader-only" id={toolbarLabel}>{translate("Editor tools", "ابزارهای ویرایشگر")} {languageLabel}</span>
         <button type="button" className="code-icon" aria-label={restoreLabel} title={restoreLabel}
           disabled={value === starter} onClick={restore}><RotateCcw size={16} aria-hidden="true" /></button>
         <button type="button" className="code-icon" aria-label={copyLabel} title={copyLabel}

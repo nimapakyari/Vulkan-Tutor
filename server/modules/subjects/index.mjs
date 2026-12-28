@@ -1,6 +1,6 @@
 import { detectSubjectModule, englishRequest, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
-import { maxChapterLessons, maxCourseLessons } from "../../../shared/course/length.ts";
+import { maxCourseLessons } from "../../../shared/course/length.ts";
 import { programmingRequest, programmingScope } from "../../../shared/subjectModules/programming.ts";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
@@ -37,7 +37,7 @@ export function courseSubjectOptions(request, options, existingProfile, existing
   const finiteCount = requested >= 1 && requested <= maxCourseLessons;
   const automatic = !base.lessonCount && (!base.size || base.size === "auto");
   const countOptions = !automatic ? {} : finiteCount ? { lessonCount: requested, lessonCountMode: "exact" } :
-    focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" ? { lessonCount: 7, lessonCountMode: "approximate" } : {};
+    focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" && !/\b(?:quick|minutes?|brief|short|single lesson)\b|دقیقه|سریع|کوتاه/iu.test(request) ? { lessonCount: 10, lessonCountMode: "approximate" } : {};
   const scope = automatic && !finiteCount && subjectModule.id === "programming" && subjectModule.track === "general"
     ? programmingScope(request) : undefined;
   return { ...base, subjectModule, ...countOptions, ...(scope && { programmingScope: scope }) };
@@ -52,9 +52,7 @@ export function applySubjectProfile(outline, profile, language = outline.languag
   }
   const { subject: defaultSubject, lessonMinutes } = subjectDefinition(subjectModule.id);
   const subject = subjectModule.id === "programming" && ["ai", "engineering"].includes(outline.subject) ? outline.subject : defaultSubject;
-  const chapters = focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" && outline.lessons.length <= maxChapterLessons ?
-    [{ title: outline.title, objective: outline.goal.slice(0, 320), lessonCount: outline.lessons.length }] : outline.chapters;
-  return { ...outline, chapters, subject, subjectModule, lessons: outline.lessons.map(lesson => lesson.deferred ? lesson : {
+  return { ...outline, subject, subjectModule, lessons: outline.lessons.map(lesson => lesson.deferred ? lesson : {
     ...lesson, minutes: Math.min(lesson.minutes ?? lessonMinutes, lessonMinutes),
   }) };
 }

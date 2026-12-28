@@ -260,7 +260,15 @@ export const sceneAppearance = `
   html[data-language-practice] .recipe:is([data-scene-kind=language-lab],[data-scene-kind=writing]) > [data-any-result] {
     background:none; border:0; padding:0;
   }
-  html[data-language-practice] .recipe :is(.writing-checklist,#writing-revise) { display:none!important; }
+  html[data-language-practice] .recipe :is(.writing-checklist,.lab-revision) {
+    font-size:var(--interaction-body-size); color:var(--body-ink); min-inline-size:0;
+  }
+  html[data-language-practice] .recipe :is(.writing-checklist,.lab-revision) summary {
+    min-block-size:var(--interaction-control-size); align-content:center; cursor:pointer;
+    color:var(--primary); font-weight:680; font-size:var(--interaction-label-size);
+  }
+  html .recipe #lab-original { white-space:pre-wrap; overflow-wrap:anywhere; margin:.38rem 0; }
+  html[data-language-practice] .recipe #writing-revise { color:var(--primary); background:none; border:0; }
   html[data-language-practice] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.writing-evidence) {
     grid-template-columns:minmax(0,1fr);
   }
@@ -338,8 +346,7 @@ export const sceneAppearance = `
   html .recipe .tense-window-info { border-color:var(--soft-line); }
   html .recipe :is(#tense-count,#tense-sample) { color:var(--ink); }
 
-  html .recipe .reading-claim-row { background:var(--stage); border-color:var(--accent-line); border-radius:0 10px 10px 0; }
-  html .recipe[dir=rtl] .reading-claim-row { border-radius:10px 0 0 10px; }
+  html .recipe .reading-claim-row { background:transparent; border:0; padding:0; gap:var(--space-3); }
   html .recipe :is(.reading-step,.reading-instructions,.reading-witness) { color:var(--muted); }
   html .recipe .reading-line:hover, html .recipe .reading-line[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
   html .recipe .reading-line[data-evidence-key] { background:var(--success-fill); color:var(--success-ink); box-shadow:inset 0 -2px var(--success-line); }
@@ -450,9 +457,22 @@ export const sceneAppearance = `
   html[data-language-practice] .recipe :is(textarea,input):focus-visible {
     outline:2px solid var(--interaction-accent); outline-offset:-2px;
   }
-  html[data-language-practice] .recipe :is(.reading-passage,.register-message,.scope-sentence,.gap-stage) {
+  html[data-language-practice] .recipe :is(.register-message,.scope-sentence) {
     padding:var(--interaction-row-gap); border-radius:var(--interaction-radius);
   }
+  html[data-language-practice] .recipe :is(.reading-passage,.gap-stage,.headings-panel) {
+    padding:0; border:0; background:transparent; min-inline-size:0;
+  }
+  html[data-language-practice] .recipe :is(.gap-line,.scope-sentence,.register-message,.lab-task) { text-wrap:pretty; }
+  html[data-language-practice] .recipe #gap-bank { gap:.5rem; padding-block-start:.35rem; }
+  html[data-language-practice] .recipe :is(#gap-bank,.compose-bank,.word-choices) button {
+    min-block-size:44px; border-radius:.85rem; padding:.48rem .8rem; text-wrap:pretty;
+  }
+  html[data-language-practice] .recipe :is(#scene-draft,#lab-draft)[rows="6"] {
+    min-block-size:clamp(11rem,32vw,18rem); max-block-size:32rem; line-height:1.68;
+  }
+  html[data-language-practice] .recipe .lab-revision { overflow-wrap:anywhere; }
+  html[data-language-practice] .recipe .lab-revision > p { color:var(--body-ink); white-space:pre-wrap; margin:.35rem 0; }
   html[data-language-practice] .recipe :is(.reading-passage,.headings-panel,.chart-data table) {
     font-size:var(--interaction-body-size); line-height:1.65;
   }

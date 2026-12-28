@@ -26,6 +26,12 @@ function mountScore({ measures, beats, tempo, labels }, createPlayer) {
       " · " + note.beats + " " + (note.beats === 1 ? labels.beat : labels.beats);
     display.dataset.pitch = note.pitch;
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    const marker = get("guitar-hit-" + index);
+    if (marker) {
+      const cursor = marker.parentElement.querySelector(".guitar-cursor");
+      document.querySelectorAll(".guitar-cursor").forEach(line => line.style.opacity = line === cursor ? "1" : "0");
+      cursor.style.transform = "translateX(" + marker.dataset.x + "px)";
+    }
     document.querySelectorAll("[data-score-note]").forEach((node) => node.toggleAttribute("data-active", Number(node.dataset.scoreNote) === index));
   }
 
@@ -72,6 +78,29 @@ function mountScore({ measures, beats, tempo, labels }, createPlayer) {
       graphic.querySelectorAll("[id*='guitar-notation-']").forEach((node) => {
         node.dataset.scoreNote = node.id.split("-").at(-1);
       });
+      // Preserve the labelled button path for keyboard users. Use the same
+      // coordinates as the engraver for generous staff and TAB hit targets.
+      const rect = (x, w, className) => {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        el.setAttribute("class", className);
+        el.setAttribute("x", String(x));
+        el.setAttribute("y", "8");
+        el.setAttribute("width", String(w));
+        el.setAttribute("height", "210");
+        graphic.append(el);
+        return el;
+      };
+      rect(-12, 24, "guitar-cursor");
+      const centers = staffNotes.map(note => note.getAbsoluteX() + note.getGlyphWidth() / 2);
+      centers.forEach((x, i) => {
+        const start = i ? (centers[i - 1] + x) / 2 : x - 22;
+        const end = i + 1 < centers.length ? (x + centers[i + 1]) / 2 : Math.min(width, x + 32);
+        const id = index - measure.length + i;
+        const hit = rect(start, end - start, "guitar-hit");
+        hit.id = "guitar-hit-" + id;
+        hit.dataset.x = String(x);
+        hit.addEventListener("click", event => audition(id, event));
+      });
     });
     get("guitar-score-bars").dataset.engraved = "true";
     if (active >= 0) select(active);
@@ -87,11 +116,12 @@ function mountScore({ measures, beats, tempo, labels }, createPlayer) {
     play.setAttribute("aria-pressed", "false");
   }
   function updateTempo() { tempoLabel.textContent = tempoInput.value + " BPM"; }
-  buttons.forEach((button, index) => button.addEventListener("click", (event) => {
+  function audition(index, event) {
     stop();
     select(index);
     if (event.isTrusted) void player.play([notes[index]]);
-  }));
+  }
+  buttons.forEach((button, index) => button.addEventListener("click", event => audition(index, event)));
   tempoInput.addEventListener("input", () => { stop(); updateTempo(); });
   play.addEventListener("click", (event) => {
     if (timers.length) { stop(); return; }
@@ -142,7 +172,12 @@ export function guitarScore({ lang, prompt, beats, measures, tempo }) {
       .recipe .guitar-score-bars { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.35rem }
       .recipe .guitar-score-bar { min-inline-size:0; min-block-size:5.2rem }
       .recipe .guitar-score-bar svg { width:100%; max-width:32rem; height:auto; display:block }
-      .recipe .guitar-score-bar [data-active] :is(path,text) { fill:#365ca1; stroke:#365ca1 }
+      .recipe .guitar-score-bar [data-active] :is(path,text) { fill:var(--primary); stroke:var(--primary) }
+      .recipe .guitar-score-bar .guitar-hit { fill:transparent; pointer-events:all; cursor:pointer; }
+      .guitar-cursor { fill:var(--primary); fill-opacity:.12; opacity:0; pointer-events:none; rx:8px; }
+      @media (prefers-reduced-motion:no-preference) {
+        html:not([data-practice-motion=reduced]) .guitar-cursor { transition:transform 150ms var(--ease-out),opacity 100ms ease; }
+      }
       .recipe .guitar-score-notes { display:flex; gap:.35rem; flex-wrap:wrap; margin-block:.2rem }
       .recipe .guitar-score-notes button { min-width:44px; min-height:42px; border-radius:9px; font-size:.84rem }
       .recipe .guitar-score-tempo { color:var(--muted); display:flex; align-items:center; gap:.5rem; font-size:.82rem; flex:1 1 14rem; max-width:25rem }

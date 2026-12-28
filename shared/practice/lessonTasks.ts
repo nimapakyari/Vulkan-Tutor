@@ -10,6 +10,7 @@ export type LessonTask = { kind: TaskKind; prompt: string; starter: string; lang
 
 export function runnableLessonLanguage(task: Pick<LessonTask, "kind" | "language">): RunnableCodeLanguage | undefined {
   if (task.kind === "python" || task.kind === "javascript") return task.kind;
+  if (task.kind === "sql" || (task.kind === "code" && /^(?:sql|sqlite)$/i.test(task.language ?? ""))) return "sql";
   return containerCodeLanguage(task.kind === "code" ? task.language : task.kind);
 }
 
@@ -56,8 +57,8 @@ function readChoice(raw: string | undefined): LessonChoice | undefined {
 export function olderLessonTask(markdown: string, title: string): LessonTask | undefined {
   if (lessonTaskParts(markdown).some((piece) => "kind" in piece) ||
       !/(?:^|\n)\s*(?:#{1,4}\s+|\*\*|\d+[.)]\s+|[-*]\s+)*(?:write|rewrite|draft|solve|implement|try it|your turn|exercise|practice)/imu.test(markdown)) return;
-  const sample = /^```(python|py|javascript|js|rust|rs|go|golang)\s*\n([\s\S]*?)^```\s*$/m.exec(markdown);
-  const kind = sample ? containerCodeLanguage(sample[1]) ?? (/^py/.test(sample[1]) ? "python" : "javascript") : "write";
+  const sample = /^```(python|py|javascript|js|sql|sqlite|rust|rs|go|golang)\s*\n([\s\S]*?)^```\s*$/m.exec(markdown);
+  const kind = sample ? containerCodeLanguage(sample[1]) ?? (/^py/.test(sample[1]) ? "python" : /^sql/.test(sample[1]) ? "sql" : "javascript") : "write";
   return { kind, prompt: title, starter: sample?.[2].trimEnd() ?? "" };
 }
 
@@ -73,7 +74,7 @@ export function lessonTaskParts(body: string): ({ body: string } | LessonTask)[]
   const parts: ({ body: string } | LessonTask)[] = [];
   let start = 0;
   for (let i = 0; i < lines.length; i++) {
-    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|rust|go|code|choice|rewrite)\s*$/.exec(lines[i].text);
+    const match = /^ {0,3}(`{3,}|~{3,})task-(write|read|solve|speak|python|javascript|sql|rust|go|code|choice|rewrite)\s*$/.exec(lines[i].text);
     if (!match || !lines[i].opensFence) continue;
     const endPattern = new RegExp("^ {0,3}" + match[1][0] + "{" + match[1].length + ",}\\s*$");
     let end = i + 1;

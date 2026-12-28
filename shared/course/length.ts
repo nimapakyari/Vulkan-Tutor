@@ -1,7 +1,7 @@
 import type { programmingScope } from "../subjectModules/programming.ts";
 import { subjectDefinition } from "../subjectModules/registry.ts";
 
-export const maxCourseChapters = 20;
+export const maxCourseChapters = 25;
 export const maxChapterLessons = 20;
 export const maxCourseLessons = maxCourseChapters * maxChapterLessons;
 

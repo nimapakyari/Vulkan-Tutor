@@ -12,7 +12,7 @@ import { applySubjectProfile, courseSubjectOptions, focusedEnglishStudy, mergeSu
 import { authorEnglishChapter, englishChapterAuthoring, verifyEnglishReadingKeys } from "../subjects/english/chapterAuthoring.mjs";
 import { arrayChapterVersion, referenceArrayChapter } from "../subjects/programming/referenceChapter.mjs";
 import {
-  buildChapterPlanPrompt, buildChapterRefinementPrompt, buildCourseOpeningPrompt, buildCoursePlanPrompt,
+  buildChapterPlanPrompt, buildChapterRefinementPrompt, sqlTaskInstructions, buildCourseOpeningPrompt, buildCoursePlanPrompt,
   buildCourseSectionPrompt, chapterDirections, courseOutlineAvailabilityIssue, previewCourseSection,
   readChapterRefinement, readCourseOutline, readCourseLessonBlocks,
   caseInstructions,
@@ -38,6 +38,21 @@ const validBlock = (planned, block) => block && !planned.deferred &&
   (!explanationOnly(planned) || Boolean(workedExample(block.body))) && (!planned.learning?.runnableExercise ||
   lessonTaskParts(block.body).some(piece => "kind" in piece && runnableLessonLanguage(piece) === planned.learning.runnableExercise &&
     piece.starter && piece.cases?.length));
+
+// A valid exercise can still reward a constant answer. Give it one targeted
+// revision within the existing retry budget. Keep the original if repair fails.
+function exerciseIssue(block) {
+  for (const task of lessonTaskParts(block.body)) {
+    if (!task.cases?.length) continue;
+    if (new Set(task.cases.map(c => c.expected)).size === 1)
+      return "All checks expect the same result. Add a contrasting case with a different correct output.";
+    if (new Set(task.cases.map(c => c.check.trim())).size !== task.cases.length)
+      return "Two tests run identical code. Change an input and verify the expected output.";
+    if (["python", "javascript"].includes(runnableLessonLanguage(task)) &&
+        task.starter.split("\n").every(line => /^\s*(?:$|#|\/\/)/.test(line)))
+      return "The starter is only comments. Supply a callable stub without the solution.";
+  }
+}
 
 function authoredLesson(job, planned, block, id) {
   const { body, scenes } = block;
@@ -127,7 +142,8 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
     for (let index = chapter.start; index < chapter.end; index++) {
       if (outline.lessons[index].deferred) indices.push(index);
     }
-    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question);
+    const evidence = subjectVocabulary(outline.subjectModule, store, [chapter.title, chapter.objective, job.question].join(" "));
+    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = attempt ? prompt + "\nThe previous plan was incomplete. Keep the listed titles and return a full lesson object for each one." : prompt;
@@ -426,9 +442,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           const end = Math.min(limit, target, ready + programmingBatchSize);
           const numbers = Array.from({ length: end - ready }, (_, index) => ready + index + 1);
           const drafted = new Map();
+          const provisional = new Map();
           for (let attempt = 0; attempt < 2 && numbers.some(number => !drafted.has(number)); attempt++) {
             const missing = numbers.filter(number => !drafted.has(number));
-            const scope = attempt ? "\nPrevious blocks were missing or failed validation. For tested code, verify the starter, case limits and JSON syntax. Keep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." :
+            const scope = attempt ? "\nPrevious blocks were missing or need revision. For tested code, verify the starter, case limits and JSON syntax. Keep the planned exercise types. Return the missing complete lesson blocks: " + missing.join(", ") + "." +
+              [...provisional].map(([n, block]) => "\nLesson " + n + ": " + exerciseIssue(block)).join("") :
               "\nWrite these lessons as a coherent programming chapter. Build on the last result. Demonstrate the decision in explain lessons and let the learner make it in practice lessons.";
             store.builds.progress(job, owner, `Writing ${chapter.title}`);
             const deadline = AbortSignal.timeout(180_000);
@@ -440,12 +458,19 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
                 text => { raw = text; }, { signal, maxOutputTokens: 7000 + missing.length * 1250 });
             } catch (error) {
               abort.signal.throwIfAborted();
+              if (missing.every(n => provisional.has(n))) break;
               if (!deadline.aborted && error?.name !== "TimeoutError") throw error;
               timeoutError = error;
               programmingBatchSize = 1;
             }
             const blocks = readCourseLessonBlocks(raw);
-            for (const number of missing) if (validBlock(outline.lessons[number - 1], blocks.get(number))) drafted.set(number, blocks.get(number));
+            for (const number of missing) {
+              const block = blocks.get(number);
+              if (!validBlock(outline.lessons[number - 1], block)) continue;
+              if (!timeoutError && !attempt && exerciseIssue(block)) provisional.set(number, block);
+              else drafted.set(number, block);
+            }
+            if (attempt) for (const [n, block] of provisional) if (!drafted.has(n)) drafted.set(n, block);
             if (timeoutError) {
               // Only publish a contiguous prefix of complete, validated blocks.
               const gap = numbers.findIndex(number => !drafted.has(number));
@@ -458,17 +483,17 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           }
           for (const number of numbers) {
             const planned = outline.lessons[number - 1];
-            let block = drafted.get(number);
+            let block = drafted.get(number) ?? provisional.get(number);
             if (!block) {
               const runtime = planned.learning?.runnableExercise;
               const format = runtime ? [
                 caseInstructions,
                 "Use this exact structure. Replace the sample exercise with the actual objective.",
                 "~~~task-" + runtime,
-                "Implement the requested function.",
+                runtime === "sql" ? sqlTaskInstructions : "Implement the requested function.",
                 "--- starter ---",
                 runtime === "python" ? "def solve(value):\n    return None" : runtime === "javascript" ?
-                  "function solve(value) { return undefined; }" : "// Editable starter source",
+                  "function solve(value) { return undefined; }" : runtime === "sql" ? "-- Editable SQLite setup and view" : "// Editable starter source",
                 "--- cases ---",
                 'Return one raw JSON array with 2–4 objects. Each has string fields "name", "check", and "expected". Do not use a nested code fence.',
                 "~~~",

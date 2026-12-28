@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withinReadingLimit } from "../../../../shared/contracts/courseQuiz.ts";
+import { trendQuestion, trendWinner } from "../../../../shared/practice/trends.ts";
 
 const normalize = (value, locale = "en") => String(value ?? "").normalize("NFKC").toLocaleLowerCase(locale).replace(/[‘’]/gu, "'")
   .trim().replace(/[.!?。！]+$/u, "").replace(/\s+/gu, " ").trim();
@@ -21,6 +22,12 @@ function gapQuestion(round) { return `${round.before ?? ""} ___ ${round.after ??
 function acceptedAnswers(recipe, question, locale) {
   const sameQuestion = prompt => matches(prompt, question, locale);
   switch (recipe.kind) {
+    case "trend-lab": {
+      const target = recipe.targets.find(key => sameQuestion(trendQuestion(key, recipe.periods, recipe.lang)));
+      return target && [recipe.rows[trendWinner(recipe.rows, target)].name];
+    }
+    case "recall-lab": return recipe.items.find(item => sameQuestion(item.cue) || sameQuestion(item.transfer))?.accept;
+    case "edit-lab": return recipe.items.find(item => sameQuestion(item.chunks.join(" ")))?.accept;
     case "gap-lab": return recipe.rounds.find(round => sameQuestion(gapQuestion(round)))?.accept;
     case "match-lab": {
       const partner = recipe.pairs.find(({ left }) => sameQuestion(left));

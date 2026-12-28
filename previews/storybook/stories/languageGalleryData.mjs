@@ -25,6 +25,31 @@ const cards = { ...base, kind: "flashcards", title: "Talk about project progress
 ] };
 
 export const galleryActivities = [
+  ["From an idea to a paragraph", { ...base, kind: "writing", format: "paragraph", title: "A later bus home",
+    prompt: "Should the city run buses after midnight? Write a short paragraph.", exampleLang: "en",
+    tip: "Link a specific group of people to a change in their lives.", reveal: "See a sample",
+    example: "Late buses would help hospital staff. Many shifts end after the last service, so workers have to pay for a taxi. A nurse finishing at midnight could take the bus home and save part of each night's pay.",
+    checks: ["Is my position clear?", "Does the example explain the effect?"], joinDrills: true,
+    drills: [
+      { pattern: "A position", task: "Who would benefit or lose out? Make your position clear.", sample: "Late buses would help hospital staff.", reason: "The reader knows who benefits." },
+      { pattern: "A reason", task: "What happens to that group now?", sample: "Many shifts end after the last service, so workers have to pay for a taxi.", reason: "The timing explains the extra cost." },
+      { pattern: "An example", task: "Describe one person and what would change.", sample: "A nurse finishing at midnight could take the bus home and save part of each night's pay.", reason: "The example makes the financial effect concrete." },
+    ] }],
+  ["Find the comparison", { ...base, kind: "trend-lab", title: "Daily bus trips", unit: "trips", periods: ["May", "June"],
+    rows: [{ name: "North", start: 460, end: 490 }, { name: "West", start: 180, end: 330 },
+      { name: "East", start: 270, end: 250 }], targets: ["highest", "rise", "fall"] }],
+  ["Recall in a new context", { ...base, kind: "recall-lab", title: "Describe the change", exampleLang: "en", items: [
+    { cue: "Trips rose ___ 30, from 460 to 490.", transfer: "The fare fell ___ £1, from £4 to £3.",
+      accept: ["by"], hint: "Give the size of the change.", why: "By introduces the difference between the two values." },
+    { cue: "Trips rose from 180 ___ 330.", transfer: "The journey time fell from 50 minutes ___ 40 minutes.",
+      accept: ["to"], hint: "Give the endpoint.", why: "From and to mark the starting and ending values." },
+  ] }],
+  ["Repair the report", { ...base, kind: "edit-lab", title: "What has changed since May?", exampleLang: "en", items: [
+    { chunks: ["Since May,", "the fare", "has went up", "by £1."], error: 2, accept: ["has gone up", "has risen", "has increased"],
+      hint: "Check the form after has.", why: "Use a past participle after has. Go becomes gone." },
+    { chunks: ["In May last year,", "the operator", "has added", "two routes."], error: 2, accept: ["added"],
+      hint: "The date is a finished period.", why: "Use the simple past for an event at a specified time last year." },
+  ] }],
   ["Conversation", demoGroupedLanguage(1, "en")],
   ["Dialogue", demoRecipe("dialogue")],
   ["Sentence building", demoRecipe("compose")],

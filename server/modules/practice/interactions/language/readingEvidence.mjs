@@ -13,7 +13,7 @@ function mountReading({ items, labels }) {
   const saved = window.any.initialState;
   const entries = items.map((_, index) => {
     const slot = saved?.entries?.[index];
-    const marks = Array.isArray(slot?.marks) ? [...new Set(slot.marks)].filter((line) => Number.isInteger(line) && lines[line]).slice(0, 3) : [];
+    const marks = Array.isArray(slot?.marks) ? [...new Set(slot.marks)].filter((line) => Number.isInteger(line) && lines[line]).slice(0, 2) : [];
     const verdict = Object.hasOwn(labels.verdicts, slot?.verdict) ? slot.verdict : "";
     return { marks, verdict, checked: Boolean(verdict && slot?.checked) };
   });
@@ -53,14 +53,21 @@ function mountReading({ items, labels }) {
     if (!entries[index + offset]) return;
     index += offset;
     render();
+    if (!window.any.motion.matches) {
+      const card = get("claim");
+      card.getAnimations().forEach(animation => animation.cancel());
+      card.animate([{ opacity:.35, translate:offset * 12 + "px 0" }, { opacity:1, translate:"0 0" }],
+        { duration:220, easing:"cubic-bezier(.2,.85,.28,1)" });
+    }
     get("claim").focus({ preventScroll: true });
     save();
   }
   function mark(line) {
     const id = Number(line.dataset.line);
     const entry = entries[index];
+    if (entry.verdict === "not-given") entry.verdict = "";
     if (entry.marks.includes(id)) entry.marks = entry.marks.filter((mark) => mark !== id);
-    else entry.marks = [...entry.marks.slice(-2), id];
+    else entry.marks = [...entry.marks.slice(-1), id];
     edit();
   }
   passage.addEventListener("click", (event) => {
@@ -77,6 +84,7 @@ function mountReading({ items, labels }) {
     const button = event.target.closest("button[data-verdict]");
     if (!button || entries[index].verdict === button.dataset.verdict) return;
     entries[index].verdict = button.dataset.verdict;
+    if (button.dataset.verdict === "not-given") entries[index].marks = [];
     edit();
   });
   check.addEventListener("click", () => {

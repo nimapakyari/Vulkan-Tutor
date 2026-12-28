@@ -39,7 +39,7 @@ const profiles = {
   },
   music: {
     plan: "Connect listening to notation and a reachable performance. Plan a usable first action on the instrument, then a short pattern, one technique and an independent variation. Match the visual to the actual playing surface or gesture and use clear reference tones, notation or timing.",
-    write: "Pair one thing to listen for with one thing to play. Give an audible or notated model, explicit counting/fingering where relevant, then invite a comparison or fresh phrase. Identify staff, TAB strings, tuning and sounding pitch when applicable.",
+    write: "Pair one thing to listen for with one thing to play. Give an audible or notated model, explicit counting/fingering where relevant, then invite a comparison or fresh phrase. On a guitar score connect the selected note to its duration, string and fret. Rehearse slowly, then look away and reproduce a changed pattern. Give a check for timing or pitch, plus a smaller retry. Identify staff, TAB strings, tuning and sounding pitch when applicable.",
     review: "Use the notes, notation or stated performance evidence available. Give one concrete adjustment to timing, fingering, pitch or phrasing without claiming to have heard a recording.",
   },
   arts: {

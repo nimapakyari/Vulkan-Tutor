@@ -1,11 +1,14 @@
 import { maxCodeSourceBytes, type CodeRunResult, type RunnableCodeLanguage } from "../../../shared/contracts/codeRuntime";
 import { json, post } from "../../app/apiClient";
 
-export async function runLessonCode(language: RunnableCodeLanguage, source: string, signal: AbortSignal): Promise<CodeRunResult> {
+export async function runLessonCode(language: RunnableCodeLanguage, source: string, signal: AbortSignal, check?: string): Promise<CodeRunResult> {
+  const combined = check ? source + "\n\n" + check : source;
+  if (new TextEncoder().encode(combined).byteLength > maxCodeSourceBytes) throw new Error("This code is too large to run. Shorten it and try again.");
+  if (language === "sql") return runBrowserCode(language, source, signal, check);
+  source = combined;
   if (language === "python" || language === "javascript") {
     return runBrowserCode(language, source, signal);
   }
-  if (new TextEncoder().encode(source).byteLength > maxCodeSourceBytes) throw new Error("This code is too large to run. Shorten it and try again.");
   return json<CodeRunResult>("/api/code-run", post({ language, source }, signal));
 }
 
@@ -21,7 +24,7 @@ function pythonAssets() {
   return assets;
 }
 
-async function runBrowserCode(language: "python" | "javascript", source: string, signal: AbortSignal): Promise<CodeRunResult> {
+async function runBrowserCode(language: "python" | "javascript" | "sql", source: string, signal: AbortSignal, check?: string): Promise<CodeRunResult> {
   const blobs = language === "python" ? await pythonAssets() : [];
   const capture = `
     const result = {status:"ok",stdout:"",stderr:""};
@@ -33,7 +36,7 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
     const stdout = append("stdout"), stderr = append("stderr");
     const runtimeError = error => { stderr(String(error)); result.status = "runtime-error"; };
   `;
-  const workerSource = language === "python" ? `
+  const workerSource = language === "sql" ? await (await import("./sqlRuntime")).sqlWorker(capture, blobs) : language === "python" ? `
     self.onmessage = async ({data}) => {
       ${capture}
       try {
@@ -80,7 +83,7 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
     };
     const fail = (message: string) => { cleanup(); reject(new Error(message)); };
     const cancel = () => fail("Run stopped.");
-    const timer = setTimeout(() => { cleanup(); resolve({ status: "timeout", stdout: "", stderr: "" }); }, 20000);
+    const timer = setTimeout(() => { cleanup(); resolve({ status: "timeout", stdout: "", stderr: "" }); }, language === "sql" ? 5000 : 20000);
     if (signal.aborted) return cancel();
     signal.addEventListener("abort", cancel, {once:true});
     channel.port1.onmessage = ({ data }) => {
@@ -91,9 +94,10 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
         reject(new Error("The runtime could not return a result."));
         return;
       }
-      resolve({ status: result.status, stdout: String(result.stdout ?? "").slice(0, 8000), stderr: String(result.stderr ?? "").slice(0, 8000) });
+      resolve({ status: result.status, stdout: String(result.stdout ?? "").slice(0, 8000), stderr: String(result.stderr ?? "").slice(0, 8000),
+        ...(language === "sql" && result.table && { table: result.table }) });
     };
-    frame.onload = () => frame.contentWindow?.postMessage({workerSource,source,blobs}, "*", [channel.port2]);
+    frame.onload = () => frame.contentWindow?.postMessage({workerSource,source,blobs,check}, "*", [channel.port2]);
     frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:;">
 <script>onmessage = event => {
   if (event.source !== parent || !event.ports[0]) return;
@@ -101,7 +105,7 @@ async function runBrowserCode(language: "python" | "javascript", source: string,
   const worker = new Worker(URL.createObjectURL(new Blob([event.data.workerSource], {type:"text/javascript"})));
   worker.onmessage = e => { port.postMessage({output:e.data}); worker.terminate(); };
   worker.onerror = e => { port.postMessage({error:e.message || "Runtime could not load."}); worker.terminate(); };
-  worker.postMessage({source:event.data.source, blobs:event.data.blobs});
+  worker.postMessage({source:event.data.source, blobs:event.data.blobs, check:event.data.check});
 };</script>`;
     document.body.append(frame);
   });
