@@ -250,14 +250,44 @@ export const sceneAppearance = `
   html[data-language-practice] .recipe .lab-response-actions #lab-hint:not([hidden]) { min-block-size:var(--control-size); }
   html[data-language-practice] .recipe .lab-tip { color:var(--body-ink); border-color:var(--accent-line); }
   html[data-language-practice] .recipe .lab-navigation button:not([hidden]) { border-color:var(--accent-line); color:var(--primary); }
-  html .recipe .lab-next-label { display:none; }
-  html[data-language-practice] .recipe #lab-next:not([hidden]) {
-    display:inline-flex; gap:.3rem; padding-inline:.65rem; inline-size:auto; background:var(--accent);
-    font-weight:740; font-size:.86rem;
+  /* A single control strip, also for saved or non-English language labs. */
+  html .recipe[data-scene-kind=language-lab] > footer[data-any-controls] {
+    display:flex; flex-flow:row wrap; align-items:center; gap:6px; padding-block-start:0; border:0;
   }
-  html[data-language-practice] .recipe .lab-next-label { display:inline; }
-  html[data-language-practice] .recipe #lab-next svg { display:block; }
-  html[data-language-practice] .recipe #lab-next:not([hidden]):hover { color:var(--on-primary); background:var(--primary); }
+  html .recipe[data-scene-kind=language-lab] .lab-response-actions {
+    align-items:center; flex:1 1 auto; inline-size:auto; min-inline-size:0; gap:6px; padding:0;
+  }
+  html .recipe[data-scene-kind=language-lab] .lab-navigation {
+    flex:none; margin-inline-start:auto; gap:4px; padding:0; align-items:center;
+  }
+  html .recipe .lab-navigation #lab-next:not([hidden]) {
+    display:inline-flex; justify-content:center; align-items:center; gap:.3rem; padding-inline:.75rem;
+    inline-size:auto; color:var(--on-accent); background:var(--accent); border:0;
+    font:650 .9rem/1.35 var(--font-ui);
+  }
+  html .recipe .lab-navigation #lab-next svg { display:block; flex:none; width:17px; height:17px; }
+  html .recipe .lab-navigation .lab-next-label { display:inline; }
+  html .recipe .lab-navigation #lab-back { background:transparent; color:var(--body-ink); border-color:transparent; }
+  html .recipe:has(#lab-check-status[data-matched]) #lab-next:not([hidden]),
+  html .recipe .lab-navigation #lab-next:not([hidden]):hover { color:var(--on-primary); background:var(--primary); }
+  html .recipe #lab-check[aria-disabled=true]:has(~ #lab-reveal):not(:focus) { color:var(--muted); background:none; border-color:transparent; padding-inline:0; }
+  html .recipe #lab-task { font:600 1rem/1.55 var(--font-ui); color:var(--ink); }
+  html .recipe .lab-situation { font:450 .96rem/1.55 var(--font-ui); color:var(--body-ink); }
+  html .recipe .lab-editor-heading label { font:550 .88rem/1.4 var(--font-ui); color:var(--muted); }
+  html .recipe #lab-draft { font:450 1rem/1.55 var(--font-ui); }
+  html .recipe .lab-icon svg { flex:none; }
+  html[data-any-embedded] .recipe #lab-target {
+    position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  html[data-any-embedded] .recipe .lab-header:has(#lab-progress[hidden]) { display:contents; }
+  html[data-any-embedded] .recipe[data-scene-kind=language-lab] > [data-any-figure] { gap:12px; }
+  html[data-any-embedded] .recipe .lab-instructions { order:-1; }
+  html .recipe .lab-response-actions :is(#lab-reveal,#lab-send,#lab-check) { font:600 .9rem/1.35 var(--font-ui); }
+  html .recipe #lab-check-status:not(:empty) { font:560 .93rem/1.45 var(--font-ui); }
+  @media (max-width:380px) {
+    html .recipe .lab-navigation #lab-next:not([hidden]) { padding-inline:.4rem; }
+    html .recipe .lab-response-actions :is(#lab-reveal,#lab-send,#lab-check) { padding-inline:.35rem; }
+  }
   html[data-language-practice] .recipe:is([data-scene-kind=language-lab],[data-scene-kind=writing]) > [data-any-result] {
     background:none; border:0; padding:0;
   }
@@ -530,7 +560,7 @@ export const sceneAppearance = `
     gap:var(--space-2) var(--space-3);
   }
   html [data-any-scene] > [data-any-controls]:has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])),
-  html [data-any-scene] > [data-any-controls] :is([data-any-action-row],.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
+  html [data-any-scene] > [data-any-controls] :is([data-any-action-row]:not(.lab-response-actions),.scene-actions,.draft-actions,.reading-actions):has(> :is([data-any-primary],[data-practice-check],[data-activity-action=check])) {
     border-block-start:0; padding-block-start:var(--space-2); inline-size:100%;
   }
   html [data-single-step],
@@ -756,7 +786,6 @@ export const sceneAppearance = `
   html .recipe :is(.compose-prompt,#phrase-instruction,#lab-task) {
     grid-column:1/-1; color:var(--ink); font-size:1rem; line-height:1.45; font-weight:680; margin:0;
   }
-  html[data-language-practice] .recipe .lab-instructions {order:-1}
   @media (pointer:coarse) {
     html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]) {min-inline-size:44px; min-block-size:44px}
   }

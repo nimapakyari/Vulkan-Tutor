@@ -15,7 +15,7 @@ import { installFeedbackMotion } from "./feedbackMotion.ts";
 import { installChartEntrance, installReadingMotion, installEmptyFeedback, installTableMotion, interactionMotionStyle } from "./interactionMotion.ts";
 import { installAnswerFeedback, showAnswerSpark } from "./answerFeedback.ts";
 import { playStudyCue } from "../ui/studyCue.ts";
-import { installActivityActions } from "./activityActions.ts";
+import { installActivityActions, installHeaderHint } from "./activityActions.ts";
 
 const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
   "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; " +
@@ -24,10 +24,10 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
   dark = false, palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, speechEnabled = true,
   adaptStepChoices = false, motion = true, inlineReview = false, languageTheme = inlineReview, timedLanguagePractice = false, hostExampleCount = false,
-  hostReset = false, restarting = false, trackCompletion = inlineReview,
+  hostReset = false, hostHint = false, restarting = false, trackCompletion = inlineReview,
 }: { dark?: boolean; palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
   audioMuted?: boolean; speechEnabled?: boolean; adaptStepChoices?: boolean; motion?: boolean; inlineReview?: boolean; languageTheme?: boolean;
-  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; restarting?: boolean; trackCompletion?: boolean } = {}) {
+  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; hostHint?: boolean; restarting?: boolean; trackCompletion?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   const actionLabel = JSON.stringify(inlineReview ? focusedReviewLabel : reviewLabel);
   return [
@@ -45,6 +45,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     '*,*::before,*::after{box-sizing:border-box} body{margin:0;overflow-wrap:anywhere}',
     '[hidden],html[data-host-sequence-solved] [data-activity-action=reset]{display:none!important}',
     // The lesson header owns restart. Preserve tools that only clear notes, a sketch or a camera angle.
+    hostHint ? 'html body button[data-header-hint]{display:none!important}' : "",
     hostReset ? 'html [data-activity-action=reset]:not(#pitch-clear,#workshop-clear,#scene-orbit-reset,#deck-review){display:none!important}' : "",
     'html[data-speech-unavailable] :is([data-any-speech],#listening-play,#gap-listen,#deck-listen,#lab-listen){display:none!important}',
     'html[data-speech-unavailable] #listening-transcript{display:block!important}',
@@ -96,7 +97,8 @@ export function practiceDocument(source: string, token: string, initialState: un
     motion ? '(' + installReadingMotion.toString() + ')(activityMotion);' : '',
     motion ? '(' + installChartEntrance.toString() + ')(activityMotion);' : '',
     '(' + installEmptyFeedback.toString() + ')();',
-    'port1.onmessage=({data:m})=>{if(m.kind==="reader"){if(m.tone)document.documentElement.dataset.readingTone=m.tone;else delete document.documentElement.dataset.readingTone;return}if(m.kind==="mounted"){document.body.inert=false;return}if(m.kind==="theme"){document.documentElement.toggleAttribute("data-dark",m.dark===true);return}if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="sequence"){document.documentElement.toggleAttribute("data-host-sequence-solved",m.solved===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
+    hostHint ? 'const activateHint=(' + installHeaderHint.toString() + ')(send,()=>{if(help!=="solution")help="hint"});' : 'const activateHint=()=>{};',
+    'port1.onmessage=({data:m})=>{if(m.kind==="hint"){activateHint();return}if(m.kind==="reader"){if(m.tone)document.documentElement.dataset.readingTone=m.tone;else delete document.documentElement.dataset.readingTone;return}if(m.kind==="mounted"){document.body.inert=false;return}if(m.kind==="theme"){document.documentElement.toggleAttribute("data-dark",m.dark===true);return}if(m.kind==="audio"){audio.setMuted(m.muted===true);return}if(m.kind==="sequence"){document.documentElement.toggleAttribute("data-host-sequence-solved",m.solved===true);return}if(m.kind==="minimum-height"&&Number.isFinite(m.pixels)){document.documentElement.style.setProperty("--any-activity-min",Math.max(0,Math.min(1600,m.pixels))+"px");return}if(m.kind==="measure"){if(document.readyState!=="loading")measure(true);return}const request=requests.get(m.id);if(!request)return;requests.delete(m.id);clearTimeout(request.timer);noteFeedback?.();if(m.error)request.reject(new Error(m.error));else request.resolve(m.result)};',
     'const check=(' + checkPractice.toString() + ');',
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(["next","reset"].includes(button?.dataset.activityAction)||/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',

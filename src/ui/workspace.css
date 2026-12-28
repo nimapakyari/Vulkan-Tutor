@@ -379,7 +379,7 @@
 .library-row:is([data-subject="engineering"],[data-subject="astronomy"]) { --card-art: var(--rail); --card-line: var(--accent-hover); }
 .library-row:is([data-subject="language"],[data-subject="arts"]) { --card-art: var(--activity-surface); --card-line: var(--rose-fill); }
 .library-row:is([data-subject="physics"],[data-subject="humanities"]) { --card-art: var(--page); --card-line: var(--divider); }
-.course-card-art { position: relative; min-inline-size: 0; border-inline-end: 1px solid var(--card-line); background: var(--card-art); }
+.course-card-art { position: relative; overflow: hidden; min-inline-size: 0; border-inline-end: 1px solid var(--card-line); background: var(--card-art); }
 .course-card-art img { position: absolute; inline-size: 100%; block-size: 100%; inset: 0; display: block; color: transparent; object-fit: cover; object-position: center; }
 /* The covers are line drawings on paper. Keep the subject hues on dark cards. */
 :root[data-dark] .course-card-art { isolation: isolate; }
@@ -461,10 +461,6 @@
 }
 html[data-workspace-motion=reduced] .library-row[data-enterable]:active { scale: 1; }
 
-.new-course-dialog .course-research-option { display: flex; align-items: center; gap: 10px; min-block-size: 52px;
-  margin-block-start: 10px; padding: 6px var(--space-3); border: 1px solid var(--workspace-line); border-radius:var(--radius-control);
-  background: var(--workspace-panel); color: var(--on-accent); }
-.course-research-option input.settings-switch { margin-inline-start: auto; flex: none; padding: 3px; }
 .plan-references { margin-block-start: var(--space-2); color: var(--body-ink); font-size: .83rem; overflow-wrap: anywhere; }
 .plan-references summary { cursor: pointer; color: var(--on-accent); font-weight: 720; }
 .plan-references ul { padding-inline-start: 20px; }
@@ -612,11 +608,6 @@ html[data-workspace-motion=reduced] *, html[data-workspace-motion=reduced] *::be
 .revision-topics li { color: var(--body-ink); font-weight: 660; padding: 3px 7px; font-size: .75rem; border-radius:var(--radius-chip); background: var(--stage); }
 @media (max-width: 480px) { .course-revision-dialog { inline-size: 100%; } }
 
-.new-course-dialog .course-research-option {
-  background:color-mix(in srgb,var(--accent) 45%,transparent);
-  border-color:transparent;
-  margin-block-start:var(--space-3);
-}
 .course-start-actions { display: flex; gap: .6rem; }
 .course-action { position: relative; flex: 1; min-inline-size: 0; }
 .course-action button { inline-size: 100%; }
@@ -674,11 +665,21 @@ html[data-workspace-motion=reduced] *, html[data-workspace-motion=reduced] *::be
 }
 
 .course-start-actions .course-action button { display:inline-flex; justify-content:center; align-items:center; gap:.45rem; height:44px; margin:0; border-radius:var(--radius-control); }
-.library-row:is([data-building],[data-plan-phase=plan],[data-plan-phase=build]) .course-card-art::after {
-  content:""; position:absolute; inset:0; background:linear-gradient(115deg,transparent 25%,color-mix(in srgb,var(--brand-glass-sand) 34%,transparent) 42%,color-mix(in srgb,var(--brand-glass-ivory) 65%,transparent) 51%,transparent 73%);
-  background-size:250% 100%; animation:cover-light var(--loading-duration) ease-in-out infinite; pointer-events:none;
+/* Keep the cover stationary. The highlight rests outside its clipped bounds between passes. */
+.course-card-art { --cover-glint: rgb(255 252 243 / .38); }
+:root[data-dark] .course-card-art { --cover-glint: rgb(255 223 192 / .105); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-workspace-motion=reduced]) .library-row:is([data-building],[data-plan-phase=plan],[data-plan-phase=build]) .course-card-art::after {
+    content:""; position:absolute; inset:-20% 0; pointer-events:none;
+    background:linear-gradient(110deg, transparent 18%, var(--cover-glint) 50%, transparent 82%);
+    animation:cover-light 3.2s linear infinite;
+  }
 }
-@keyframes cover-light { from { background-position:150% center } to { background-position:-55% center } }
+@keyframes cover-light {
+  0% { transform:translateX(-100%); opacity:0; }
+  16%, 53% { opacity:1; }
+  69%, 100% { transform:translateX(100%); opacity:0; }
+}
 
 .composer-dock {
   position: absolute; z-index: 4;

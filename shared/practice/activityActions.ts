@@ -122,3 +122,31 @@ export function installActivityActions() {
   });
   return { actionSelector, isCheckAction };
 }
+
+// Header actions use the original recipe control so old saved exercises keep their
+// own reveal rules, state and feedback. No selectors or lesson HTML cross the port.
+export function installHeaderHint(send: (kind: string, data: unknown) => void, record: () => void) {
+  let activate = () => {};
+  document.addEventListener("DOMContentLoaded", () => {
+    const button = document.querySelector<HTMLButtonElement>(
+      ".recipe button:is(#phrase-hint,#compose-hint,#lab-hint,#array-hint,[data-helper=hint])");
+    if (!button) return;
+    const available = () => button.isConnected && !button.disabled && !button.closest("[inert],[hidden],[aria-disabled=true]");
+    const update = () => {
+      const expanded = button.getAttribute("aria-expanded");
+      send("hint-state", available() ? { expanded: expanded === null ? null : expanded === "true" } : null);
+    };
+    button.dataset.headerHint = "";
+    const observer = new MutationObserver(update);
+    for (let node: Element | null = button; node; node = node.parentElement) {
+      observer.observe(node, { attributes: true, attributeFilter: ["hidden", "inert", "disabled", "aria-disabled", "aria-expanded"] });
+    }
+    activate = () => {
+      if (!available()) return;
+      if (button.getAttribute("aria-expanded") !== "true") record();
+      button.click();
+    };
+    update();
+  });
+  return () => activate();
+}

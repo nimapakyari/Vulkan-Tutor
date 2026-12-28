@@ -1,10 +1,13 @@
-import { Bookmark, Ellipsis } from "lucide-react";
+import { Bookmark, Ellipsis, Eraser, Highlighter, Sigma, Table2, Underline } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { inferEnglishNotebookKind, type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 
-type BookmarkPosition = { blockId: string; text: string; left: number; top: number;
+import { NarrationButton } from "./Narration";
+import { markOffsets, markStyles, useReadingMarks } from "./readingMarks";
+
+type BookmarkPosition = { segments: ReturnType<typeof markOffsets>; language: string; blockId: string; text: string; left: number; top: number;
   structured?: { label: string; markdown: string }; };
 
 function formula(node: Element) {
@@ -69,7 +72,8 @@ function readSelection(article: HTMLElement): BookmarkPosition | null {
   const selectedFormula = math && range.intersectsNode(math) && formula(math);
   const structured = table && table.contains(endpoint ?? null) ? { label: "Save table", markdown: markdownTable(table) } :
     selectedFormula ? { label: "Save formula", markdown: selectedFormula } : undefined;
-  return { blockId: section.dataset.lessonSection, text, left, top,
+  return { blockId: section.dataset.lessonSection, text, left, top, segments: markOffsets(article, range),
+    language: origin?.closest("[lang]")?.getAttribute("lang") || "en",
     structured: structured?.markdown && structured.markdown.length <= 8000 ? structured : undefined };
 }
 
@@ -79,6 +83,7 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
   onEnglishSave?: (input: EnglishNotebookSave) => Promise<boolean>;
 }) {
   const [position, setPosition] = useState<BookmarkPosition | null>(null);
+  const marks = useReadingMarks(article, lessonId);
   function saveSelection(selected: BookmarkPosition, quickly = false, english = false) {
     const block = document.getElementById(lessonId + "-" + selected.blockId);
     block?.focus({ preventScroll: true });
@@ -124,22 +129,41 @@ export function SelectionBookmark({ article, lessonId, onSave, onQuickSave, onEn
     };
   }, [article, lessonId]);
 
-  if (!position) return null;
+  if (!position) return marks.failed ? <small role="alert">Marks are available for this session only.</small> : null;
   const notebook = Boolean(onEnglishSave && !position.structured && position.text.length <= 280 &&
     !/\n\s*\n/.test(position.text) && /\p{L}/u.test(position.text));
-  const inset = position.structured ? 123 : 76;
+  const inset = Math.min(innerWidth / 2, position.structured ? 209 : 190);
+  function mark(style?: typeof markStyles[number]) {
+    if (!position) return;
+    marks.apply(position.segments, style);
+    window.getSelection()?.removeAllRanges();
+    setPosition(null);
+  }
 
   return createPortal(<div className="selection-bookmark glass-surface" role="group" aria-label="Save selected text"
     data-english-notebook={notebook || undefined}
     lang="en" dir="ltr" style={{ left: Math.min(innerWidth - inset, Math.max(inset, position.left)), top: position.top }}
     onPointerDown={(event) => event.preventDefault()}>
-    {onQuickSave && !notebook && <button type="button" className="subtle-button" aria-label="Quick save selection"
-      onClick={() => saveSelection(position, true)}><Bookmark size={16} />Save</button>}
+    {marks.available && position.segments.length > 0 && <>
+      {markStyles.map(style => {
+        const label = style === "underline" ? "Underline" : "Highlight in " + style;
+        return <button type="button" className="icon-button" key={style} aria-label={label} title={label}
+          data-mark-style={style} onClick={() => mark(style)}>
+          {style === "underline" ? <Underline size={17} /> : <Highlighter size={16} />}
+        </button>;
+      })}
+      <button type="button" className="icon-button" title="Erase marks" aria-label="Erase marks"
+        onClick={() => mark()}><Eraser size={17} /></button>
+    </>}
+    <NarrationButton label="Read selection" className="icon-button"
+      content={() => [{ text: position.text, language: position.language }]} />
+    {onQuickSave && !notebook && <button type="button" className="icon-button" title="Quick save selection" aria-label="Quick save selection"
+      onClick={() => saveSelection(position, true)}><Bookmark size={17} /></button>}
     {notebook && <button type="button" className="icon-button" aria-label="Save to notebook" title="Save to notebook"
       onClick={() => saveSelection(position, false, true)}><Bookmark size={17} aria-hidden="true" /></button>}
-    {position.structured && <button type="button" className="subtle-button" onClick={() => {
+    {position.structured && <button type="button" className="icon-button" title={position.structured.label} aria-label={position.structured.label} onClick={() => {
       if (position.structured) saveSelection({ ...position, text: position.structured.markdown }, Boolean(onQuickSave));
-    }}>{position.structured.label}</button>}
+    }}>{position.structured.label === "Save table" ? <Table2 size={17} /> : <Sigma size={17} />}</button>}
     <button className="icon-button" type="button" aria-label="Save selection"
       aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+S" title="Save with options"
       onClick={() => saveSelection(position)}><Ellipsis size={19} /></button>

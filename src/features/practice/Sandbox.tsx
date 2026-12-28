@@ -30,13 +30,15 @@ function parseState(key: string) {
   } catch { return null; }
 }
 
+export type HeaderHint = { expanded?: boolean; activate: () => void };
 export type ActivityRepairStatus = { pending: boolean; error?: string };
 
-export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
+export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
   onComplete, onLocalVerdict, onLocalReset, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
   sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
+  onHint?: (hint?: HeaderHint) => void;
   onRepair?: (error: string) => void;
   repairStatus?: ActivityRepairStatus;
   onState?: (state: unknown) => void;
@@ -89,9 +91,10 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
   const media = activity.recipe?.kind === "media" ? getLessonMedia(activity.mediaAsset) : undefined;
   const builtInScene = !fallback && (activity.recipe?.version === 1 || nativeScene);
   const tracksCompletion = !fallback && supportsEnglishActivityCompletion(activity);
-  const hostExampleCount = inlineReview && activity.recipe?.kind === "language-lab" && (activity.recipe.bookmarks?.length ?? 0) > 1;
+  const hostExampleCount = embedded && activity.recipe?.kind === "language-lab" && (activity.recipe.bookmarks?.length ?? 0) > 1;
   const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
+  const hostHint = Boolean(embedded && onHint && builtInScene);
   const frameDocument = useMemo(() => {
     if (!fallback && (waitingForTools || activeAssets?.error)) return null;
     const source = fallback ? readingPractice({ title: activity.title, objective: learningGoal }).html : activity.html;
@@ -101,13 +104,13 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     const initial = !fallback && restoredState.value != null && (local === null || restoredState.updatedAt >= localTime) ? restoredState.value : local;
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
       dark: darkMode(), palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
-      hostReset: embedded, restarting, trackCompletion: tracksCompletion,
+      hostReset: embedded, hostHint, restarting, trackCompletion: tracksCompletion,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });
     return { html, token, initial };
   }, [activity.html, activity.title, activity.recipe?.kind, learningGoal, storageKey, fallback, builtInScene, waitingForTools, activeAssets,
-    embedded, restarting, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, speechEnabled, motion, restoredState, tracksCompletion]);
+    hostHint, embedded, restarting, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, speechEnabled, motion, restoredState, tracksCompletion]);
   const html = frameDocument?.html ?? null;
   const token = frameDocument?.token;
   const ready = html !== null && measuredHtml === html;
@@ -142,9 +145,9 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
     focusAfterRetry.current = false;
     if (document.activeElement === document.body) mount.current?.focus({ preventScroll: true });
   }, [ready, fallback]);
-  const handlers = useRef({ onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset });
-  useLayoutEffect(() => { handlers.current = { onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset }; },
-    [onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset]);
+  const handlers = useRef({ onHint, onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset });
+  useLayoutEffect(() => { handlers.current = { onHint, onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset }; },
+    [onHint, onAnswer, onSpeak, onCoach, onState, onStateChange, onComplete, onLocalVerdict, onLocalReset]);
 
   useLayoutEffect(() => {
     const activityFrame = ref.current;
@@ -263,6 +266,11 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
           window.clearTimeout(measurementTimer);
           setMeasuredHtml(html);
         }
+      } else if (message.kind === "hint-state" && builtInScene && embedded) {
+        handlers.current.onHint?.(message.data ? {
+          expanded: typeof message.data.expanded === "boolean" ? message.data.expanded : undefined,
+          activate: () => port?.postMessage({ kind: "hint" }),
+        } : undefined);
       } else if (message.kind === "speak" && Date.now() - lastSpeak > 500) {
         const text = typeof message.data === "string" ? message.data : message.data?.text;
         const language = typeof message.data?.language === "string" && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/.test(message.data.language)
@@ -372,6 +380,7 @@ export function Sandbox({ activity, activityId, learningGoal, onAnswer, onSpeak,
       releaseHeightHold?.();
       reviewRequest?.abort();
       mediaRequest?.abort();
+      handlers.current.onHint?.();
       port?.close();
       if (framePort.current === port) framePort.current = null;
       port = undefined;

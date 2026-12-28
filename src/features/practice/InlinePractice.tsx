@@ -118,7 +118,7 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
   const title = example ? relativityTitle[example] : activity.title;
   const saveTerm = onEnglishSave ? notebookTerm : term;
   const canBookmark = (onQuickSave || onEnglishSave) && Boolean(saveTerm) && mounted;
-  const labTurns = inlineReview && lab ? bookmarks?.length ?? 0 : 0;
+  const labTurns = lab ? bookmarks?.length ?? 0 : 0;
   const savedHere = (onEnglishSave ? known.data : saved.data) === true;
   const bookmarkLabel = saving ? (persian ? "در حال ذخیره…" : "Saving…") : savedHere ? (persian ? "ذخیره شد" : "Saved") :
     onEnglishSave ? (persian ? "ذخیره در دفتر" : "Save to notebook") : word ? (persian ? "ذخیرهٔ واژه" : "Save word") :
@@ -163,17 +163,9 @@ export function InlinePractice({ lesson, index, actions, onCoach, onQuickSave, o
     "data-activity-kind": activity.scene ? "scene-engine" : activity.recipe?.kind,
     "data-compact": compact || undefined, "data-deferred": !mounted || undefined,
   };
-  const repeatedHeading = title.trim().toLowerCase() === lesson.title.trim().toLowerCase();
-  const compactHeading = mounted && labTurns < 2 &&
-    (repeatedHeading || (inlineReview && ["compose", "language-lab"].includes(activity.recipe?.kind ?? "")));
-  const renderHeader = (reset?: ReactNode) => <>
-    {compactHeading
-      ? <header className="interaction-header" data-activity-region="header">
-        <h2 id={headingId} className="screen-reader-only">{title}</h2>
-        <div className="interaction-header-meta">{status}{bookmarkButton}{reset}</div>
-      </header>
-      : <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
-      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={reset ? <>{bookmarkButton}{reset}</> : bookmarkButton} />}
+  const renderHeader = (tools?: ReactNode) => <>
+    <InteractionHeader title={title} titleId={headingId} icon={headerIcon}
+      progress={labTurns > 1 ? { current: turnIndex + 1, total: labTurns } : undefined} status={status} action={tools ? <>{bookmarkButton}{tools}</> : bookmarkButton} />
     {saveError && saveError === saveTerm && !savedHere && <small className="interaction-save-status" role="status">
       {persian ? "ذخیره نشد. دوباره امتحان کن." : "Couldn’t save. Try again."}</small>}
   </>;

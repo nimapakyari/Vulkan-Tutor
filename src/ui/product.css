@@ -194,11 +194,28 @@ html[data-workspace-motion=reduced] .ui-panel-arrive { animation: none; }
   }
 }
 .notebook-capture { inline-size: min(calc(100% - 2 * var(--dialog-inset)), 33rem); }
-.selection-bookmark { display: flex; inline-size: auto; block-size: auto; gap: 3px; padding: 3px; border-radius:var(--radius-control); }
-.selection-bookmark:hover { background: var(--glass-fill); }
-.selection-bookmark :is(.subtle-button,.icon-button) { min-block-size: 44px; border-radius:var(--radius-small); box-shadow: none; }
-.selection-bookmark .subtle-button { background: var(--accent); border-color: transparent; }
-.selection-bookmark[data-english-notebook] { max-inline-size: calc(100vw - 16px); }
+.selection-bookmark {
+  display:flex; max-inline-size:calc(100vw - 12px); inline-size:max-content; block-size:auto;
+  gap:2px; padding:4px; border-radius:var(--radius-control); overflow-x:auto;
+}
+.selection-bookmark:hover { background:var(--glass-fill); }
+.selection-bookmark button.icon-button {
+  flex:0 0 34px; inline-size:34px; min-inline-size:0; min-block-size:36px; block-size:36px;
+  position:static; display:inline-grid; place-items:center; opacity:1; padding:0;
+  border:none; border-radius:var(--radius-small); box-shadow:none; background:transparent; color:var(--body-ink);
+}
+.selection-bookmark button[data-mark-style=amber] { color:light-dark(#945200,#ffca7c); }
+.selection-bookmark button[data-mark-style=mint] { color:light-dark(#146c5a,#83dec4); }
+.selection-bookmark button[data-mark-style=iris] { color:light-dark(#6f49b4,#c3abff); }
+.selection-bookmark button.icon-button:is(:hover,:focus-visible,[aria-pressed=true]) { background:var(--accent); }
+.selection-bookmark .narration-button svg { width:17px; height:17px; }
+::highlight(study-amber) { background-color:light-dark(#ffda5899,#ebb74c47); }
+::highlight(study-mint) { background-color:light-dark(#61deb672,#56c69c49); }
+::highlight(study-iris) { background-color:light-dark(#b6a4ff80,#ad91f852); }
+::highlight(study-underline) { text-decoration:underline solid currentColor 2px; }
+@media (pointer:coarse) {
+  .selection-bookmark button.icon-button { flex-basis:40px; min-block-size:40px; }
+}
 .notebook-save-preview { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-3); padding: 13px; background: var(--disabled-fill); color: var(--ink); border-radius:var(--radius-control); margin-block-end: var(--space-4); }
 .notebook-save-preview .notebook-excerpt { max-block-size: 8.2rem; overflow: auto; overscroll-behavior: contain; line-height: 1.5; }
 .notebook-preview-icon { display: grid; place-items: center; inline-size: 33px; block-size: 33px; border-radius:var(--radius-small); background: var(--accent-hover); color: var(--on-accent); }

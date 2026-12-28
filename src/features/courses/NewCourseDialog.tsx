@@ -314,18 +314,20 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
         <button type="button" className="tailor-course" disabled={Boolean(pending) || !goal.trim() || promptAction === "enhance"}
           onClick={tailoring ? cancelRewrite : () => assist("intake")}>
           {tailoring ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel <small>Preparing questions…</small></>
-            : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small></>}
+            : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small><ArrowRight size={15} aria-hidden="true" /></>}
         </button>
         <span role="status" className="screen-reader-only">{tailoring ? "Preparing questions…" : enhancing ? "Enhancing prompt…" :
           !rewriteError && original !== undefined ? "Prompt updated. Edit it or restore the previous prompt." : ""}</span>
         {rewriteError && <p id={enhancementStatus} className="error-text" role="alert">{rewriteError}</p>}
       </div>
-      {parents.length > 0 && <CourseOption label="Continue from" icon={GitBranch} className="course-branch-picker"
-        value={parentCourseId ?? ""} disabled={Boolean(pending) || enhancing} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
-        <option value="">Start a separate course</option>
-        {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
-      </CourseOption>}
-      <CourseOptionsPanel showTeachingLanguage detectedMode={detectedMode} options={options} onChange={setOptions} disabled={Boolean(pending) || enhancing} />
+      <CourseOptionsPanel detectedMode={detectedMode} options={options} onChange={setOptions}
+        linked={Boolean(parentCourseId)} disabled={Boolean(pending) || enhancing}>
+        {parents.length > 0 && <CourseOption label="Continue from" icon={GitBranch} className="course-branch-picker"
+          value={parentCourseId ?? ""} disabled={Boolean(pending) || enhancing} onChange={(event) => onParentChange(event.currentTarget.value || undefined)}>
+          <option value="">Start a separate course</option>
+          {parents.map((parent) => <option key={parent.id} value={parent.id} dir="auto">{parent.title}</option>)}
+        </CourseOption>}
+      </CourseOptionsPanel>
       {pending === "plan" && <p className="screen-reader-only" role="status">Planning your course…</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </form>)}

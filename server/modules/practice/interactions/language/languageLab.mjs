@@ -291,7 +291,7 @@ const style = `
     padding:0; border:1px solid transparent; border-radius:var(--radius-control); color:var(--body-ink); background:transparent; box-shadow:none; }
   html .recipe button.lab-icon:not([hidden]):is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]) { color:var(--primary); background:var(--accent); }
   .recipe .lab-icon svg { inline-size:17px; block-size:17px; pointer-events:none; }
-  .recipe .lab-icon[aria-pressed=true] svg:first-child, .recipe .lab-icon:not([aria-pressed=true]) svg:nth-child(2) { display:none; }
+  .recipe .lab-icon[aria-pressed=true] svg:first-child, .recipe .lab-icon[aria-pressed=false] svg:nth-child(2) { display:none; }
   .recipe .lab-navigation:dir(rtl) svg { scale:-1 1; }
   .recipe .lab-words { justify-self:end; color:var(--muted); font-size:.78rem; font-variant-numeric:tabular-nums; }
   .recipe[data-scene-kind=language-lab] > [data-any-result] { padding:0; background:transparent; min-block-size:0; }
@@ -371,7 +371,7 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       '<button type="button" id="lab-send" data-any-primary aria-controls="lab-follow-up" hidden>' + labels.send + '</button>' +
       '<button type="button" id="lab-reveal" aria-controls="lab-example">' + labels.compare + '</button></div>' +
       '<div class="lab-navigation" id="lab-navigation">' + iconButton("back", labels.back, arrow(true)) +
-      iconButton("next", labels.next, '<span class="lab-next-label">Next</span>' + arrow(false)) + '</div>',
+      iconButton("next", labels.next, '<span class="lab-next-label">' + (lang === "fa" ? "بعدی" : "Next") + '</span>' + arrow(false)) + '</div>',
     result: '<span class="lab-check-status" id="lab-check-status"></span><span class="lab-example" id="lab-example" hidden><strong>' + labels.example +
       '</strong><span id="lab-sample" dir="auto" lang="' + exampleLang + '"></span><span id="lab-reply" dir="auto" lang="' + exampleLang +
       '" hidden></span><span id="lab-reason" dir="auto"></span></span>',
