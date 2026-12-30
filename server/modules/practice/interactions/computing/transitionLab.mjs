@@ -24,17 +24,13 @@ function mount({ fields, start, events, labels }) {
     const last = index === events.length - 1;
     get("step").textContent = (index + 1) + " / " + events.length;
     get("action").textContent = event.action;
-    controls.forEach((button, i) => {
+    controls.forEach((control, i) => {
       get("before-" + i).textContent = before()[i];
-      const value = get("value-" + i);
-      if (value.textContent !== values[i]) {
-        value.textContent = values[i];
-        settle(value);
-      }
-      button.disabled = solved;
-      button.toggleAttribute("data-edited", values[i] !== before()[i]);
-      button.setAttribute("aria-invalid", String(checked && i === miss));
-      button.setAttribute("aria-label", [fields[i].name, labels.before, before()[i], labels.after, values[i]].join(" · "));
+      control.value = values[i];
+      control.disabled = solved;
+      control.toggleAttribute("data-edited", values[i] !== before()[i]);
+      control.setAttribute("aria-invalid", String(checked && i === miss));
+      control.setAttribute("aria-label", [fields[i].name, labels.before, before()[i], labels.after].join(" · "));
     });
     get("feedback").textContent = solved ? event.why :
       checked ? labels.retry + " " + fields[miss].name : "";
@@ -44,19 +40,13 @@ function mount({ fields, start, events, labels }) {
     get("next").hidden = !solved || last;
     get("again").hidden = !solved || !last;
   }
-  controls.forEach((button, i) => {
-    function cycle(delta) {
-      const options = fields[i].values;
-      values[i] = options[(options.indexOf(values[i]) + delta + options.length) % options.length];
+  controls.forEach((control, i) => {
+    control.onchange = () => {
+      values[i] = control.value;
       checked = false;
       render();
+      settle(control);
       save();
-    }
-    button.onclick = () => cycle(1);
-    button.onkeydown = e => {
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      e.preventDefault();
-      cycle(e.key === "ArrowUp" ? -1 : 1);
     };
   });
   const describe = vector => fields.map(({ name }, i) => name + "=" + JSON.stringify(vector[i])).join(", ");
@@ -95,17 +85,20 @@ function mount({ fields, start, events, labels }) {
 
 export function transitionLab({ fields, start, events, lang }) {
   const labels = lang === "fa" ? {
-    before:"قبل", after:"بعد", prompt:"روی مقدارهای ستون بعد بزن تا نتیجه را بسازی.", retry:"دوباره بررسی کن", check:"بررسی پاسخ", next:"رویداد بعد", again:"از اول",
+    before:"قبل", after:"بعد", retry:"دوباره بررسی کن", check:"بررسی پاسخ", next:"رویداد بعد", again:"از اول",
   } : {
-    before:"Before", after:"After", prompt:"Tap a value under After to change it.", retry:"Check this field again ·", check:"Check answer", next:"Next event", again:"Start over",
+    before:"Before", after:"After", retry:"Check this field again ·", check:"Check answer", next:"Next event", again:"Start over",
   };
-  const rows = fields.map(({ name }, i) =>
+  const rows = fields.map(({ name, values }, i) =>
     `<bdi>${html(name)}</bdi><bdi id="transition-before-${i}"></bdi>
-      <button type="button" id="transition-field-${i}"><bdi id="transition-value-${i}"></bdi></button>`).join("");
-  const first = fields.findIndex((_, i) => start[i] !== events[0].after[i]);
+      <select id="transition-field-${i}">${values.map(value =>
+        `<option value="${html(value)}">${html(value)}</option>`).join("")}</select>`).join("");
+  const changes = events[0].after.flatMap((value, i) => value === start[i] ? [] :
+    [{ action:"select", control:"transition-field-" + i, value,
+      verify:[{ target:"transition-field-" + i, attribute:"value", expected:value }] }]);
   return {
     figure:`<div class="transition-head" data-any-object><strong id="transition-action" tabindex="-1"></strong><bdi id="transition-step"></bdi></div>
-      <small>${labels.prompt}</small><div class="transition-grid"><span></span><small>${labels.before}</small><small>${labels.after}</small>${rows}</div>`,
+      <div class="transition-grid"><span></span><small>${labels.before}</small><small>${labels.after}</small>${rows}</div>`,
     controls:'<div class="scene-actions scene-actions--end">' +
       actionButton("transition-check", labels.check, "check", { primary:true }) +
       actionButton("transition-next", labels.next, "next", { primary:true, hidden:true }) +
@@ -120,13 +113,14 @@ export function transitionLab({ fields, start, events, lang }) {
       .transition-grid bdi,#transition-action { overflow-wrap:anywhere; min-width:0; }
       .transition-grid small,.transition-grid bdi[id] { text-align:center; }
       .transition-grid bdi[id] { display:block; font-variant-numeric:tabular-nums; }
-      .recipe .transition-grid button { width:100%; min-width:0; padding:.35rem; min-height:44px; white-space:normal; }
-      .recipe .transition-grid button[data-edited] { color:var(--primary); border-color:currentColor; background:color-mix(in srgb,currentColor 8%,transparent); }
-      .recipe .transition-grid button[aria-invalid=true] { outline:2px dashed var(--error-ink); outline-offset:-3px; }
-      .recipe .transition-grid button:disabled { opacity:1; border-color:transparent; color:var(--success-ink); }
+      .recipe .transition-grid select { width:100%; min-width:0; padding:.35rem; min-height:44px; text-align:center; }
+      .recipe .transition-grid select[data-edited] { color:var(--primary); border-color:currentColor; background:var(--interaction-selection); }
+      .recipe .transition-grid select[aria-invalid=true] { outline:2px dashed var(--error-ink); outline-offset:-3px; }
+      .recipe .transition-grid select:disabled { opacity:1; border-color:transparent; color:var(--success-ink); }
     `,
     data:{ fields, start, events, labels }, mount,
-    steps:[{ action:"click", control:"transition-field-" + first, verify:[{ target:"transition-value-" + first,
-      expected:fields[first].values[(fields[first].values.indexOf(start[first]) + 1) % fields[first].values.length] }] }],
+    steps:[...changes,
+      { action:"click", control:"transition-check", verify:[{ target:"transition-feedback", expected:events[0].why }] },
+      { action:"click", control:"transition-next", verify:[{ target:"transition-action", expected:events[1].action }] }],
   };
 }

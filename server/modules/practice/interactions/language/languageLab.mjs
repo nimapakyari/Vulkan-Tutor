@@ -1,6 +1,7 @@
 import { html } from "../../recipeVisuals.mjs";
+import { recallFeedback } from "./recallFeedback.mjs";
 
-function mountLab({ turns, labels, exampleLang, task2, exam }) {
+function mountLab({ turns, labels, exampleLang, task2, exam, lang }, diagnose) {
   const get = (part) => document.getElementById("lab-" + part);
   const heading = get("target");
   const cue = get("cue");
@@ -13,6 +14,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
   const followUp = get("follow-up");
   const check = get("check");
   const checkStatus = get("check-status");
+  const reason = get("check-reason");
   const hint = get("hint");
   const audio = get("listen");
   const prompt = get("prompt");
@@ -38,6 +40,8 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     checked: saved?.entries?.[index]?.checked === true, sent: saved?.entries?.[index]?.sent === true,
     reviewed: saved?.entries?.[index]?.reviewed === true,
     compared: saved?.entries?.[index]?.compared === true,
+    help: saved?.entries?.[index]?.model || saved?.entries?.[index]?.help === "solution" ? "solution"
+      : saved?.entries?.[index]?.cue || saved?.entries?.[index]?.help === "hint" ? "hint" : "",
   }));
   const segmenter = Intl.Segmenter && new Intl.Segmenter(exampleLang.split("-")[0], { granularity: "word" });
   let index = Number.isInteger(saved?.index) && entries[saved.index] ? saved.index : 0;
@@ -99,18 +103,27 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     if (!revising) previous.open = false;
     if (version.textContent !== state.original) version.textContent = state.original;
     check.hidden = !recalling;
-    check.disabled = !draft.value.trim();
+    check.disabled = !normalize(draft.value);
     check.textContent = state.checked ? labels.checked : labels.check;
     if (state.checked) check.setAttribute("aria-disabled", "true");
     else check.removeAttribute("aria-disabled");
     const matched = recalling && state.checked && recallMatch(turn, state.draft);
-    checkStatus.textContent = recalling && state.checked ? matched ? labels.matched : labels.tryAgain : "";
+    const missed = recalling && state.checked && !matched;
+    const clue = missed ? diagnose(normalize(state.draft), turn.accept.map(normalize), lang) ||
+      (!state.cue && turn.hint) : "";
+    checkStatus.textContent = matched ? labels.matched : missed ? labels.tryAgain : "";
+    reason.textContent = state.model ? "" : matched ? turn.note : clue || "";
     checkStatus.toggleAttribute("data-matched", matched);
-    get("tip").hidden = !state.cue;
-    draft.setAttribute("aria-describedby", state.cue ? "lab-task lab-tip" : "lab-task");
+    draft.setAttribute("aria-invalid", String(missed));
+    const showPatterns = !recalling && state.cue && Boolean(turn.patterns?.length);
+    get("patterns").hidden = !showPatterns;
+    get("tip").hidden = !state.cue || !turn.hint;
+    draft.setAttribute("aria-describedby", ["lab-task", turn.cue && "lab-cue", showPatterns && "lab-patterns",
+      state.cue && turn.hint && "lab-tip", state.checked && "lab-check-status",
+      reason.textContent && "lab-check-reason"].filter(Boolean).join(" "));
     hint.setAttribute("aria-expanded", String(state.cue));
     reveal.setAttribute("aria-expanded", String(state.model));
-    reveal.hidden = !state.model && turn.mode !== "speak" && !draft.value.trim();
+    reveal.hidden = !state.model && (recalling ? !state.checked : turn.mode !== "speak" && !draft.value.trim());
     reveal.textContent = state.model ? labels.hide : focused ? labels.sample : labels.compare;
     example.hidden = !state.model;
     send.hidden = !conversation(turn);
@@ -126,7 +139,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     heading.textContent = turn.mode === "retrieve" ? labels.recall : turn.target;
     cue.textContent = turn.cue ?? "";
     prompt.hidden = !turn.cue;
-    audio.hidden = !window.any.speechAvailable || !turn.cue || conversation(turn);
+    audio.hidden = !window.any.speechAvailable || !turn.cue;
     task.textContent = turn.task;
     const patterns = get("patterns");
     patterns.replaceChildren(...(turn.patterns ?? []).map((pattern) => {
@@ -135,13 +148,14 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
       item.textContent = pattern;
       return item;
     }));
-    patterns.hidden = turn.mode === "retrieve" || !turn.patterns?.length;
     get("tip").textContent = turn.hint ?? "";
-    hint.hidden = !turn.hint;
+    hint.hidden = !turn.hint && (turn.mode === "retrieve" || !turn.patterns?.length);
     draft.maxLength = turn.mode === "essay" ? 3600 : 1250;
     draft.dataset.mode = turn.mode;
     draft.toggleAttribute("data-task2", task2 && turn.mode === "essay");
-    draft.rows = turn.mode === "essay" ? 6 : 2;
+    draft.rows = turn.mode === "essay" ? 6 : turn.mode === "retrieve" ? 1 : 2;
+    if (turn.mode === "retrieve") draft.setAttribute("enterkeyhint", "done");
+    else draft.removeAttribute("enterkeyhint");
     draft.value = entries[index].draft;
     get("draft-label").textContent = turn.mode === "speak" && !focused ? labels.typed : labels.draft;
     get("clock-row").hidden = turn.mode !== "speak" || focused && !exam &&
@@ -176,7 +190,7 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
         element.animate([{ opacity:.4, translate:"0 " + offset * 5 + "px" }, { opacity:1, translate:"0 0" }],
           { duration:180, delay:i * 35, fill:"backwards", easing }));
     }
-    (focused ? task : heading).focus({ preventScroll: true });
+    (get("clock-row").hidden ? draft : prepButton.hidden ? clockButton : prepButton).focus({ preventScroll: true });
     save();
   }
   draft.addEventListener("input", () => {
@@ -189,22 +203,35 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     showSupport();
     save();
   });
+  draft.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || event.shiftKey || event.altKey || turns[index].mode !== "retrieve") return;
+    event.preventDefault();
+    if (!check.disabled && !entries[index].checked) check.click();
+  });
   check.addEventListener("click", () => {
     const turn = turns[index];
     const state = entries[index];
     const answer = state.draft.trim();
-    if (!answer || state.checked || turn.mode !== "retrieve") return;
+    if (!normalize(answer) || state.checked || turn.mode !== "retrieve") return;
     state.checked = true;
     showSupport();
-    if (state.model) window.any.markHelp("solution");
-    else if (state.cue) window.any.markHelp("hint");
-    window.any.check({ question:turn.task, answer:normalize(answer), expected:turn.accept.map(normalize), mode:"words" });
+    if (state.help) window.any.markHelp(state.help);
+    const { correct } = window.any.check({ question:turn.task, answer:normalize(answer), expected:turn.accept.map(normalize),
+      mode:"words", misconception:reason.textContent || turn.hint });
+    if (!correct) {
+      if (reason.textContent) state.help ||= "hint";
+      draft.focus({ preventScroll:true });
+      draft.select();
+    } else if (!next.hidden) next.focus({ preventScroll:true });
     save();
     reportCompletion();
   });
   hint.addEventListener("click", () => {
     entries[index].cue = !entries[index].cue;
-    if (entries[index].cue) window.any.markHelp("hint");
+    if (entries[index].cue) {
+      entries[index].help ||= "hint";
+      window.any.markHelp("hint");
+    }
     showSupport();
     save();
   });
@@ -212,9 +239,10 @@ function mountLab({ turns, labels, exampleLang, task2, exam }) {
     const entry = entries[index];
     entry.model = !entry.model;
     if (entry.model) {
+      entry.help = "solution";
       window.any.markHelp("solution");
       if (turns[index].mode !== "retrieve") entry.original ||= entry.draft.trim();
-      if (entry.draft.trim().length >= 5) entry.compared = true;
+      if (/[\p{L}\p{N}]/u.test(entry.draft)) entry.compared = true;
     }
     showSupport();
     save();
@@ -295,12 +323,14 @@ const style = `
   .recipe .lab-navigation:dir(rtl) svg { scale:-1 1; }
   .recipe .lab-words { justify-self:end; color:var(--muted); font-size:.78rem; font-variant-numeric:tabular-nums; }
   .recipe[data-scene-kind=language-lab] > [data-any-result] { padding:0; background:transparent; min-block-size:0; }
-  .recipe .lab-example { display:grid; width:100%; gap:.34rem; padding:.48rem 0 .55rem .65rem; padding-inline:.65rem .12rem;
-    border-inline-start:2px solid var(--notice-line); line-height:1.55; }
+  html .recipe .lab-editor textarea[data-mode=retrieve] { min-block-size:2.9rem; }
+  .recipe .lab-example { display:grid; width:100%; gap:.34rem; padding:.48rem 0 .55rem; line-height:1.55; }
   .recipe .lab-example strong { font-size:.8rem; color:var(--notice-ink); }
   .recipe .lab-example span { display:block; overflow-wrap:anywhere; }
   .recipe .lab-check-status { font-size:.84rem; color:var(--notice-ink); }
   .recipe .lab-check-status[data-matched] { color:var(--success-ink); }
+  .recipe #lab-check-reason { color:var(--body-ink); font-size:.92rem; margin-inline-start:.35rem; }
+  .recipe #lab-check-reason:empty { display:none; }
   .recipe .lab-example:not([hidden]) { transition:opacity var(--disclosure-duration) var(--ease-out),transform var(--disclosure-duration) var(--ease-spring); }
   @starting-style { .recipe .lab-example:not([hidden]) { opacity:0; transform:translateY(3px); } }
   html[data-practice-motion=reduced] .recipe .lab-example { transition:none; }
@@ -341,7 +371,7 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
     start: "Start timer", prepare: "Time preparation", stop: "Stop timer", words: "words",
     compare: "See a sample", sample: "Sample", hide: "Hide sample", example: "One possible response", back: "Previous turn", next: "Next turn",
     hint: "Get a hint", listen: "Hear the line", progress: "Practice turn", recall: "Recall the phrase", check: "Check phrase", checked: "Checked",
-    matched: "That works.", tryAgain: "That phrase doesn’t match this exercise. Try again or compare with the sample.",
+    matched: "That works.", tryAgain: "Try again.",
     send: "Send reply", sent: "Reply sent", followUp: "Possible reply",
   };
   const first = turns[0];
@@ -357,11 +387,12 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       '<p class="lab-situation">' + html(situation) + '</p><div id="lab-prompt" class="lab-prompt" hidden><p id="lab-cue" class="lab-cue" dir="auto" lang="' + exampleLang + '"></p>' +
       iconButton("listen", labels.listen, listen, "hidden") + '</div></div>' +
       '<div class="lab-instructions"><div class="lab-task-card"><p class="lab-task" id="lab-task">' + html(first.task) + '</p>' +
-      '<ul class="lab-patterns" id="lab-patterns" lang="' + exampleLang + '" hidden></ul></div>' +
+      '</div>' +
       '<div class="lab-timer" id="lab-clock-row" hidden><span id="lab-clock-guide">' + labels.speak + '</span><div class="lab-clock-tools"><bdi id="lab-clock" dir="ltr"></bdi>' +
       iconButton("prep-button", labels.prepare, prep + stop, "hidden") + iconButton("clock-button", labels.start, play + stop) + '</div></div></div>' +
       '<div class="lab-editor"><div class="lab-editor-heading"><label id="lab-draft-label" for="lab-draft">' + labels.draft + '</label>' +
-      iconButton("hint", labels.hint, hint, 'aria-controls="lab-tip" hidden') + '</div><p class="lab-tip" id="lab-tip" hidden></p>' +
+      iconButton("hint", labels.hint, hint, 'aria-controls="lab-tip lab-patterns" hidden') + '</div><p class="lab-tip" id="lab-tip" hidden></p>' +
+      '<ul class="lab-patterns" id="lab-patterns" lang="' + exampleLang + '" hidden></ul>' +
       '<textarea id="lab-draft" aria-describedby="lab-task" lang="' + exampleLang + '" dir="auto" rows="2" maxlength="1250"></textarea>' +
       '<span class="lab-words" id="lab-words" hidden></span></div>' +
       '<details class="lab-revision" id="lab-previous" hidden><summary>' + (lang === "fa" ? "پیش‌نویس اول" : "Your first draft") +
@@ -372,7 +403,7 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       '<button type="button" id="lab-reveal" aria-controls="lab-example">' + labels.compare + '</button></div>' +
       '<div class="lab-navigation" id="lab-navigation">' + iconButton("back", labels.back, arrow(true)) +
       iconButton("next", labels.next, '<span class="lab-next-label">' + (lang === "fa" ? "بعدی" : "Next") + '</span>' + arrow(false)) + '</div>',
-    result: '<span class="lab-check-status" id="lab-check-status"></span><span class="lab-example" id="lab-example" hidden><strong>' + labels.example +
+    result: '<span class="lab-check-status" id="lab-check-status"></span><span id="lab-check-reason"></span><span class="lab-example" id="lab-example" hidden><strong>' + labels.example +
       '</strong><span id="lab-sample" dir="auto" lang="' + exampleLang + '"></span><span id="lab-reply" dir="auto" lang="' + exampleLang +
       '" hidden></span><span id="lab-reason" dir="auto"></span></span>',
     steps: [input("lab-draft", first.mode === "retrieve" ? first.accept[0] : "✎"),
@@ -380,6 +411,6 @@ export function languageLab({ lang, exampleLang, situation, turns, format }) {
       ...(first.mode === "write" && first.reply ? [click("lab-send", "lab-follow-up-text", first.reply)] : []), verifyReveal,
       ...(turns.length > 1 ? [click("lab-next", "lab-target", turns[1].mode === "retrieve" ? labels.recall : turns[1].target),
         click("lab-back", "lab-draft", first.mode === "retrieve" ? first.accept[0] : "✎", "value")] : [])],
-    mount: mountLab, data: { turns, labels, exampleLang, task2, exam: Boolean(format) }, style, sharedStyle: false,
+    mount: mountLab, helper: recallFeedback, data: { turns, labels, exampleLang, task2, exam: Boolean(format), lang }, style, sharedStyle: false,
   };
 }

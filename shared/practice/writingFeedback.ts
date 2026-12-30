@@ -90,7 +90,7 @@ export function installWritingFeedback(coach: (data: z.input<typeof coachMessage
       const mode = draft?.dataset.mode;
       // The reply itself is already the feedback for a simulated conversation.
       const dialogue = inlineReview && Boolean(controls?.querySelector("#lab-send:not([hidden])"));
-      const visible = mode !== "retrieve" && !dialogue && (Boolean(value) || (labActions ? mode === "essay" : mode !== "speak"));
+      const visible = mode !== "retrieve" && !dialogue && (Boolean(value) || (labActions ? mode === "essay" : kind !== "writing" && mode !== "speak"));
       const current = reviews.get(key());
       const reviewed = current?.answer === value;
       status.hidden = !visible;

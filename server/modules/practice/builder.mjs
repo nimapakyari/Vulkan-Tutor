@@ -16,7 +16,7 @@ import { flashcardTermKey } from "../../../shared/contracts/scene.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { readingPractice } from "../../../shared/practice/fallback.ts";
 import { alignWordScenes, lessonPracticeParts, maxLessonScenes } from "../../../shared/practice/slots.ts";
-import { authoredProgrammingVisual, defaultSceneIntent, lessonChartIntent, missingAffordances, preferredSceneIntent, sceneEngineEnabled } from "./scene/rollout.mjs";
+import { defaultSceneIntent, lessonChartIntent, missingAffordances, preferredSceneIntent, preserveAuthoredTool, sceneEngineEnabled } from "./scene/rollout.mjs";
 import { generateSceneActivity } from "./scene/generate.mjs";
 import { compileSceneArtifact } from "./scene/artifact.mjs";
 import { algorithmExhibitFor } from "./scene/algorithmExhibits.mjs";
@@ -99,7 +99,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
     const useVisuals = !quiz && sceneEngineEnabled() && activeProvider !== "demo";
     const explicitIntent = !quiz && !demoFixture && count === 1 && current.scenePlan?.scene;
     const chartIntent = useVisuals && count === 1 && !explicitIntent && lessonChartIntent(current);
-    const preserveRecipe = course?.subjectModule?.id === "programming" && authoredProgrammingVisual(current.scenePlan?.kind);
+    const preserveRecipe = preserveAuthoredTool(current.scenePlan?.kind, course?.subjectModule,
+      [current.question,current.title,current.scenePlan?.action].join(" "),current.scenePlan?.recipe);
     const exhibit = teachingLanguage === "en" && count === 1 && useVisuals && interactionModuleEnabled("computing") &&
       !instructions && !explicitIntent && !preserveRecipe && algorithmExhibitFor(current);
     const previousScene = !quiz && count === 1 && current.activities[0]?.scene;
@@ -181,6 +182,15 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
           if (targets?.length !== group.length ||
               group.some((target, index) => target.normalize("NFKC").toLowerCase() !== targets[index])) {
             throw new Error("Keep the approved targets in order: " + group.join(", "));
+          }
+        }
+        if (draft.kind === "network-lab" && draft.goal.type === "path") {
+          // A contrast lesson fails if a learner can ignore every weight and
+          // still take the fewest-hop path. Give the usual repair pass a reason.
+          const intent = [lesson.objective, lesson.scenePlan?.observation, lesson.title].join(" ");
+          if (draft.goal.contrast == null && /\b(?:more|fewest|fewer)[ -](?:hops?|edges?|steps?)\b|یال(?:‌های)? کمتر/iu.test(intent) &&
+              /\b(?:cheapest|weights?|costs?|weighted|fare)\b|ارزان|وزن|هزینه/iu.test(intent) && !/\btie[- ]?break/iu.test(intent)) {
+            draft = { ...draft, goal:{ ...draft.goal, contrast:true } };
           }
         }
         return verify(compileSceneRecipe(draft, draft.kind === "timeline-lab" ? await eventImages(draft) : undefined));

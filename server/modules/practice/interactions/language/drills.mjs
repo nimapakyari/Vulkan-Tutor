@@ -1,4 +1,5 @@
 import { actionButton, html } from "../../recipeVisuals.mjs";
+import { recallFeedback } from "./recallFeedback.mjs";
 
 function mountMatch({ pairs }) {
   const get = id => document.getElementById(id);
@@ -169,7 +170,7 @@ export function matchLab({ prompt, pairs, exampleLang }) {
   };
 }
 
-function mountGap({ rounds, exampleLang }) {
+function mountGap({ rounds, exampleLang, lang }, diagnose) {
   const get = id => document.getElementById(id);
   const normalize = value => value.normalize("NFKC").trim().toLocaleLowerCase(exampleLang).replace(/[‘’]/gu, "'").replace(/\s+/gu, " ");
   const field = get("gap-answer");
@@ -249,7 +250,8 @@ function mountGap({ rounds, exampleLang }) {
     const correct = checked && correctAt(index);
     if (checked) {
       output.dataset.tone = correct ? "success" : "hint";
-      get("gap-feedback").textContent = correct ? round.reason : round.hint;
+      get("gap-feedback").textContent = correct ? round.reason :
+        diagnose(normalize(field.value), round.accept.map(normalize), lang) || round.hint;
       field.setAttribute("aria-invalid", String(!correct));
     } else {
       output.removeAttribute("data-tone");
@@ -259,6 +261,7 @@ function mountGap({ rounds, exampleLang }) {
     next.hidden = !correct || index + 1 === rounds.length;
     restart.hidden = !correct || index + 1 !== rounds.length;
     checkButton.hidden = correct;
+    checkButton.disabled = checked || !field.value.trim();
   }
   function render() {
     flight?.cancel();
@@ -288,14 +291,14 @@ function mountGap({ rounds, exampleLang }) {
   function check() {
     if (!field.value.trim()) { field.focus(); return; }
     const entry = entries[index];
-    if (entry.checked && correctAt(index)) return;
+    if (entry.checked) return;
     const round = rounds[index];
     entry.answer = field.value;
     entry.checked = true;
     const correct = correctAt(index);
     if (entry.helped) window.any.markHelp("hint");
-    window.any.answer({ question: `${round.before ?? ""} ___ ${round.after ?? ""}`.trim(), answer: entry.answer,
-      expected: round.accept.join(" / "), correct });
+    window.any.check({ question: `${round.before ?? ""} ___ ${round.after ?? ""}`.trim(), answer: normalize(entry.answer),
+      expected: round.accept.map(normalize), mode:"words", misconception:round.hint });
     if (!correct) entry.helped = true;
     if (entries.every(value => value.checked)) {
       window.any.complete?.({ outcome: entries.every((_, slot) => correctAt(slot)) ? "correct" : "incorrect" });
@@ -303,10 +306,14 @@ function mountGap({ rounds, exampleLang }) {
     feedback();
     save();
     if (correct) (next.hidden ? restart : next).focus({ preventScroll: true });
+    else {
+      field.focus({ preventScroll:true });
+      field.select();
+    }
   }
   checkButton.onclick = check;
   field.addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing) return;
     event.preventDefault();
     check();
   });
@@ -352,7 +359,7 @@ function mountGap({ rounds, exampleLang }) {
   render();
 }
 
-export function gapLab({ prompt, rounds, exampleLang = "en" }) {
+export function gapLab({ prompt, rounds, exampleLang = "en", lang }) {
   return {
     figure: `<figcaption>${html(prompt)}</figcaption>
       <div class="gap-stage" data-any-object><div class="gap-top"><span id="gap-progress"></span>
@@ -370,8 +377,8 @@ export function gapLab({ prompt, rounds, exampleLang = "en" }) {
       actionButton("gap-restart", "Start over", "reset", { hidden: true }) + '</div>',
     result: '<span id="gap-feedback"></span>',
     style: drillStyle,
-    mount: mountGap,
-    data: { rounds, exampleLang },
+    mount: mountGap, helper:recallFeedback,
+    data: { rounds, exampleLang, lang },
     steps: [
       { action: "input", control: "gap-answer", value: rounds[0].accept[0],
         verify: [{ target: "gap-answer", attribute: "value", expected: rounds[0].accept[0] }] },

@@ -44,9 +44,13 @@ const measures = z.discriminatedUnion("kind", [
 
 const controls = z.discriminatedUnion("type", [
   z.object({ type: z.literal("range"), id: identifier, label: controlLabel, min: value, max: value,
-    start: value, step: z.number().min(.001).max(1000).default(1) }),
+    start: value, step: z.number().min(.001).max(1000).default(1),
+    handle: z.strictObject({
+      mark: id, anchor: z.tuple([value, value, value]).optional(), detail: label(120).optional(),
+      stops: z.array(z.strictObject({ at: value, note: label(120) })).min(1).max(4).optional(),
+    }).optional() }),
   z.object({ type: z.literal("choice"), id: identifier, label: controlLabel,
-    options: z.array(z.object({ label: label(32), value, target: target.optional() })).min(2).max(12),
+    options: z.array(z.object({ label: label(32), value, target: target.optional(), note: label(120).optional() })).min(2).max(12),
     start: z.number().int().min(0).max(11).default(0) }),
   z.object({ type: z.literal("tick"), id: identifier, label: controlLabel, scale: id,
     first: tickIndex.default(0), last: tickIndex.optional(), stride: z.number().int().min(1).max(24).default(1),

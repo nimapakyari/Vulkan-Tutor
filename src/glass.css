@@ -107,7 +107,9 @@
   position: relative;
   min-height: 0;
   height: var(--keyboard-viewport-height, 100dvh);
-  overflow: hidden;
+  /* Only the lesson pane should scroll when a control in an iframe gets
+     focus. A second scroll container can move the frame during a click. */
+  overflow: clip;
 }
 .app-shell[data-page="study"] .top-bar { position: absolute; inset: 0 0 auto; }
 .main-area { position: relative; }

@@ -13,7 +13,7 @@ export const figurePanelAttribute = 'data-figure-panel="integrated-v2"';
 const compactLabs = new Set(["code-trace", "algorithm-sort", "binary-search", "buffer-trace", "array-lab", "computing-workbench", "stack-lab", "coverage-lab", "compare-lab", "pipeline-lab", "cohort-lab"]);
 export const labLayoutMarker = kind => compactLabs.has(kind) ? ' data-lab-revision="compact-1"' : "";
 const englishProgressRecipes = new Set([
-  "transition-lab",
+  "cascade-lab", "transition-lab",
   "recall-lab", "edit-lab", "trend-lab",
   "clause-scope", "compose", "dialogue", "focus", "gap-lab", "language-lab", "listening-set",
   "match-lab", "reading-evidence", "reading-headings", "register-shift", "tense-timeline",

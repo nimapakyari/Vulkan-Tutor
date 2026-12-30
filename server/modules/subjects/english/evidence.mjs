@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cascadeRows } from "../../../../shared/contracts/cascadeLab.ts";
 import { withinReadingLimit } from "../../../../shared/contracts/courseQuiz.ts";
 import { trendQuestion, trendWinner } from "../../../../shared/practice/trends.ts";
 
@@ -22,6 +23,14 @@ function gapQuestion(round) { return `${round.before ?? ""} ___ ${round.after ??
 function acceptedAnswers(recipe, question, locale) {
   const sameQuestion = prompt => matches(prompt, question, locale);
   switch (recipe.kind) {
+    case "cascade-lab": {
+      // The first input is worked and the last ones are free exploration.
+      // Only the two prediction rounds count as learner attempts.
+      const index = recipe.values.findIndex(value => question === recipe.prompt + " · " + recipe.input + " = " + value);
+      if (index !== 1 && index !== 2) return;
+      const value = cascadeRows(recipe)?.at(-1)?.[index];
+      return value === undefined ? undefined : [String(value)];
+    }
     case "trend-lab": {
       const target = recipe.targets.find(key => sameQuestion(trendQuestion(key, recipe.periods, recipe.lang)));
       return target && [recipe.rows[trendWinner(recipe.rows, target)].name];
@@ -57,6 +66,7 @@ export function englishAssessmentEvidence(lesson, activity, report) {
   const locale = recipe.exampleLang ?? recipe.passageLang ?? recipe.audioLanguage ?? "en";
   const accepted = acceptedAnswers(recipe, report.question, locale);
   const match = recipe.kind === "reading-evidence" ? gradeReading(recipe, report.question, report.answer) :
+    recipe.kind === "cascade-lab" ? accepted?.includes(report.answer.trim()) :
     accepted?.some(answer => matches(answer, report.answer, locale));
   if (typeof match !== "boolean") return;
   const help = ["none", "hint", "solution"].includes(report.help) ? report.help : "unknown";

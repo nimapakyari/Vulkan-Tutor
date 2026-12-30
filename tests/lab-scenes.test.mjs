@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { scenePlanSchema, sceneKindSchema } from "../shared/contracts/course.ts";
+import { cascadeRows } from "../shared/contracts/cascadeLab.ts";
 import { sceneRecipeSchema } from "../shared/contracts/scene.ts";
 import { buildCourseSectionPrompt, readCourseLessonBlocks, readCourseOutline } from "../server/modules/generation/prompts.mjs";
 import { buildSceneBatchRepair, openingRecipeKinds, sceneRecipeDirections } from "../server/modules/practice/recipePrompt.mjs";
@@ -7,6 +8,47 @@ import { contrastRatio, distributionStats, sortFrames } from "../server/modules/
 import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { courseRoutes } from "../server/modules/courses/routes.mjs";
+import { firstPageTools } from "../server/modules/generation/writerTools.mjs";
+import { network } from "../server/modules/practice/boards/network.mjs";
+import { rules } from "../server/modules/practice/boards/rules.mjs";
+import { boardSolutionIssue } from "../server/modules/practice/boards/transfer.mjs";
+import { boardExamples } from "../previews/storybook/stories/boardExamples.mjs";
+
+test("direct manipulation can be requested outside programming and across a broad syllabus", () => {
+  expect(firstPageTools("engineering", "Lift a hinged cover and inspect the parts")).toContain("composed-scene");
+  const choices = openingRecipeKinds("computing", "data structures and algorithms", { id:"programming", track:"general" });
+  expect(choices).toEqual(expect.arrayContaining(["network-lab", "move-lab"]));
+});
+
+test("grades the result on a network or two inputs, including equivalent solutions", () => {
+  const recipe = boardExamples.find(x => x.goal?.type === "path");
+  const path = network(recipe, false);
+  expect(path.evaluate(path.model, [1, 2]).good).toBe(true);
+  expect(path.evaluate(path.model, [3, 2]).good).toBe(true);
+  expect(path.evaluate(path.model, [3, 2]).explanation).toContain("3 + 1 = 4");
+  expect(path.evaluate(path.model, [2]).good).toBe(false);
+  const contrast = { ...recipe, goal:{ ...recipe.goal, contrast:true } };
+  expect(() => compileSceneRecipe(contrast)).not.toThrow();
+  for (const direct of [3, 4]) {
+    const edges = recipe.edges.map(([a,b,w])=>[a,b,a === 0 && b === 2 ? direct : w]);
+    expect(() => compileSceneRecipe({ ...contrast, edges })).toThrow(/fewest-hop/);
+  }
+  expect(() => network({ ...recipe, edges: recipe.edges.slice(0, -1) }, false)).toThrow(/Connect the entire network/);
+  const translation = rules(boardExamples.find(x => x.actions?.some(a => a.replace)), false);
+  expect(translation.evaluate(translation.model, [0, 1]).good).toBe(true);
+  expect(translation.evaluate(translation.model, [1, 0]).good).toBe(true);
+  expect(translation.evaluate(translation.model, [1]).good).toBe(false);
+});
+
+test("flags a solved route or transformation in prose but permits a partial demonstration", () => {
+  const path = boardExamples.find(x => x.goal?.type === "path");
+  expect(boardSolutionIssue(path, "A → B costs 1. Compare with A → C.")).toBeUndefined();
+  expect(boardSolutionIssue(path, "Here A -> B -> C costs four.")).toContain("complete answer");
+  expect(boardSolutionIssue(path, "The total is $1 + 3 = 4$.")).toContain("complete answer");
+  const rule = boardExamples.find(x => x.actions?.some(a => a.replace));
+  expect(boardSolutionIssue(rule, "Translate colours → Trade places")).toContain("complete answer");
+  expect(boardSolutionIssue({ ...rule, solution:[1, 5] }, "Try a new rule.")).toBeUndefined();
+});
 
 test("keeps composition controls and checks available while omitting unrelated advanced schemas", () => {
   const ordinary = sceneRecipeDirections(["composed-scene"], { focus: "Compare how volume changes with a container and temperature." });
@@ -216,4 +258,25 @@ test("rejects canvas exercises whose goal cannot be reached with their allowed a
   expect(() => check([{ op: "place", piece: 1, at: [50, 50] }], { move: false, label: true, remove: true })).toThrow(/Enable movement/);
   expect(() => check([{ op: "count", shape: "triangle", count: 10 }], { add: ["triangle"] })).toThrow(/piece count/);
   expect(() => check([{ op: "link", from: 0, to: 1 }], { move: false, connect: true })).not.toThrow();
+});
+
+test("links a single intervention to every subsequent reading and requires a new transfer outcome", () => {
+  const chain = {
+    v:1, lang:"en", kind:"cascade-lab", title:"Estimate time per job", input:"Images", values:[8, 9, 17, 24],
+    prompt:"Predict the run time.", why:"A partial batch takes the same time as a full one.",
+    steps:[{ label:"Batches", op:"ceilDiv", by:8 }, { label:"Seconds", op:"multiply", by:3 }],
+  };
+  const valid = sceneRecipeSchema.parse(chain);
+  expect(cascadeRows(valid)).toEqual([[8,9,17,24], [1,2,3,3], [3,6,9,9]]);
+  expect(openingRecipeKinds("physics")).toContain("cascade-lab");
+  expect(sceneRecipeDirections(["cascade-lab"])).toContain("ceilDiv");
+  const invalid = [
+    { values:[8, 9, 16] }, { values:[8,9,9] }, { values:["8",9,17] }, { source:"console.log(1)" },
+    ...[{ op:"ceilDiv", by:0 }, { op:"multiply", by:900000 }, { op:"custom", by:3 },
+      { op:"map", pairs:[[8,1],[9,2],[17,3]] }, { op:"map", pairs:[[8,1],[9,2],[17,3],[9,4]] },
+    ].map(op => ({ steps:[{ label:"Batches", ...op }, chain.steps[1]] })),
+  ];
+  for (const changes of invalid) {
+    expect(sceneRecipeSchema.safeParse({ ...chain, ...changes }).success).toBe(false);
+  }
 });

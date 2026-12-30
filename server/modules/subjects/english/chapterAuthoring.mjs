@@ -4,11 +4,9 @@ import { lessonTaskParts, runnableLessonLanguage } from "../../../../shared/prac
 const lessonBlock = /^:::lesson[ \t]+([1-9]\d*)[ \t]*\r?\n[\s\S]*?^:::end[ \t]*\r?$/gm;
 
 export const englishChapterAuthoring = `
-Design these lesson pages together as the next coherent part of one language-learning chapter. Each page teaches one usable action. Start with a concrete situation, a useful contrast, a brief example, or a learner decision. Vary the order and format. Aim for 35–75 words of ordinary explanatory prose, usually one short paragraph plus a concrete model and a brief explanation. Put a second distinction on its own planned page where possible. Retain the rule, when it applies and the work the learner needs to practise. Use a compact pattern or example block when it makes a real contrast easier to see. Avoid repeating a model or the activity's instructions in the prose. Keep titles focused on the skill and keep headings sparse. Give reading passages, chart evidence and assessment tasks their required length. Reserve the full solution for after a learner attempt.
-Choose an activity for the learning goal. For brief practice, use a small set of choices, words or sentence pieces, with plausible errors and natural alternatives. One activity can hold a deck or several short items. For a demanding essay, passage or response, one dedicated activity is enough. An isolated course goal may live in one chapter across several pages. Vary recognition, guided use, independent use and later recall across the chapter. Use an unseen situation to verify transfer. Prefer declarative language recipes and simple inline tasks to generated presentation. Teach a missing prerequisite first and stay within the approved learner level and path.
-A lesson has one workspace. If a scene covers the response, keep the reading to the teaching example and omit parallel task fences. Avoid a preliminary draft, gap fill and second draft on a single short page. Put self-checks and hints inside the activity. No instructions to scroll, cover, or hide other content. Feedback on a learner's own text must stay in the same editor for revision. A new turn opens a blank editor, so give it a self-contained new task.
-Run this final check on the page as a learner sees it: prose and task are visible together. For an independent turn, can the answer be copied from either? Move it behind the sample and give bare facts instead. A rewrite must repair a DIFFERENT sentence from the worked correction. If the learner must choose verb forms, give clearly labelled notes (e.g. "Tuesday • inspect two orders") or mark the missing verb as a gap. Never put an ungrammatical base verb into an ordinary sentence in the instructions. Independent means the learner sees no solution before attempting. Still supply every language-lab turn's required sample field for the hidden comparison, even for independent turns. If a lesson exceeds 75 words of explanation, cut duplicated directions, transitions, unused examples and exam disclaimers before cutting the explanation of why. Keep full source material.
-Before returning the chapter, check each adjacent pair. If a learner could paste the last answer, change the audience, evidence or time reference. After a guided success, ask for a fresh attempt without options. Where useful, bring one earlier phrase into an unrelated situation and reserve a concrete revision after feedback. A short deck can deliver many practice attempts on a single decision.
+Make these pages a single language-learning chapter. Aim for one usable action per page. A quick turn can be one worked line and a short reason followed immediately by practice. Alternate model, attempt and revision within a coherent situation. Omit extra headings, recaps, repeated instructions and parallel task fences when a scene already collects the response. Preserve essential rules, source material and timed specifications. Respect explanation-only pages.
+Check the whole visible page. The learner must make a decision they cannot copy from the title, worked example or prompt. A repair must use a different sentence from the worked correction. For verb choices give clear notes or mark a genuine gap, never an ungrammatical instruction. On independent turns supply bare facts, with the required sample hidden. A new turn has a blank editor, so make each task self-contained. Keep revision in the same editor.
+Compare neighboring pages. If the last answer would work again, change the communicative need, evidence or time. Revisit an earlier phrase after a different task and ask for a fresh use without choices where appropriate.
 Use the requested block numbers. Provide every requested page, complete with its applicable practice data, even when the pages refer to a shared worked example.`;
 
 function chapterDigest(outline, chapter, directions) {
@@ -16,20 +14,58 @@ function chapterDigest(outline, chapter, directions) {
     outline.lessons.slice(chapter.start, chapter.end), directions])).digest("hex");
 }
 
-function authoredFragments(text, first, last, outline, readBlocks, strict) {
+function authoredFragments(text, first, last, outline, readBlocks, strict, accepted) {
   const fragments = new Map();
   for (const [fragment, number] of text.matchAll(lessonBlock)) {
     const position = Number(number);
-    if (position < first || position > last || fragments.has(position)) continue;
+    if (position < first || position > last || fragments.has(position) || accepted?.has(position)) continue;
     const lesson = readBlocks(fragment).get(position);
     const plan = outline.lessons[position - 1];
     if (!lesson || plan?.deferred) continue;
     if (strict && plan.learning?.runnableExercise &&
         !lessonTaskParts(lesson.body).some(part => "kind" in part && runnableLessonLanguage(part) === plan.learning.runnableExercise &&
           part.starter && part.cases?.length)) continue;
-    fragments.set(position, fragment);
+    fragments.set(position, { fragment, lesson });
   }
   return fragments;
+}
+
+// Check full responses, never individual words that ought to be taught in
+// the example. A repeated passage can legitimately support different tasks.
+const plain = value => value.normalize("NFKC").toLowerCase().replace(/<!--[\s\S]*?-->/gu, " ")
+  .replace(/==[a-z]+\|([^=]+)==/gu, "$1")
+  .replace(/[‘’]/gu, "'").replace(/[^\p{L}\p{M}\p{N}']+/gu, " ").trim();
+
+function replies(recipe) {
+  switch (recipe.kind) {
+    case "language-lab": return recipe.turns.map(turn => turn.sample);
+    case "writing": return [recipe.example, ...(recipe.drills ?? []).map(drill => drill.sample)];
+    case "compose": return recipe.answers.map(answer => answer.order.map(index => recipe.tiles[index]).join(" "));
+    case "gap-lab": return recipe.rounds.map(round => [round.before, round.accept[0], round.after].join(" "));
+    case "recall-lab": return recipe.items.map(item => item.transfer.replace("___", () => item.accept[0]));
+    case "edit-lab": return recipe.items.map(item => item.chunks.map((chunk, i) => i === item.error ? item.accept[0] : chunk).join(" "));
+    default: return [];
+  }
+}
+
+const scenes = page => [page.recipe, ...(page.scenes?.values() ?? [])].filter(Boolean);
+
+export function languagePageIssue(page, previous) {
+  const body = plain(page.body);
+  const recipes = scenes(page);
+  const duplicate = previous && (recipes.length || body.length >= 60 && body === plain(previous.body)) &&
+    JSON.stringify(recipes) === JSON.stringify(scenes(previous));
+  if (duplicate) {
+    return "The page duplicates the previous lesson. Teach the next decision in a different situation.";
+  }
+  for (const recipe of recipes) {
+    for (const reply of replies(recipe)) {
+      const answer = plain(reply);
+      if (answer.length >= 16 && (" " + body + " ").includes(" " + answer + " ")) {
+        return "The full answer is visible in the reading. Model a different case and keep the live answer in the hidden sample.";
+      }
+    }
+  }
 }
 
 const readingKeyPacket = recipe => recipe.kind === "reading-evidence" ? {
@@ -66,32 +102,39 @@ export async function authorEnglishChapter({ job, owner, outline, chapter, ready
   const strict = selection.provider !== "demo";
   const checkpoint = store.englishStudy.draft(job.id, chapter.start, version);
   const accepted = authoredFragments(checkpoint, chapter.start + 1, last, outline, readBlocks, strict);
+  const revise = new Map();
   const needed = () => Array.from({ length: last - first + 1 }, (_, index) => first + index)
     .filter(number => !accepted.has(number));
+  const snapshot = () => [...new Map([...revise, ...accepted]).values()].map(page => page.fragment).join("\n");
 
   function collect(raw) {
-    const fragments = authoredFragments(raw, first, last, outline, readBlocks, strict);
+    const fragments = authoredFragments(raw, first, last, outline, readBlocks, strict, accepted);
     let updated = false;
-    for (const [number, fragment] of fragments) {
-      if (accepted.has(number)) continue;
-      accepted.set(number, fragment);
+    for (const [number, page] of fragments) {
+      const prior = revise.get(number);
+      if (prior && (languagePageIssue(page.lesson, accepted.get(number - 1)?.lesson) ||
+          scenes(page.lesson).length < scenes(prior.lesson).length)) continue;
+      accepted.set(number, page);
+      revise.delete(number);
       updated = true;
     }
-    if (updated && !store.englishStudy.saveChapterDraft(job.id, owner, chapter.start, version,
-      [...accepted.values()].join("\n"))) throw new Error("This chapter build changed.");
+    if (updated && !store.englishStudy.saveChapterDraft(job.id, owner, chapter.start, version, snapshot())) {
+      throw new Error("This chapter build changed.");
+    }
   }
 
   for (let attempt = 0; needed().length && attempt < 2; attempt++) {
     const missing = needed();
     const context = missing.length !== last - first + 1 ? `\nThese pages are already drafted: ${JSON.stringify([...accepted]
-      .filter(([number]) => number >= first).map(([number, fragment]) => ({ number, sample: fragment.slice(0, 360) })))}.
+      .filter(([number]) => number >= first).map(([number, { lesson }]) => ({ number, sample: lesson.body.slice(0, 360) })))}.
 Write only the missing page blocks: ${missing.join(", ")}. Keep their original numbers and fit the work already drafted.` : "";
     store.builds.progress(job, owner, `Writing ${chapter.title}`);
     let latest = "";
     let updateAt = 0;
     let callbackError;
     try {
-      const request = buildPrompt(missing[0], missing.at(-1)) + "\n" + englishChapterAuthoring + context;
+      const corrections = [...revise].map(([number, { issue }]) => "Lesson " + number + ". " + issue);
+      const request = [buildPrompt(missing[0], missing.at(-1)), englishChapterAuthoring + context, ...corrections].join("\n");
       const complete = await registry.generate(selection, "course", request, raw => {
         if (signal.aborted || callbackError) return;
         latest = raw;
@@ -108,15 +151,29 @@ Write only the missing page blocks: ${missing.join(", ")}. Keep their original n
       if (callbackError) throw callbackError;
       signal.throwIfAborted();
       collect(latest);
-      if (needed().length && attempt === 1) throw error;
+      if (attempt === 1 && needed().some(number => !revise.has(number))) throw error;
+    }
+    // Use the existing, bounded missing-page retry for high-confidence issues.
+    // A failed editorial retry must never discard an otherwise complete page.
+    if (strict && attempt === 0) {
+      for (const number of missing) {
+        const page = accepted.get(number);
+        const previous = accepted.get(number - 1) ?? revise.get(number - 1);
+        const issue = page && languagePageIssue(page.lesson, previous?.lesson);
+        if (!issue) continue;
+        revise.set(number, { issue, ...page });
+        accepted.delete(number);
+      }
     }
   }
+  for (const [number, original] of revise) accepted.set(number, original);
+  revise.clear();
   if (needed().length) throw new Error("The chapter is missing one or more complete lesson pages.");
   return {
-    blocks: readBlocks([...accepted.values()].join("\n")),
+    blocks: new Map([...accepted].map(([number, page]) => [number, page.lesson])),
     invalidate(number) {
       if (!accepted.delete(number)) return;
-      store.englishStudy.saveChapterDraft(job.id, owner, chapter.start, version, [...accepted.values()].join("\n"));
+      store.englishStudy.saveChapterDraft(job.id, owner, chapter.start, version, snapshot());
     },
   };
 }

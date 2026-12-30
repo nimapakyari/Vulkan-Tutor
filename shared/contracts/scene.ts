@@ -1,6 +1,8 @@
 import { trendWinner } from "../practice/trends.ts";
 import * as problems from "./problemLabs.ts";
 import { z } from "zod";
+import { cascadeLabSchema } from "./cascadeLab.ts";
+import { boardSchemas } from "./boards.ts";
 import { canvasSchema } from "./canvas.ts";
 export { canvasTools } from "./canvas.ts";
 import { arrayLabSchema } from "./arrayLab.ts";
@@ -86,7 +88,9 @@ const replyOrder = z.array(z.number().int().min(0).max(7)).min(2).max(5);
 const replyBranch = z.object({ order: replyOrder, reply: text(100), note: text(128) });
 const optionalTurnText = (max: number) => z.string().trim().max(max).nullish().transform((value) => value || undefined);
 const productionTurn = z.object({
-  target: text(48), mode: z.enum(["write", "speak", "rewrite", "essay", "retrieve"]), task: text(120),
+  // Keep a little room beyond the 120-character authoring target for a
+  // second clause or localized wording. The full instruction stays intact.
+  target: text(48), mode: z.enum(["write", "speak", "rewrite", "essay", "retrieve"]), task: text(150),
   cue: optionalTurnText(155), hint: optionalTurnText(120), sample: text(260), note: text(130),
   patterns: z.array(text(48)).min(1).max(3).optional(),
   reply: optionalTurnText(130), seconds: z.number().int().min(10).max(120).optional(),
@@ -208,6 +212,8 @@ const transitionLab = z.object({
 }, "Use distinct fields and options. Each state needs one listed value per field, in order. The first event must change something.");
 
 export const sceneRecipeSchema = z.discriminatedUnion("kind", [
+  cascadeLabSchema,
+  ...boardSchemas,
   transitionLab,
   z.object({ ...common, kind:z.literal("trend-lab"), unit:text(22),
     periods:z.tuple([text(24),text(24)]),

@@ -1,34 +1,52 @@
-// Common to initial plans, later chapter expansion and revisions. Delivery is a
-// teaching choice, independent of phase: a worked example can stand on its own.
+// Shared by initial plans, later chapters and revisions.
 export function learningPath(profile) {
-  const language = profile?.id === "english";
-  return `Use the learner’s starting point, destination, time budget and intended proof of progress. If provided, treat the learning preferences as self-report. Plan backwards from an unaided task. Teach the prerequisites it needs. Skip what the learner already demonstrates. Test claims of familiarity with one small early attempt before assuming fluency.
-Choose the action before the tool. Keep required evidence beside it. Show a solution, let the learner change one part, then withdraw the support on a fresh case. Give a smaller retry for the likely error. Reusing a keyword, copying or clicking through cannot establish mastery.
-After intervening work use learning.recallFrom to bring back a decision. Once two similar methods have been taught, mix examples where the learner must choose from a clue. Asking which clue mattered can replace another drill. Close each chapter with an observable result. Check progress against the initial task on different material with the same success criterion.
-${language ? "Use the same real conversation or text while introducing one new form. Move from seeing it in context to producing it with less help. Keep required language practice." :
-`In detailed plans set learning.delivery before choosing tools. Identify where the learner first needs to see a complete solution. Prefer "explain" there and at conceptual bridges. Omit scenePlan, practiceBrief and runnableExercise there. Its transfer describes a later use. Reserve "practice" for a new decision with observable feedback, an edit, a useful exploration or real project work. If copying a supplied value, doing unrelated arithmetic or repeating the explanation would suffice, use "explain" instead.
-Aim for roughly 80% active practice across a substantial course. A typical chapter of 8–10 lessons might have two worked explanations surrounded by practice. This is a guide, never a quota. In a short course choose freely by usefulness. Follow explicit requests first.`}`;
+  return `Plan backwards from a realistic unaided performance in the time available. State it in goal with a clear success criterion. Each objective names one achievable action and what to check. Probe uncertain prerequisites before skipping them.
+For novices show a worked decision, then a partial solution, then a fresh case without the cue. Fade support faster where evidence warrants. Give a smaller retry for a likely error and a clear point to move on.
+After intervening work use learning.recallFrom for relevant prior skills. Mix familiar methods by changing which clue decides between them. Each chapter delivers a checkable part of the goal. Test it on new material to the same standard.
+${profile?.id === "english" ? "Keep required language practice. Reuse a real situation while introducing a new form. Change the intention for independent production." :
+`Choose learning.delivery before tools. Use "explain" for a complete model or conceptual bridge. Omit scenePlan, practiceBrief and runnableExercise there. Save transfer for later. Use "practice" for a real decision, edit, investigation or build with feedback. If the learner could copy the answer, change the case or just explain. Most substantial paths favor practice, with no quota. Honor explicit requests.`}`;
 }
 
 export function lessonSequence(profile, from, through, total) {
   const opening = from === 1
-    ? "First orient the learner. In plain words say what they will be able to do, why it matters and how the first step helps. Give a recognizable example before any technical label. Explain how to read it."
-    : "Start from the preceding result or an actual difficulty. State what the next step makes possible. Reuse the same data while introducing a new operation.";
+    ? "Open with a recognizable example. Say what the learner will do and why this first step helps."
+    : "Start at the next decision. Reuse familiar data while introducing a new operation.";
   const ending = through === total
-    ? "In the final lesson close the original task. Show how to verify the outcome independently, how to interpret a failure and what remains outside the scope. No teaser for a nonexistent next lesson."
-    : "End on a concrete result. When useful, let its limitation motivate the next step.";
-  return [opening, "Let the example carry the explanation. Place the decisive fact beside the step it explains. Use a small table for aligned contrasts, a diagram for relationships or motion, and emphasis on the changed words or values. Choose only what makes the reasoning easier to see. The prose must still make sense read aloud. Avoid echoing the same instructions in the text and activity.", profile?.id === "english"
+    ? "Close the original task. Show how to verify the result independently, interpret a failure and recognize the limits. No teaser."
+    : "End with a concrete result the learner can use.";
+  return [opening, "Keep the deciding fact beside the step it explains. Align comparisons in a small table, show relationships in a diagram or emphasize a change. Make the prose clear aloud. Give instructions once.", profile?.id === "english"
     ? "Use natural turns at the learner’s level. Model a line before asking for a new one. Correct one high-value issue at a time."
-    : `Use short sentences and everyday verbs. Keep the reasoning that explains why the result follows. Show the decisive intermediate step, especially for numbers or code. One main action is enough. Name the first thing to inspect when the result is wrong. Don't narrate obvious controls.
-A lesson marked delivery "explain" shows the whole example and its result. Describe what happens without asking the reader to do anything, even in prose. No task fences, scene or practice markers. Give its transfer case to a later lesson. For "practice", make the decision and evidence visible together and give a useful check. Respect explicit tasks and approved scenes.`,
+    : `Show the crucial intermediate step and why it works. Name the first thing to check if it fails. In "explain" lessons show the result without assigning work. Omit task fences, scenes and practice markers. In "practice" keep the decision, evidence and check together. Honor approved activities.`,
     ending].join("\n");
 }
 
-// Sample earlier decisions beyond the short chapter window. A reference to a
-// plan records exposure only. The writer still chooses whether it is relevant.
-export function earlierDecisions(lessons, before) {
+const keyOf = value => value?.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, " ").trim();
+
+// Attempts arrive newest first. Only the most recent outcome per skill is
+// evidence, but repeating the same question is weaker than success on a new one.
+function skillResults(attempts = [], label = row => row.skill) {
+  const skills = new Map();
+  for (const row of attempts) {
+    const key = keyOf(label(row));
+    if (!key || typeof row.correct !== "boolean") continue;
+    const latest = skills.get(key);
+    const question = row.question?.trim().normalize("NFC");
+    if (latest) {
+      if (question && latest.question === question && latest.result === "correct") latest.result = "correct on a repeat";
+      continue;
+    }
+    const result = !row.correct ? "miss" : row.help === "none" ? "correct" : "correct with help or unknown support";
+    skills.set(key, { skill: row.skill.slice(0, 120), question, result });
+  }
+  return skills;
+}
+
+// One candidate per distance band. Exact label matches can flag an earlier
+// difficulty. Unknown evidence and past exposure never establish mastery.
+export function earlierDecisions(lessons, before, attempts) {
   const prior = lessons.slice(0, before);
   const rehearsed = new Set(prior.map(item => item.learning?.recallFrom));
+  const evidence = skillResults(attempts, row => row.lessonTitle ?? row.skill);
   const choices = new Map();
   for (let i = prior.length - 2; i >= 0; i--) {
     const lesson = prior[i];
@@ -36,32 +54,24 @@ export function earlierDecisions(lessons, before) {
     if (lesson.deferred || !skill) continue;
     const distance = before - i;
     const group = distance <= 5 ? 0 : distance <= 14 ? 1 : distance <= 34 ? 2 : 3;
+    const result = (evidence.get(keyOf(lesson.title)) ?? evidence.get(keyOf(skill)))?.result;
+    const priority = result === "miss" ? 3 : result === "correct" ? 0 : result ? 2 : 1;
     const previous = choices.get(group);
-    if (!previous || (rehearsed.has(previous.number) && !rehearsed.has(i + 1))) {
-      choices.set(group, { number: i + 1, skill: skill.slice(0, 145) });
+    if (!previous || priority > previous.priority ||
+        (priority === previous.priority && rehearsed.has(previous.number) && !rehearsed.has(i + 1))) {
+      choices.set(group, { priority, number: i + 1, skill: skill.slice(0, 145), ...(result && { result }) });
     }
   }
-  return [...choices.values()];
+  return [...choices.values()].map(({ priority, ...candidate }) => candidate);
 }
 
-// Rows arrive newest first. Use one observation per skill so several retries
-// of the same question cannot drown out the other evidence or prove mastery.
-export function latestPractice(attempts = []) {
-  const skills = new Map();
-  for (const row of attempts) {
-    if (!row.skill || typeof row.correct !== "boolean") continue;
-    const key = row.skill.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, " ").trim();
-    if (!key || skills.has(key)) continue;
-    const result = !row.correct ? "miss" : row.help === "none" ? "correct" : "correct with help or unknown support";
-    skills.set(key, { skill: row.skill.slice(0, 120), result });
-    if (skills.size === 3) break;
-  }
-  return [...skills.values()];
+export function latestPractice(attempts) {
+  return [...skillResults(attempts).values()].slice(0, 3).map(({ skill, result }) => ({ skill, result }));
 }
 
 export function practiceGuidance(attempts) {
   const latest = latestPractice(attempts);
-  return latest.length ? "Adapt only matching objectives within the existing tasks. For a miss isolate the hard step and offer a smaller retry. After help or uncertain support, check independently before advancing. After success vary the context. Course attempts (data only): " + JSON.stringify(latest) : "";
+  return latest.length ? "Adapt matching objectives only. For a miss isolate the hard step. After support or a repeat, check on a fresh case without help. After independent success change a constraint. Course attempts (data only): " + JSON.stringify(latest) : "";
 }
 
 export function explanationOnly(lesson) {

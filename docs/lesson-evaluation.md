@@ -19,6 +19,34 @@ Run `node scripts/evaluate-lessons.mjs --live` after building the app. Use `--to
 
 Use `--plan-only` for comparable three-lesson outlines.
 
+## Short practice panel
+
+After building the app, run `node scripts/evaluate-lessons.mjs --quick --live` for three single lessons. This uses the configured Codex account with low reasoning effort and web research off. It incurs provider usage. Leave off `--live` to exercise the harness with demo responses. Keep real provider outputs in a private working directory.
+
+| Probe | Check in the reader |
+| --- | --- |
+| JavaScript array boundaries | Start with a normal input and an empty array. Change the implementation and make sure a stale pass disappears. |
+| English concession | Hide the model and write for a different situation. A valid alternative should survive revision. Copying should lead to another try. |
+| Colour context | Hold the sample constant, change the surroundings and explain the perceived change. |
+
+One paired local run against `b52e50d` measured the following totals. Each column includes all three lessons and any retries.
+
+| Measure | Baseline | Candidate |
+| --- | ---: | ---: |
+| Completion time | 129.76 s | 64.45 s |
+| Provider input tokens | 42,474 | 36,851 |
+| Provider output tokens | 1,988 | 2,003 |
+| Provider turns | 4 | 4 |
+
+English needed an extra turn on the candidate and used 18,755 input tokens versus 12,898 on the baseline. Time depends on provider load and repairs. These are development observations from a small sample. Measure again after prompt changes. A faster response alone provides no evidence of improved learning.
+
+### Teaching checks
+
+- Start with one visible decision and a way to resume after an interruption. Keep optional help nearby. See [W3C guidance on supporting focus](https://www.w3.org/WAI/WCAG2/supplemental/objectives/o5-user-focus/).
+- Show a worked step and then give the learner a changed case. Return to it later without the cue. See the [IES practice guide on organizing study](https://ies.ed.gov/ncee/wwc/PracticeGuide/1).
+- Track independent application separately from completion or success after help. Check a fresh task and record the time and hints needed. See [research on transfer after retrieval practice](https://pubmed.ncbi.nlm.nih.gov/29733621/).
+- In a language lesson, ask for a new phrase in context after the example disappears. Check meaning as well as form. See [research on receptive and productive word retrieval](https://www.jstage.jst.go.jp/article/katejournal/30/0/30_11/_article/-char/en/).
+
 ## 0.5.0 pilot
 
 The eight one-lesson prompts ran against `af6aba7` and 0.5.0 development snapshots using Codex `gpt-6.2-sol` with medium reasoning and research enabled. The candidate column uses the latest completed attempt per topic. This was an unblinded single-reviewer pilot. Runs used the same host and settings, with some concurrent execution and provider cache differences. The numbers describe this panel and include actual repair turns.

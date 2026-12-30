@@ -1,7 +1,7 @@
 import { actionButton, html, playbackButton } from "./recipeVisuals.mjs";
 import { compileExpression } from "./sceneExpressions.mjs";
 import { applyAction, evaluateExpression, initialState, isSceneNumber, movePad, padDirection } from "../../../shared/practice/composedMath.mjs";
-import { resolveSceneGeometry } from "../../../shared/practice/composedGeometry.mjs";
+import { resolveSceneGeometry, toWorld } from "../../../shared/practice/composedGeometry.mjs";
 import { resolvePlaybackCues } from "../../../shared/practice/composedScore.mjs";
 import { choiceTargetKey, scaleValue } from "../../../shared/practice/composedScales.mjs";
 import { compositionScaleTickLimit, compositionTextScale } from "../../../shared/contracts/composedScene.ts";
@@ -31,7 +31,7 @@ const segmentChoice = control => control.type === "choice" && (control.numericOp
 
 function presentRange(control, playback) {
   const increments = Math.round((control.max - control.min) / control.step);
-  if (increments < 1 || increments > 4 || playback?.control === control.id) return control;
+  if (increments < 1 || increments > 4 || playback?.control === control.id || control.handle) return control;
   const start = Math.round((control.start - control.min) / control.step);
   const options = Array.from({ length: increments + 1 }, (_, index) => {
     const value = index === 0 ? control.min : index === increments ? control.max : index === start ? control.start :
@@ -274,6 +274,15 @@ export function compileComposition(recipe) {
     if (control.type === "pad" && control.side && (!control.trace || !names.has(control.side))) {
       fail("Bind a trace side to an existing value.");
     }
+    if (control.handle) {
+      const { mark, stops } = control.handle;
+      if (!byId.has(mark) || targets.has(mark)) fail("Give each handle a distinct existing mark or group.");
+      if (stops?.some(({ at }, i) => {
+        const n = (at - control.min) / control.step;
+        return at < control.min || at > control.max || (i > 0 && at <= stops[i - 1].at) || Math.abs(n - Math.round(n)) > 1e-7;
+      })) fail("Put handle stops in increasing order on reachable steps of the same range.");
+      targets.add(mark);
+    }
     if (control.type === "choice") for (const { target } of control.options) {
       if (!target) continue;
       const key = choiceTargetKey(target);
@@ -365,9 +374,32 @@ export function compileComposition(recipe) {
     if (control.type === "pad" || control.type === "action") continue;
     const cases = control.type === "choice" && !control.numericOptions ? control.options.map(option => option.value) :
       [control.min, control.min + Math.round((control.max - control.min) / control.step / 2) * control.step, control.max];
-    for (const value of cases) {
+    const handlePoints = [];
+    if (control.handle) {
+      // A rotating part can reach its widest point between the endpoints.
+      // Check reachable intermediate poses and each authored explanation.
+      const count = Math.round((control.max - control.min) / control.step);
+      for (let i = 1; i < 8; i++) {
+        const n = Math.round(count * i / 8);
+        if (n > 0 && n < count) cases.push(Number((control.min + n * control.step).toPrecision(14)));
+      }
+      for (const stop of control.handle.stops ?? []) cases.push(stop.at);
+    }
+    for (const value of new Set(cases)) {
       state.values[control.id] = value;
-      inspect();
+      const { figures } = inspect();
+      if (control.handle) {
+        const { mark, anchor = zero } = control.handle;
+        const part = figures.find(figure => figure.id === mark);
+        if (!part.show) fail("Keep the draggable part visible throughout its own range.");
+        const point = toWorld(part, anchor);
+        if (!point.every(isSceneNumber)) fail("Keep the handle on the visible part of the model.");
+        handlePoints.push(recipe.view === "flat" ? point.slice(0, 2) : point);
+        if (fit) include(point);
+      }
+    }
+    if (control.handle && handlePoints.every(point => point.every((x, i) => Math.abs(x - handlePoints[0][i]) < 1e-7))) {
+      fail("Move the handle with its range. Choose a local anchor away from the pivot for rotation.");
     }
     state.values[control.id] = initial[control.id];
   }
@@ -465,6 +497,7 @@ export function compileComposition(recipe) {
       Math.min(484 / Math.max(spans[0], .01), 260 / Math.max(spans[1], .01), 285 / recipe.extent) :
       Math.min(244 / Math.max(Math.hypot(...spans), .01), 270 / recipe.extent);
     framing = { center, scale };
+    if (recipe.view !== "flat" && controls.some(control => control.handle)) framing.spans = spans;
     if (supportsCompactScene(recipe)) viewportHeight = compactSceneHeight(spans[1], scale);
   }
   return { ...scene, readings, goal, steps, controls, localState, framing, viewportHeight, playback };
@@ -472,6 +505,16 @@ export function compileComposition(recipe) {
 
 function mountComposition(scene) {
   window.AnyComposition.mount(scene);
+}
+
+function viewButton(name, i) {
+  const faces = ["M3 7l9 5v10l-9-5z", "M12 12l9-5v10l-9 5z", "M3 7l9-5 9 5-9 5z"];
+  const paths = i < 3 ? '<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/><path fill="currentColor" d="' + faces[i] + '"/>' :
+    i === 3 ? '<circle cx="12" cy="12" r="6"/><path d="M18 5c2-.5 3.2-.5 3.7.4 1.1 2-2.4 6.4-7.8 9.8S3.1 20 2.2 18.1c-.6-1.1.1-2.8 1.8-4.9"/>' :
+      '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="3"/>';
+  const target = i === 4 ? 'id="composition-focus"' : 'data-composition-camera="' + i + '"';
+  return '<button type="button" ' + target + ' aria-label="' + name + '" title="' + name + '" aria-pressed="' + (i === 3) + '">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths + '</svg></button>';
 }
 
 export function composedScene(recipe) {
@@ -492,30 +535,35 @@ export function composedScene(recipe) {
           '" tabindex="' + (i === item.start ? 0 : -1) + '">' + html(label) + '</button>').join("") + '</div></div>';
     }
     const input = item.type === "range"
-      ? '<input id="' + id + '" type="range" dir="ltr" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.start + '">'
+      ? '<input id="' + id + '" type="range" dir="ltr"' + (item.handle ? ' data-keep-range' : '') +
+        ' min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" value="' + item.start + '">'
       : '<select id="' + id + '">' + item.options.map(({ label }, i) => '<option value="' + i + '"' +
         (i === item.start ? " selected" : "") + '>' + html(label) + '</option>').join("") + '</select>';
     return '<label class="composition-control" for="' + id + '"><span>' + html(item.label) +
       (item.type === "range" ? '<b id="' + id + '-value">' + item.start + '</b>' : "") + '</span>' + input + '</label>';
   };
   const pad = controls.find(item => item.type === "pad");
+  const handles = controls.some(control => control.handle);
+  const details = controls.some(control => control.handle?.detail || control.handle?.stops || control.options?.some(option => option.note));
+  const modelHint = handles ? t(". Drag a grip or use the sliders. Tap a grip to switch ends.", "، دستگیره را بکش یا از لغزنده‌ها استفاده کن. برای جابه‌جایی تا انتها روی دستگیره بزن.") : "";
   const compactChoices = controls.length === 1 && segmentChoice(controls[0]);
   const denseControls = controls.filter(item => item.type !== "pad").length >= 4;
   const reset = actionButton("composition-reset", t("Reset", "بازنشانی"), "reset", { iconOnly: true });
   const check = compiled.goal ? actionButton("composition-check", t("Check", "بررسی"), "check", { primary: true }) : "";
+  const compareLabel = t("Pin readings to compare", "ثابت کردن مقدارها برای مقایسه");
+  const compare = '<button type="button" id="composition-pin" aria-pressed="false" aria-label="' + compareLabel + '" title="' + compareLabel + '">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-2 1-4 4-1 5-9-9 5-1 4-4zM9.5 14.5 3 21"/></svg></button>';
   const camera = view !== "flat" ?
-    '<div class="scene-actions composition-views" aria-label="' + t("View", "نما") + '" role="group">' +
-    [t("Front", "روبه‌رو"), t("Side", "کنار"), t("Top", "بالا"), view === "3d" ? t("Orbit", "چرخش") : t("Angled", "مایل")].map((label, index) => '<button type="button" data-composition-camera="' + index +
-      '" aria-pressed="' + (index === 3) + '">' + label + '</button>').join("") +
-      '<button type="button" class="composition-focus" id="composition-focus" aria-pressed="false" aria-label="' + t("Focus on model", "تمرکز روی مدل") + '" title="' + t("Focus on model", "تمرکز روی مدل") + '">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="3"/></svg></button></div>' : "";
+    '<span class="composition-views" aria-label="' + t("View", "نما") + '" role="group">' +
+    [t("Front", "روبه‌رو"), t("Side", "کنار"), t("Top", "بالا"), view === "3d" ? t("Orbit", "چرخش") : t("Angled", "مایل"),
+      t("Focus on model", "تمرکز روی مدل")].map(viewButton).join("") + '</span>' : "";
   return {
-    figure: '<figcaption>' + html(recipe.prompt) + '</figcaption><div class="composition-stage" data-composition-layout="adaptive-controls"' +
-      ' data-composition-frame="adaptive" data-view="' + view + '" style="--composition-height:' + viewportHeight + '" data-any-object>' +
+    figure: '<figcaption><span>' + html(recipe.prompt) + '</span>' + camera + '</figcaption><div class="composition-stage" data-composition-layout="adaptive-controls"' +
+      ' data-composition-frame="adaptive" data-view="' + view + '" style="--composition-height:' + viewportHeight + '" data-any-object' + (handles ? ' data-has-handles' : '') + '>' +
       '<svg id="composition-plane" viewBox="0 ' + (sceneDimensions.height - viewportHeight) / 2 + ' ' + sceneDimensions.width + ' ' + viewportHeight + '" ' +
       (pad || view !== "flat" ? 'tabindex="0" role="group"' : 'role="img"') + ' aria-label="' +
-      html(pad ? pad.label + t(". Drag or use arrow keys.", "، بکش یا از کلیدهای جهت استفاده کن.") : recipe.title + (view !== "flat" ? t(". Drag or use arrow keys to change the view.", "، برای تغییر نما بکش یا از کلیدهای جهت استفاده کن.") : "")) +
-      '"><g id="composition-grid"></g><g id="composition-art"></g></svg><div id="composition-canvas" hidden></div></div>' + camera +
+      html((pad ? pad.label + t(". Drag or use arrow keys.", "، بکش یا از کلیدهای جهت استفاده کن.") : recipe.title + (view !== "flat" ? t(". Drag or use arrow keys to change the view.", "، برای تغییر نما بکش یا از کلیدهای جهت استفاده کن.") : "")) + modelHint) +
+      '"><g id="composition-grid"></g><g id="composition-art"></g></svg><div id="composition-canvas" hidden></div></div>' +
       (backdrop ? '<small class="composition-credit">Vincent van Gogh, The Bedroom (1889). Art Institute of Chicago.</small>' : ""),
     controls: '<div class="composition-controls"' + (denseControls ? ' data-compact-controls' : '') + '>' + controls.map(control).join("") + '</div>' +
       '<div class="scene-actions' + (compactChoices ? ' composition-choice-actions' : ' scene-actions--end') + '">' +
@@ -524,9 +572,11 @@ export function composedScene(recipe) {
       (playback?.cues ? '<p id="composition-audio-status" role="status" hidden></p>' : ''),
     result: '<dl class="composition-readings">' + compiled.readings.map(({ label, unit, value }, i) =>
       '<div' + (Array.isArray(value) && value[0] === "read" && guides.has(value[1]) ? ' class="composition-reading--measure"' : '') +
-      '><dt>' + html(label) + '</dt><dd><strong id="composition-reading-' + i + '"></strong>' +
+      '><dt>' + html(label) + (i === 0 ? compare : "") + '</dt><dd><span class="composition-pinned" id="composition-pinned-' + i +
+      '" dir="ltr" hidden></span><strong id="composition-reading-' + i + '"></strong>' +
       (unit ? ' <span>' + html(unit) + '</span>' : "") + '</dd></div>').join("") +
-      '</dl><div data-practice-disclosure inert><div><p id="composition-feedback"></p></div></div>',
+      '</dl>' + (details ? '<div data-practice-disclosure inert><div><p data-composition-detail dir="auto"></p></div></div>' : '') +
+      '<div data-practice-disclosure inert><div><p id="composition-feedback"></p></div></div>',
     style: compositionStyle, steps, mount: mountComposition,
     libraries: ["composed", ...(view === "3d" ? ["three"] : []), ...(backdrop ? ["art"] : [])],
     data: { ...compiled, controls, view, extent, grid, backdrop, playback, lang: recipe.lang, prompt: recipe.prompt },
@@ -546,6 +596,19 @@ const compositionStyle = `
 .recipe #composition-canvas { position:absolute; inset:0 }
 .recipe #composition-canvas canvas { width:100%; height:100%; display:block }
 .recipe #composition-plane[data-native] { position:absolute; inset:0; z-index:1; pointer-events:none }
+.recipe .composition-stage[data-has-handles] #composition-plane { touch-action:none }
+.recipe .composition-stage [data-draggable] { cursor:grab }
+.recipe .composition-stage[data-handling] :is(#composition-plane,#composition-canvas,[data-draggable]) { cursor:grabbing }
+.recipe .composition-handles { pointer-events:none }
+.recipe .composition-handles polyline { fill:none; stroke:var(--ink); stroke-width:1.55; stroke-dasharray:3 6; stroke-linecap:round; opacity:.72 }
+.recipe .composition-handles [data-handle] circle:first-child { fill:var(--paper); stroke:var(--ink); stroke-width:1.5 }
+.recipe .composition-handles [data-handle] circle:last-child { fill:var(--primary) }
+.recipe .composition-stops circle { fill:var(--primary); stroke:var(--paper); stroke-width:1.5 }
+.recipe .composition-handles [data-engaged] circle:first-child { r:14; stroke:var(--primary); stroke-width:2.4 }
+.recipe [data-composition-detail] { margin:0; color:var(--body-ink); font-size:.89rem; line-height:1.5 }
+@media(prefers-reduced-motion:no-preference) {
+  html:not([data-practice-motion=reduced]) .recipe .composition-handles circle { transition:r .24s var(--ease-spring),stroke .18s ease }
+}
 .recipe[data-scene-kind=composed-scene] { --composition-blue:var(--primary); --composition-teal:#397e73; --composition-amber:#ad7139;
   --composition-violet:#78639a; --composition-rose:#ac6175; --composition-slate:var(--muted) }
 .recipe .composition-stage [data-color=blue] { color:var(--composition-blue) }
@@ -598,9 +661,18 @@ const compositionStyle = `
   font-weight:600; font-variant-numeric:tabular-nums; pointer-events:none }
 
 .recipe .composition-credit { font-size:.75rem; color:var(--muted) }
-.recipe .composition-views { justify-content:center }
-.recipe .composition-views .composition-focus { display:inline-grid; place-items:center; inline-size:var(--control-size); padding:0 }
-.recipe .composition-focus svg { width:1.15rem; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
+.recipe[data-scene-kind=composed-scene] figcaption:has(.composition-views) { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem }
+.recipe[data-scene-kind=composed-scene] figcaption > span:first-child { flex:1 1 14rem; min-width:0 }
+.recipe .composition-views { display:inline-flex; justify-content:center; flex-wrap:wrap; margin-inline-start:auto; gap:2px }
+html .recipe .composition-views button {
+  display:inline-grid; place-items:center; inline-size:2.25rem; min-inline-size:0; min-block-size:2.25rem; padding:0;
+  background:transparent; color:var(--muted); border:0; border-radius:.65rem; box-shadow:none
+}
+html .recipe .composition-views button:is([aria-pressed=true],:hover) { background:var(--interaction-selection); color:var(--primary) }
+.recipe .composition-views svg { width:1.08rem; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
+@media(pointer:coarse) {
+  html .recipe .composition-views button { inline-size:2.75rem; min-block-size:2.75rem }
+}
 .recipe .composition-controls { display:grid; inline-size:100%; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
   align-items:end; gap:var(--space-3) }
 .recipe .composition-controls:empty { display:none }
@@ -661,7 +733,7 @@ const compositionStyle = `
 .recipe .composition-readings { display:grid; gap:var(--space-1); margin:0; min-inline-size:0 }
 .recipe .composition-readings > div { display:flex; justify-content:space-between; align-items:baseline; gap:var(--space-2) }
 .recipe .composition-readings > div:first-child {
-  border-block-end:1px solid var(--soft-line); padding-block-end:var(--space-2); margin-block-end:var(--space-1)
+  align-items:center; min-block-size:2.4rem; margin-block-end:var(--space-1)
 }
 .recipe .composition-readings > div:first-child strong { font-size:1.4rem; letter-spacing:-.025em }
 .recipe .composition-readings dt { font-size:.79rem; color:var(--muted); overflow-wrap:anywhere }
@@ -669,6 +741,18 @@ const compositionStyle = `
   border-block-start:2px dashed var(--composition-teal); vertical-align:.2em }
 .recipe .composition-readings dd { margin:0; max-inline-size:58%; font-variant-numeric:tabular-nums; text-align:end; overflow-wrap:anywhere }
 .recipe .composition-readings dd strong { white-space:nowrap }
+.recipe #composition-pin {
+  display:inline-grid; place-items:center; inline-size:2.25rem; min-inline-size:0; min-block-size:2.25rem;
+  margin-inline-start:.2rem; padding:0; border:0; border-radius:50%; background:transparent; color:var(--muted); vertical-align:middle;
+}
+.recipe #composition-pin:is([aria-pressed="true"],:hover) { background:var(--stage); color:var(--focus) }
+.recipe #composition-pin svg { width:1rem; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
+.recipe #composition-pin[aria-pressed="true"] svg { fill:currentColor }
+.recipe .composition-pinned { color:var(--muted); font-size:.9rem; margin-inline-end:.4rem; font-variant-numeric:tabular-nums }
+@media (prefers-reduced-motion:no-preference) {
+  .recipe .composition-pinned:not([hidden]) { display:inline-block; animation:composition-pin-in 180ms ease-out }
+  @keyframes composition-pin-in { from { opacity:0; transform:translateX(.4rem) } }
+}
 .recipe #composition-feedback { margin:var(--space-3) 0 0; font-size:.85rem; border-radius:var(--radius-control);
   padding:var(--space-2) var(--space-3) }
 .recipe #composition-feedback[data-tone=success],.recipe [data-tone=success] > #composition-feedback { background:var(--success-fill); color:var(--success-ink) }

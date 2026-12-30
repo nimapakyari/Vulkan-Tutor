@@ -38,7 +38,7 @@
 .study-pair { display:flex; gap:var(--space-3); flex-wrap:wrap; align-items:baseline; padding-block-start:var(--space-2); }
 .study-pair p {flex:1 1 14em}
 .study-unfold { display:grid; grid-template-rows:1fr; }
-.study-unfold[inert] { grid-template-rows:0fr; opacity:0; }
+.study-unfold[inert] { grid-template-rows:0fr; opacity:0; visibility:hidden; }
 .study-unfold > div { overflow:clip; overflow-clip-margin:2px; min-block-size:0; }
 :is(.study-compare,.study-cue-line button)[aria-expanded=true] svg { rotate:180deg; }
 @media (pointer:coarse) {
@@ -46,8 +46,21 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-workspace-motion=reduced]) .study-example .study-detail { animation:study-insight 190ms var(--ease-out) }
-  html:not([data-workspace-motion=reduced]) .study-unfold { transition:grid-template-rows 220ms var(--ease-out), opacity 170ms; }
-  html:not([data-workspace-motion=reduced]) .study-unfold[inert] {transition-duration:140ms}
+  html:not([data-workspace-motion=reduced]) .study-unfold { transition:grid-template-rows 220ms var(--ease-out), opacity 170ms, visibility 0s; }
+  html:not([data-workspace-motion=reduced]) .study-unfold[inert] {transition-duration:140ms,120ms,0s;transition-delay:0s,0s,140ms}
   html:not([data-workspace-motion=reduced]) .study-choices button { transition:background-color 140ms, box-shadow 140ms }
 }
 @keyframes study-insight { from {opacity:.25; translate:0 4px} }
+
+.study-example-tools { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1) }
+.study-example-tools .study-compare { padding-inline:.35em; color:var(--english-ink,var(--primary)); }
+.study-example-tools .study-compare[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
+.study-example .study-cue-line > span { flex-basis:100%; font-weight:620 }
+.study-cue .study-match { display:inline-flex; align-items:center; gap:.35em; font-size:.88em; color:var(--primary); font-weight:680 }
+.study-in-context { overflow-wrap:anywhere; color:var(--body-ink) }
+.study-in-context ins { text-decoration:underline dotted var(--primary); text-underline-offset:.2em; font-weight:620 }
+.study-cue input:focus-visible { outline:2px solid var(--focus); outline-offset:2px; border-radius:.25rem }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .study-match svg { animation:study-check-in 290ms var(--ease-spring) }
+}
+@keyframes study-check-in { from { transform:scale(.54) rotate(-16deg); opacity:0 } 72% {transform:scale(1.12)} }

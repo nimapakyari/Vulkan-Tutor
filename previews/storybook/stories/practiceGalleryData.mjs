@@ -1,5 +1,7 @@
 import { demoRecipe } from "../../../server/adapters/ai/demoRecipes.mjs";
 import { compileSceneRecipe } from "../../../server/modules/practice/recipe.mjs";
+import { boardExamples } from "./boardExamples.mjs";
+import { composedExamples } from "./composedExamples.mjs";
 
 const common = { v: 1, lang: "en" };
 
@@ -40,6 +42,21 @@ const playbackRecipe = {
 export const playbackChart = compileSceneRecipe(playbackRecipe);
 
 export const practiceGalleryActivities = [
+  ["Predict batch cost", {
+    ...common, kind:"cascade-lab", title:"One image over the limit",
+    prompt:"How long does the new job take?", input:"Images", values:[8, 9, 17, 16, 24],
+    steps:[{ label:"Batches", op:"ceilDiv", by:8 }, { label:"Seconds", op:"multiply", by:3 }],
+    why:"Eight images fit in one batch. A single leftover image still costs a full three seconds.",
+  }],
+  ["Change the subject", {
+    ...common, kind:"cascade-lab", title:"Meeting the team",
+    prompt:"Which verb completes the sentence about being on time?", input:"Subject", values:["Mira", "The twins", "I", "Ben"],
+    steps:[
+      { label:"Pronoun", op:"map", pairs:[["Mira","she"],["The twins","they"],["I","I"],["Ben","he"]] },
+      { label:"___ on time", op:"map", pairs:[["she","is"],["they","are"],["I","am"],["he","is"]] },
+    ],
+    why:"Replace the name with a pronoun first. Match be to the pronoun.",
+  }],
   ["Compare a chart", demoRecipe("chart")],
   ["Play a chart", playbackRecipe],
   ["Adjust a diagram", demoRecipe("refraction")],
@@ -49,4 +66,5 @@ export const practiceGalleryActivities = [
   ["Practice a skill", demoRecipe("fretboard")],
   ["Edit a program", code],
   ["Check your understanding", check],
+  ...[...composedExamples,...boardExamples].map(recipe => [recipe.title, recipe]),
 ].map(([label, recipe]) => ({ label, activity: compileSceneRecipe(recipe) }));

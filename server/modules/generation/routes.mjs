@@ -56,7 +56,9 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
         (planIssue ? `\n${planIssue}` : "") : prompt;
       const text = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 12_000 });
       signal.throwIfAborted();
-      let proposed = readCourseOutline(text, issue => { planIssue = issue; }, { positions: lessonIndices, completeChapters: !lessonIndices });
+      let proposed = readCourseOutline(text, issue => { planIssue = issue; }, {
+        positions: lessonIndices, completeChapters: !lessonIndices, courseOptions: outline ? undefined : options,
+      });
       if (proposed && lessonIndices) {
         const replacements = proposed.lessons.length === outline.lessons.length
           ? lessonIndices.map((index) => proposed.lessons[index]) : proposed.lessons;

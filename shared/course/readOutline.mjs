@@ -5,7 +5,22 @@ import { completeCourseChapters, normalizeCourseChapters } from "./chapters.ts";
 
 const lessonTitle = (value) => value.trim().replace(/^\p{Nd}+[.)\-:]\s+/u, "");
 
-export function readPlannedCourse(text, { reportIssue = () => {}, completeChapters = false, positions, checkAvailability } = {}) {
+// A compact roadmap has no lesson content beyond a possible opening lesson.
+// Fix small addition errors locally instead of regenerating the whole plan.
+function fitRoadmap(chapters, options) {
+  const target = options?.lessonCount;
+  if (!Number.isInteger(target) || target <= maxChapterLessons || options.lessonCountMode === "approximate") return;
+  const delta = target - chapters.reduce((sum, chapter) => sum + chapter.lessonCount, 0);
+  if (!delta || Math.abs(delta) > target / 10) return;
+  // At most one unwritten slot per chapter. Keep every chapter and each title.
+  const step = Math.sign(delta);
+  const candidates = chapters.filter(({ lessonCount }) => step > 0 ? lessonCount < maxChapterLessons : lessonCount > 1)
+    .sort((a, b) => step * (a.lessonCount - b.lessonCount));
+  if (candidates.length < Math.abs(delta)) return;
+  for (const chapter of candidates.slice(0, Math.abs(delta))) chapter.lessonCount += step;
+}
+
+export function readPlannedCourse(text, { reportIssue = () => {}, completeChapters = false, positions, checkAvailability, courseOptions } = {}) {
   const marker = /^[ \t]*:::plan\b[ \t]*/m.exec(text);
   const header = readModelJsonObject(marker ? text.slice(marker.index + marker[0].length) : text, 90_000);
   if (!header) { reportIssue("The reply must start with a complete :::plan JSON object."); return null; }
@@ -15,8 +30,9 @@ export function readPlannedCourse(text, { reportIssue = () => {}, completeChapte
   const chapters = courseChaptersSchema.safeParse(normalizeCourseChapters(raw?.chapters));
   if (chapters.success && (raw.lessons === undefined || Array.isArray(raw.lessons))) {
     raw.chapters = chapters.data;
-    const total = raw.chapters.reduce((sum, chapter) => sum + chapter.lessonCount, 0);
     const provided = raw.lessons ?? [];
+    if (completeChapters && !positions && provided.length <= 1) fitRoadmap(raw.chapters, courseOptions);
+    const total = raw.chapters.reduce((sum, chapter) => sum + chapter.lessonCount, 0);
     if (provided.length < total && total > maxChapterLessons) {
       raw.lessons = [
         ...provided,

@@ -9,7 +9,7 @@ import { researchCourse } from "../sources/research.mjs";
 import { coursePlanTimeout } from "./planBudget.mjs";
 import { predecessorContext } from "./context.mjs";
 import { applySubjectProfile, courseSubjectOptions, focusedEnglishStudy, mergeSubjectReferences, subjectVocabulary } from "../subjects/index.mjs";
-import { authorEnglishChapter, englishChapterAuthoring, verifyEnglishReadingKeys } from "../subjects/english/chapterAuthoring.mjs";
+import { authorEnglishChapter, englishChapterAuthoring, languagePageIssue, verifyEnglishReadingKeys } from "../subjects/english/chapterAuthoring.mjs";
 import { arrayChapterVersion, referenceArrayChapter } from "../subjects/programming/referenceChapter.mjs";
 import {
   buildChapterPlanPrompt, buildChapterRefinementPrompt, sqlTaskInstructions, buildCourseOpeningPrompt, buildCoursePlanPrompt,
@@ -20,6 +20,7 @@ import {
 
 import { explanationOnly } from "./learningPath.mjs";
 import { alignPractice } from "./practiceAlignment.mjs";
+import { boardSolutionIssue } from "../practice/boards/transfer.mjs";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
 import { sceneEngineEnabled } from "../practice/scene/rollout.mjs";
 import { algorithmExhibitFor } from "../practice/scene/algorithmExhibits.mjs";
@@ -42,6 +43,11 @@ const validBlock = (planned, block) => block && !planned.deferred &&
 // A valid exercise can still reward a constant answer. Give it one targeted
 // revision within the existing retry budget. Keep the original if repair fails.
 function exerciseIssue(block) {
+  for (const recipe of [block.recipe, ...(block.scenes?.values() ?? [])]) {
+    if (recipe?.kind !== "rule-lab" && recipe?.kind !== "network-lab") continue;
+    const issue = boardSolutionIssue(recipe, workedExample(block.body));
+    if (issue) return issue;
+  }
   for (const task of lessonTaskParts(block.body)) {
     if (!task.cases?.length) continue;
     if (new Set(task.cases.map(c => c.expected)).size === 1)
@@ -144,7 +150,13 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
     }
     const topic = [chapter.title, chapter.objective, job.question].join(" ");
     const evidence = subjectVocabulary(outline.subjectModule, store, topic);
-    const attempts = ready > 0 ? store.memory(job.courseId).evidence : [];
+    // Widget labels can differ from lesson titles. Join only persisted lessons
+    // by id, without loading their bodies or passing database ids to the model.
+    const attempts = ready > 0 ? store.records.evidence(job.courseId) : [];
+    if (attempts.length && chapter.start >= 2 && outline.subjectModule?.id !== "english") {
+      const titles = new Map(store.courseOutline(job.courseId).lessons.filter(row => row.id).map(row => [row.id, row.title]));
+      for (const attempt of attempts) attempt.lessonTitle = titles.get(attempt.lessonId);
+    }
     const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence, attempts);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -373,7 +385,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         await settleLesson(lastId && store.read(lastId));
       }
       const { min, max } = courseLength(subjectOptions);
-      if (!outline && (job.options.chapterSteps || focusedEnglish || programmingChapterWriting)) {
+      // One requested page can use the same combined plan + body turn as the
+      // general engine. An incomplete body falls back to the saved plan below.
+      const singlePage = !outline && !targetChapter && selection.provider !== "demo" && min === 1 && max === 1 &&
+        (focusedEnglish || programmingChapterWriting);
+      if (!outline && !singlePage && (job.options.chapterSteps || focusedEnglish || programmingChapterWriting)) {
         const context = store.context(job.courseId, job.question);
         const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null, compilerLanguages,
           subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
@@ -381,9 +397,18 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         for (let attempt = 0; attempt < 2 && !outline; attempt++) {
           const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(coursePlanTimeout(job.options))]);
           const request = attempt && planIssue ? prompt + "\nCorrect the plan: " + planIssue : prompt;
-          const raw = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 8500 });
-          signal.throwIfAborted();
-          const plan = readCourseOutline(raw, issue => { planIssue = issue; }, { completeChapters: true });
+          let raw;
+          try {
+            raw = await registry.generate(selection, "course-plan", request, () => {}, { signal, maxOutputTokens: 8500 });
+            signal.throwIfAborted();
+          } catch (error) {
+            // Share the two-attempt budget with outline validation. Respect cancellations and lost leases.
+            abort.signal.throwIfAborted();
+            if (attempt || (error?.name !== "TimeoutError" && signal.reason?.name !== "TimeoutError")) throw error;
+            store.builds.progress(job, owner, "Planning timed out. Retrying once");
+            continue;
+          }
+          const plan = readCourseOutline(raw, issue => { planIssue = issue; }, { completeChapters: true, courseOptions: subjectOptions });
           if (!plan) continue;
           planIssue = courseLengthIssue(plan.lessons.length, subjectOptions);
           if (planIssue || (!plan.chapters && (job.options.chapterSteps || focusedEnglish))) continue;
@@ -526,7 +551,7 @@ Lesson: ${JSON.stringify(planned)}`;
         let generationError;
         function readOutline(raw, final = false) {
           if (outline) return;
-          const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true });
+          const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true, courseOptions: subjectOptions });
           const plan = parsed && { ...applySubjectProfile(parsed, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
           const issue = plan && courseLengthIssue(plan.lessons.length, subjectOptions);
@@ -566,7 +591,12 @@ Lesson: ${JSON.stringify(planned)}`;
         if (outline) {
           const blocks = readCourseLessonBlocks(raw);
           while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
-            await publishLesson(blocks.get(ready + 1));
+            const block = blocks.get(ready + 1);
+            if (singlePage && !beforeOutline) {
+              const issue = focusedEnglish ? languagePageIssue(block) : exerciseIssue(block);
+              if (issue) break; // Re-enter the normal chapter author with this approved plan.
+            }
+            await publishLesson(block, singlePage);
             if (abort.signal.aborted) return;
           }
         }

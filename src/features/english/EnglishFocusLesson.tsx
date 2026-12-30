@@ -212,8 +212,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
         </div>
         {(chosen || exercises.length > 0) && <div className="english-focus-practice">
           {chosen && <InteractionCard variant="language" className="english-focus-work" label={multipleActivities ? "Activities" : "Activity"}>
-          {multipleActivities && <div className="english-focus-tools">
-            <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
+          {multipleActivities && <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
               <span className="english-selected-tab" aria-hidden="true" />
               {activities.map((item, index) => <button key={item.id} id={`${uid}-tab-${index}`} type="button" role="tab"
                 title={item.title} data-english-tab={index} data-status={item.outcome === "incorrect" ? "in-progress" : item.status} aria-selected={item.id === chosen.id} aria-controls={`${uid}-activity-${index}`}
@@ -222,11 +221,6 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
                 {index + 1}
                 {item.status === "complete" && item.outcome !== "incorrect" && <span className="english-tab-check"><Check size={10} aria-hidden="true" /></span>}
               </button>)}
-            </div>
-            <span className="english-focus-count" aria-hidden="true" dir="ltr">
-              {activities.map(item => <i key={item.id} data-current={item.id === chosen.id || undefined}
-                data-done={item.status === "complete" && item.outcome !== "incorrect" || undefined} />)}
-            </span>
           </div>}
           {multipleActivities ? activities.map((item, index) => <div key={item.id} className="english-focus-activity"
             id={`${uid}-activity-${index}`} role="tabpanel" aria-labelledby={`${uid}-tab-${index}`} tabIndex={item.id === chosen.id ? 0 : undefined}

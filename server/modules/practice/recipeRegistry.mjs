@@ -13,6 +13,14 @@ import { studio } from "./recipeStudio.mjs";
 import { colorContext } from "./recipeColorContext.mjs";
 import { worked } from "./recipeWorked.mjs";
 import { tableLab } from "./recipeTable.mjs";
+import { cascadeLab } from "./recipeCascade.mjs";
+import { boards, boardDirections } from "./boards/catalog.mjs";
+import { makeBoard } from "./boards/platform.mjs";
+import { network } from "./boards/network.mjs";
+import { field } from "./boards/field.mjs";
+import { moves } from "./boards/moves.mjs";
+import { constraints } from "./boards/constraints.mjs";
+import { rules } from "./boards/rules.mjs";
 import { trendLab } from "./recipeTrend.mjs";
 import { decisionLab, inspectLab, motionLab, parameterLab, plotLab, sequenceLab, timelineLab } from "./recipeWorkshop.mjs";
 import { phaseLab } from "./recipeModels.mjs";
@@ -44,6 +52,8 @@ const compositionCore = [
 ];
 
 const compositionExtensions = [
+  [/\b(?:layers?|pull|drag|lift|apart|explod\w*|disassembl\w*|assembly|handles?|hinges?|inspection|inspect|parts?|mechanisms?)\b|قطعه|لایه|جداکردن/iu,
+    'Drag a part with range handle:{mark:"lid",anchor?:[x,y,z],detail?:"What becomes visible",stops?:[{at,note}]}. Drive that part or group with the range, e.g. gap drives at:[0,"1+gap",0]. A hinge needs an off-axis anchor. Use 1–4 increasing reachable stops. For inspection add target and note (≤120) to choice options.'],
   [/\b(?:joint\w*|rig\w*|pose\w*|skeleton\w*|gesture\w*|body|limbs?|mechanism\w*|hinge\w*|linkage\w*)\b/i,
     `rig?:{preset:"human" OR joints:{id:[x,y,z]} and links:[[id,id]],style?:solid|skeleton,widths? (one diameter per link),at?,scale?,color?,drive?,frames?:[{pose:{joint:[x,y,z]}}],measures?:[{id,joints:[a,b] or [a,vertex,b]}]}. Frame indices start at 0. Read measurements in marks/readings/goals. Human ids: head,neck,chest,hip,shoulderL,elbowL,handL,shoulderR,elbowR,handR,hipL,kneeL,footL,hipR,kneeR,footR. Bind distinct depths and use solid widths when surface or silhouette matters; use a skeleton for isolated joints.`],
   [/\b(?:playback|play|replay|frames?|animation\w*|animat\w*|sound\w*|audible|audio|pitch|rhythm|music\w*|notes?|scrub\w*)\b/i,
@@ -93,7 +103,12 @@ function register(kind, render, description, { module, figurePanel = false, visu
 const problem = (kind, render, fields) => register(kind, render,
   "prompt (≤180), why (≤160, explain success). Zero-based indices. " + fields, { module: "computing", visual: true });
 
+const boardRenderers = { "network-lab":network, "field-lab":field, "move-lab":moves, "constraint-lab":constraints, "rule-lab":rules };
 const registrations = [
+  ...boards.map(board => register(board.kind, recipe => makeBoard(recipe, boardRenderers[board.kind]),
+    focus => boardDirections(board, focus), { visual:true })),
+  register("cascade-lab", cascadeLab,
+    'prompt ≤120, input (label ≤28), values:3–5 distinct inputs, steps:2–4 {label ≤28,op:add|multiply|floorDiv|ceilDiv|min|max,by:integer} or {label,op:"map",pairs:[[key,value],…]} with one pair per distinct previous output. Use unique labels, one type per row, strings ≤22 or integers 0–999999 throughout. First input models the chain. Learner predicts final outputs for inputs 2 and 3 (must differ), then explores all cases. Explain the rule in why ≤155. E.g. input:"Images",values:[8,9,17],steps:[{label:"Batches",op:"ceilDiv",by:8},{label:"Seconds",op:"multiply",by:3}].', { visual:true }),
   register("transition-lab", computing.transitionLab,
     'fields:2–5 {name (≤28),values:2–4 distinct strings ≤18}, start:[one listed string per field in order], events:2–6 {action (≤105),after:[complete state in field order],why (≤140)}. The learner updates each value in place. Start with a change. Later events can leave state unchanged. Give one concrete operation, never its answer, in action. Explain the rule in why. Example: Git fields Work, Index, HEAD each use ["v1","v2","v3"]. From ["v2","v1","v1"], git add file yields ["v2","v2","v1"]. Editing to v3 before commit leaves the index at v2. Check each event against the preceding state.', { module:"computing", visual:true }),
   register("trend-lab", trendLab,
@@ -223,7 +238,7 @@ const registrations = [
   register("flashcards", flashcards,
     `termLanguage (language tag), meaningLanguage (optional, defaults to en), cards (one deck of ${flashcardLimits.min}–${flashcardLimits.max} unique entries) [{term ≤56, meaning ≤125, example? ≤150, exampleMeaning? ≤150, usage? ≤30}]. Use the requested languages and exact deckSize when supplied. Copy approved deckTerms in order. Give a clear meaning for the intended sense and a short natural example where helpful. Use exampleMeaning only to translate its example. Put the deck in one scene and keep its terms and answers out of the lesson setup.`, { maxLength: maxFlashcardRecipeLength }),
   register("compose", language.compose,
-    `exampleLang, icon (${focusIcons.join("|")}), incoming (≤94), prompt (≤100), hint (≤100), end ("."|"?"|"!"), tiles (3–8 unique chunks, each ≤32, ≤22 words total, no final .?!). answers (1–3) and optional repair share {order (2–5 distinct zero-based tile indices in spoken order),reply (≤100),note (≤128)}. Shuffle the bank so every answer order has a descending pair. Teach one clear intention and accept all natural orders the bank permits for it. order is what the learner says. reply is the other person's next line in their own voice (“Of course, I’ll leave it out”), never the learner's line. Use repair for one plausible misunderstanding with a natural reaction and an actionable cue. Put incoming, tiles and replies in exampleLang; prompt, hint and notes in lang. Use a real message for incoming when a reply is expected. Give only the missing purpose in prompt. Avoid repeating names, times, or the incoming line. Keep the reply conversational and the note to one short explanation. The card gives the task. Lead in with the earlier worked example and at most one short bridge. Keep the task, buttons and target reply out of the Markdown. Finish with a fresh unassisted use if helpful.`, { module: "language" }),
+    `exampleLang, icon (${focusIcons.join("|")}), incoming (≤94), prompt (≤100), hint (≤100), end ("."|"?"|"!"), answers (1–3) [{chunks:["Although it costs more,", "we should", "keep the service"],reply (listener’s reaction ≤100),note (one reason ≤128)}]. Write the learner’s sentence as 3–5 short meaningful chunks in natural order, with a comma attached to the preceding word. Never use punctuation alone or case variants. The player shuffles automatically. Reuse exact chunks across alternatives, ≤8 distinct chunks total, ≤32 characters each, ≤22 words total. Usually omit repair. For a single likely misunderstanding only, repair is {chunks,reply,note} reusing the same bank. For an existing indexed bank preserve tiles and zero-based order. Use exampleLang for incoming, chunks and replies, lang for the goal and feedback. Keep the target reply hidden.`, { module: "language" }),
   register("writing", language.writing,
     'prompt (≤95), reveal (button, ≤26), tip (≤100), exampleLang (draft and model language), example, checks (1–3 different self-check questions, each ≤80), reason (≤150). For a writing workshop, include drills (2–3) [{pattern (≤52 in exampleLang),task (≤116 in lang),sample (≤165 in exampleLang),reason (≤122 in lang)}]. Give distinct attempts on the same evidence, e.g. overview, a numerical comparison, and an accurate change sentence. Use patterns the lesson teaches. The app keeps each attempt beside the main draft. For a writer who struggles to start, set joinDrills:true with format:"paragraph" and 2–3 drills whose answers form ONE connected paragraph. Each task must work with the learner’s own earlier sentence. Leave out joinDrills for independent practice. Set format:"paragraph" for a 3–5-sentence composition (sample ≤650). For a complete IELTS Academic Task 1 exercise set format:"task1", supply one visual, request at least 150 words, and give a 155–180-word English model (≤1400 chars) with an overview and accurate selected details. For a single sentence omit format and keep the example ≤220. Use lang for checks and reason. Keep models inside the scene. Put a different unsolved case after the scene. ' + graphFields + ' Or use illustration:{description ≤120,objects (diagram array)}.', { module: "language" }),
   register("language-lab", language.languageLab,

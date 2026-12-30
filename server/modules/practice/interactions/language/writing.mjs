@@ -11,12 +11,18 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   const checklist = get("writing-checklist");
   const count = get("writing-count");
   const focused = document.documentElement.hasAttribute("data-language-practice");
+  const embedded = document.documentElement.hasAttribute("data-any-embedded");
   const dataSummary = document.querySelector(".writing-evidence .chart-data summary");
   if (focused && dataSummary) dataSummary.textContent = "Data table";
   const patternPractice = get("writing-drills-toggle")?.parentElement;
   const join = get("writing-join");
   if (focused && patternPractice && !join) get("writing-comparison").parentElement.after(patternPractice);
-  const segmenter = count && Intl.Segmenter && new Intl.Segmenter(draft.lang.split("-")[0], { granularity: "word" });
+  const locale = draft.lang.split("-")[0];
+  const continuous = /^(?:ja|zh|yue|th|lo|km|my)$/u.test(locale);
+  const separator = continuous ? "" : " ";
+  const segmenter = (count || continuous) && Intl.Segmenter && new Intl.Segmenter(locale, { granularity: "word" });
+  const parts = text => continuous && segmenter ? Array.from(segmenter.segment(text), part => part.segment) : text.split(/(\s+)/u);
+  const hasText = text => (continuous || text.trim().length >= 5) && /[\p{L}\p{N}]/u.test(text);
   const checks = checklist ? [...checklist.querySelectorAll("input")] : [];
   const saved = window.any.initialState;
   let drill = Number.isInteger(saved?.drill) && drills[saved.drill] ? saved.drill : 0;
@@ -32,8 +38,8 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
 
   function showRevision() {
     if (!shown || !original) return;
-    const before = original.split(/(\s+)/u);
-    const now = draft.value.trim().split(/(\s+)/u);
+    const before = parts(original);
+    const now = parts(draft.value.trim());
     let from = 0;
     let end = before.length;
     let tail = now.length;
@@ -64,8 +70,8 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   function updateDraft() {
     const value = draft.value.trim();
     offerAssembly();
-    if (focused && checklist) checklist.hidden = !value && !shown;
-    if (focused) trigger.hidden = !shown && !value;
+    if ((focused || embedded) && checklist) checklist.hidden = !value && !shown;
+    if (focused || embedded) trigger.hidden = !shown && !value;
     trigger.disabled = Boolean(count || drills.length) && !shown && !value;
     if (!count) return;
     const words = segmenter ? [...segmenter.segment(value)].filter(({ isWordLike }) => isWordLike).length :
@@ -83,7 +89,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       patternPractice.addEventListener("toggle", offerAssembly);
       join.onclick = () => {
         if (draft.value.trim() || attempts.some(attempt => !attempt.text.trim())) return;
-        draft.value = attempts.map(attempt => attempt.text.trim()).join(" ");
+        draft.value = attempts.map(attempt => attempt.text.trim()).join(separator);
         patternPractice.open = false;
         draft.dispatchEvent(new Event("input", { bubbles:true }));
         draft.focus();
@@ -107,7 +113,22 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       get("writing-drill-step").textContent = (drill + 1) + " / " + drills.length;
       get("writing-drill-pattern").textContent = drills[drill].pattern;
       get("writing-drill-task").textContent = drills[drill].task;
-      if (join) get("writing-so-far").textContent = attempts.slice(0, drill).map(item => item.text.trim()).join(" ").trim();
+      if (join) {
+        const paragraph = get("writing-so-far");
+        paragraph.replaceChildren();
+        attempts.slice(0, drill).forEach((item, index) => {
+          const text = item.text.trim();
+          if (!text) return;
+          const sentence = document.createElement("button");
+          sentence.type = "button";
+          sentence.title = "Revise sentence " + (index + 1);
+          sentence.setAttribute("aria-label", sentence.title + ". " + text);
+          sentence.textContent = text;
+          sentence.onclick = () => move(index - drill);
+          if (paragraph.hasChildNodes() && separator) paragraph.append(separator);
+          paragraph.append(sentence);
+        });
+      }
       input.value = attempts[drill].text;
       previous.hidden = previous.disabled = drill === 0;
       next.hidden = next.disabled = drill === drills.length - 1;
@@ -118,7 +139,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       drill += offset;
       showDrill();
       if (!window.any.motion.matches) {
-        get("writing-drill-pattern").animate([{ translate:(offset * 10) + "px 0", opacity:.25 }, { translate:"0 0", opacity:1 }],
+        get("writing-drill-pattern").animate([{ translate:(Math.sign(offset) * 10) + "px 0", opacity:.25 }, { translate:"0 0", opacity:1 }],
           { duration:180, easing:"ease-out" });
       }
       input.focus({ preventScroll: true });
@@ -130,13 +151,19 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
       updateDrillFeedback();
       save();
     });
+    if (join) input.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing || event.shiftKey || event.altKey || !input.value.trim()) return;
+      event.preventDefault();
+      if (!next.hidden) move(1);
+      else if (!join.hidden) join.click();
+    });
     compare.addEventListener("click", () => {
       attempts[drill].compared = true;
       window.any.markHelp("solution");
       updateDrillFeedback();
       get("writing-drill-feedback").focus({ preventScroll: true });
       save();
-      if (!join && attempts.every(attempt => attempt.compared && attempt.text.trim().length >= 5)) window.any.complete?.({ outcome: "finished" });
+      if (!join && attempts.every(attempt => attempt.compared && hasText(attempt.text))) window.any.complete?.({ outcome: "finished" });
     });
     previous.addEventListener("click", () => move(-1));
     next.addEventListener("click", () => move(1));
@@ -156,7 +183,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
     render();
     updateDraft();
     save();
-    if (shown && draft.value.trim().length >= 5) window.any.complete?.({ outcome: "finished" });
+    if (shown && hasText(draft.value)) window.any.complete?.({ outcome: "finished" });
   });
   render();
   updateDraft();
@@ -169,6 +196,12 @@ const style = `
   .writing-drill-body > * { grid-column:1 / -1; }
   .recipe #writing-so-far { margin:0; color:var(--body-ink); overflow-wrap:anywhere; line-height:1.55; }
   .recipe #writing-so-far:empty { display:none; }
+  .recipe #writing-so-far button {
+    display:inline; min-inline-size:0; min-block-size:0; padding:0; border:0; border-radius:0;
+    background:transparent; color:inherit; font:inherit; text-align:start; white-space:normal;
+    text-decoration:underline dotted var(--soft-line); text-underline-offset:.19em;
+  }
+  .recipe #writing-so-far button:is(:hover,:focus-visible) { color:var(--primary); text-decoration-color:currentColor; }
   .writing-drill-body .writing-drill-head { grid-column:2; grid-row:1; }
   .writing-drill-body .writing-drill-pattern { grid-column:1; grid-row:1; overflow-wrap:anywhere; }
   .recipe[data-scene-kind=writing] { row-gap:0; }
@@ -177,7 +210,6 @@ const style = `
   .recipe .writing-evidence .scene-svg { display:block; max-inline-size:440px; margin-inline:auto; }
   .recipe .writing-evidence .scene-axis { font-size:14px; }
   .recipe[data-scene-kind=writing] > [data-any-figure] .chart-legend { margin:0; }
-  .recipe .writing-editor { padding-block-start:.5rem; }
   .recipe .writing-editor textarea { min-block-size:4.5rem; font-size:1rem; text-align:start; }
   .recipe .writing-tip { display:block; color:var(--lab-muted); font-size:.82rem; }
   .recipe .writing-count { display:block; justify-self:end; color:var(--lab-muted); font-size:.81rem; font-variant-numeric:tabular-nums; }
@@ -219,7 +251,7 @@ const style = `
   .recipe .writing-version > span { display:block; text-align:start; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
   .recipe .writing-reason { display:block; color:var(--muted); font-size:.86rem; }
   .recipe #writing-revise { justify-self:start; min-block-size:var(--control-size); }
-  .recipe .writing-drills { display:grid; gap:.5rem; min-inline-size:0; margin-block-end:1rem; padding-block-end:.7rem; border-block-end:1px solid var(--soft-line); }
+  .recipe .writing-drills { display:grid; gap:.5rem; min-inline-size:0; }
   .writing-drill-head, .writing-drill-actions { display:flex; align-items:center; gap:.45rem .6rem; flex-wrap:wrap; }
   .writing-drill-head small { margin-inline-start:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
   .writing-drill-pattern { justify-self:start; color:var(--on-accent); background:var(--accent); padding:.26rem .55rem; border-radius:7px; }
@@ -232,14 +264,7 @@ const style = `
   .writing-drill-actions svg { inline-size:18px; block-size:18px; }
   .writing-drill-actions:dir(rtl) svg { transform:scaleX(-1); }
   .writing-drill-feedback { display:grid; gap:.25rem; padding:var(--space-3); border-radius:var(--radius-control); background:var(--success-fill); color:var(--body-ink); font-size:.84rem; }
-  html[data-any-embedded] .recipe[data-scene-kind=writing] {
-    --lab-paper:#262d35; --lab-ink:#e6ecf0; --lab-muted:#b6c5ce;
-    --lab-grid:#4b555e; --lab-active:#aed1ff; --lab-compare:#efc18c; --lab-quiet:#c3b9ed;
-  }
   html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure] { background:transparent; padding:0; border-radius:0; color:var(--lab-ink); }
-  html[data-any-embedded] .recipe[data-scene-kind=writing] > [data-any-figure]:has(.scene-chart) { --lab-active:#aed1ff; --lab-compare:#efc18c; }
-  html[data-any-embedded] .recipe .writing-editor textarea { background:var(--ink); border-color:var(--disabled-ink); color:var(--lab-ink); }
-  html[data-any-embedded] .recipe .writing-editor textarea:focus-visible { outline-color:var(--brand-ice); }
 `;
 
 const rightToLeft = /^(?:ar|ckb|dv|fa|he|ps|sd|ug|ur|yi)(?:-|$)/i;

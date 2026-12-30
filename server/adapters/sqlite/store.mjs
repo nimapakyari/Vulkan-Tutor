@@ -34,7 +34,7 @@ function summarizePractice(attempts) {
     const latest = distinct.slice(0, 3);
     const misses = rows.filter((row) => !row.correct).length;
     const last = rows[0];
-    const steady = latest.length === 3 && latest.every((row) => row.correct && !["hint", "solution"].includes(row.help)) &&
+    const steady = latest.length === 3 && latest.every((row) => row.correct && row.help === "none") &&
       new Set(latest.map((row) => row.lesson)).size >= 2;
     let stage = "observed";
     if (steady) stage = "steady";

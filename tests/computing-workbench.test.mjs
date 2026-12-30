@@ -204,9 +204,14 @@ it("uses programming-specific prior evidence and topic sources without copying p
   const store = { courses: () => [course("programming", "Structures"), course("english", "Vocabulary")],
     records: { evidence: id => [{ id: id === "programming" ? 19 : 23, skill: "Graph paths", question: "Choose a path", answer: "Private draft",
       help: "hint", correct: true }, { id: 21, skill: "Cooking", question: "Mix a sauce", correct: true }] } };
+  expect(programmingEvidence(store, "Choose the first view for a SwiftUI app")).toEqual([]);
   const evidence = programmingEvidence(store, "Learn the shortest path on a graph");
   expect(evidence).toEqual([{ evidenceId: 19, course: "Structures", skill: "Graph paths", result: "success-with-unknown-or-used-help" }]);
   expect(programmingReferences("trace a decision tree")[0].url).toBe("https://scikit-learn.org/stable/modules/tree.html");
+  const arraySources = programmingReferences("JavaScript array indices").map(ref => ref.title);
+  expect(arraySources).toContain("MDN · Array");
+  expect(arraySources).not.toContain("WHATWG HTML · Event loops");
+  expect(programmingReferences("JavaScript microtasks")[0].title).toContain("Event loops");
 });
 
 describe("compiled workbench activities", () => {

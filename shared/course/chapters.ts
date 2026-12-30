@@ -43,19 +43,42 @@ export function courseChapterIssue(chapters: CourseChapter[], count: number) {
   if (ranges.at(-1)?.through !== count) return "The last chapter endpoint must equal the total lesson count.";
 }
 
-export function completeCourseChapters<T extends { title: string; goal?: string; lessons: { title: string }[]; chapters?: CanonicalChapter[] }>(
+type PlannedLesson = { title: string; objective?: string; learning?: { phase: string } };
+
+// Only used when the planner omitted chapter boundaries. Prefer closing after
+// an independent attempt to cutting in the middle of the worked example.
+function chapterEnd(lessons: PlannedLesson[], start: number, remaining: number, groups: number) {
+  if (remaining === 1) return lessons.length;
+  const first = Math.max(start + 2, lessons.length - (remaining - 1) * maxChapterLessons);
+  const last = Math.min(start + maxChapterLessons, lessons.length - (remaining - 1) * 2);
+  const evenSplit = Math.floor((groups - remaining + 1) * lessons.length / groups);
+  const ideal = Math.max(first, Math.min(last, evenSplit));
+  let best = ideal;
+  let bestScore = 0;
+  for (let end = Math.max(first, ideal - 2); end <= Math.min(last, ideal + 2); end++) {
+    const transfer = lessons[end - 1].learning?.phase === "transfer";
+    const newSkill = lessons[end].learning?.phase === "model";
+    const score = (transfer ? 4 : 0) + (newSkill ? 3 : 0) - Math.abs(end - ideal);
+    if (score > bestScore) { best = end; bestScore = score; }
+  }
+  return best;
+}
+
+export function completeCourseChapters<T extends { title: string; goal?: string; lessons: PlannedLesson[]; chapters?: CanonicalChapter[] }>(
   outline: T,
 ): T & { chapters: CanonicalChapter[] } {
   if (outline.chapters?.length) return { ...outline, chapters: outline.chapters };
   const count = outline.lessons.length;
   const groups = Math.min(maxCourseChapters, Math.ceil(count / Math.min(5, maxChapterLessons)));
+  let end = 0;
   const chapters = Array.from({ length: groups }, (_, index) => {
-    const start = Math.floor(index * count / groups);
-    const end = Math.floor((index + 1) * count / groups);
+    const start = end;
+    end = chapterEnd(outline.lessons, start, groups - index, groups);
     const title = outline.lessons[start].title.slice(0, 76).replace(/[\uD800-\uDBFF]$/u, "");
+    const outcome = groups === 1 ? outline.goal ?? outline.title : outline.lessons[end - 1].objective ?? title;
     return {
       title: groups === 1 ? outline.title : `${index + 1}. ${title}`,
-      objective: groups === 1 ? (outline.goal ?? outline.title).slice(0, 250) : title,
+      objective: outcome.slice(0, 250).replace(/[\uD800-\uDBFF]$/u, ""),
       lessonCount: end - start,
     };
   });

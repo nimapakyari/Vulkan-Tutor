@@ -15,6 +15,8 @@ const nonTechnical = /\b(?:monty python|python snake|swift bird|taylor swift|(?:
 const problemSolving = /\b(?:leet[ -]?code|competitive programming|dynamic programming|big[ -]?o notation|coding interview|technical interview for (?:software|developer)|two pointers|sliding window algorithm|backtracking|disjoint sets?|topological sort)\b|لیت[ ]?کد|مصاحبه[ ی]*(?:فنی نرم افزار|کدنویسی)|برنامه نویسی پویا/iu;
 const focusedTopics = /\b(?:binary search|merge sort|quicksort|insertion sort|dijkstra(?:'s)? algorithm|memoization|sliding window algorithm|two pointers|useState|useEffect|useMemo|useCallback|useRef|RAII|move semantics|smart pointers?|lambda expressions?)\b|جست(?: و )?جوی? دودویی|مرتب سازی ادغامی|پنجره لغزان/iu;
 const computingSpecialties = [
+  /\b(?:swiftui|uikit|xcode|swiftdata|jetpack compose|android studio|flutter|core data framework|appkit|combine framework)\b|\b(?:ios|android|macos|watchos|visionos|mobile) (?:apps?|programming|dev(?:elopment)?|interviews?|concurrency|architecture|engineer(?:ing)?|widgets?|from scratch)\b|^(?:learn |teach me )?ios[.!?]?$|(?:اپلیکیشن|اپ|توسعه) (?:برای )?(?:ios|اندروید|آی ?او ?اس)|سویفت ?یو ?آی|سوئیفت ?یو ?آی/iu,
+  /\b(?:assembly programming|x86[- ]64|arm64|risc-v|fpga|verilog|vhdl|logic gates?|rtos|digital circuits?|cuda kernels?|gpu programming|parallel computing|computer networks?|network programming|operating system kernels?|graphics programming|game development|shader programming|webassembly|design patterns?|unit testing|query optimization|postgresql|mongodb|redis|kafka|graphql|websockets?|fastapi|django|node\.js|vue\.js|next\.js)\b|اسمبلی|مدار منطقی|مدارهای منطقی|شبکه های کامپیوتری|برنامه نویسی موازی|پردازش موازی|سیستم عامل|ساخت بازی/iu,
   /\b(?:data analysis|data analytics|data wrangling|data pipelines?|grouped aggregation|dataframes?|pandas)\b|تحلیل داده/iu,
   /\b(?:linux|unix|git|docker|kubernetes|devops|shell scripting|command line|bash (?:scripts?|scripting|pipelines?|commands?|shell|basics)|react (?:search|rendering|effects?|reducers?))\b|\b(?:learn|teach me|study) bash\b|لینوکس|داکر|کوبِ?رنتیز|گیت و گیت هاب|بش اسکریپت/iu,
   /\b(?:big[- ]o|time complexity|binary (?:search )?trees?|linked lists?|hash maps?|breadth.first search|depth.first search|graph traversal|prefix sums?|sorting algorithms?)\b|پیچیدگی زمانی|درخت دودویی|لیست پیوندی/iu,
@@ -54,7 +56,8 @@ export function programmingScope(request: string) {
   if (sequence || curriculum.test(text) || /\b(?:to senior|mastery|job[- ]ready)\b|تا سنیور/iu.test(text)) {
     return professional.test(text) ? "mastery" : "path";
   }
-  if (/\bsql(?:ite)?\b/iu.test(text) && /\b(?:interviews?|job prep|production)\b|مصاحبه/iu.test(text)) return "path";
+  if (/\b(?:sql(?:ite)?|algorithms?|data structures?|system design|leetcode|software engineering)\b|الگوریتم|ساختمان داده/iu.test(text) &&
+      /\b(?:interviews?|job prep|production)\b|مصاحبه/iu.test(text)) return "path";
   // Building and evaluating a model entails several distinct skills even for a small model.
   if (/\b(?:gpt|llm|language model|transformer)\b|مدل زبانی/iu.test(text) &&
       /\b(?:build|implement|train)\b|بساز|ترین کنم/iu.test(text) &&

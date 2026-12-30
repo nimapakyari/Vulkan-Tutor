@@ -1,4 +1,9 @@
 const areas = [
+  { cue: /\b(?:swiftui|swift|uikit|ios|xcode)\b|سوئیفت|سویفت/iu,
+    references: [{ title: "Apple · Develop in Swift", url: "https://developer.apple.com/tutorials/develop-in-swift/",
+      excerpt: "Apple's project tutorials introduce Swift app development with Xcode and SwiftUI." },
+    { title: "Apple · Managing user interface state", url: "https://developer.apple.com/documentation/swiftui/managing-user-interface-state",
+      excerpt: "Keep state with the nearest view shared by the readers. Pass values for reading or bindings for two-way changes." }] },
   { cue: /\b(?:sql|sqlite|joins?|group by|window functions?)\b|اس کیو ال/iu,
     references: [{ title: "SQLite · SELECT", url: "https://www.sqlite.org/lang_select.html",
       excerpt: "Use documented join, filtering and aggregation semantics. Include unmatched keys, duplicates and NULLs. Avoid relying on SQLite-specific bare columns in grouped queries." }] },
@@ -48,12 +53,20 @@ const areas = [
   { cue: /\b(?:tensor|transformer internals|spatial computing|three-dimensional)\b|تنسور|سه.?بعدی/iu,
     references: [{ title: "LLM Visualization", url: "https://bbycroft.net/llm",
       excerpt: "A composed spatial model follows data and intermediate states across a small language model. Use spatial views when distinguishing layers or tracing a path benefits from depth." }] },
-  { cue: /\b(?:javascript|frontend|microtask|event loop)\b|جاوااسکریپت|حلقهٔ رویداد/iu,
+  { cue: /^(?=.*(?:\b(?:javascript|js|typescript)\b|جاوااسکریپت))(?=.*(?:\barrays?\b|آرایه))/isu,
+    references: [{ title: "MDN · Array", url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array",
+      excerpt: "Array indices start at zero. Compare length with the last index and check which operations change the original array." }] },
+  { cue: /\b(?:microtasks?|macrotasks?|event loops?|task queue|requestAnimationFrame)\b|حلقهٔ رویداد/iu,
     references: [{ title: "WHATWG HTML · Event loops", url: "https://html.spec.whatwg.org/multipage/webappapis.html#event-loops",
       excerpt: "The HTML standard specifies browser tasks, microtask checkpoints and the event loop." }] },
 ];
 
-const tokens = text => new Set(text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+// Match on the concept, not shared exercise boilerplate such as “write a function”.
+const common = new Set(("the and you your they when with how what which why where for from into this then that here these use using " +
+  "learn teach write choose first next course lesson example test output check code result return program programming function " +
+  "برای این یک کدام باید است جواب انتخاب بنویس تمرین").split(" "));
+const tokens = text => new Set((text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+  .filter(word => !common.has(word)));
 
 export function programmingReferences(focus = "") {
   return areas.filter(({ cue }) => cue.test(focus)).flatMap(({ references }) => references).slice(0, 4);

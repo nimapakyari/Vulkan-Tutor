@@ -20,6 +20,23 @@ An acceptance review checks readability and stage use on phone and desktop, whet
 
 The course reader renders a scene in the same activity slot as existing exercises. The static preview shows the reader in two subject-specific courses. Run Storybook to browse individual interactions, or use connected generation to build a course with spatial and procedural exhibits.
 
+## Choosing reusable interactions
+
+Choose the operation the learner needs to practise. A complete worked explanation may stand alone. Add a second activity only for a different decision or skill. The planner sees a short menu. The lesson writer receives the relevant contracts, and the renderer checks and runs the declared data.
+
+| Family | What a learner can do | Different uses |
+| --- | --- | --- |
+| `network-lab` | Follow visits and inspect a queue or stack, compare routes, connect or cut links, find bridges, match pairs, assign groups | Message propagation, transit costs, scheduling |
+| `move-lab` | Swap, partition, merge, restore a heap, select a pair or find an increasing subsequence | Ordering instructions, combining sorted records, priorities |
+| `field-lab` | Paint a transformation, combine masks, grow regions, apply a local rule, find a patch or navigate a grid | Textile patterns, image filters, robotics |
+| `constraint-lab` | Budget, compare tradeoffs, isolate one variable or choose supporting evidence | Project planning, experiments, reading an argument |
+| `rule-lab` | Assemble a sequence of operations and inspect its effects on two inputs | Converting units, reordering text, mapping labels |
+| `cascade-lab` | Change an input and predict downstream values through linked stages | Nested calculations, sequential decisions, data processing |
+
+Keep the task, visible controls and underlying data consistent. For a route where fewer hops should cost more, set `goal.contrast` to true. The compiler rejects ties that would erase the distinction. The cost shown on success comes from the chosen edges. Sequential boards support scrubbing after a correct attempt. Trying another traversal start during review leaves the graded response intact.
+
+Use a composed scene when depth or moving a part exposes the relevant detail. Attach a drag handle to an actual part and provide a named control for keyboard use. A flat drawing is enough when depth adds no information. See [board examples](../previews/storybook/stories/boardExamples.mjs) and [composed examples](../previews/storybook/stories/composedExamples.mjs).
+
 ## Run locally
 
 ```sh

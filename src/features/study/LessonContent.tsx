@@ -13,6 +13,7 @@ import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 import { lessonTaskParts, olderLessonTask } from "../../../shared/practice/lessonTasks";
 import { englishLessonParts } from "../../../shared/practice/englishLessonBlocks";
 import { EnglishLessonBlock } from "./EnglishLessonBlock";
+import type { RecordTask } from "../../../shared/practice/taskEvidence";
 import { LessonTaskPanel } from "./LessonTaskPanel";
 import { courseReferenceSchema, type CourseOutline } from "../../../shared/contracts/course";
 import bedroomImage from "../../../shared/practice/assets/the-bedroom.jpg";
@@ -45,11 +46,12 @@ function LessonTarget({ target }: { target?: string | null }) {
 }
 
 export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
-  onReview, practice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, completion, heading }: {
+  onTaskResult, onReview, practice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, completion, heading }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; heading?: ReactNode; target?: string | null; onSave?: (item: SaveItemInput) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
+  onTaskResult?: RecordTask;
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
   openingPractice?: number; references?: readonly Reference[];
   renderFocusedLayout?: (reading: ReactNode, exercises: ReactNode[]) => ReactNode;
@@ -176,7 +178,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
           seenPrompts.set(signature, occurrence + 1);
           const stable = signature + "/" + occurrence;
           const inlineReading = hasPracticeTask && piece.kind === "read" && !piece.starter;
-          const panel = <LessonTaskPanel compactReading={inlineReading} onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
+          const panel = <LessonTaskPanel compactReading={inlineReading} onTaskResult={onTaskResult} onReview={onReview} key={lessonId + stable} lessonId={lessonId} slot={stable}
             previousSlot={slot} task={piece} inlineFeedback={focusedIntro} teachingLanguage={teachingLanguage} studyLanguage={studyLanguage} />;
           if (inlineReading) items.push(panel);
           else if (focusedIntro) supplemental.push(panel);

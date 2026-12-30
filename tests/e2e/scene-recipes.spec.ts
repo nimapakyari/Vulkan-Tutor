@@ -98,7 +98,7 @@ test("organizes twenty language targets into four labs and keeps a draft when ch
   await expect(first.getByRole("textbox")).toHaveValue("");
   const [savedPhrase] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith("/english-notebook") && response.request().method() === "POST"),
-    page.getByRole("button", { name: "Save to notebook" }).click(),
+    clickActivity(page.getByRole("button", { name: "Save to notebook" })),
   ]);
   expect((await savedPhrase.json()).entry).toMatchObject({
     text: "Do you mean...?", sources: expect.arrayContaining([expect.objectContaining({ note: "Do you mean noon today or tomorrow?" })]),
@@ -645,7 +645,7 @@ test("prepares the lesson text before enabling hints and keeps the reading posit
     releaseMarkdown();
 
     await expect(page.locator(".lesson-copy")).toContainText("asks for permission");
-    const cue = scene.getByRole("button", { name: "Get a hint" });
+    const cue = page.getByRole("button", { name: "Hint", exact: true });
     const iframe = page.locator("iframe.activity-frame");
     const pane = page.locator(".lesson-pane");
     for (const [control, state] of [[cue, "hint"], [scene.getByRole("button", { name: "See an example" }), "model"]] as const) {
@@ -671,7 +671,7 @@ test("keeps the bottom of a lesson steady when editing closes expanded feedback"
   const frame = page.locator("iframe.activity-frame");
   const mount = page.locator(".activity-mount");
   const pane = page.locator(".lesson-pane");
-  const cue = scene.getByRole("button", { name: "Get a hint" });
+  const cue = page.getByRole("button", { name: "Hint", exact: true });
   const initial = (await frame.boundingBox())!.height;
   await cue.press("Enter");
   await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(initial);
@@ -704,7 +704,7 @@ test("holds the reading position when visible feedback changes without frame foc
   const scene = await planAndOpen(page, "Help me assemble a reply for a travel companion.", /^A Polite Request/);
   const frame = page.locator("iframe.activity-frame:visible");
   const pane = page.locator(".lesson-pane");
-  const cue = scene.getByRole("button", { name: "Get a hint" });
+  const cue = page.getByRole("button", { name: "Hint", exact: true });
   const example = scene.getByRole("button", { name: "See an example" });
   const result = scene.locator("#scene-result");
   await expect(frame).toBeVisible();

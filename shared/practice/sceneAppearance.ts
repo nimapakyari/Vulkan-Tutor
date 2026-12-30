@@ -204,8 +204,6 @@ export const sceneAppearance = `
     --stage:var(--interaction-surface); --paper:var(--interaction-field);
     --activity-surface:var(--interaction-surface); --activity-control:var(--interaction-field); --activity-accent:var(--interaction-selection);
     --activity-line:var(--soft-line);
-    --notice-fill:var(--stage); --notice-ink:var(--on-accent); --notice-line:var(--line);
-    --success-fill:var(--accent); --success-ink:var(--on-accent); --success-line:var(--line);
     --disabled-fill:var(--stage); --disabled-ink:var(--muted);
   }
   html[data-language-practice] .recipe:is([data-scene-kind=language-lab],[data-scene-kind=writing]) > [data-any-figure] {
@@ -233,9 +231,6 @@ export const sceneAppearance = `
     font-size:var(--interaction-label-size); font-variant-numeric:tabular-nums;
   }
   html[data-language-practice] .recipe .lab-task-card { background:none; border:0; padding:0; gap:var(--space-2); }
-  html[data-language-practice] .recipe .lab-task {
-    font:700 var(--interaction-title-size)/1.4 var(--activity-heading-font); text-wrap:pretty;
-  }
   html[data-language-practice] .recipe .lab-task:focus { outline:none; }
   html[data-language-practice] .recipe .lab-prompt {
     border-color:var(--interaction-border); border-radius:var(--interaction-radius);
@@ -243,9 +238,6 @@ export const sceneAppearance = `
   }
   html[data-language-practice] .recipe .lab-cue {
     background:none; font-size:var(--interaction-body-size); font-weight:550;
-  }
-  html[data-language-practice] .recipe .lab-editor:has(.lab-editor-heading label) textarea::placeholder {
-    color:transparent;
   }
   html[data-language-practice] .recipe .lab-response-actions #lab-hint:not([hidden]) { min-block-size:var(--control-size); }
   html[data-language-practice] .recipe .lab-tip { color:var(--body-ink); border-color:var(--accent-line); }
@@ -323,9 +315,6 @@ export const sceneAppearance = `
     background:var(--primary); color:var(--on-primary); border-color:var(--primary);
   }
   html[data-language-practice] .recipe .listening-audio-status { color:var(--muted); }
-  html[data-language-practice] .recipe .writing-editor label {
-    font:700 var(--interaction-title-size)/1.4 var(--activity-heading-font); color:var(--interaction-ink);
-  }
   html[data-language-practice] .recipe :is(#scene-reveal,#tense-reveal,#voice-reveal,#register-example) {
     background:transparent; border-color:transparent; color:var(--primary); font-weight:650;
     font-size:var(--interaction-label-size);
@@ -455,10 +444,6 @@ export const sceneAppearance = `
     .register-draft,.register-intent,.headings-gist) {
     gap:var(--space-2); min-inline-size:0;
   }
-  html[data-language-practice] .recipe :is(.tense-editor,.voice-editor) label,
-  html[data-language-practice] .recipe .register-intent strong {
-    color:var(--interaction-ink); font-size:var(--interaction-title-size); line-height:1.4; font-weight:700;
-  }
   html[data-language-practice] .recipe :is(.lab-editor label,.register-draft,.writing-drills label,.writing-count,.lab-words,
     .headings-kicker,.headings-gist label,.scope-member small,.scope-feedback,.voice-phrase small,.reading-step,
     .reading-witness,.writing-tip,.writing-version > strong,.writing-reason,.deck-front small,.deck-back small,
@@ -534,7 +519,7 @@ export const sceneAppearance = `
   html[data-language-practice] .recipe :is(.register-tabs button[aria-pressed=true],.scope-member[data-scope-conflict]) {
     background:var(--accent); border-color:var(--accent-line); color:var(--on-accent);
   }
-  html[data-language-practice] .recipe :is(.compose-slot,.compose-token,.gap-stage,.reading-passage,.heading-passage,.deck-back) {
+  html[data-language-practice] .recipe :is(.compose-slot,.compose-token,.heading-passage,.deck-back) {
     background:var(--paper); color:var(--ink); border-color:var(--soft-line);
   }
   html[data-language-practice] .recipe :is(.compose-token,#focus-mover) {
@@ -640,9 +625,6 @@ export const sceneAppearance = `
     content:"✓"; color:var(--success-ink); font:800 1rem/1.25 var(--font-ui);
   }
   html .recipe > [data-answer-verdict=incorrect]::before { content:"×"; color:var(--error-ink); }
-  html[data-any-embedded] .recipe :is(.lab-task,.writing-editor label) {
-    font-size:var(--interaction-body-size); line-height:1.5; font-weight:600;
-  }
   html[data-any-embedded] .recipe #lab-follow-up {
     justify-self:start; max-inline-size:96%; border-radius:4px 15px 15px; background:var(--accent); color:var(--ink);
   }
@@ -706,9 +688,80 @@ export const sceneAppearance = `
   html .recipe .experiment-view :is(.experiment-goal,.experiment-context) {
     border:0; border-radius:var(--radius-control); font-size:.94rem; line-height:1.5;
   }
-  html[data-any-embedded] .recipe > [data-any-figure] > figcaption:first-child:not(.chart-legend) {
-    color:var(--interaction-ink); font-size:1rem; font-weight:630; line-height:1.5; text-wrap:pretty;
+  /* The prompt leads, then evidence and editable work, with help at the point of use. */
+  html[data-any-embedded] .recipe {
+    --practice-question:clamp(1rem, .97rem + .35vw, 1.125rem);
+    --practice-support:.9375rem;
   }
+  html[data-any-embedded] .recipe > [data-any-figure] > figcaption:first-child:not(.chart-legend),
+  html[data-any-embedded] .recipe :is(.compose-prompt,#phrase-instruction,#lab-task,label[for=scene-draft],
+    .play-prompt,.array-prompt,.computing-prompt,.programming-lab-question,.scene-question,
+    label[for=voice-draft],label[for=tense-draft],.register-intent strong,
+    .guitar-prompt,.guitar-score-prompt,.reading-claim,.scope-task,.workshop-instruction) {
+    color:var(--interaction-ink); font:650 var(--practice-question)/1.45 var(--font-ui);
+    text-wrap:pretty; overflow-wrap:anywhere; margin:0; grid-column:1/-1;
+  }
+  html[data-any-embedded] .recipe :is([data-repeat-title]:not(label),[data-repeat-cue]) { display:none; }
+  html[data-any-embedded] .recipe :is(label[data-repeat-title],
+    .lab-editor-heading:not(:has(button:not([hidden],[data-header-hint])))) {
+    position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  html[data-any-embedded] .recipe .lab-situation { font:450 var(--practice-support)/1.5 var(--font-ui); color:var(--muted); }
+  html[data-any-embedded] .recipe .match-column button {
+    font:510 clamp(.925rem,.8rem + .6vw,1rem)/1.43 var(--font-ui);
+    padding:.45rem clamp(.42rem,1.9vw,.65rem);
+  }
+  html[data-any-embedded] .recipe .match-column button[aria-pressed=false]:not([data-target],:hover,:focus-visible) {
+    background:var(--interaction-field); color:var(--interaction-ink); border-color:var(--interaction-border);
+  }
+  html[data-any-embedded] .recipe .lab-prompt {
+    background:var(--interaction-selection); padding-inline:var(--space-3);
+    border:0; justify-self:start; max-inline-size:100%;
+  }
+  html[data-any-embedded] .recipe .lab-cue { color:var(--ink); background:transparent; font:500 1rem/1.5 var(--font-ui); }
+  html[data-any-embedded] .recipe #lab-patterns { margin-block-end:.35rem; gap:.4rem; }
+  html[data-any-embedded] .recipe .lab-editor textarea[data-mode=retrieve] { padding-block:.55rem; }
+  html[data-any-embedded] .recipe :is(.writing-editor,.lab-editor) textarea {
+    border-color:color-mix(in srgb,var(--line) 75%,var(--interaction-field));
+    background:var(--interaction-field); font:450 1rem/1.55 var(--font-ui); box-shadow:none;
+  }
+  html[data-any-embedded] .recipe :is(.writing-editor,.lab-editor) textarea::placeholder {
+    color:var(--muted); font:430 .925rem/1.55 var(--font-ui);
+  }
+  html[data-any-embedded] .recipe :is(.writing-editor,.lab-editor,.writing-drills) textarea:focus-visible {
+    outline:2px solid var(--focus); outline-offset:-2px;
+  }
+  html[data-any-embedded] .recipe :is(.writing-editor,.writing-drills,.writing-checklist) {
+    margin:0; padding:0; border:0;
+  }
+  html[data-any-embedded] .recipe :is(#writing-tip,#lab-tip) {
+    grid-column:1/-1; margin:0; padding:.46rem .7rem;
+    border:0; border-radius:var(--radius-control); background:var(--interaction-selection);
+    font:480 var(--practice-support)/1.55 var(--font-ui); color:var(--body-ink);
+  }
+  html[data-any-embedded] .recipe :is(.writing-drills,.writing-checklist,.writing-evidence .chart-data,.lab-revision) summary {
+    inline-size:fit-content; max-inline-size:100%; min-block-size:2rem;
+    color:var(--primary); font:570 .89rem/1.45 var(--font-ui); cursor:pointer;
+  }
+  html[data-any-embedded] .recipe :is(.writing-drills,.writing-checklist,.writing-evidence .chart-data,.lab-revision) summary:hover {
+    text-decoration:underline; text-underline-offset:.18em;
+  }
+  html[data-any-embedded] .recipe .writing-checklist label {
+    color:var(--body-ink); font-size:var(--practice-support); border:0;
+  }
+  html[data-any-embedded] .recipe .writing-checklist input {accent-color:var(--primary)}
+  html[data-any-embedded] .recipe[data-scene-kind=writing] > footer:not(:has(button:not([hidden]))) {display:none}
+  @media (pointer:coarse) {
+    html[data-any-embedded] .recipe :is(.writing-drills,.writing-checklist,.writing-evidence .chart-data,.lab-revision) summary {
+      min-block-size:44px;
+    }
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    html:not([data-practice-motion=reduced]) .recipe :is(#writing-tip,#lab-tip,#lab-patterns,.writing-checklist):not([hidden]) {
+      animation:practice-support-in var(--disclosure-duration) var(--ease-out) both;
+    }
+  }
+  @keyframes practice-support-in { from {opacity:.25; translate:0 -4px} }
   html[data-any-embedded] .recipe > [data-any-figure]:has(> #lab-body) {
     padding:0; background:transparent;
   }
@@ -782,9 +835,6 @@ export const sceneAppearance = `
   }
   html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]):is(:hover,:focus-visible) {
     color:var(--primary); background:var(--accent);
-  }
-  html .recipe :is(.compose-prompt,#phrase-instruction,#lab-task) {
-    grid-column:1/-1; color:var(--ink); font-size:1rem; line-height:1.45; font-weight:680; margin:0;
   }
   @media (pointer:coarse) {
     html .recipe button:is(#phrase-listen,#gap-listen,#lab-listen,#deck-listen,[data-activity-action=listen]) {min-inline-size:44px; min-block-size:44px}

@@ -1,5 +1,6 @@
 import { applyAction, evaluateExpression, initialState, isSceneNumber, movePad, padDirection } from "./composedMath.mjs";
 import { resolveSceneGeometry, toWorld } from "./composedGeometry.mjs";
+import { handleDetail, mountHandles } from "./composedHandles.mjs";
 import { resolvePlaybackCues } from "./composedScore.mjs";
 import { choiceTargetKey } from "./composedScales.mjs";
 import { cameraFrame, cameraViews, containFlatScene, createSvgRenderer, fitFraming, sceneDimensions } from "./composedProjection.mjs";
@@ -20,6 +21,13 @@ export function mount(scene) {
   const targets = new Map(controls.filter(control => control.type === "choice").flatMap(control =>
     control.options.flatMap((option, index) => option.target ? [[choiceTargetKey(option.target), { control, index }]] : [])));
   const hasTickTargets = [...targets.keys()].some(key => key.includes(":"));
+  // Groups have no surface of their own. Pick their visible descendants instead.
+  const gripIds = new Set(controls.flatMap(control => control.handle ? [control.handle.mark] : []));
+  for (const mark of marks) {
+    if (!gripIds.has(mark.id) && !targets.has(mark.id) && targets.has(mark.parent)) {
+      targets.set(mark.id, targets.get(mark.parent));
+    }
+  }
   const cameraButtons = [...document.querySelectorAll("[data-composition-camera]")];
   const flat = view === "flat";
   const viewportHeight = surface.viewBox.baseVal.height;
@@ -35,9 +43,28 @@ export function mount(scene) {
   const scorePlayer = playback?.cues ? createPluckPlayer() : undefined;
   const audioStatus = get("composition-audio-status");
   const reducedMotion = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
+  const handles = mountHandles(scene, surface, targets, reducedMotion, setRange);
+  const detail = document.querySelector("[data-composition-detail]");
+  function showDetail(text) {
+    if (!detail || detail.textContent === (text ?? "")) return;
+    const panel = detail.closest("[data-practice-disclosure]");
+    panel.inert = !text;
+    panel.toggleAttribute("data-open", Boolean(text));
+    detail.textContent = text ?? "";
+    if (text && !reducedMotion.matches) {
+      detail.getAnimations().forEach(animation => animation.cancel());
+      detail.animate([{opacity:.3,transform:"translateY(3px)"}, {opacity:1,transform:"none"}], {duration:185,easing:"ease-out"});
+    }
+  }
+  const initialDetail = controls.find(control => control.type === "choice" && control.options[control.start]?.note);
+  const firstGrip = controls.find(control => control.handle?.stops);
+  const defaultDetail = initialDetail?.options[initialDetail.start]?.note ??
+    (firstGrip && handleDetail(firstGrip.handle, firstGrip.start));
+  showDetail(defaultDetail);
   let live;
   let pointer;
   let focusFrame;
+  let zoomMotion, zoom = 0;
   const focus = get("composition-focus");
   let currentMarks = [];
   let activeCamera = cameraFrame(pose, extent, framing);
@@ -98,8 +125,9 @@ export function mount(scene) {
     const selected = new Set(controls.filter(control => control.type === "choice").map(control =>
       choiceTargetKey(control.options.find(option => option.value === values[control.id])?.target)));
     for (const mark of figures) {
-      mark.selected = selected.has(mark.id);
-      mark.pickable = targets.has(mark.id);
+      mark.selected = selected.has(mark.id) || Boolean(mark.parent?.selected && !gripIds.has(mark.id));
+      mark.pickable = targets.has(mark.id) || gripIds.has(mark.id);
+      mark.draggable = handles?.draggable.has(mark.id);
       if (mark.scale) mark.tickChoices = mark.scale.ticks.map((_, index) => {
         const key = mark.id + ":" + index;
         return { pickable: targets.has(key), selected: selected.has(key) };
@@ -115,22 +143,39 @@ export function mount(scene) {
     return { figures, person, traces, guides, evaluate };
   }
 
+  // Save what the learner actually saw, with the same precision and units.
+  // Old saved lessons can still call this runtime without a pin control.
+  const pin = get("composition-pin");
+  const displays = readings.map((_, i) => get("composition-reading-" + i));
+  function pinReadings(on) {
+    if (!pin) return;
+    pin.setAttribute("aria-pressed", String(on));
+    displays.forEach((display, i) => {
+      const snapshot = get("composition-pinned-" + i);
+      snapshot.hidden = !on;
+      snapshot.textContent = on ? display.textContent + " →" : "";
+    });
+  }
+  pin?.addEventListener("click", () => pinReadings(pin.getAttribute("aria-pressed") !== "true"));
+
   function draw() {
     scheduled = 0;
     const { figures, person, traces, guides, evaluate } = drawingState();
     currentMarks = figures;
     const contained = flat && framing && viewportHeight < sceneDimensions.height ?
       containFlatScene(framing, viewportHeight, figures, person, guides) : framing;
-    activeCamera = cameraFrame(pose, extent, focusFrame ?? contained);
+    activeCamera = cameraFrame(pose, extent, framing?.spans ? { ...framing, zoom } : focusFrame ?? contained);
     root.dataset.focused = String(Boolean(focusFrame));
     if (live) {
       try { live.draw(figures, person, activeCamera); }
       catch { useFallback(); }
     }
     drawSvg(figures, person, traces, activeCamera, Boolean(live), guides);
+    handles?.paint(figures, activeCamera);
     readings.forEach((reading, index) => {
       const value = evaluate(reading.value);
-      get("composition-reading-" + index).textContent = isSceneNumber(value) ? round(value, reading.precision) : "—";
+      const formatted = isSceneNumber(value) ? String(round(value, reading.precision)) : "—";
+      if (displays[index].textContent !== formatted) displays[index].textContent = formatted;
     });
   }
   function queueDraw() {
@@ -152,9 +197,11 @@ export function mount(scene) {
     }
   }
   function writeChoice(control, index) {
+    handles?.stop();
     if (scorePlayer) stopPlayback();
     state.values[control.id] = control.options[index].value;
     syncChoice(get("composition-" + control.id), index);
+    showDetail(control.options[index].note);
     redrawFromInput();
   }
   function mountChoice(control, input) {
@@ -193,6 +240,7 @@ export function mount(scene) {
     input.value = String(value);
     state.values[control.id] = input.valueAsNumber;
     get(input.id + "-value").textContent = input.value;
+    if (control.handle) showDetail(handleDetail(control.handle, state.values[control.id]));
     redrawFromInput();
   }
   function setPlaybackState(active) {
@@ -227,6 +275,7 @@ export function mount(scene) {
     reducedMotion.addEventListener("change", syncMotionPreference);
     document.addEventListener("visibilitychange", () => { if (document.hidden) stopPlayback(); });
     playButton.addEventListener("click", event => {
+      handles?.stop();
       const duration = playback.seconds * 1000;
       if (playing) {
         const elapsed = Math.max(0, Math.min(duration, performance.now() - began));
@@ -276,30 +325,71 @@ export function mount(scene) {
     const input = get("composition-" + control.id);
     if (control.type === "choice") mountChoice(control, input);
     else if (control.type === "action") input.addEventListener("click", () => {
+      handles?.stop();
       if (scorePlayer) stopPlayback();
       resolveSceneGeometry(scene, state.values, false);
       if (applyAction(state.values, control.set)) redrawFromInput();
       else message("That action gives no result at these settings.");
     });
     else input.addEventListener("input", () => {
+      handles?.stop();
       if (control === playRange || scorePlayer) stopPlayback();
       setRange(control, input.valueAsNumber);
     });
   }
 
+  // Interpolate the actual camera, including labels and hit geometry. A new
+  // preset, a drag or the arrow keys can take over from the current pose.
+  let cameraMotion;
   function setCamera(index) {
+    cancelAnimationFrame(cameraMotion);
+    root.removeAttribute("data-orbiting");
     for (const [i, button] of cameraButtons.entries()) button.setAttribute("aria-pressed", String(i === index));
-    if (index >= 0) pose = [...cameraViews[index]];
-    queueDraw();
+    if (index < 0) return queueDraw();
+    const target = cameraViews[index];
+    const [yaw, pitch] = pose;
+    const turn = (target[0] - yaw + 540) % 360 - 180;
+    const lift = target[1] - pitch;
+    const start = performance.now();
+    const duration = Math.min(420, 160 + Math.hypot(turn, lift) * 1.4);
+    function orbit(now) {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const amount = t * t * (3 - 2 * t);
+      if (t === 1 || reducedMotion.matches || (!turn && !lift)) {
+        pose = [...target];
+        root.removeAttribute("data-orbiting");
+      } else {
+        if (!t) root.setAttribute("data-orbiting", "");
+        pose = [(yaw + turn * amount) % 360, pitch + lift * amount];
+        cameraMotion = requestAnimationFrame(orbit);
+      }
+      queueDraw();
+    }
+    orbit(start);
   }
   cameraButtons.forEach((button, index) => button.addEventListener("click", () => setCamera(index)));
   function setFocus(value) {
     focusFrame = value;
     focus?.setAttribute("aria-pressed", String(Boolean(value)));
+    if (framing?.spans) {
+      // Unlike a static inspection, a moving part still needs room to travel
+      // when focused. Tighten the margins without cropping the open pose.
+      cancelAnimationFrame(zoomMotion);
+      const start = performance.now(), from = zoom, to = Number(Boolean(value));
+      function step(now) {
+        const t = reducedMotion.matches || to === from ? 1 : Math.max(0, Math.min(1, (now - start) / 230));
+        zoom = from + (to - from) * t * t * (3 - 2 * t);
+        queueDraw();
+        if (t < 1) zoomMotion = requestAnimationFrame(step);
+      }
+      step(start);
+      return;
+    }
     queueDraw();
   }
   focus?.addEventListener("click", () => {
     if (focusFrame) setFocus(undefined);
+    else if (framing?.spans) setFocus(framing);
     else {
       const { figures, person, guides } = drawingState();
       setFocus(fitFraming(figures, person, extent, guides));
@@ -373,8 +463,15 @@ export function mount(scene) {
       }
     });
     element.addEventListener("pointerdown", event => {
-      if (!event.isPrimary || event.button !== 0 || (flat && !pad)) return;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, pose: [...pose], moved: false };
+      if (!event.isPrimary || event.button !== 0 || (flat && !pad && !handles)) return;
+      if (root.hasAttribute("data-orbiting")) setCamera(-1);
+      cancelAnimationFrame(zoomMotion);
+      const handle = handles?.begin(event, svgPoint(event), state.values, activeCamera, live);
+      if (handle) {
+        stopPlayback();
+        showDetail(handleDetail(handle.control.handle, state.values[handle.control.id]));
+      }
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, pose: [...pose], moved: false, handle };
       element.setPointerCapture(event.pointerId);
     });
     element.addEventListener("pointermove", event => {
@@ -382,28 +479,40 @@ export function mount(scene) {
       const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
       pointer.moved ||= Math.hypot(dx, dy) > 3;
       if (!pointer.moved) return;
-      if (pad) {
+      if (pointer.handle) {
+        handles.drag(pointer.handle, svgPoint(event), state.values);
+      } else if (pad) {
         movePointer(svgPoint(event));
-      } else {
+      } else if (!flat) {
         pose = [(pointer.pose[0] + dx * .55) % 360, Math.max(-89.9, Math.min(89.9, pointer.pose[1] + dy * .55))];
         setCamera(-1);
       }
     });
     element.addEventListener("pointerup", event => {
       if (pointer?.id !== event.pointerId) return;
-      if (!pointer.moved) {
+      if (pointer.handle) {
+        if (pointer.moved) handles.stop();
+        else handles.toggle(pointer.handle, state.values);
+      } else if (!pointer.moved) {
         if (pad && !hit(event)) {
           movePointer(svgPoint(event));
         } else if (!pad) hit(event);
       }
       pointer = undefined;
     });
-    element.addEventListener("pointercancel", () => { pointer = undefined; });
-    element.addEventListener("lostpointercapture", () => { pointer = undefined; });
+    const cancelPointer = () => {
+      if (pointer?.handle) handles.stop();
+      pointer = undefined;
+    };
+    element.addEventListener("pointercancel", cancelPointer);
+    element.addEventListener("lostpointercapture", cancelPointer);
   }
-  if (flat && !pad) surface.addEventListener("click", hit);
+  if (flat && !pad && !handles) surface.addEventListener("click", hit);
 
   get("composition-reset").addEventListener("click", () => {
+    handles?.stop();
+    showDetail(defaultDetail);
+    pinReadings(false);
     stopPlayback();
     state = initialState(controls, localState);
     for (const control of controls) {
@@ -423,6 +532,7 @@ export function mount(scene) {
     redrawFromInput();
   });
   get("composition-check")?.addEventListener("click", () => {
+    handles?.stop();
     stopPlayback();
     resolveSceneGeometry(scene, state.values, false);
     const value = evaluateExpression(goal.when, state.values);
@@ -437,10 +547,13 @@ export function mount(scene) {
     window.any?.answer({ question: scene.prompt, answer: answer.slice(0, 500), expected: goal.success, correct });
   });
   window.addEventListener("pagehide", () => {
+    handles?.stop();
     stopPlayback();
     scorePlayer?.dispose();
     labelResize?.disconnect();
     if (scheduled) cancelAnimationFrame(scheduled);
+    cancelAnimationFrame(cameraMotion);
+    cancelAnimationFrame(zoomMotion);
     live?.dispose();
   }, { once: true });
   draw();

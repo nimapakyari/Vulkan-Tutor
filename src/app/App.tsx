@@ -563,6 +563,8 @@ export function App() {
         <LessonPicker key={course?.id ?? work.selectedKey} lessons={lessons} upcoming={upcoming} lessonId={lesson?.id}
           triggerRef={lessonPickerTrigger} open={lessonMenuOpen} setOpen={setLessonMenuOpen} languageTheme={focusedEnglish} teachingLanguage={teachingLanguage}
           chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus} courseTitle={courseName}
+          goal={course?.goal} atEnd={showEnding}
+          evidence={focusedEnglish ? englishStudy.data?.review?.due.filter(entry => entry.courseId === course?.id) : work.memory.evidence}
           chapterPractice={focusedEnglish ? englishStudy.data?.chapters : undefined}
           onProgress={(focusedLesson || programmingCourse) && !offlinePreview ? () => setEnglishProgressOpen(true) : undefined}
           buildActions={buildActions} notice={buildNotice} onCourses={openLibrary}
@@ -644,6 +646,7 @@ export function App() {
                     references: slot.data?.references, target: savedTarget, onSave: offlinePreview ? undefined : save,
                     onQuickSave: offlinePreview ? undefined : quickSave,
                     onEnglishSave: englishNotebook ? saveEnglish : undefined, onEnglishEncounter: englishNotebook ? englishEncounter : undefined,
+                    onTaskResult: offlinePreview ? undefined : (id, result) => void work.recordTask(readyLesson, id, result),
                     onReview: (prompt, answer, output) => work.reviewTask(readyLesson, prompt, answer, output) }}
                   activities={readyLesson.activities.map((activity, index) => {
                     const id = activity.id ?? String(index);
@@ -679,6 +682,7 @@ export function App() {
                 data-motion={lessonMotion?.lessonId === lesson?.id ? lessonMotion?.direction : undefined}>
                 {lesson && (lesson.body || readyLesson) ? <LessonContent
                   heading={<h1 ref={focusLesson} tabIndex={-1}><BidiText text={lessonTitleText} direction={lessonDirection} /></h1>}
+                  onTaskResult={!offlinePreview && readyLesson ? (id, result) => void work.recordTask(readyLesson, id, result) : undefined}
                   onReview={(prompt, answer, output) => {
                   setChatLesson(lesson.id);
                   return work.reviewTask(lesson, prompt, answer, output);
@@ -788,7 +792,7 @@ export function App() {
       <Suspense fallback={null} key={"revision-" + target.id}><CourseRevisionDialog course={target} open={revisionId === target.id && page === "library"}
         onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} /></Suspense>)}
     {programmingCourse && <Dialog title="Programming progress" className="program-progress" open={englishProgressOpen} onClose={() => setEnglishProgressOpen(false)}>
-      <ProgrammingProgress lessons={lessons} skills={slot.data?.memory.skills} />
+      <ProgrammingProgress lessons={lessons} upcoming={upcoming} skills={slot.data?.memory.skills} />
     </Dialog>}
     {focusedEnglish && course && <DeferredDialog open={englishProgressOpen}><EnglishStudyProgressDialog key={studyLanguage} open={englishProgressOpen && work.studying}
       onClose={() => setEnglishProgressOpen(false)} study={englishStudy.data} languageName={languageName}

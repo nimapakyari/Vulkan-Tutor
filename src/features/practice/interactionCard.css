@@ -105,6 +105,29 @@
 .inline-practice .interaction-header { align-items:flex-start; flex-wrap:nowrap; gap:var(--space-2); }
 .inline-practice .interaction-title { flex:1 1 auto; padding-block-start:4px; }
 .inline-practice .interaction-header-meta { flex:0 0 auto; max-inline-size:55%; justify-content:flex-end; }
+/* The activity name orients the learner. The actual question lives in the figure. */
+.inline-practice[data-activity-kind]:not([data-activity-kind=scene-engine]) {
+  --interaction-section-gap:clamp(.65rem,2cqi,.9rem);
+}
+.inline-practice:is([data-activity-kind=language-lab],[data-activity-kind=writing],
+  [data-activity-kind=compose],[data-activity-kind=recall-lab],[data-activity-kind=edit-lab],
+  [data-activity-kind=gap-lab],[data-activity-kind=match-lab],[data-activity-kind=reading-evidence],
+  [data-activity-kind=reading-headings],[data-activity-kind=register-shift]) .interaction-title {
+  color:var(--interaction-muted);
+  font:570 .93rem/1.45 var(--font-ui);
+  padding-block-start:6px;
+  text-wrap:pretty;
+}
+.inline-practice .interaction-header-meta .interaction-count {
+  font:550 .84rem/1.5 var(--font-ui);
+  color:var(--interaction-muted);
+  margin-inline-end:.4rem;
+  font-variant-numeric:tabular-nums;
+}
+@container (max-width: 22rem) {
+  .inline-practice[data-activity-kind] .interaction-header-meta .activity-hint { gap:0; font-size:0; }
+  .inline-practice[data-activity-kind] .interaction-header-meta .interaction-count {margin-inline-end:0}
+}
 .interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--interaction-row-gap); }
 .interaction-actions > button { min-block-size: var(--interaction-control-size); }
 .interaction-actions > [data-activity-action=retry] { display:inline-flex; align-items:center; gap:var(--space-2); }

@@ -1,5 +1,5 @@
 // Serialized alongside the practice skin, for current recipes and older saved scenes.
-export function installActivityActions() {
+export function installActivityActions(recipeTitle = "", hostHint = false) {
   const actionSelector = "button,[role=button],input[type=submit]";
   const findLabel = (control: Element) => (control.getAttribute("aria-label") ||
     (control instanceof HTMLInputElement ? control.value : control.textContent) || control.getAttribute("title") || "").trim();
@@ -101,6 +101,78 @@ export function installActivityActions() {
     const task = document.querySelector(".lab-instructions");
     const context = document.querySelector(".lab-context");
     if (task && context) context.before(task);
+    // Apply this only to a compiled recipe paired with its actual host title.
+    // Standalone exercises and custom HTML must remain self-contained.
+    const recipe = recipeTitle && document.querySelector<HTMLElement>("main.recipe[data-scene-kind]");
+    if (recipe) {
+      const answer = recipe.querySelector<HTMLTextAreaElement>("#scene-draft, #lab-draft, #voice-draft, #tense-draft");
+      if (answer && !answer.placeholder) {
+        answer.placeholder = recipe.lang === "fa" ? "پاسخ شما" : "Your response";
+      }
+      const question = recipe.querySelector<HTMLLabelElement>('.writing-editor label[for="scene-draft"]');
+      const evidence = recipe.querySelector(".writing-evidence");
+      if (question && evidence) evidence.before(question);
+      if (question && tips && hostHint && tips.textContent?.trim()) {
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.dataset.helper = "hint";
+        toggle.setAttribute("aria-controls", tips.id);
+        toggle.textContent = recipe.lang === "fa" ? "راهنما" : "Hint";
+        question.after(toggle, tips);
+        const draft = question.control;
+        const otherIds = (draft?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(name => name && name !== tips.id);
+        const expand = (show: boolean) => {
+          tips.hidden = !show;
+          toggle.setAttribute("aria-expanded", String(show));
+          const names = show ? [...otherIds, tips.id] : otherIds;
+          if (names.length) draft?.setAttribute("aria-describedby", names.join(" "));
+          else draft?.removeAttribute("aria-describedby");
+        };
+        toggle.onclick = () => expand(Boolean(tips.hidden));
+        expand(false);
+      }
+
+      // Suppress only literal repeats. Do not elide numbers, symbols, cues
+      // with their own controls, or text that differs in case or meaning.
+      const copy = (text: string | null) => text?.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[.。]$/u, "");
+      const title = copy(recipeTitle);
+      const leads = recipe.querySelectorAll<HTMLElement>([
+        "figure > figcaption:first-child", ".play-prompt", ".compose-prompt", "#lab-task",
+        ".lab-situation", "label[for=scene-draft]", "label[for=voice-draft]", "label[for=tense-draft]",
+        ".register-intent strong", ".programming-lab-question", ".computing-prompt",
+        ".array-prompt", ".scene-question", ".guitar-prompt", ".guitar-score-prompt", ".scope-task", ".workshop-instruction",
+      ].join(","));
+      for (const lead of leads) {
+        if (lead.childElementCount) continue;
+        const update = () => lead.toggleAttribute("data-repeat-title", Boolean(title && title === copy(lead.textContent)));
+        update();
+        if (lead.id) new MutationObserver(update).observe(lead, { childList:true, characterData:true, subtree:true });
+      }
+      const situation = recipe.querySelector<HTMLElement>(".lab-situation");
+      const cue = recipe.querySelector("#lab-cue");
+      if (situation && cue) {
+        // A yes/no question can reappear verbatim as a statement in a
+        // longer exam prompt. Preserve word order, numbers and negation.
+        const words = (value: string | null) => copy(value)?.toLowerCase().replace(/[?？!؟]$/u, "") ?? "";
+        const question = words(situation.textContent);
+        const [first, ...rest] = question.split(" ");
+        const forms = [question];
+        if (/^(should|can|will|must|could|would|may|might|is|was|were|are|has|have|had)$/u.test(first) &&
+            /\?\s*$/u.test(situation.textContent ?? "")) {
+          for (let i = 1; i < Math.min(rest.length, 7); i++) {
+            forms.push([...rest.slice(0, i), first, ...rest.slice(i)].join(" "));
+          }
+        }
+        const syncSituation = () => {
+          const line = words(cue.textContent);
+          const prompt = " " + line.replace(/[.!?。؟,;:]+(?=\s|$)/gu, " ") + " ";
+          const repeats = line === question || rest.length >= 2 && forms.some(form => prompt.includes(" " + form + " "));
+          situation.toggleAttribute("data-repeat-cue", repeats);
+        };
+        new MutationObserver(syncSituation).observe(cue, { childList:true, characterData:true, subtree:true });
+        syncSituation();
+      }
+    }
     // Older saved lessons render step labels themselves. Only match navigation,
     // never a score, table size, word goal or a fraction in the teaching material.
     const counters = "#phrase-count,#transition-step,#trace-counter,#writing-drill-step,#deck-progress,#reading-step,#listening-progress,#workbench-progress,#scene-worked-progress";

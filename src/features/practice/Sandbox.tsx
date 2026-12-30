@@ -105,6 +105,7 @@ export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, 
     const html = practiceDocument(source, token, initial, fallback ? [] : activeAssets?.sources ?? [], {
       dark: darkMode(), palette, latinFont, headingFont, embedded, writingFeedback, inlineReview, languageTheme, timedLanguagePractice, hostExampleCount, audioMuted: true, speechEnabled, motion,
       hostReset: embedded, hostHint, restarting, trackCompletion: tracksCompletion,
+      recipeTitle: embedded && !fallback && activity.recipe?.version === 1 ? activity.title : undefined,
       adaptStepChoices: !builtInScene || activity.recipe?.kind === "chart",
       enhancements: builtInScene ? [] : [adaptActivityTheme.toString(), installActivityContrast.toString()],
     });

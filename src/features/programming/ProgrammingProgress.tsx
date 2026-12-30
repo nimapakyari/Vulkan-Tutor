@@ -1,5 +1,6 @@
 import type { LessonSummary, Memory } from "../../types";
 import { BidiText } from "../study/BidiText";
+import { coursePath, type PlannedStep } from "../study/coursePath";
 
 function ProgressRow({ title, value, total, practice = false }: {
   title: string; value: number; total: number; practice?: boolean;
@@ -12,21 +13,14 @@ function ProgressRow({ title, value, total, practice = false }: {
   </label>;
 }
 
-export function ProgrammingProgress({ lessons, skills = [] }: { lessons: LessonSummary[]; skills?: Memory["skills"] }) {
-  const chapters = new Map<string | undefined, { title: string; total: number; value: number }>();
-  let complete = 0;
-  // Lessons arrive newest first. Count once, even for courses with hundreds of lessons.
-  for (let i = lessons.length - 1; i >= 0; i--) {
-    const { chapter, completed } = lessons[i];
-    const item = chapters.get(chapter?.id) ?? { title: chapter?.title ?? "Lessons", total: 0, value: 0 };
-    item.total++;
-    if (completed) { item.value++; complete++; }
-    chapters.set(chapter?.id, item);
-  }
-
+export function ProgrammingProgress({ lessons, upcoming = [], skills = [] }: {
+  lessons: LessonSummary[]; upcoming?: PlannedStep[]; skills?: Memory["skills"];
+}) {
+  const { rows, chapters, completed } = coursePath(lessons, upcoming);
   return <div className="program-progress-body">
-    <strong>{complete} of {lessons.length} lessons complete</strong>
-    {Array.from(chapters, ([id, item]) => <ProgressRow key={id ?? "single"} {...item} />)}
+    <strong>{completed} of {rows.length} lessons complete</strong>
+    {chapters.map(({ key, chapter, rows, done }) => <ProgressRow key={key} title={chapter?.title ?? "Lessons"}
+      total={rows.length} value={done} />)}
     {skills.length > 0 && <section>
       <h3>Recent practice</h3>
       {skills.map(skill => <ProgressRow key={skill.skill} title={skill.skill} value={skill.correct} total={skill.attempts} practice />)}

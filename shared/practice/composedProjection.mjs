@@ -56,7 +56,12 @@ export function cameraFrame([yaw, pitch], extent, framing) {
   const right = [cy, 0, -sy];
   const up = [-sy * sp, cp, -cy * sp];
   const center = framing?.center ?? [0, 0, 0];
-  const scale = framing?.scale ?? viewRadius / extent;
+  // Fit the whole travel envelope, not just the current pose. A dragged part
+  // stays under the pointer and a long horizontal assembly can fill the view.
+  const span = axis => framing.spans.reduce((sum, size, i) => sum + Math.abs(size * axis[i]), 0);
+  const zoom = framing?.zoom ?? 0;
+  const scale = framing?.spans ? Math.min((width - 72 + 40 * zoom) / Math.max(.01, span(right)),
+    (height - 50 + 22 * zoom) / Math.max(.01, span(up)), (440 + 80 * zoom) / extent) : framing?.scale ?? viewRadius / extent;
   return { back, scale, center, project: (point) => {
     const [x, y, z] = point.map((value, i) => value - center[i]);
     return [width / 2 + scale * (x * right[0] + y * right[1] + z * right[2]),
@@ -359,6 +364,7 @@ export function createSvgRenderer(svg, extent, { grid, backdrop, flat, gridStep,
       group.toggleAttribute("data-selected", mark.selected);
       if (mark.opacity !== undefined) group.setAttribute("opacity", mark.opacity);
       group.toggleAttribute("data-pickable", mark.pickable);
+      if (mark.draggable) group.setAttribute("data-draggable", "");
       if (!overlayOnly && !mark.scale) primitive(mark, group);
       art.append(group);
       if (mark.scale) scale(mark, group);

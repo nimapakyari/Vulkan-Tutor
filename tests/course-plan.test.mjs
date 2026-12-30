@@ -5,11 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { courseOptionsSchema, courseSizes } from "../shared/contracts/course.ts";
+import { completeCourseChapters } from "../shared/course/chapters.ts";
+import { coursePlanningPreferences } from "../shared/course/teaching.ts";
 import { courseChapters } from "../shared/practice/courseChapters.ts";
 import { sceneRecipeSchema } from "../shared/contracts/scene.ts";
 import { createApi } from "../server/api.mjs";
 import { createStore } from "../server/adapters/sqlite/store.mjs";
 import { startCourseWorker } from "../server/modules/generation/worker.mjs";
+import { lessonTools } from "../server/modules/generation/writerTools.mjs";
+import { courseSubjectOptions } from "../server/modules/subjects/index.mjs";
 import { readCourseLessonBlocks, readCourseOutline } from "../server/modules/generation/prompts.mjs";
 
 it("ignores old private review metadata while reading a lesson", () => {
@@ -23,6 +27,114 @@ const initial = {
     title, objective: "Explain current in a simple circuit", practiceBrief: "", nextStep: "Compare another circuit",
   })),
 };
+
+it("chooses the skill over the language of instruction and sizes an interview path separately from a single technique", () => {
+  expect(courseSubjectOptions("Teach an English learner to combine two simple sentences").subjectModule?.id).toBe("english");
+  expect(courseSubjectOptions("Teach geometry to English learners").subjectModule).toBeUndefined();
+  expect(courseSubjectOptions("Teach SwiftUI state by building an iOS app").subjectModule?.id).toBe("programming");
+  expect(courseSubjectOptions("Learn algorithms for coding interviews").programmingScope).toBe("path");
+  expect(courseSubjectOptions("Teach binary search for my interview").programmingScope).toBe("focused");
+  expect(courseSubjectOptions("Teach me SwiftUI in exactly one complete lesson")).toMatchObject({ lessonCount: 1, lessonCountMode: "exact" });
+});
+
+it("budgets tool schemas across a mixed batch and always retains an approved tool", () => {
+  const profile = { id: "programming", version: 1, track: "general" };
+  const code = { title: "Chart the results", learning: { runnableExercise: "python" } };
+  const quiet = { title: "Recursion", learning: { delivery: "explain" } };
+  expect(lessonTools("computing", profile, [code, quiet])).toEqual([]);
+  const kinds = lessonTools("computing", profile, [
+    { title: "Explore binary search" }, { title: "Handle a queue" }, { title: "Trace SwiftUI updates" },
+    { title: "Follow a chain", scenePlan: { kind: "cascade-lab" } },
+  ]);
+  expect(kinds).toEqual(expect.arrayContaining(["binary-search", "buffer-trace", "transition-lab", "cascade-lab"]));
+  expect(kinds.length).toBeLessThanOrEqual(9);
+});
+
+it.each([false, true])("writes an explicit single page in one turn, retaining the plan on a truncated body (truncated %s)", async truncated => {
+  const store = createStore(":memory:");
+  const id = randomUUID();
+  const plan = { title: "State in SwiftUI", goal: "Predict the displayed value",
+    chapters: [{ title: "State", objective: "Follow one tap", lessonCount: 1 }],
+    lessons: [{ title: "Trace a tap", objective: "Predict the count displayed after one tap",
+      topics: ["SwiftUI", "state"], minutes: 2, learning: { delivery: "explain", phase: "model", transfer: "Explain a second tap" } }] };
+  const body = "One tap increases the count from 1 to 2. The label reads the updated count.";
+  const block = ":::lesson 1\n" + body + "\n:::end";
+  const requests = [];
+  const worker = startCourseWorker(store, { selectionFor: () => ({ provider: "fixture" }),
+    async generate(_selection, task, prompt) {
+      requests.push({ task, prompt });
+      if (requests.length > 1) return block;
+      return ":::plan " + JSON.stringify(plan) + "\n" + (truncated ? ":::lesson 1\nOnly a fragment" : block);
+    } });
+  try {
+    store.builds.enqueue({ id, courseId: id, question: "Explain local SwiftUI state in one lesson", provider: "fixture",
+      options: { research: false, buildAll: true } });
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "complete", ready: 1 }));
+    expect(requests.map(row => row.task)).toEqual(truncated ? ["course", "course"] : ["course"]);
+    expect(requests[0].prompt).toContain("one self-contained page");
+    expect(store.read(id).body).toBe(body);
+  } finally { await worker.close(); store.close(); }
+});
+
+it("respects explicit counts for all subjects without forcing ranges or session frequency", () => {
+  expect(courseSubjectOptions("Teach portrait photography in 24 lessons")).toMatchObject({ lessonCount: 24, lessonCountMode: "exact" });
+  expect(courseSubjectOptions("نقاشی در ۱۲ درس", { subjectMode: "general" })).toMatchObject({ lessonCount: 12, lessonCountMode: "exact" });
+  expect(courseSubjectOptions("A 12-lesson guitar course", { lessonCount: 7 })).toMatchObject({ lessonCount: 7 });
+  expect(courseSubjectOptions("A 12-lesson guitar course", { size: "short" })).not.toHaveProperty("lessonCount");
+  expect(courseSubjectOptions("Teach design in around 14 lessons")).toMatchObject({ lessonCount: 14, lessonCountMode: "approximate" });
+  expect(courseSubjectOptions("فیزیک در حدود ۱۵ درس")).toMatchObject({ lessonCount: 15, lessonCountMode: "approximate" });
+  expect(courseSubjectOptions("A complete Python course in 8 to 12 lessons")).not.toHaveProperty("programmingScope");
+  for (const question of ["History in 5–10 lessons", "Drawing, up to 8 lessons", "Physics, 4 lessons per week", "Present perfect in at most 5 lessons",
+    "Guitar\n\nLearning preferences\nStudy time — 7 lessons", "آموزش سینما در ۱۰ تا ۱۵ درس"]) {
+    expect(courseSubjectOptions(question)).not.toHaveProperty("lessonCount");
+  }
+});
+
+it("keeps requested proficiency independent of lesson count", () => {
+  const long = coursePlanningPreferences({ lessonCount: 60, depth: "foundation" });
+  expect(long).toContain("Plan exactly 60 lessons.");
+  expect(long).toContain("at least 3 chapters");
+  expect(long).toContain("first principles");
+  expect(long).not.toContain("advanced practice");
+  const short = coursePlanningPreferences({ lessonCount: 1, depth: "advanced" });
+  expect(short).toContain("Plan exactly 1 lesson.");
+  expect(short).toContain("technical depth");
+  expect(short).not.toContain("overview");
+});
+
+it("repairs small chapter sums only for fresh compact roadmaps with an exact target", () => {
+  const parse = (counts, courseOptions, lessons) => readCourseOutline(JSON.stringify({
+    ...initial, lessons, chapters: counts.map((lessonCount, i) => ({ title: "Skill " + i, objective: "Check output", lessonCount })),
+  }), undefined, { completeChapters: true, courseOptions });
+  const exact = { lessonCount: 30 };
+  const longer = parse([10, 9, 10], exact, [initial.lessons[0]]);
+  expect(longer.chapters.map(item => item.lessonCount)).toEqual([10, 10, 10]);
+  expect(longer.lessons).toHaveLength(30);
+  expect(longer.lessons[0]).toMatchObject(initial.lessons[0]);
+  expect(longer.lessons[29]).toMatchObject({ deferred: true, deferredTitle: true });
+  expect(parse([10, 12, 10], exact).lessons).toHaveLength(30);
+  expect(parse([20, 9], exact).chapters.map(item => item.lessonCount)).toEqual([20, 10]);
+  expect(parse([10, 10, 9], { ...exact, lessonCountMode: "approximate" }).lessons).toHaveLength(29);
+  expect(parse([10, 10, 9], exact, initial.lessons).lessons).toHaveLength(29);
+  expect(parse([10, 10, 4], exact).lessons).toHaveLength(24);
+  expect(parse([20, 20], { lessonCount: 41 }).lessons).toHaveLength(40);
+});
+
+it("keeps guided practice and transfer together when a course omits chapter boundaries", () => {
+  const lessons = ["model", "guided", "guided", "transfer", "model", "transfer"].map((phase, i) =>
+    ({ title: "Step " + i, objective: "Demonstrate " + i, learning: { phase } }));
+  const chapters = completeCourseChapters({ title: "Circuits", lessons }).chapters;
+  expect(chapters.map(item => item.lessonCount)).toEqual([4, 2]);
+  expect(chapters[0].objective).toBe("Demonstrate 3");
+  const chosen = [{ title: "A whole circuit", objective: "Design it", lessonCount: 6 }];
+  expect(completeCourseChapters({ title: "Circuits", lessons, chapters: chosen }).chapters).toEqual(chosen);
+  for (const count of [1, 7, 19, 125, 300, 499, 500]) {
+    const result = completeCourseChapters({ title: "Circuits", lessons: Array.from({ length: count }, (_, i) => lessons[i % lessons.length]) });
+    expect(result.chapters.every(chapter => chapter.lessonCount >= 1 && chapter.lessonCount <= 20)).toBe(true);
+    expect(result.chapters.reduce((sum, chapter) => sum + chapter.lessonCount, 0)).toBe(count);
+  }
+});
 
 it("keeps actionable course follow-ups and preserves a valid plan if suggestions are malformed", () => {
   const followUps = [
@@ -204,7 +316,7 @@ it("waits at chapter boundaries and splits a single instruction by where its cha
   }
 });
 
-it.each([1, 3])("starts a single-chapter course with %i lessons directly", async (count) => {
+it.each([[1, false], [3, false], [3, true]])("starts a single-chapter course with %i lessons, transient timeout %s", async (count, timeout) => {
   const store = createStore(":memory:");
   const id = randomUUID();
   const tasks = [];
@@ -213,6 +325,7 @@ it.each([1, 3])("starts a single-chapter course with %i lessons directly", async
     selectionFor: () => ({ provider: "demo" }),
     async generate(_selection, task) {
       tasks.push(task);
+      if (timeout && tasks.length === 1) throw new DOMException("Deadline reached", "TimeoutError");
       return task === "course-plan" ? ":::plan " + JSON.stringify(plan) :
         ":::lesson 1\nExplain how current responds to a changing resistance.\n:::end";
     },
@@ -226,7 +339,7 @@ it.each([1, 3])("starts a single-chapter course with %i lessons directly", async
     }));
     expect(store.courseView(id).lesson.title).toBe(plan.lessons[0].title);
     expect(store.course(id).buildChapterMode).toBeNull();
-    expect(tasks).toEqual(["course-plan", "course"]);
+    expect(tasks).toEqual(timeout ? ["course-plan", "course-plan", "course"] : ["course-plan", "course"]);
     if (count > 1) expect(store.builds.attend(id, 1)).toBe(true);
   } finally { await worker.close(); store.close(); }
 });

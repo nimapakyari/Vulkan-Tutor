@@ -17,9 +17,15 @@ const visualRecipes = new Map([
 const spatialRequest = /\b(?:bread[ -]?board|three[ -]dimensional|3d)\b|سه[‌ -]?بعدی|برد[‌ -]?برد/iu;
 const flatRequest = /\b(?:two[ -]dimensional|2d)\b|دو[‌ -]?بعدی/iu;
 
-export const authoredProgrammingVisual = kind => ["canvas", "composed-scene"].includes(kind);
-export const openingSceneRecipes = (kinds, profile) => availableInteractionKinds(
-  sceneEngineEnabled() ? kinds.filter(kind => !visualRecipes.has(kind) || profile?.id === "programming" && authoredProgrammingVisual(kind)) : kinds,
+// A named part with a handle and measured travel needs the composed renderer.
+// General spatial questions still get the open-ended scene engine.
+const partsRequest = /\b(?:pull apart|disassembl\w*|exploded view|hinge\w*|linkages?|movable parts?|drag (?:the |a )?(?:part|arm|lid)|lift (?:the |a )?(?:lid|cover)|cutaway|lever)\b|نمای انفجاری|بازوی متحرک|اهرم|لولا/iu;
+export const preserveAuthoredTool = (kind, profile, focus = "", recipe) =>
+  profile?.id === "programming" && ["canvas", "composed-scene"].includes(kind) ||
+  kind === "composed-scene" && (partsRequest.test(focus) ||
+    Boolean(recipe?.controls?.some(c=>c.handle || c.options?.some(o=>o.note))));
+export const openingSceneRecipes = (kinds, profile, focus) => availableInteractionKinds(
+  sceneEngineEnabled() ? kinds.filter(kind => !visualRecipes.has(kind) || preserveAuthoredTool(kind, profile, focus)) : kinds,
 );
 
 export function lessonChartIntent({ scenePlan, title, objective }) {

@@ -56,6 +56,7 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
   const [wrapping] = useState(() => new Compartment());
   const [wrap, setWrap] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchRequested = useRef(false);
   const [notice, setNotice] = useState("");
   const translate = (en: string, fa: string) => locale === "fa" ? fa : en;
   useEffect(() => { current.current = { onChange, onExecute }; }, [onChange, onExecute]);
@@ -149,13 +150,21 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
             aria-label={translate("More editor options", "گزینه‌های ویرایشگر")}
             title={translate("More editor options", "گزینه‌های ویرایشگر")}><Ellipsis size={18} aria-hidden="true" /></Dropdown.Trigger>
           <Dropdown.Portal>
-            <Dropdown.Content className="code-options-menu" align="end" sideOffset={6} collisionPadding={12}>
-              <Dropdown.Item className="code-option" onSelect={() => {
-                requestAnimationFrame(() => {
-                  const view = editor.current;
-                  if (view) (searchPanelOpen(view.state) ? closeSearchPanel : openSearchPanel)(view);
-                });
+            <Dropdown.Content className="code-options-menu" align="end" sideOffset={6} collisionPadding={12}
+              onCloseAutoFocus={event => {
+                if (!searchRequested.current) return;
+                searchRequested.current = false;
+                const view = editor.current;
+                if (!view) return;
+                // Hand focus to CodeMirror once the menu releases it. Otherwise
+                // restoring the trigger can scroll a narrow lesson mid-click.
+                event.preventDefault();
+                if (searchPanelOpen(view.state)) {
+                  closeSearchPanel(view);
+                  view.focus();
+                } else openSearchPanel(view);
               }}>
+              <Dropdown.Item className="code-option" onSelect={() => { searchRequested.current = true; }}>
                 <Search size={16} aria-hidden="true" />{searchOpen ? translate("Close search", "بستن جست‌وجو") : findLabel}
               </Dropdown.Item>
             </Dropdown.Content>

@@ -127,3 +127,52 @@
   .task-case-results li:nth-child(n+3) { --result-delay: 70ms; }
   @keyframes case-result-arrive { from { opacity: .25; transform: translateY(4px); } }
 }
+
+.case-summary, .case-progress { display: flex; align-items: center; gap: var(--space-2); }
+.case-summary { justify-content: space-between; flex-wrap: wrap; }
+.case-progress { gap: 3px; }
+.lesson-task .case-progress button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+.case-progress button[aria-expanded=true] svg { transform: rotate(180deg); }
+.case-progress i {
+  inline-size: 1.25rem;
+  block-size: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  transform-origin: left;
+}
+.case-progress i[data-state="pass"] { background: var(--success-ink); }
+.case-progress i[data-state="miss"] { background: var(--notice-ink); }
+.task-case-results .case-input {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-size: .86rem;
+}
+.lesson-task .task-case-results .case-adapt {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--interaction-accent);
+  min-block-size: 32px;
+  font-size: .85rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-workspace-motion=reduced]) .case-progress button svg { transition: transform 180ms var(--ease-out); }
+  html:not([data-workspace-motion=reduced]) .case-progress i:not([data-state="waiting"]) {
+    animation: case-fill 280ms var(--ease-out);
+  }
+  @keyframes case-fill { from { transform: scaleX(.12); opacity: .3; } }
+}

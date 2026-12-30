@@ -15,23 +15,22 @@ const style = `
   .trace-line { display:block; padding-inline:.55rem; white-space:pre-wrap; overflow-wrap:anywhere; }
   @media(prefers-reduced-motion:no-preference) {
     html:not([data-practice-motion=reduced]) .trace-line {transition:background-color .2s ease,box-shadow .2s ease}
-    html:not([data-practice-motion=reduced]) .trace-watch dd[data-changed] {animation:trace-change .25s ease-out}
-    @keyframes trace-change {from {transform:translateY(3px);opacity:.5}}
   }
   .trace-line[aria-current="step"] {
     border-radius: 5px; background:var(--interaction-selection); color:var(--ink);
     box-shadow: inset 3px 0 var(--interaction-accent);
   }
-  .trace-watch { display: flex; flex-wrap: wrap; gap: .25rem .8rem; margin: 0; }
-  .trace-watch div { display: inline-flex; gap: .26rem; align-items: baseline; min-inline-size: 0; }
-  .trace-watch dt { color: var(--muted); font-size: .79rem; }
-  .trace-watch dd { margin: 0; font-size: .84rem; font-weight: 720; overflow-wrap: anywhere; }
-  .trace-watch dd[data-changed] { color: var(--interaction-accent); text-decoration: underline; text-underline-offset: .15em; }
-  .trace-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+  .trace-watch { display:flex; flex-wrap:wrap; gap:.4rem 1rem; margin:0; }
+  .trace-watch div { display:inline-flex; flex-wrap:wrap; gap:.3rem; align-items:baseline; min-inline-size:0; }
+  .trace-watch dt { color:var(--muted); font-size:.84rem; overflow-wrap:anywhere; }
+  .trace-watch dd { margin:0; padding:.15rem .32rem; border-radius:.35rem; font:620 .9rem/1.4 ui-monospace,monospace; overflow-wrap:anywhere; }
+  .trace-watch dd[data-changed] { background:var(--interaction-selection); color:var(--ink); }
+  .trace-controls { display:flex; align-items:center; gap:.45rem; width:100%; }
+  .trace-controls #trace-scrub { flex:1; min-width:2.5rem; inline-size:0; margin:0; accent-color:var(--interaction-accent); cursor:ew-resize; }
   .recipe[dir=rtl] :is(#trace-previous,#trace-next) .scene-action-icon { transform:scaleX(-1); }
   html .recipe[data-scene-kind="code-trace"] > output { display: grid; gap:var(--space-1); min-block-size:0; background:transparent; }
-  #trace-description { color: var(--body-ink); font-size: .83rem; }
-  #trace-counter { color: var(--muted); font-size: .76rem; margin-inline-start: auto; }
+  #trace-description { color:var(--body-ink); font-size:.9rem; }
+  #trace-counter { color:var(--muted); font-size:.84rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 `;
 
 function mountTrace({ cases, locale }) {
@@ -39,9 +38,12 @@ function mountTrace({ cases, locale }) {
   const selector = byId("trace-case");
   const previous = byId("trace-previous");
   const next = byId("trace-next");
+  const scrub = byId("trace-scrub");
   const lines = [...byId("trace-code").querySelectorAll("[data-line]")];
   const values = [...document.querySelectorAll("[data-trace-value]")];
-  let step = 0;
+  const saved = window.any.initialState;
+  if (Number.isInteger(saved?.index) && cases[saved.index]) selector.value = String(saved.index);
+  let step = Number.isInteger(saved?.step) && cases[selector.value].steps[saved.step] ? saved.step : 0;
   let activeLine;
   const number = new Intl.NumberFormat(locale);
   function render() {
@@ -59,21 +61,38 @@ function mountTrace({ cases, locale }) {
     byId("trace-input").textContent = example.input;
     byId("trace-input").hidden = example.name === example.input;
     values.forEach((value, index) => {
-      value.textContent = current[index];
+      if (value.textContent !== current[index]) {
+        const replacing = Boolean(value.textContent);
+        value.textContent = current[index];
+        if (replacing && !window.any.motion.matches) {
+          value.getAnimations().forEach(animation => animation.cancel());
+          value.animate([{ opacity:.45, transform:"translateY(4px)" }, { transform:"translateY(-1px)", offset:.7 },
+            { opacity:1, transform:"none" }], {duration:210, easing:"ease-out"});
+        }
+      }
       value.toggleAttribute("data-changed", Boolean(prior && prior[index] !== current[index]));
     });
     byId("trace-status").textContent = result;
     byId("trace-description").textContent = why;
     byId("trace-description").hidden = result === why;
     byId("trace-counter").textContent = number.format(step + 1) + " / " + number.format(example.steps.length);
+    scrub.max = String(example.steps.length);
+    scrub.value = String(step + 1);
+    scrub.setAttribute("aria-valuetext", byId("trace-counter").textContent + " · " + result);
     previous.disabled = step === 0;
     next.disabled = step === example.steps.length - 1;
     if (focused === next && next.disabled) previous.focus({ preventScroll: true });
     else if (focused === previous && previous.disabled) next.focus({ preventScroll: true });
   }
-  selector.addEventListener("change", () => { step = 0; render(); });
-  previous.addEventListener("click", () => { step--; render(); });
-  next.addEventListener("click", () => { step++; render(); });
+  function move(to) {
+    step = to;
+    render();
+    window.any.saveState({ index:Number(selector.value), step });
+  }
+  selector.addEventListener("change", () => move(0));
+  previous.addEventListener("click", () => move(step - 1));
+  next.addEventListener("click", () => move(step + 1));
+  scrub.addEventListener("input", () => move(scrub.valueAsNumber - 1));
   render();
 }
 
@@ -85,7 +104,9 @@ export function codeTrace(recipe) {
     ? { trace: "روند اجرای کد", case: "ورودی", previous: "گام قبل", next: "گام بعد", watch: "مقدار متغیرها" }
     : { trace: "Code trace", case: "Input case", previous: "Previous step", next: "Next step", watch: "Variable values" };
   const navigation = actionButton("trace-previous", label.previous, "previous", { iconOnly: true }) +
-    actionButton("trace-next", label.next, "next", { primary: true });
+    `<input type="range" data-keep-range id="trace-scrub" min="1" max="${cases[0].steps.length}" value="1" aria-label="${label.trace}">
+      <span id="trace-counter" dir="ltr"></span>` +
+    actionButton("trace-next", label.next, "next", { primary: true, iconOnly: true });
   const makeCheck = (caseIndex, stepIndex) => {
     const { line, values, result } = cases[caseIndex].steps[stepIndex];
     return [
@@ -103,10 +124,11 @@ export function codeTrace(recipe) {
         `<span class="trace-line" data-line="${index + 1}" id="trace-line-${index + 1}">${html(line || " ")}</span>`).join("")}</code></pre>
       <dl class="trace-watch" aria-label="${label.watch}">${watch.map((name, index) =>
         `<div><dt><bdi dir="ltr">${html(name)}</bdi></dt><dd id="trace-value-${index}" data-trace-value dir="ltr"></dd></div>`).join("")}</dl>`,
-    controls: `<div class="trace-controls">${navigation}</div><span id="trace-counter" dir="ltr"></span>`,
+    controls: `<div class="trace-controls">${navigation}</div>`,
     result: `<strong id="trace-status" dir="auto"></strong><span id="trace-description" dir="auto"></span>`,
     steps: [
       { action: "click", control: "trace-next", verify: makeCheck(0, 1) },
+      { action: "key", control: "trace-scrub", key: "Home", verify: makeCheck(0, 0) },
       { action: "select", control: "trace-case", value: "1", verify: makeCheck(1, 0) },
       { action: "click", control: "trace-next", verify: makeCheck(1, 1) },
     ],

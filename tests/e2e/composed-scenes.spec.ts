@@ -65,10 +65,15 @@ test("a learner can resize two real headings while keeping their reading positio
 test("a composed 3D scene changes geometry and supports named views", async ({ page }) => {
   const frame = await openScene(page, compileSceneRecipe(hinge));
   await expect(frame.locator("#composition-reading-0")).toHaveText("90");
+  const pin = frame.getByRole("button", { name: "Pin readings to compare" });
+  await pin.click();
   await frame.getByRole("button", { name: "Side" }).click();
   await expect(frame.getByRole("button", { name: "Side" })).toHaveAttribute("aria-pressed", "true");
   await frame.getByRole("slider", { name: "Pose" }).press("End");
   await expect(frame.locator("#composition-reading-0")).toHaveText("180");
+  await expect(frame.locator("#composition-pinned-0")).toHaveText("90 →");
+  await pin.click();
+  await expect(frame.locator("#composition-pinned-0")).toBeHidden();
   await frame.getByRole("button", { name: "Check" }).click();
   await expect(frame.locator("#composition-feedback")).toHaveText("The links line up.");
   const renderer = await frame.locator(".composition-stage").getAttribute("data-renderer");
@@ -79,19 +84,22 @@ test("a composed 3D scene changes geometry and supports named views", async ({ p
 test("keeps check and reset compact, visually separate and keyboard focusable at both widths", async ({ page, browserName }) => {
   const frame = await openScene(page, compileSceneRecipe(hinge));
   const check = frame.getByRole("button", { name: "Check", exact: true });
-  const reset = frame.getByRole("button", { name: "Reset", exact: true });
+  const reset = page.getByRole("button", { name: "Start over", exact: true });
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(check).toHaveCSS("border-top-width", "1px");
     await expect(check).toHaveCSS("box-shadow", "none");
     await expect(check).toHaveCSS("min-block-size", "44px");
     const [resetBox, checkBox] = await Promise.all([reset.boundingBox(), check.boundingBox()]);
-    expect(checkBox!.x - resetBox!.x - resetBox!.width).toBeGreaterThanOrEqual(11);
+    expect(checkBox!.y - resetBox!.y - resetBox!.height).toBeGreaterThanOrEqual(11);
+    await expect(frame.locator("#composition-reset")).toBeHidden();
     expect(await frame.locator("body").evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width);
   }
   if (browserName === "webkit") await check.focus();
   else {
     await reset.focus();
+    await expect(reset).toBeFocused();
+    await frame.getByRole("slider", { name: "Pose" }).focus();
     await page.keyboard.press("Tab");
   }
   await expect(check).toBeFocused();
@@ -137,7 +145,7 @@ test("a measured gap and its guide follow the same hinge on a phone", async ({ p
   await expect(reading).toHaveText("0.00");
   await frame.getByRole("button", { name: "Check" }).click();
   await expect(frame.locator("#composition-feedback")).toHaveText("Both tips meet.");
-  await frame.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(reading).toHaveText("1.41");
   expect(await frame.locator("body").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
@@ -163,6 +171,7 @@ test("the 3D composition falls back to an orbitable projection when the renderer
     return Math.hypot(Number(joint.getAttribute("cx")) - Number(base.getAttribute("cx")),
       Number(joint.getAttribute("cy")) - Number(base.getAttribute("cy")));
   });
+  await expect(stage).not.toHaveAttribute("data-orbiting", "");
   const overview = await span();
   await focus.click();
   await expect(focus).toHaveAttribute("aria-pressed", "true");
@@ -199,7 +208,7 @@ test("dragging across a grid and changing sides updates the same drawn path", as
   await page.mouse.move(box.x + box.width * .64, box.y + box.height * .6, { steps: 5 });
   await page.mouse.up();
   await expect(frame.locator("#composition-reading-0")).not.toHaveText("2");
-  await frame.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(frame.locator("#composition-reading-0")).toHaveText("0");
 });
 
@@ -267,7 +276,7 @@ test("choosing a visible object updates its matching accessible choice", async (
   await expect.poll(layout).toMatchObject({ beside: true, fits: true });
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(layout).toMatchObject({ stacked: true, fits: true });
-  await frame.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(left).toBeChecked();
   await expect(frame.locator("#composition-feedback")).toBeHidden();
 });
@@ -450,10 +459,13 @@ test("plays edited cue timing on demand and keeps audio available with reduced m
   expect(events.map(event => Math.round(event.hz))).toEqual([262, 392]);
   await expect(frame.locator("#composition-reading-0")).toHaveText("4");
   await expect(frame.getByRole("button", { name: "Play sequence" })).toBeVisible();
-  await frame.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
+  // Start over mounts a clean frame, including its AudioContext observer.
+  await expect.poll(pitches).toHaveLength(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await frame.getByRole("button", { name: "Play sound" }).click();
-  await expect.poll(pitches).toHaveLength(4);
+  await expect.poll(pitches).toHaveLength(2);
+  expect((await pitches()).map(event => Math.round(event.hz))).toEqual([262, 392]);
   await expect(frame.getByRole("button", { name: "Play sound" })).toBeVisible();
   await expect(frame.locator("#composition-reading-0")).toHaveText("0");
 });

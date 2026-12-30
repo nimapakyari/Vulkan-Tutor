@@ -1,3 +1,4 @@
+import { taskEvidence, taskResultSchema } from "../../../shared/practice/taskEvidence.ts";
 import { randomUUID } from "node:crypto";
 import { readBody, responseSignal, sendJson } from "../../http/transport.mjs";
 import { attemptSchema, coachingSchema } from "../../../shared/contracts/study.ts";
@@ -138,6 +139,16 @@ export async function practiceRoutes({ request, response, url, store, registry, 
       console.error("[Vulkan] practice:", error.name);
       return sendJson(response, 502, { error: "This practice could not be built. Try again from the same lesson." });
     }
+  }
+  if (method === "POST" && pathname === "/api/task-attempt") {
+    const { lessonId, taskId, result } = taskResultSchema.parse(await readBody(request));
+    const lesson = store.read(lessonId);
+    const evidence = lesson && taskEvidence(lesson.body, taskId, result);
+    if (!evidence) return sendJson(response, 400, { error: "This task has changed. Reopen the lesson and try again." });
+    // Client-reported checks are practice observations, not an independent assessment.
+    store.attempt(lessonId, lesson.courseId, (lesson.objective || lesson.title).slice(0, 200),
+      { ...evidence, help: "unknown", activityId: taskId });
+    return sendJson(response, 200, { memory: store.memory(lesson.courseId), courseId: lesson.courseId });
   }
   if (method === "POST" && pathname === "/api/attempt") {
     const { lessonId, activityIndex, activityId, question, answer, expected, correct, help, misconception } =

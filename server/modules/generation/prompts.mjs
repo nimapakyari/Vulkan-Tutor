@@ -6,6 +6,7 @@ import { readPlannedCourse } from "../../../shared/course/readOutline.mjs";
 import { readModelJsonObject } from "../../../shared/model/readJsonObject.mjs";
 import { chapterFormat, courseLanguageFor, coursePlanningPreferences, courseTeachingStructure, lessonTeachingPreferences, vulkanTutorVoiceFor } from "../../../shared/course/teaching.ts";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
+import { firstPageTools, lessonTools } from "./writerTools.mjs";
 import { pedagogy } from "./subjectPedagogy.mjs";
 import { recallCandidates } from "../subjects/english/progression.mjs";
 import { inferCourseSubject } from "../../../shared/practice/courseSubject.ts";
@@ -25,10 +26,15 @@ export { buildLessonQuestionPrompt, readLessonAnswer } from "../learner/tutorPro
 
 const courseStructure = `${courseTeachingStructure} Use a scene where inspecting or changing something makes the skill easier to understand. Specify the object, the action and a visible outcome. Respect explicit requests for distinct practice targets.`;
 const pathStructure = profile => subjectAuthoring("path", profile) ?? courseStructure;
-const activityPlanning = (profile, focus) => subjectAuthoring("activities", profile, focus) ?? scenePlanningDirections();
+function activityPlanning(profile, focus) {
+  const specialized = subjectAuthoring("activities", profile, focus);
+  if (!specialized) return scenePlanningDirections();
+  if (profile.id !== "programming" || !sceneEngineEnabled()) return specialized;
+  return specialized + '\nIf no recipe models the phenomenon, omit kind and set scenePlan.scene {mode:"2d"|"3d",experience:"explore"|"demonstrate"|"manipulate"|"exercise",medium:"diagram"|"model"|"chart"|"simulation",subject:"specific object"}. Describe what changes and what to measure in action and observation. For depth show how an actual slice or rotation changes what the learner can infer.';
+}
 const subjectLessonLayout = profile => subjectAuthoring("layout", profile) ?? "";
 function courseSceneChoices(subject, goal, profile) {
-  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal, profile), profile);
+  const kinds = openingSceneRecipes(openingRecipeKinds(subject, goal, profile), profile, goal);
   return `${sceneEngineEnabled() ? "Use the general scene engine for newly composed visual material. " : ""}${sceneRecipeSelection(kinds)}
 For a requested flashcard deck use scenePlan.kind flashcards and one scene. Set deckSize to the exact number of cards requested and deckTerms to the ordered terms if supplied.`;
 }
@@ -43,35 +49,40 @@ function outlineFormat() {
     : "";
   return `Start with one :::plan line containing valid JSON. Use ASCII digits for numeric fields. Use title (≤95), a short plain-text goal, and ordered lessons with title, objective, topics and minutes. Name the actual subject or method in each title. Put the learning outcome in objective (one sentence, target 160 characters, never exceed 400). Save formulas and Markdown for the lesson body. For substantive lessons add learning {phase:model|guided|transfer, transfer (one concrete new case, ≤200), optional recallFrom (1-based earlier lesson)${languageTargets}}. In the model phase show a method, in guided fade help, in transfer prioritize independent use. The app uses objective as the skill and transfer as the next step. Include learning.skill or nextStep only if distinct. Use 2–4 compact topic terms. For useful interactions use scenePlan {form:adjust|compare|inspect|assemble|run, optional kind from the available tools, action (≤160), observation (≤190), count (omit for one), optional items (≤56 chars each, same count and order)}. For a mixed lesson specify kinds:[kind per numbered slot] with count matching its length and omit kind.${languageGroups} Optional memory has up to three objects with kind, note and a verbatim quote from the request.`;
 }
-const inlineTasks = programming => `Put each learner action inside a matching scene or fenced task-write, task-read, task-solve, task-choice, task-speak, task-python, task-javascript, task-sql or task-code block. Supply the actual inputs and evidence in or directly above the action. Use one decision per exercise and give the learner a check, feedback or delayed model answer. ${programming ? "A complete scene or tested program is the entire exercise unless the learner explicitly requests more. Put the transfer case inside it. Do not append a second task." : "A complete scene can be the main exercise. Add another task only if it tests a distinct skill the learner needs."} If a task asks to draw or arrange something, supply controls to do it here. For a question with one numerical answer and no explanation, use task-solve with the prompt, a line containing exactly --- answer ---, then one bare number. The app checks it locally. Reserve --- answer --- for numerical task-solve. Keep the answer outside open-response blocks. For one choice question in the flow of a lesson, use task-choice with the prompt, a line containing exactly --- choices ---, then one JSON object {options: [2–4 distinct short plain-text options, ≤160 each], answer: 0-based index, reason: explanation ≤320 characters}. Use choices for a meaningful misconception. Keep choice and number checks in lesson text and leave interactive scene slots for visual, audible or manipulable activities. Use an open response only where reasoning, code review or expression actually needs feedback. Use one prompt per response; omit exercise headings that repeat the question. For Python, JavaScript or SQL put editable code after a line containing exactly --- starter --- inside the fence. Use print or console.log, inline inputs and no interactive stdin. Keep all work in the lesson.`;
-const lessonWriting = profile => `${inlineTasks(profile?.id === "programming")}
-Write one connected explanation. Use a detail from the example to explain what changed and why. The next sentence must follow from that result. Keep examples, symbols and units consistent with the activity. Read the paragraph back silently, remove repeated definitions and repair unclear pronouns or abrupt topic changes. Give instructions once, next to the action.
-Write short sentences with natural pauses at clause boundaries. Split a long chain of qualifications into complete sentences, and give a genuine question its question mark.
-Use editable code for implementation or debugging. For predicting behavior, a single trace can be sufficient. For other skills, let learners complete the task with the scene controls or a short response.
-For a planned histogram that inspects or regroups observations, give the raw values for each group in the lesson body, with units and repeats, before the scene anchor. Keep counts and summaries consistent with those values. If a source has only grouped counts, use the published counts without inventing exact observations. Use a labeled illustrative dataset when learning the effect of changing bins needs access to raw observations.
-Use authentic examples or label made-up numbers as illustrative. Explain new terms where they are needed. For a practice lesson give the approved transfer a new input, constraint or situation and a success criterion that is observable. Keep its solution hidden until the learner has a chance to try. For specialist depth include an assumption, boundary case or tradeoff where it matters. Be brief around visuals and let the scene show the changing state. Put single or numbered <!-- any:practice --> markers on their own lines where learners need them, in approved order. Omit markers for text-only lessons. Skip repeated H1, extra HTML and end-of-lesson recaps that repeat the worked example.`;
+const inlineTasks = `Put one action in a scene or a fenced task. Keep actual inputs at the point of use. Use task-write, task-read or task-speak for open work with feedback. Never put answers inside them. For one numeric result use task-solve, prompt, a line exactly --- answer ---, then the bare number. For a meaningful choice use task-choice, prompt, a line exactly --- choices ---, then JSON {options:[2–4 distinct plausible strings ≤160 chars],answer:0-based index,reason:explanation ≤320 chars}. Omit exercise headings. A tested program or complete scene is enough unless the goal needs a different skill too.`;
+const lessonWriting = (profile, focus) => [
+  inlineTasks,
+  "Write one connected example. Show the decisive change and why it matters in plain words. Introduce unfamiliar terms in context. Demonstrate just one step on the actual material, or clearly separate a worked example using other labels and values. Keep names, units and data consistent within each case. Leave the answer out of prose, headings, hints and labels. Label illustrative data.",
+  "Place <!-- any:practice --> alone at the point of use, or numbered markers in approved order for multiple scenes. No markers for text-only lessons. No repeated title, arbitrary HTML or recap.",
+  /histogram|regroup|bins?\b/i.test(focus) && "For regrouping or histograms supply raw observations, units and repeats. Never invent raw values from published bins.",
+  profile?.id === "english" && "For a quick turn, show one useful model and its reason. Go straight to the learner's turn on new material. Do not translate, quote, then restate the same sentence.",
+].filter(Boolean).join("\n");
 const spokenLesson = (profile, language) => `Narration is enabled. Write like a calm tutor speaking one thought at a time. Use punctuation to pace a contrast, question or example. Read ordinary prose as written. Only if pronunciation is ambiguous or a passage needs a different voice, put one hidden single-line Markdown comment immediately BEFORE the matching paragraph or table with a blank line between them. Example for a paragraph reading "The response took 2.5 ms.": <!-- any:tts en-US | The response took two point five milliseconds. -->
 The comment speaks only the immediately following block. Never repeat a previous paragraph, summarize a future task or place it before a heading, quotation, list, code fence, task, diagram or practice marker. Match the language of that block (for example, fa-IR for Persian). Preserve its meaning, numbers and units. Read decimals, ranges, symbols and inline code naturally. Keep each spoken alternative under 1,700 characters. Omit acting directions, speech markup and visible duplicates.${profile?.id === "english" && (profile.targetLanguage ?? "en") !== language ?
   " This lesson is bilingual. Within explanatory prose, wrap each complete target-language example in **bold**, including names and punctuation. Reserve bold for these examples. Leave translations and teaching prose unbolded. In vocabulary tables, name the target column after the language. Keep mixed sentences intact without a single-language TTS override." : ""}`;
-const concreteOpening = "Open with a small, realistic example from the requested subject. Introduce the concept through a small observation the learner can understand. Use specific input or evidence. Prefer one tiny worked case in the actual language, tool, or domain. Reuse its entities across nearby lessons when that keeps attention on the new idea. Save analogies, extra setup, generalization and edge cases for after the basic example. Introduce jargon at its first use in plain language. Match the starting point to the learner. In an advanced course keep the example small and make the reasoning deeper.";
 const progression = `Compare adjacent objectives. If the same reasoning solves both, combine them and use any required spare slot for a new decision, failure case or application. Keep explicit lengths. Bridge missing prerequisites. Raise one demand at a time (concept, complexity or amount of guidance). Add a second activity only for distinct evidence or a requested format.`;
 const concretePlanning = progression + " Open with one recognizable case at the learner’s level. Give a concrete input and observable result. Introduce vocabulary where it matters. Preserve advanced goals.";
-const generalLessonOpening = "Ground the lesson in one concrete case. Show the deciding step and why it works, then contrast a tempting alternative that changes the outcome. Ask for a prediction where it reveals understanding.";
+function finalEdit(profile) {
+  if (profile?.id === "english") return "Final edit for each short practice turn: one natural model, then one clue explaining the choice (15–45 words total). Start practice immediately. Leave the changed situation and feedback to the activity. Expand for a requested explanation, an authentic passage or exam evidence.";
+  return "Final edit for a short practice page: 40–75 words of explanation TOTAL, including prose after the marker. Give one worked step and its reason before the learner tries a changed case. Stop at the task. Put diagnostics in feedback. Omit previews, recaps and extra paper drills. Keep setup, proofs, safety and requested depth intact. Reconcile the text with the actual controls and values. If an intended action is unsupported, teach the same decision using the available actions.";
+}
+const generalLessonOpening = "Show one concrete change. Let learners observe or predict the result before explaining it. For a visual task, place the interpretation in feedback so it cannot spoil the prediction. For performance or art, specify what to listen for or look at and a small correction to try.";
 const depthAndPrerequisites = "For each later lesson list up to three prerequisite lesson numbers in learning.prerequisites when the connection is real. Use learning.depth foundation for vocabulary and first methods, core for guided decisions, advanced for conditions or tradeoffs. Prefer a small prerequisite bridge to reteaching the previous lesson. Give the last substantial lesson an independent task with an observable standard.";
 export const caseInstructions = `Tests run in a fresh isolated browser runtime. Use ${caseLimits.min}–${caseLimits.max} distinct cases. Hard character limits per string: name ≤${caseLimits.name}, check ≤${caseLimits.check}, expected ≤${caseLimits.expected}. Total JSON ≤${caseLimits.total}. Keep each check a short call. Move repeated fixtures and test helpers into the starter, leaving the core function for the learner. Use deterministic output: round decimals, sort unordered collections, avoid time and random IDs. No network, external files, external databases, browser APIs or package installation in checks. For library or backend projects test a pure function with small in-memory data and show how it connects to the real framework separately.`;
 function lessonOpening(profile, from = 1) {
-  if (profile?.id !== "programming") return from === 1 ? concreteOpening : "";
-  const orientation = from === 1 ? `Lesson 1 must make sense to someone who has read only the course title. Open with two short sentences about what we will build or understand and how this step helps. Assume no domain background beyond the request. For language models, connect autocomplete to predicting one piece at a time before discussing architecture. Distinguish an illustration from actual output.` : "";
-  return [orientation, `When changing tools, first explain what problem the new tool solves and what its first check proves. Keep a worked example and the first attempt close together. In practice ask for one new decision.
-Before returning, read just the opening and the exercise as the intended learner. Rewrite if the learner must guess the setting, terminology, reason for the task or success criterion. Check every occurrence in tiny datasets, including repeated whitespace and separators.`].filter(Boolean).join("\n");
+  if (profile?.id !== "programming") return "";
+  return from === 1 ? "Make the first two lines understandable from the title alone. Begin with one useful, recognizable result. For example, introduce a language model through autocomplete before its machinery. Explain one step before asking the learner to change it." :
+    "Before introducing a tool, show the problem it solves on the example already in use.";
 }
 export const sqlTaskInstructions = `For SQLite tasks set learning.runnableExercise to sql. Write a task-sql fence with one plain prompt, --- starter ---, self-contained CREATE TABLE and INSERT statements, an editable partial or buggy CREATE VIEW result AS SELECT ...; and a SELECT to see rows. Use --- cases --- with a raw JSON array of 2–4 {name,check,expected} strings. Each check runs after the starter in a fresh in-memory database. Only check output is graded. Test the view with SELECT, including changed data. A row prints values separated by " | " and NULL prints NULL. Each check must return exactly one row. Prefer one deterministic scalar per check. Use ORDER BY when order matters. No host database, files or external services. Use SQLite syntax and state any other dialect explicitly.`;
-const programmingTasks = caseInstructions + "\n" + "For task-code put language: <name> before the prompt and editable starter code after the --- starter --- divider. For every bounded implement-or-debug exercise in Python or JavaScript, include one task-python or task-javascript fence with the actual editable starter and 2–4 runnable cases. Append --- cases --- on its own line, then one JSON array of {name,check,expected}. A check prints one small function call's result; expected is the exact one-line stdout string. Cover a typical input and a boundary or counterexample and mentally verify them against a correct implementation. Never substitute a code scene or a prose checklist for these cases. Give the learner runnable partial or buggy code. Use self-contained sample inputs and avoid assuming external files or packages. Show one realistic input and expected output before asking them to implement the behavior. For independent implementation from memory, provide an executable empty function with the exact signature and a neutral placeholder return, no solution steps. Running it unchanged must reach the checks rather than fail with an undefined function. Keep setup helpers outside the function. Every nontrivial exercise must include a check that would fail a constant answer. Vary expected outputs, not just input names. Hide incidental harness complexity in named helpers. Give one small test call that the learner can adapt.";
+const programmingTasks = caseInstructions + `
+For Python or JavaScript implementation and debugging write a task-python or task-javascript fence. Other editable examples use task-code with language: <name> on the first line. Inside the fence put the prompt, a line exactly --- starter ---, and runnable partial or buggy code. For an independent build leave a callable stub with a neutral return. No algorithm in comments. Test the actual decision. Append a line exactly --- cases --- then a raw JSON array of {name,check,expected} strings. Each check prints one short function call's result using print or console.log. Expected is the exact last line. Include a normal input and a boundary that catch different mistakes. Vary outputs. Mentally verify that a correct implementation passes every case and the starter fails at least one. No extra exercise or solution walkthrough.`;
 const codeGuidance = (subject, approved = false, sql = false) =>
   approved || subject === "computing" || subject === "ai" ? programmingTasks + "\n" + (sql ? sqlTaskInstructions + "\n" : "") : "";
 function compilerGuidance(languages = [], writing = false) {
-  if (!languages.length) return "Rust and Go can use task-code for editable examples. Do not promise compilation or set their runnableExercise when a local compiler is unavailable.";
-  const guidance = [`Local compilers available: ${languages.join(", ")}. Use learning.runnableExercise only for installed compilers, Python, SQL or JavaScript. Compiled exercises use one source file, the standard library, and no interactive stdin.`];
+  const scope = "In-app execution supports Python, JavaScript and SQLite. For other languages without an available compiler, give an editable task-code draft, a trace or a local verification step. Never substitute another language for the requested one.";
+  if (!languages.length) return scope;
+  const guidance = [scope, `Local compilers available: ${languages.join(", ")}. Use learning.runnableExercise only for installed compilers, Python, SQL or JavaScript. Compiled exercises use one source file, the standard library, and no interactive stdin.`];
   if (writing) {
     guidance.push("Use task-rust or task-go for the corresponding compiler. Supply a complete program for Run code, or pair a starter without main with two to four cases. Each appended check supplies one complete main function and prints exactly one result. A case is {name,check,expected}; write the JSON array after a line containing exactly --- cases ---.");
     if (languages.includes("rust")) guidance.push('Rust: use `fn main() { println!("{}", solve(...)); }` as an example check; the starter defines solve.');
@@ -79,7 +90,7 @@ function compilerGuidance(languages = [], writing = false) {
   }
   return guidance.join("\n");
 }
-const lessonLayout = `Use short, concrete ## headings only when the topic changes. Open with the explanation when a heading would repeat the lesson title. Keep short passages and inline exercises in the normal flow. Use ### only to orient the learner in a long section and **bold** for the key idea. Avoid generic labels like “The Key Insight”, “Your Turn”, or “What to Notice”. Use TeX for formulas, with standard digits inside $inline$ or separate $$ display blocks. Write definitions outside the equation. For parallel material put <!-- any:columns -->, <!-- any:column --> and <!-- /any:columns --> on their own lines around the two Markdown parts. Columns stack in reading order. Keep a sequence in one column. Use ==mint|text==, ==blue|text==, ==violet|text==, ==amber|text== or ==rose|text== for meaningful highlights. Name the distinction too. Keep one primary scene full size. Use <!-- any:practice 1 compact --> only for a short supporting interaction beside the explanation when a full scene follows. Adjacent numbered markers group multiple interactions into one exercise. Give each instruction once.`;
+const lessonLayout = `Use ## only for a genuine topic change. No heading for a short turn. Use TeX for formulas, with standard digits inside $inline$ or separate $$ display blocks. Write definitions outside the equation. For parallel material put <!-- any:columns -->, <!-- any:column --> and <!-- /any:columns --> on their own lines around the two Markdown parts. Columns stack in reading order. Keep a sequence in one column. Use ==mint|text==, ==blue|text==, ==violet|text==, ==amber|text== or ==rose|text== for meaningful highlights. Name the distinction too. Keep one primary scene full size. Use <!-- any:practice 1 compact --> only for a short supporting interaction beside the explanation when a full scene follows. Adjacent numbered markers group multiple interactions into one exercise. Give each instruction once.`;
 const blockFormat = `For each requested lesson put :::lesson N on its own line (N is the exact numeric position), then the Markdown body, then :::end on its own line. A completed block is saved immediately. Do not include narration between blocks.`;
 const subjectPath = `Choose the primary subject actually being learned, even if the lesson uses a tool or example from another field. Return subject as one of ${courseSubjects.join(", ")} when it fits. Use arts for UX, HCI and visual design; computing for implementing an interface. Use humanities for history, literature, social sciences and philosophy. Omit subject for a course outside these ten. End a broad course with an independent task and explicit success criteria.`;
 
@@ -158,26 +169,26 @@ export function buildCourseOpeningPrompt(question, context, options = {}, refere
   options = courseSubjectOptions(question, { ...options, language }, context?.course ? context.course.subjectModule ?? null : undefined);
   const profile = options.subjectModule;
   const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(question, context?.course?.goal, context?.course?.subject);
+  const single = options.lessonCount === 1 && options.lessonCountMode !== "approximate";
   return `${vulkanTutorVoiceFor(language)}
 
 Plan the course and write only its first lesson.
-${progression}
-${pathStructure(profile)}
-${courseSceneChoices(subject, question, profile)}
+${single ? "Write one self-contained page. Plan and teach a single useful decision. Choose only from the detailed schemas below. Supply complete practice data for the chosen action." : [progression, pathStructure(profile), courseSceneChoices(subject, question, profile)].join("\n")}
 ${subjectPath}
 Subject planning method: ${subjectGuidance("plan", profile) || pedagogy("plan", question, context?.course?.goal, context?.course?.subject)}
 Lesson teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", question, context?.course?.goal, context?.course?.subject)}
 ${coursePlanningPreferences(options)}
-${lessonWriting(profile)}
+${lessonWriting(profile, question)}
 ${lessonSequence(profile, 1, 1, options.lessonCount ?? Infinity)}
 ${lessonOpening(profile)}${context?.voiceEnabled ? "\n" + spokenLesson(profile, language) : ""}${profile ? "" : "\n" + generalLessonOpening}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, false, /\bsql(?:ite)?\b/i.test(question))}${lessonLayout}
 ${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages, true) : ""}
-${sceneRecipeDirections(openingSceneRecipes(openingRecipeKinds(subject, question, profile), profile), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
+${sceneRecipeDirections(firstPageTools(subject, question, profile), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
 
+${single ? "" : "Use the detailed schemas above for built-ins in lesson 1. The entire planning menu remains available for later lessons."}
 ${outlineFormat()}
-${learningPath(profile)} ${chapterFormat} ${courseFollowUps} ${activityPlanning(profile, question)} ${depthAndPrerequisites} After the full plan, write only lesson 1. ${blockFormat}
+${single ? "Include chapters:[{title,objective,lessonCount:1}] and one lesson in lessons. " + activityPlanning(profile, question) : [learningPath(profile), chapterFormat, courseFollowUps, activityPlanning(profile, question), depthAndPrerequisites].join(" ")} After the full plan, write only lesson 1. ${blockFormat}
 
 ${sourceGuidance}
 ${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
@@ -185,7 +196,8 @@ Public reference excerpts: ${JSON.stringify(publicEvidence(references, question)
 ${referenceImageInstruction(references)}
 ${predecessor ? "Build on the preceding course and recheck a relevant prior difficulty within the new task: " + JSON.stringify(predecessor) : ""}
 Learner context: ${JSON.stringify(compactCourseContext(context))}
-Request: ${question}`;
+Request: ${question}
+${finalEdit(profile)}`;
 }
 
 export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options, compilerLanguages = []) {
@@ -249,7 +261,7 @@ export function buildChapterPlanPrompt(outline, chapter, indices, directions = [
   const profile = activeSubjectProfile(outline.subjectModule);
   const recall = profile?.id === "english"
     ? "Earlier planned language, not proof of mastery. Reuse relevant forms with recallFrom and new cues: " + JSON.stringify(recallCandidates(outline.lessons, chapter.start))
-    : chapter.start >= 2 ? "Possible earlier skills for recallFrom, only if the new objective uses them: " + JSON.stringify(earlierDecisions(outline.lessons, chapter.start)) : "";
+    : chapter.start >= 2 ? "Possible earlier skills for recallFrom, only if the new objective uses them: " + JSON.stringify(earlierDecisions(outline.lessons, chapter.start, attempts)) : "";
   const focus = [chapter.title, objective, ...indices.map(index => outline.lessons[index].title), ...directions].join(" ");
   const surrounding = courseChapters(outline).filter(({ number }) => Math.abs(number - chapter.number) === 1)
     .map(({ title, objective }) => ({ title, objective }));
@@ -292,20 +304,16 @@ export function buildCourseSectionPrompt(job, outline, from, through, previous, 
   // The editor supplies the interaction for code-only plans. In a mixed batch, keep
   // the neighboring visual schemas without inviting a second exercise on the code.
   const onlyExplanation = lessons.length > 0 && lessons.every(explanationOnly);
-  const recipeLessons = lessons.filter(({ scenePlan, learning }) =>
-    !hasAuthoredScene(scenePlan) && (scenePlan || (!learning?.runnableExercise && learning?.delivery !== "explain")));
-  const recipeKinds = recipeLessons.some(({ scenePlan }) => scenePlan && !scenePlan.kind && !scenePlan.kinds) ? undefined :
-    recipeLessons.flatMap(({ scenePlan }) => scenePlan?.kinds ?? (scenePlan?.kind ? [scenePlan.kind] : []));
-  const lessonFocus = recipeLessons.map(({ title, objective, practiceBrief, scenePlan }) =>
+  const recipeKinds = lessonTools(subject, profile, lessons);
+  const lessonFocus = lessons.map(({ title, objective, practiceBrief, scenePlan }) =>
     [title, objective, practiceBrief, scenePlan?.action, scenePlan?.observation].filter(Boolean).join(" ")).join(" ");
-  const flexibleKinds = openingRecipeKinds(subject, lessonFocus, profile);
-  const flexible = recipeLessons.some(({ scenePlan }) => !scenePlan);
+  const flexible = lessons.some(({ scenePlan, learning }) => !scenePlan && !learning?.runnableExercise && learning?.delivery !== "explain");
   const chapter = courseChapters(outline).find(({ start, end }) => from - 1 >= start && from - 1 < end);
-  const windowStart = outline.lessons.length > maxChapterLessons ? Math.max(0, from - 5) : 0;
-  const windowEnd = outline.lessons.length > maxChapterLessons ? Math.min(outline.lessons.length, through + 4) : outline.lessons.length;
+  const windowStart = Math.max(0, from - 5);
+  const windowEnd = Math.min(outline.lessons.length, through + 4);
   const outlineSummary = outline.lessons.slice(windowStart, windowEnd).map(({ title, objective, learning, scenePlan }, index) => {
     const number = windowStart + index + 1;
-    return { number, title, objective: (number >= from - 2 && number <= through + 2) || (profile?.id === "programming" && number < from) ? objective.slice(0, 180) : undefined,
+    return { number, title, objective: (number < from || number > through) ? objective.slice(0, 180) : undefined,
       stage: learning?.phase, nearbyPractice: number >= from - 4 && number < from && isScenePlanAvailable(scenePlan) ? { action: scenePlan?.action, tools: scenePlan?.kinds ?? scenePlan?.kind } : undefined };
   });
   const learner = compactCourseContext(context);
@@ -324,7 +332,7 @@ Write only lessons ${from} through ${through}, in order, for the saved course "$
 ${profile?.id === "programming" && from === 1 ? "Assume only prerequisites the learner states. Orient them to the project before its first decision." : "Treat earlier lessons as material introduced, not evidence of mastery. Begin at the next useful decision."} When the plan overlaps, test a different consequence or boundary case within its objective. Before a difficult step, show the missing link on the same example. Honor required activities and omit optional drills that repeat their answers.
 ${onlyExplanation ? "Give only a short worked explanation, usually under 120 words. Show why each step follows. Use a plain code example if useful. No exercise, task markup, interactive scene or extra assignment." :
   `Subject teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", "", "", subject)}
-${lessonWriting(profile)}
+${lessonWriting(profile, lessonFocus)}
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, lessons.some(({ learning }) => Boolean(learning?.runnableExercise)),
   lessons.some(({ learning }) => learning?.runnableExercise === "sql") || /\bsql(?:ite)?\b/i.test(outline.title + " " + lessonFocus))}${lessonLayout}
@@ -332,11 +340,11 @@ ${profile?.id === "programming" || context?.compilerLanguages?.length ? compiler
 ${lessonSequence(profile, from, through, outline.lessons.length)}
 ${onlyExplanation ? "" : lessonOpening(profile, from)}${context?.voiceEnabled ? "\n" + spokenLesson(profile, language) : ""}${profile || onlyExplanation ? "" : "\n" + generalLessonOpening}
 ${flexible ? "For an unplanned lesson add a single scene only if the learner can change, inspect or build something that the explanation alone cannot show. Omit redundant scenes for tested code or a standalone response. Keep an explicitly text-only lesson in words." : ""}
-${recipeLessons.length ? sceneRecipeDirections(recipeKinds ? flexible ? [...recipeKinds, ...flexibleKinds] : recipeKinds : flexibleKinds,
+${recipeKinds.length ? sceneRecipeDirections(recipeKinds,
   { focus: lessonFocus, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined }) : ""}
 ${lessons.some(({ scenePlan }) => hasAuthoredScene(scenePlan)) ? "For scenePlan.scene, place one <!-- any:practice --> marker. For scenePlan.sceneSlots, place <!-- any:practice 1 --> and <!-- any:practice 2 --> beside each planned phenomenon in order. The app builds the scenes separately. Describe the starting observation. Present a challenge only for a planned exercise. Leave recipes and control labels to the scene builder." : ""}
-${isInteractionAvailable("writing") && recipeKinds?.includes("writing") ? "For a writing workshop, the scene JSON must include the drills array. Give at least two separate prompt, sample and reason sets before the main draft. If the approved objective is a short paragraph, use format paragraph." : ""}
-${isInteractionAvailable("language-lab") && recipeKinds?.includes("language-lab") ? "For an IELTS Task 2 writing workshop, put patterns on each guided writing turn. If there is a full essay, include at least three different guided turns before it." : ""}
+${isInteractionAvailable("writing") && lessons.some(({ scenePlan }) => scenePlan?.kind === "writing" || scenePlan?.kinds?.includes("writing")) ? "For a writing workshop, the scene JSON must include the drills array. Give at least two separate prompt, sample and reason sets before the main draft. If the approved objective is a short paragraph, use format paragraph." : ""}
+${profile?.track === "ielts-academic" && isInteractionAvailable("language-lab") && recipeKinds.includes("language-lab") ? "For an IELTS Task 2 writing workshop, put patterns on each guided writing turn. If there is a full essay, include at least three different guided turns before it." : ""}
 ${courseLanguageFor(profile, language)}
 ${lessonTeachingPreferences(job.options)}
 ${blockFormat}
@@ -356,7 +364,7 @@ Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2
 ${sourceGuidance}
 ${suppliedGuidance(outline.references ?? [])}Prefer the primary source closest to this decision. Link a supported claim where the learner uses it, using the exact supplied URL. Flag any unresolved conflict and identify invented practice data as illustrative. Leave out a source list when nothing was cited.
 Learner request: ${job.question}
-${profile?.id === "english" ? "" : "Final edit for each lesson unless more detail was requested: aim for 5–7 short sentences in two or three small paragraphs. Keep the reason, one worked example and its consequence. Let a table or code show the values once. Remove duplicate walkthroughs, editor disclaimers unrelated to this step and repeated task instructions. Keep required setup, safety, tests and links intact."}`;
+${finalEdit(profile)}`;
 }
 
 export function courseOutlineAvailabilityIssue(outline) {

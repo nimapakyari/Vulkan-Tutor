@@ -702,6 +702,9 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     });
     button.addEventListener("pointerup", (event) => {
       if (gesture?.id !== event.pointerId) return;
+      // Linking redraws and sometimes moves the port. A synthetic click
+      // following a touch can land on the layer below that same port.
+      skipBackgroundClick = true;
       recentPointer = performance.now();
       if (gesture.moved) finishLink(targetAt(event.clientX, event.clientY), false);
       else choosePort({ i, side });
@@ -828,7 +831,6 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
   }).observe(layer);
   if (edit.connect) {
     document.addEventListener("keydown", (event) => { if (event.key === "Escape" && source) clearLink(); });
-    board.addEventListener("click", (event) => { if (source && event.target === layer) clearLink(); });
     board.addEventListener("pointermove", (event) => {
       if (!source || gesture || event.pointerType !== "mouse") return;
       freeEnd = { x: event.clientX, y: event.clientY };
@@ -892,13 +894,16 @@ function mountCanvas({ mode, nodes, links, palette, labels, names, fieldPlot, ed
     world.style.transform = "translate(" + pan[0] + "px," + pan[1] + "px)";
     placeObjectTools();
   }
+  board.addEventListener("pointerdown", () => { skipBackgroundClick = false; }, true);
   board.addEventListener("click", (event) => {
-    if (background(event.target) && !skipBackgroundClick) select(-1);
+    if (background(event.target) && !skipBackgroundClick) {
+      if (source) clearLink();
+      select(-1);
+    }
     skipBackgroundClick = false;
   });
   if (board.hasAttribute("data-pannable")) {
     board.addEventListener("pointerdown", (event) => {
-      skipBackgroundClick = false;
       if (!background(event.target) || source || !event.isPrimary || event.button !== 0) return;
       panGesture = { id: event.pointerId, x: event.clientX - pan[0], y: event.clientY - pan[1] };
     });

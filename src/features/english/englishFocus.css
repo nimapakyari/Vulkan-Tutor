@@ -116,7 +116,6 @@
   gap: var(--interaction-section-gap);
 }
 
-.english-focus-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .english-focus-tabs { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-inline-size: 0; }
 .english-selected-tab {
   position: absolute;
@@ -170,15 +169,7 @@
   background: var(--english-cue);
   color: var(--english-deep);
 }
-.english-focus-count {
-  display: inline-flex;
-  gap: var(--space-1);
-  flex:0 1 5rem;
-  min-inline-size:0;
-}
-.english-focus-count i { background:var(--english-line); block-size:4px; border-radius:var(--radius-pill); flex:1; }
-.english-focus-count i[data-current] { flex:1.8; background:var(--language-line); }
-.english-focus-count i[data-done] { background:var(--english-ink); }
+
 @container language-lesson (width < 46rem) {
   .english-focus-stage { gap:var(--space-4); }
   .english-focus-intro { gap:var(--space-3); }
@@ -237,9 +228,6 @@
   to { translate: none; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .english-focus[data-motion=on] .english-focus-count i {
-    transition:flex-grow var(--disclosure-duration) var(--ease-spring), background-color var(--press-duration) ease;
-  }
   .english-focus[data-motion=on] .english-activity-status:not(:empty) { animation:tab-solved 260ms var(--ease-spring); }
   .english-focus[data-motion=on] .english-tab-check { animation:tab-solved var(--disclosure-duration) var(--ease-spring); }
 }

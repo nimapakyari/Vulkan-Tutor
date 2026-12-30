@@ -1,3 +1,4 @@
+import type { TaskResult } from "../../shared/practice/taskEvidence";
 import { workspaceStorage } from "./workspaceStorage";
 import { useLessonConversation } from "../features/study/useLessonConversation";
 import { useLessonPractice } from "../features/practice/useLessonPractice";
@@ -398,6 +399,15 @@ export function useWorkspace() {
     patch(courseId, (value) => ({ data: value.data ? { ...value.data, memory } : null }));
   }
 
+  async function recordTask(lesson: Pick<Lesson, "id" | "courseId">, taskId: string, result: TaskResult) {
+    try {
+      const saved = await json<{ memory: Memory }>("/api/task-attempt", post({ lessonId: lesson.id, taskId, result }));
+      applyMemory(lesson.courseId, saved.memory);
+    } catch {
+      if (selected.current === lesson.courseId) patch(lesson.courseId, { error: "Unable to save this practice result." });
+    }
+  }
+
   async function record(lesson: Pick<Lesson, "id" | "courseId" | "activities">, index: number, attempt: Attempt) {
     try {
       const result = await json<{ memory: Memory }>("/api/attempt", post({ lessonId: lesson.id, activityIndex: index,
@@ -457,7 +467,7 @@ export function useWorkspace() {
       setBootstrapAttempt(previous => previous + 1);
     },
     queuedExtension: outbox.some((request) => request.courseId === selectedKey),
-    openLibrary: () => navigate(null), record, coach, deleteCourse, setLessonCompleted,
+    openLibrary: () => navigate(null), record, recordTask, coach, deleteCourse, setLessonCompleted,
     applyLibraryBuild: (course: Course) => {
       feedRevision.current++;
       setCourses((previous) => previous.map((item) => item.id === course.id ? course : item));

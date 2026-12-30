@@ -1,6 +1,7 @@
 import { detectSubjectModule, englishRequest, subjectDefinition, subjectModules } from "../../../shared/subjectModules/registry.ts";
 import { profileStudyLanguage } from "../../../shared/subjectModules/studyLanguage.ts";
 import { maxCourseLessons } from "../../../shared/course/length.ts";
+import { splitPreferences } from "../../../shared/course/learningPreferences.ts";
 import { programmingRequest, programmingScope } from "../../../shared/subjectModules/programming.ts";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage.ts";
 import { interactionModuleEnabled } from "../practice/interactionAvailability.mjs";
@@ -20,6 +21,28 @@ export function focusedEnglishStudy(profile) {
   return process.env.ANY_ENGLISH_FOCUSED_STUDY !== "0" && activeSubjectProfile(profile)?.id === "english";
 }
 
+// A study frequency, a range or an upper bound is not a fixed course length.
+// Leave such requests intact for the planner. Intake answers can mention pace.
+function requestedLength(request) {
+  const topic = splitPreferences(request).topic.normalize("NFKC").replace(/[۰-۹٠-٩]/gu, digit => String(digit.charCodeAt(0) & 15))
+    .replace(/\b(?:exactly (?:one|a single)|(?:in|just|only|create|give me|make) (?:one|a single)) (?:short |complete |focused )?lesson\b/giu, "1 lesson")
+    .replace(/(?:^|\s)(?:فقط|در) (?:یک|یه) (?:درس|جلسه)(?![\p{L}\p{M}])/gu, " 1 درس");
+  const match = topic.match(/(?<![\p{L}\p{N}])(\d{1,3})(?:(?:-|\s+)(?:(?:short|micro)[ -])?lessons?\b|\s*(?:درس(?:ی)?|لسن|جلسه(?:‌ای)?)(?![\p{L}\p{N}]))/iu);
+  if (!match) return;
+  const lessonCount = Number(match[1]);
+  if (lessonCount < 1 || lessonCount > maxCourseLessons) return;
+  const before = topic.slice(0, match.index).trimEnd();
+  const after = topic.slice(match.index + match[0].length).trimStart();
+  // An empty preference prevents a subject default overriding a range.
+  if (/(?:\d\s*(?:-|–|—|to|or|تا|یا)|\b(?:up to|at least|at most|more than|fewer than|less than|under|over)|حداکثر|حداقل|(?:^|\s)تا)$/iu.test(before) ||
+      /^(?:or (?:less|more|fewer)\b|یا بیشتر|یا کمتر)/iu.test(after)) return {};
+  if (/(?:\b(?:chapters? of|every|each|daily|completed|finished|already took)|روزانه|هفته‌ای|هر فصل)$/iu.test(before) ||
+      /^(?:per\b|each\b|daily\b|a (?:day|week)\b|\/|در هر|در روز|در هفته)/iu.test(after)) return;
+  const approximate = /(?:\b(?:about|around|roughly|approximately|maybe|preferably|optionally)|~|حدود(?:اً?)?|تقریبا[ً]?|مثلا[ً]?)$/iu.test(before) ||
+    /^,?\s*(?:if possible|or so|optional|در صورت امکان)/iu.test(after);
+  return { lessonCount, lessonCountMode: approximate ? "approximate" : "exact" };
+}
+
 export function courseSubjectOptions(request, options, existingProfile, existingLanguage) {
   const { subjectModule: explicit, ...incoming } = options ?? {};
   const base = { ...incoming, language: resolveTeachingLanguage(request, existingLanguage ?? incoming.language) };
@@ -30,15 +53,12 @@ export function courseSubjectOptions(request, options, existingProfile, existing
     (explicit.id !== "english" || profileStudyLanguage(detected) === profileStudyLanguage(explicit));
   const selected = subjectMode !== "auto" ? detected : matchingProfile ? { ...detected, ...explicit } : detected ?? explicit;
   const subjectModule = activeSubjectProfile(existingProfile === undefined ? selected : existingProfile);
-  if (!subjectModule) return base;
-  const count = request.normalize("NFKC").replace(/[۰-۹٠-٩]/gu, digit => String(digit.charCodeAt(0) & 15))
-    .match(/\b(?:exactly|in|to)\s+(\d{1,3})\s+(?:(?:short|micro)[ -])?lessons?\b|\b(\d{1,3})[- ](?:(?:short|micro)[ -])?lessons?\b|(?:^|\s)(\d{1,3})\s*(?:درس(?:ی)?|لسن|جلسه(?:‌ای)?)(?![\p{L}\p{N}])/iu);
-  const requested = Number(count?.[1] ?? count?.[2] ?? count?.[3]);
-  const finiteCount = requested >= 1 && requested <= maxCourseLessons;
   const automatic = !base.lessonCount && (!base.size || base.size === "auto");
-  const countOptions = !automatic ? {} : finiteCount ? { lessonCount: requested, lessonCountMode: "exact" } :
-    focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" && !/\b(?:quick|minutes?|brief|short|single lesson)\b|دقیقه|سریع|کوتاه/iu.test(request) ? { lessonCount: 10, lessonCountMode: "approximate" } : {};
-  const scope = automatic && !finiteCount && subjectModule.id === "programming" && subjectModule.track === "general"
+  const requested = automatic ? requestedLength(request) : undefined;
+  if (!subjectModule) return { ...base, ...requested };
+  const countOptions = requested ?? (automatic && focusedEnglishStudy(subjectModule) && subjectModule.focus === "single-tense" &&
+    !/\b(?:quick|minutes?|brief|short|single lesson)\b|دقیقه|سریع|کوتاه/iu.test(request) ? { lessonCount: 10, lessonCountMode: "approximate" } : {});
+  const scope = automatic && !requested && subjectModule.id === "programming" && subjectModule.track === "general"
     ? programmingScope(request) : undefined;
   return { ...base, subjectModule, ...countOptions, ...(scope && { programmingScope: scope }) };
 }

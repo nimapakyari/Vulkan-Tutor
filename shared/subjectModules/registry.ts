@@ -80,7 +80,10 @@ export function englishRequest(request: string, forceEnglish = false): z.infer<t
   const singleTense = !isExam && namedTenses.length === 1 &&
     !/\b(?:all|complete|comprehensive|entire)\s+(?:english\s+)?(?:grammar|tenses)\b|گرامر\s+کامل|همهٔ?\s+زمان‌ها/iu.test(plain);
   const explicitlyEnglish = /\benglish\b|انگلیسی/iu.test(plain);
-  const conversationalGoal = /\b(?:hold|start|have)\s+(?:a\s+)?conversation\s+in\s+english\b|\b(?:express myself|speak more naturally)\s+in\s+english\b/iu.test(plain);
+  // "English learner" on its own can describe the audience of a math or coding course.
+  const learnerWriting = /\benglish (?:language )?(?:learners?|students?)\b/iu.test(plain) &&
+    /\b(?:sentences?|rewrite|paragraphs?|concessions?|phrases?|spelling|pronunciation|tenses?|conversation|vocabulary)\b/iu.test(plain);
+  const conversationalGoal = learnerWriting || /\b(?:hold|start|have)\s+(?:a\s+)?conversation\s+in\s+english\b|\b(?:express myself|speak more naturally)\s+in\s+english\b/iu.test(plain);
   const onlyMedium = useAsMedium.test(plain) && !studyEnglish.test(plain.replace(useAsMedium, "")) && !teachesStructure &&
     !conversationalGoal && !/(?:حرف|صحبت|مکالمه)\s*(?:بزن|کردن|کن)|(?:نوشتن|یاد\s*گرفتن)\s+به\s+زبان\s+انگلیسی/iu.test(plain);
   if (!forceEnglish && !isExam && ((!studyEnglish.test(plain) && selectedLanguage !== englishStudyLanguage && !teachesStructure && !conversationalGoal && !/^\s*(?:english|انگلیسی)\s*$/iu.test(plain)) ||

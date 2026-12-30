@@ -236,13 +236,15 @@ export function createWebGLRenderer(surface, T, extent, marks, rig, onFailure) {
       resize();
       redraw();
     }
-    function pick(x, y, targets) {
+    function pick(x, y, targets, surfaceOnly = false) {
       const bounds = canvas.getBoundingClientRect();
       raycaster.setFromCamera({ x: (x - bounds.left) / bounds.width * 2 - 1, y: 1 - (y - bounds.top) / bounds.height * 2 }, camera);
       for (const { object } of raycaster.intersectObjects(scene.children, true)) {
         let group = object;
         while (group && !group.userData.mark) group = group.parent;
-        if (group && targets.has(group.userData.mark) && group.visible) return group.userData.mark;
+        if (!group || !group.visible) continue;
+        if (targets.has(group.userData.mark)) return group.userData.mark;
+        if (surfaceOnly && object.material?.depthWrite) return;
       }
     }
 

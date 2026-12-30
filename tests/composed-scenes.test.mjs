@@ -7,6 +7,9 @@ import { compileComposition } from "../server/modules/practice/recipeComposed.mj
 import { compileExpression } from "../server/modules/practice/sceneExpressions.mjs";
 import { evaluateExpression, initialState, jointFrame, movePad, rotateByQuaternion } from "../shared/practice/composedMath.mjs";
 import { resolveSceneGeometry } from "../shared/practice/composedGeometry.mjs";
+import { handleDetail, handleTrack, handleValue } from "../shared/practice/composedHandles.mjs";
+import { cameraFrame, cameraViews, sceneDimensions, visitMarkPoints } from "../shared/practice/composedProjection.mjs";
+import { composedExamples } from "../previews/storybook/stories/composedExamples.mjs";
 import { composedSceneSchema } from "../shared/contracts/composedScene.ts";
 
 import { polygonPlane } from "../shared/practice/composedSurfaces.mjs";
@@ -45,6 +48,89 @@ const measurementScene = {
   goal: { when: "abs(span - 4) < 0.001", success: "The span is 4.", hint: "Extend the outline." },
   tests: [{ control: "reach", action: "max", reading: 0, expect: 4, passes: true }],
 };
+
+const movingCover = {
+  v:1, kind:"composed-scene", lang:"en", title:"Lift a cover", prompt:"Pull the end of the cover upward.", view:"3d",
+  controls:[{ type:"range", id:"tilt", label:"Hinge angle", min:0, max:90, step:5, start:0,
+    handle:{ mark:"lid", anchor:[2,0,0], detail:"The cover rests on the housing.",
+      stops:[{ at:30, note:"The opening admits light." }, { at:90, note:"The cover is upright." }] } }],
+  marks:[
+    { id:"case", shape:"box", size:[4,1,1], at:[1,-.5,0] },
+    { id:"lid", shape:"group", rotate:[0,0,"tilt"] },
+    { id:"panel", shape:"box", parent:"lid", at:[1,.05,0], size:[2,.1,1] },
+  ],
+  measures:[{ id:"rise", kind:"delta", axis:"y", anchors:["lid",["lid",2,0,0]] }],
+  readings:[{ label:"Tip height", value:"rise", precision:2 }],
+  tests:[{ control:"tilt", action:"max", reading:0, expect:2 }],
+};
+
+test("projects a physical handle from the hierarchy and maps a drag back to the same measured angle", () => {
+  const scene = compileComposition(composedSceneSchema.parse(movingCover));
+  const control = scene.controls[0], { values } = initialState(scene.controls);
+  const camera = cameraFrame(cameraViews[3], 8);
+  const track = handleTrack(scene, control, values, camera);
+  const [x,y] = camera.project([Math.SQRT2, Math.SQRT2, 0]);
+  expect(values.tilt).toBe(0);
+  expect(handleValue(track, control, x, y, 0)).toBe(45);
+  values.tilt = 45;
+  resolveSceneGeometry(scene, values);
+  expect(values.rise).toBeCloseTo(Math.SQRT2);
+  expect(handleDetail(control.handle, 0)).toContain("rests");
+  expect(handleDetail(control.handle, 30)).toContain("light");
+  expect(handleDetail(control.handle, 45)).toContain("light");
+  expect(handleDetail(control.handle, 90)).toContain("upright");
+});
+
+test("preserves keyboard sliders for short ranges, reports invalid handles and honors occluded projections", () => {
+  const draft = structuredClone(movingCover);
+  const control = draft.controls[0];
+  control.step = 30;
+  const scene = compileSceneRecipe(draft);
+  expect(scene.html).toContain('id="composition-tilt" type="range"');
+  expect(scene.interaction.steps[0]).toMatchObject({ action:"key", key:"End" });
+  checkTeachingScene(scene);
+  control.handle.stops[0].at = 1;
+  expect(() => compileSceneRecipe(draft)).toThrow(/reachable steps/);
+  control.handle = { mark:"lid" };
+  expect(() => compileSceneRecipe(draft)).toThrow(/pivot/);
+  control.handle = { mark:"missing" };
+  expect(() => compileSceneRecipe(draft)).toThrow(/existing mark/);
+  control.handle = { mark:"lid", anchor:[2,0,0] };
+  draft.controls.push({ type:"choice", id:"pick", label:"Inspect", options:[
+    { label:"Lid", value:0, target:"lid" }, { label:"Case", value:1, target:"case" },
+  ] });
+  expect(() => compileSceneRecipe(draft)).toThrow(/distinct/);
+  const sliding = structuredClone(movingCover);
+  sliding.marks[1] = { id:"lid", shape:"group", at:[0,0,"tilt"] };
+  sliding.measures[0].anchors = ["case", "lid"];
+  sliding.measures[0].axis = "z";
+  sliding.tests[0].expect = 90;
+  const compiled = compileComposition(composedSceneSchema.parse(sliding));
+  const { values } = initialState(compiled.controls);
+  expect(handleTrack(compiled, compiled.controls[0], values, cameraFrame(cameraViews[0],8))).toEqual([]);
+  expect(handleTrack(compiled, compiled.controls[0], values, cameraFrame(cameraViews[1],8)).length).toBeGreaterThan(1);
+});
+
+test("the heat sink, board and movable parts stay visible across all named views and focus settings", () => {
+  const recipe = composedExamples.find(item => item.view === "3d");
+  const scene = compileComposition(composedSceneSchema.parse(recipe));
+  const { values } = initialState(scene.controls);
+  const { width, height } = sceneDimensions;
+  for (const pose of cameraViews) for (const zoom of [0,1]) {
+    const camera = cameraFrame(pose, recipe.extent, { ...scene.framing, zoom });
+    const points = [];
+    for (const gap of [0, .9, 1.8]) {
+      const { figures } = resolveSceneGeometry(scene, { ...values, gap });
+      for (const part of figures) visitMarkPoints(part, point => points.push(camera.project(point)));
+    }
+    expect(points.every(([x,y]) => x >= 0 && x <= width && y >= 0 && y <= height)).toBe(true);
+    if (pose === cameraViews[3]) {
+      const xs = points.map(([x]) => x);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(width * .65);
+    }
+  }
+  for (const example of composedExamples) checkTeachingScene(compileSceneRecipe(example));
+});
 
 test("keeps descriptive measurement controls and a bounded compound goal in the authored scene", () => {
   const scene = {

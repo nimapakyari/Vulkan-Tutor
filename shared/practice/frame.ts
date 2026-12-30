@@ -24,10 +24,10 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
   dark = false, palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, speechEnabled = true,
   adaptStepChoices = false, motion = true, inlineReview = false, languageTheme = inlineReview, timedLanguagePractice = false, hostExampleCount = false,
-  hostReset = false, hostHint = false, restarting = false, trackCompletion = inlineReview,
+  hostReset = false, hostHint = false, recipeTitle = "", restarting = false, trackCompletion = inlineReview,
 }: { dark?: boolean; palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
   audioMuted?: boolean; speechEnabled?: boolean; adaptStepChoices?: boolean; motion?: boolean; inlineReview?: boolean; languageTheme?: boolean;
-  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; hostHint?: boolean; restarting?: boolean; trackCompletion?: boolean } = {}) {
+  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; hostHint?: boolean; recipeTitle?: string; restarting?: boolean; trackCompletion?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   const actionLabel = JSON.stringify(inlineReview ? focusedReviewLabel : reviewLabel);
   return [
@@ -70,7 +70,8 @@ export function practiceDocument(source: string, token: string, initialState: un
     '</style><script>(() => {',
     'const audio=(' + installFrameAudio.toString() + ')(' + String(audioMuted) + ');',
     'const motionQuery=matchMedia("(prefers-reduced-motion: reduce)");const activityMotion=Object.freeze({get matches(){return motionQuery.matches||document.documentElement.dataset.practiceMotion==="reduced"},addEventListener:motionQuery.addEventListener.bind(motionQuery),removeEventListener:motionQuery.removeEventListener.bind(motionQuery)});',
-    'const {actionSelector,isCheckAction}=(' + installActivityActions.toString() + ')();',
+    'const {actionSelector,isCheckAction}=(' + installActivityActions.toString() + ')(' +
+      JSON.stringify(recipeTitle).replaceAll("<", "\\u003c") + ',' + String(hostHint) + ');',
     'const durationMs=' + milliseconds.toString() + ';',
     '(' + installDisclosureMotion.toString() + ')(durationMs);',
     'const updateTable=(' + installTableMotion.toString() + ')(durationMs,activityMotion);',

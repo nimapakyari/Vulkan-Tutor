@@ -1,8 +1,9 @@
 import { actionButton, html } from "../../recipeVisuals.mjs";
+import { recallFeedback } from "./recallFeedback.mjs";
 
 // Both decks use the host's checked-answer, memory, motion and audio channels.
 // Only a learner's responses travel in the saved state, never markup or keys.
-function mount({ items, exampleLang, labels }) {
+function mount({ items, exampleLang, labels, lang }, diagnose) {
   const get = id => document.getElementById("phrase-" + id);
   const editing = Boolean(items[0].chunks);
   const sentence = get("sentence");
@@ -25,13 +26,25 @@ function mount({ items, exampleLang, labels }) {
     };
   });
   let index = Number.isInteger(saved?.index) && entries[saved.index] ? saved.index : 0;
-  const item = () => items[index % items.length];
+  // First pass in lesson order. Bring difficult items back sooner, waiting
+  // at least one intervening prompt. Old drafts retain their original order.
+  const natural = items.map((_, i) => i);
+  const savedOrder = saved?.order;
+  let order = Array.isArray(savedOrder) && savedOrder.length === items.length &&
+    natural.every(i => savedOrder.includes(i)) ? savedOrder : natural;
+  const slot = i => i < items.length ? i : order[i - items.length];
+  const item = () => items[slot(index)];
   const question = () => editing ? item().chunks.join(" ") : index < items.length ? item().cue : item().transfer;
-  const save = () => window.any.saveState({ index, entries,
-    bookmark: matches(entries[index], index) ? index % items.length : -1 });
+  const save = () => window.any.saveState({ index, entries, order,
+    bookmark: matches(entries[index], index) ? slot(index) : -1 });
   const clean = text => text.normalize("NFKC").toLocaleLowerCase(exampleLang).replace(/[‘’]/gu, "'")
     .trim().replace(/[.!?。！]+$/u, "").replace(/\s+/gu, " ").trim();
-  const matches = (entry, i) => entry.checked && items[i % items.length].accept.some(a => clean(a) === clean(entry.text));
+  const matches = (entry, i) => entry.checked && items[slot(i)].accept.some(a => clean(a) === clean(entry.text));
+  function prepareRecall() {
+    const difficulty = i => entries[i].misses + (entries[i].help === "solution" ? 2 : Number(Boolean(entries[i].help)));
+    order = [...natural].sort((a, b) => difficulty(b) - difficulty(a));
+    if (order[0] === items.length - 1) [order[0], order[1]] = [order[1], order[0]];
+  }
   function animate(node, distance) {
     if (window.any.motion.matches) return;
     node.getAnimations().forEach(a => a.cancel());
@@ -44,21 +57,24 @@ function mount({ items, exampleLang, labels }) {
     const located = !editing || state.found;
     const done = right && index === count - 1;
     input.readOnly = right;
-    input.style.inlineSize = Math.min(28, Math.max(9, [...input.value].length + 2, item().accept[0].length + 1)) + "ch";
+    input.style.inlineSize = Math.min(32, Math.max(9, [...input.value].length + 2)) + "ch";
     input.setAttribute("aria-invalid", String(state.checked && !right));
     check.hidden = right || !located;
-    check.disabled = !input.value.trim() || state.checked;
+    check.disabled = !clean(input.value) || state.checked;
     next.hidden = !right || done;
     hint.hidden = right || Boolean(state.help);
     reveal.hidden = right || !located || state.misses < 2 || state.help === "solution";
     listen.hidden = !right || !window.any.speechAvailable;
     get("again").hidden = !done;
+    const diagnosis = state.checked && !right && diagnose(clean(state.text), item().accept.map(clean), lang);
     const text = right ? item().why : state.help === "solution" ? item().accept[0] + " · " + item().why :
-      state.checked || state.help ? item().hint : "";
+      diagnosis || (state.checked || state.help ? item().hint : "");
     if (note.textContent !== text) note.textContent = text;
     note.parentElement.dataset.tone = right ? "success" : "hint";
     const number = index + Number(right);
     get("count").textContent = (index + 1) + " / " + count;
+    get("count").hidden = count === 1;
+    get("fill").parentElement.hidden = count === 1;
     get("fill").style.transform = "scaleX(" + number / count + ")";
     get("instruction").textContent = editing ? located ? labels.replace : labels.find :
       index < items.length ? labels.first : labels.fresh;
@@ -115,7 +131,7 @@ function mount({ items, exampleLang, labels }) {
   };
   check.onclick = () => {
     const state = entries[index];
-    if (state.checked || !state.text.trim() || (editing && !state.found)) return;
+    if (state.checked || !clean(state.text) || (editing && !state.found)) return;
     if (state.help) window.any.markHelp(state.help);
     const { correct } = window.any.check({ question:question(), answer:clean(state.text),
       expected:item().accept.map(clean), mode:"words", misconception:item().hint });
@@ -154,9 +170,15 @@ function mount({ items, exampleLang, labels }) {
     animate(sentence, 12);
     sentence.querySelector("input,button")?.focus({ preventScroll:true });
   }
-  next.onclick = () => { if (index + 1 < count && matches(entries[index], index)) { index++; move(); } };
+  next.onclick = () => {
+    if (index + 1 >= count || !matches(entries[index], index)) return;
+    if (!editing && index + 1 === items.length) prepareRecall();
+    index++;
+    move();
+  };
   get("again").onclick = () => {
     entries.forEach(e => Object.assign(e, { text:"", checked:false, help:"", misses:0, found:false }));
+    order = natural;
     index = 0;
     move();
   };
@@ -201,11 +223,11 @@ export function phrasePractice({ items, lang, exampleLang }) {
       #phrase-sentence button:is(:hover,:focus-visible), #phrase-sentence button[data-keep] { background:var(--stage); }
       #phrase-input { display:inline-block; max-width:100%; min-width:0; padding:0 .15em; height:2.1em; font:inherit; font-weight:680;
         text-align:center; color:var(--primary); background:transparent; border:0; border-radius:0; border-bottom:2px solid currentColor; }
-      #phrase-input:read-only { border-bottom-color:transparent; }
+      #phrase-input:read-only { color:var(--success-ink); border-bottom-color:transparent; }
       @media(prefers-reduced-motion:reduce){ #phrase-fill {transition:none} }
       html[data-practice-motion=reduced] #phrase-fill {transition:none}
     `,
-    mount, data: { items, exampleLang, labels },
+    mount, helper:recallFeedback, data: { items, exampleLang, labels, lang },
     steps: [
       ...(first.chunks ? [{ action:"click", control:"phrase-part-" + first.error,
         verify:[{ target:"phrase-original", expected:first.chunks[first.error] }] }] : []),

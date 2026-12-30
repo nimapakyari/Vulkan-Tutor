@@ -24,27 +24,27 @@ const profiles = {
   },
   physics: {
     plan: "Move from an observable phenomenon to an idealized model, changing a single parameter, checking a limiting case and applying the same law in a new situation.",
-    write: "Choose a system and sign convention before computing. Sketch or annotate what changes, state units and assumptions, check limiting behavior, then connect the number to the phenomenon.",
+    write: "Fix the system, signs and units. Have learners predict a direction before changing one variable. Show the measured or computed change beside the model, with assumptions. Use a limiting case to explain a surprising result.",
     review: "Check sign, dimensions and assumptions before interpreting the result. Point to a measurable prediction or counterexample.",
   },
   engineering: {
-    plan: "Anchor the course in a design brief with requirements, constraints, modelling, measurement, failure and a justified iteration. Use low-risk simulation when useful.",
+    plan: "Use a design brief with measurable limits. Trace what moves between parts, reveal a failure, then test one change against those limits. Use low-risk simulation when useful.",
     write: "Use a concrete design decision, an annotated schematic or system diagram and a prediction. Compare measured or simulated outputs in units, explain tolerance, tradeoffs and model limits, and ask for a redesign under a changed constraint.",
     review: "Check the requirement, the model or measurement and the tradeoff that supports the design decision. Identify one test that would disconfirm it.",
   },
   astronomy: {
     plan: "Start with an observation, identify the relevant scale and reference frame, infer a model, then test it on a second observable or a different system.",
-    write: "Use labelled scale and time units. Separate what can be observed from what is inferred; distinguish a geometric diagram from a time simulation. Give a prediction and a realistic uncertainty or model limit.",
+    write: "Label scale and time. Separate observation from inference. Use 3D when changing viewpoint resolves a spatial question. Distinguish geometric diagrams from time simulations. Explain one model limit.",
     review: "Check the frame, scale and observables. Distinguish geometric reasoning from dynamical claims and name a measurement that would discriminate.",
   },
   music: {
-    plan: "Connect listening to notation and a reachable performance. Plan a usable first action on the instrument, then a short pattern, one technique and an independent variation. Match the visual to the actual playing surface or gesture and use clear reference tones, notation or timing.",
+    plan: "Build toward an original phrase the learner can perform. Isolate pitch from rhythm before combining them. Connect a sound to notation and a playable gesture. Reuse the technique in a changed pattern.",
     write: "Pair one thing to listen for with one thing to play. Give an audible or notated model, explicit counting/fingering where relevant, then invite a comparison or fresh phrase. On a guitar score connect the selected note to its duration, string and fret. Rehearse slowly, then look away and reproduce a changed pattern. Give a check for timing or pitch, plus a smaller retry. Identify staff, TAB strings, tuning and sounding pitch when applicable.",
     review: "Use the notes, notation or stated performance evidence available. Give one concrete adjustment to timing, fingering, pitch or phrasing without claiming to have heard a recording.",
   },
   arts: {
     plan: "Organize around a brief, a comparison of alternatives and an original revision or audit. For UX/HCI, include a user task, accessibility and evaluation with evidence. Use canvas in layout mode when learners should move elements to compare alignment or grouping, or choose scale, palette, focus order or feedback for a focused tradeoff.",
-    write: "Use a real composition, mock interface or brief. Change one visual or interaction variable at a time, compare consequences, and invite a defence or redesign. Separate measured contrast or reading order from a hypothesis about users. Name the evidence and the scope of any standard.",
+    write: "Compare two versions of a composition or interface serving the same brief. Change one variable. Let the learner adjust it for a different audience and justify the effect. Distinguish measurable contrast or reading order from opinion or user hypotheses.",
     review: "Tie the critique to the brief, audience and a visible choice. Ask for one specific revision and a way to compare it against the original.",
   },
   humanities: {
@@ -55,8 +55,8 @@ const profiles = {
 };
 
 const general = {
-  plan: "Choose the subject's own methods, prerequisites and evidence. Plan an observable application that users of this subject would recognize.",
-  write: "Use a worked example and an independent application from this subject. Explain why the method works, where the evidence comes from and when it stops applying.",
+  plan: "Choose the subject's own methods, prerequisites and evidence. Identify what a practitioner produces or judges and a plausible mistake beginners make.",
+  write: "Show the clue a practitioner uses, the decision it supports and a case where it stops applying. In practice let the learner act on a changed clue and see the consequence.",
   review: "Use the supplied task, evidence and the subject's own standards. Identify one actionable next step.",
 };
 

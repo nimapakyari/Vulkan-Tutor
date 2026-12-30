@@ -1,7 +1,7 @@
 import { isActivityLibrary } from "./libraries.ts";
 
 export const activityDesign = {
-  version: 5,
+  version: 6,
   slots: [
     { field: "figure", region: "content", tag: "figure", marker: "data-any-figure" },
     { field: "controls", region: "actions", tag: "footer", marker: "data-any-controls" },
@@ -10,10 +10,9 @@ export const activityDesign = {
 } as const;
 
 export const activityDesignGuidance = [
-  "Vulkan owns the activity header, spacing, type, fields, buttons, and feedback regions. Use the activity title once. Keep it to a short name. Let the object show the facts and use one direct instruction for the decision, without restating the title, lesson or answer. Give one example when a new skill needs modeling, then change the facts for independent practice. Keep hints to one useful cue and feedback to the reason or the next edit. Keep heading text, labels and instructions short and specific, and put the explanation in the lesson.",
-  "Provide one main learner action with a visible result when the objective benefits from interaction. Keep only the controls needed to observe, practice or check that action. When an activity edits a visual object, keep the target visible and use the native recipe’s controls next to that object. Use native recipe options for fields, feedback and keyboard behavior. Omit optional actions that add no value.",
-  "Keep answer choices, inputs and direct manipulation in the activity content. Use the shared footer for checking, playback, retry and scene reset when those actions are available. An observation can have just the controls needed to explore it. Give one primary action a clear verb and place reset consistently at the end of the action row.",
-  "Use the diagram or scene palette to encode meaningful differences and preserve source colors. Supply no custom interface colors, card layout, markup, styles, or package names. Use only the capabilities listed for the chosen renderer.",
+  "Vulkan owns layout, headers, controls, actions and feedback. Use the activity title once. Give one concise instruction. Show the relevant data on the object. Keep explanations in the lesson.",
+  "Offer one meaningful action with a visible consequence. Model a different case first if needed. Let the learner change the object directly. Keep only essential controls. Give one cue, then explain the result or next edit.",
+  "Use native controls and the diagram palette for meaningful differences. Preserve source colors. Supply no custom interface styling, markup or packages.",
 ].join(" ");
 
 type ActivityStage = Record<typeof activityDesign.slots[number]["field"], unknown> & { libraries?: unknown };

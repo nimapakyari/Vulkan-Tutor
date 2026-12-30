@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { taskIdFor } from "../shared/practice/taskEvidence.ts";
+import { lessonTaskParts } from "../shared/practice/lessonTasks.ts";
 import { expect, it, vi } from "vitest";
 import { chromium } from "playwright";
 import { createApi } from "../server/api.mjs";
@@ -287,6 +289,42 @@ it("keeps numbered inline practice aligned when a scene is unverifiable", async 
     expect(generate).toHaveBeenCalledTimes(4);
     expect(store.read(comparisonLesson.id).activities).toEqual(repaired);
   } finally { store.close(); }
+});
+
+it("binds practice evidence to the saved task and keeps personal code and trials out of memory", async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "any-task-"));
+  const store = createStore(join(stateDir, "any.sqlite"));
+  const fence = String.fromCharCode(96).repeat(3);
+  const cases = [{ name: "Normal", check: "print(f([1]))", expected: "1" }, { name: "Empty list", check: "print(f([]))", expected: "0" }];
+  const body = [fence + "task-python", "Fix f", "--- starter ---", "def f(xs): return 1", "--- cases ---", JSON.stringify(cases), fence,
+    fence + "task-solve", "Two plus two?", "--- answer ---", "4", fence,
+    fence + "task-choice", "Which is larger?", "--- choices ---", '{"options":["2","3"],"answer":1,"reason":"3 exceeds 2"}', fence].join("\n");
+  const [code, sum, choice] = lessonTaskParts(body).filter(item => item.kind).map(taskIdFor);
+  store.saveLesson({ id: "one", courseId: "course", question: "Teach me", title: "Lists", objective: "Count entries", body, activities: [] });
+  store.close();
+  const api = createApi({ directory: process.cwd(), stateDir });
+  const server = createServer((request, response) => api(request, response, () => response.end()));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const submit = (taskId, result) => fetch(origin + "/api/task-attempt", {
+    method: "POST", headers: { origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ lessonId: "one", taskId, result }),
+  });
+  try {
+    const checks = { kind: "tests", passed: [true, false] };
+    for (const bad of [submit(code, { ...checks, source: "my private buffer" }), submit(code, { ...checks, passed: [true, false, true] }),
+      submit("task-stale", checks), submit(choice, { kind: "choice", index: 2 })]) expect((await bad).status).toBe(400);
+    const report = await (await submit(code, checks)).json();
+    expect(report.memory.evidence).toMatchObject([{ skill: "Count entries", correct: false, help: "unknown", misconception: "Check: Empty list" }]);
+    expect(JSON.stringify(report.memory)).not.toContain("print(");
+    expect((await (await submit(sum, { kind: "number", value: 4 })).json()).memory.evidence[0].correct).toBe(true);
+    expect((await (await submit(choice, { kind: "choice", index: 0 })).json()).memory.evidence[0].correct).toBe(false);
+  } finally {
+    await new Promise(done => server.close(done));
+    await api.close();
+    rmSync(stateDir, { recursive: true, force: true });
+  }
 });
 
 it("tries one repair and does not commit an invalid activity as verified", async () => {

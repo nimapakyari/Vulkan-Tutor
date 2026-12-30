@@ -1,9 +1,10 @@
 import { animatePanelHeight } from "../practice/panelMotion";
+import { taskIdFor, type RecordTask, type TaskResult } from "../../../shared/practice/taskEvidence";
 import { useTaskCheck } from "./LessonChecks";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, CircleAlert, FlaskConical, Play, Square } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, FlaskConical, Play, Square } from "lucide-react";
 import { focusedReviewLabel, reviewLabel } from "../../../shared/practice/reviewControl";
 import { lessonAnswerNumber, runnableLessonLanguage, type LessonChoice, type LessonCodeCase, type LessonTask } from "../../../shared/practice/lessonTasks";
 import { containerCodeLanguage, type CodeRunResult, type CodeRuntimeAvailability } from "../../../shared/contracts/codeRuntime";
@@ -80,7 +81,7 @@ function VoiceAttempt({ language, onTranscript }: { language: string; onTranscri
 
 function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onCheck }: {
   choice: LessonChoice; promptId: string; feedbackId: string; work: Work;
-  onSelect: (option: string) => void; onCheck: () => void;
+  onSelect: (option: string) => void; onCheck: (index: number) => void;
 }) {
   const verdict = useRef<HTMLDivElement>(null);
   const answerFeedback = useContext(AnswerFeedback);
@@ -101,7 +102,7 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
     if (!selected || correct) return;
     answerFeedback(isAnswer, (event.nativeEvent as SubmitEvent).submitter as HTMLElement | undefined);
     focusVerdict.current = isAnswer && event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
-    onCheck();
+    onCheck(choice.options.indexOf(selected));
   }}>
     <fieldset className="lesson-choice-options" data-compact={compact || undefined} aria-labelledby={promptId} aria-describedby={feedbackId} disabled={correct}>
       {choice.options.map(option => <label key={option} data-selected={option === selected || undefined}>
@@ -118,7 +119,8 @@ function LessonChoiceForm({ choice, promptId, feedbackId, work, onSelect, onChec
   </form>;
 }
 
-export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, previousSlot, onReview, inlineFeedback = false, teachingLanguage = "en", studyLanguage }: {
+export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, previousSlot, onTaskResult, onReview, inlineFeedback = false, teachingLanguage = "en", studyLanguage }: {
+  onTaskResult?: RecordTask;
   onReview?: (prompt: string, draft: string, output: string) => Promise<string | void>;
   task: LessonTask; compactReading?: boolean; lessonId: string; slot: string; previousSlot?: string; inlineFeedback?: boolean; teachingLanguage?: "en" | "fa"; studyLanguage?: string;
 }) {
@@ -129,6 +131,8 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const sourceId = useId();
   const patternId = useId();
   const panel = useRef<HTMLElement>(null);
+  const lastResult = useRef<string | undefined>(undefined);
+  const trial = useRef<HTMLDetailsElement>(null);
   const numberInput = useRef<HTMLInputElement>(null);
   const [work, setWork] = useState(() => readWork(key, task.starter, previousSlot && "lesson-work/" + lessonId + "/" + previousSlot));
   const [recordingRun, setRecordingRun] = useState(0);
@@ -140,6 +144,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const [table, setTable] = useState<CodeRunResult["table"]>();
   const [resultView, setResultView] = useState<"output" | "cases">("output");
   const [caseResults, setCaseResults] = useState<CaseResult[]>([]);
+  const [inspectPassing, setInspectPassing] = useState(false);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
   // Measure only React result changes, leaving typing and native details alone.
@@ -158,7 +163,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     });
     observer.observe(card);
     return () => observer.disconnect();
-  }, [work.checked, output, caseResults, resultView, error, trialResult, work.review]);
+  }, [work.checked, output, caseResults, inspectPassing, resultView, error, trialResult, work.review]);
   const execution = useRef<AbortController | null>(null);
   useEffect(() => () => { execution.current?.abort(); }, []);
   useEffect(() => {
@@ -191,6 +196,26 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     (casesKey && work.passedCases === casesKey)));
   const showReview = Boolean(onReview && !numeric && !task.choice && (!task.cases || compiler && !canRun));
   const reviewed = inlineFeedback && work.review?.draft === work.draft && work.review.answer;
+  function report(result: TaskResult) {
+    if (!onTaskResult) return;
+    const id = taskIdFor(task);
+    const key = id + JSON.stringify(result);
+    if (lastResult.current === key) return;
+    lastResult.current = key;
+    onTaskResult(id, result);
+  }
+
+  function adaptCase(index: number) {
+    const check = task.cases?.[index];
+    if (!check || !trial.current) return;
+    setTrialResult(undefined);
+    setWork(previous => ({ ...previous, trial: check.check, expected: check.expected }));
+    trial.current.open = true;
+    const input = trial.current.querySelector("input");
+    input?.focus();
+    input?.select();
+  }
+
   function executionMessage(result: CodeRunResult) {
     const titles = {
       "compile-error": t("The compiler found an error.", "کامپایلر خطا پیدا کرد."),
@@ -222,7 +247,11 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     execution.current = controller;
     setRunning(mode);
     if (mode !== "trial") setResultView(mode === "cases" ? "cases" : "output");
-    if (mode === "cases") setCaseResults([]);
+    if (mode === "cases") {
+      setCaseResults([]);
+      setInspectPassing(false);
+      setWork(previous => ({ ...previous, passedCases: undefined }));
+    }
     else if (mode === "trial") setTrialResult(undefined);
     else setOutput("");
     setError("");
@@ -239,12 +268,14 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
         const results: CaseResult[] = [];
         for (const { name, check, expected } of task.cases) {
           const result = await runLessonCode(runtime, work.draft, controller.signal, check);
+          if (controller.signal.aborted) return;
           const actual = runtime === "sql" ? result.stdout.trim().slice(0, 220) : result.stdout.trim().split(/\r?\n/).at(-1)?.trim().slice(0, 220) || "";
           const passed = result.status === "ok" && actual === expected;
           results.push({ name, expected, actual: executionMessage(result).slice(0, 220) || actual, passed });
+          setCaseResults([...results]);
         }
         if (!controller.signal.aborted) {
-          setCaseResults(results);
+          report({ kind: "tests", passed: results.map(item => item.passed) });
           setWork(current => ({ ...current, passedCases: results.every(item => item.passed) ? casesKey : undefined }));
           if (results.length) answerFeedback(results.every(({ passed }) => passed), trigger);
         }
@@ -263,6 +294,7 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const label = code ? t("Your code", "کد تو") : speaking ? ("Your transcript for feedback") :
     rewrite ? "Your revision" : "Your answer";
   function changeDraft(draft: string, restart = false) {
+    lastResult.current = undefined;
     setWork(previous => restart ? { draft } : { ...previous, draft, passedCases: undefined, checked: false });
     execution.current?.abort();
     execution.current = null;
@@ -314,6 +346,12 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       if (speaking) setRecordingRun(run => run + 1);
       (numberInput.current ?? panel.current)?.focus({ preventScroll: true });
     }} />;
+  const passed = caseResults.filter(item => item.passed).length;
+  const testCount = task.cases?.length ?? 0;
+  const firstMiss = caseResults.findIndex(item => !item.passed);
+  const allPassed = testCount > 0 && passed === testCount;
+  const showResults = firstMiss >= 0 || (allPassed ? inspectPassing : running !== "cases");
+  const canAdapt = runtime === "javascript" || runtime === "python" || runtime === "sql";
   const title = numeric ? "Calculate the answer" : code ? t("Code practice", "تمرین کدنویسی") : speaking ? "Speaking practice" : rewrite ? "Rewrite" :
     task.choice ? "Check your understanding" : inlineFeedback ? "Writing practice" : "Practice";
   return <InteractionCard ref={panel} variant={inlineFeedback ? "language" : "general"} className="lesson-task" id={taskId} tabIndex={-1} dir={persianCode ? "rtl" : "ltr"}
@@ -331,12 +369,18 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     {speaking && <VoiceAttempt key={recordingRun} language={studyLanguage ?? teachingLanguage} onTranscript={transcript => changeDraft(
       [work.draft.trimEnd(), transcript].filter(Boolean).join("\n").slice(0, 20_000))} />}
     {task.choice ? <LessonChoiceForm choice={task.choice} promptId={promptId} feedbackId={feedbackId}
-      work={work} onSelect={changeDraft} onCheck={() => setWork(previous => ({ ...previous, checked: true }))} />
+      work={work} onSelect={changeDraft} onCheck={index => {
+        report({ kind: "choice", index });
+        setWork(previous => ({ ...previous, checked: true }));
+      }} />
     : numeric ? <form className="lesson-number-task" onSubmit={event => {
       event.preventDefault();
       if (!work.draft.trim() || correct) return;
       const { currentTarget } = event;
-      if (enteredNumber !== undefined) answerFeedback(enteredNumber === task.answer, (event.nativeEvent as SubmitEvent).submitter as HTMLElement | undefined);
+      if (enteredNumber !== undefined) {
+        answerFeedback(enteredNumber === task.answer, (event.nativeEvent as SubmitEvent).submitter as HTMLElement | undefined);
+        report({ kind: "number", value: enteredNumber });
+      }
       if (enteredNumber === task.answer && currentTarget.contains(currentTarget.ownerDocument.activeElement)) {
         numberInput.current?.focus({ preventScroll: true });
       }
@@ -365,24 +409,44 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       <button type="button" aria-pressed={resultView === "output"} onClick={() => setResultView("output")}>{t("Console", "کنسول")}</button>
       <button type="button" aria-pressed={resultView === "cases"} onClick={() => setResultView("cases")}>{t("Test cases", "آزمون‌ها")}</button>
     </div>}
-    {output && <div className="task-output code-result-panel" role="status" hidden={resultView !== "output" && caseResults.length > 0}>
+    {output && <div className="task-output code-result-panel" role="status" hidden={resultView !== "output" && (caseResults.length > 0 || running === "cases")}>
       <span>{t("Output", "خروجی")}</span>
       {table ? <div className="query-result" dir="ltr" tabIndex={0} role="region" aria-label={t("Query results", "نتیجهٔ پرس‌وجو")}>
         <table><thead><tr>{table.columns.map((name, i) => <th key={i} scope="col">{name}</th>)}</tr></thead>
           <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j} dir="auto">{cell}</td>)}</tr>)}</tbody>
         </table>{!table.rows.length && <p>{t("No matching rows", "هیچ ردیفی پیدا نشد")}</p>}
       </div> : <pre dir="auto">{output}</pre>}</div>}
-    {caseResults.length > 0 && <div className="task-output task-case-results code-result-panel" role="status" hidden={resultView !== "cases" && Boolean(output)}><strong>
-      {t(`${caseResults.filter(({ passed }) => passed).length} of ${caseResults.length} cases passed`,
-        `${caseResults.filter(({ passed }) => passed).length} آزمون از ${caseResults.length} موفق بود`)}</strong>
-      <ul>{caseResults.map(({ name, actual, expected, passed }) => <li key={name}>
+    {(running === "cases" || caseResults.length > 0) && <div className="task-output task-case-results code-result-panel" role="status"
+      hidden={resultView !== "cases" && Boolean(output)}>
+      <div className="case-summary"><strong>
+        {caseResults.length === testCount
+          ? t(`${passed} of ${testCount} cases passed`, `${passed} آزمون از ${testCount} موفق بود`)
+          : running === "cases" ? t(`Testing ${caseResults.length + 1} of ${testCount}…`, `آزمون ${caseResults.length + 1} از ${testCount}…`)
+          : t("Tests stopped", "آزمون‌ها متوقف شدند")}
+      </strong>
+        <div className="case-progress">
+          {task.cases?.map(({ name }, index) =>
+            <i key={name} aria-hidden="true" data-state={caseResults[index]?.passed ? "pass" : caseResults[index] ? "miss" : "waiting"} />)}
+          {allPassed && <button type="button" aria-expanded={inspectPassing} onClick={() => setInspectPassing(value => !value)}
+            aria-label={t("Test details", "جزئیات آزمون‌ها")} title={t("Test details", "جزئیات آزمون‌ها")}>
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>}
+        </div>
+      </div>
+      {showResults && <ul>{caseResults.map(({ name, actual, expected, passed }, index) => <li key={name}>
         <bdi>{name}</bdi><span data-passed={passed}>{passed ? t("Passed", "موفق") : t("Needs work", "نیاز به بررسی")}</span>
-        {!passed && <span className="task-case-values">{t("Expected", "مقدار مورد انتظار")} <code dir="auto">{expected}</code>
-          {t("Got", "مقدار به‌دست‌آمده")} <code dir="auto">{actual || t("No output", "بدون خروجی")}</code></span>}
-      </li>)}</ul>
+        {!passed && <>
+          <code className="case-input" dir="ltr">{task.cases?.[index].check}</code>
+          <span className="task-case-values">{t("Expected", "مقدار مورد انتظار")} <code dir="auto">{expected}</code>
+            {t("Got", "مقدار به‌دست‌آمده")} <code dir="auto">{actual || t("No output", "بدون خروجی")}</code>
+          </span>
+          {index === firstMiss && canAdapt && !running && !work.trial && !work.expected && <button type="button" className="case-adapt"
+            onClick={() => adaptCase(index)}>{t("Use in my test", "آزمایش با این ورودی")}</button>}
+        </>}
+      </li>)}</ul>}
     </div>}
     {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}
-    {task.cases && (runtime === "javascript" || runtime === "python" || runtime === "sql") && <details className="code-trial">
+    {task.cases && canAdapt && <details ref={trial} className="code-trial">
       <summary>{t("Try your own test", "آزمون دلخواه")}</summary>
       <label>{runtime === "sql" ? t("Query to run after your SQL", "پرس‌وجوی بعد از کد شما") : t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
         <input dir="ltr" spellCheck={false} autoComplete="off" maxLength={240} disabled={Boolean(running)}

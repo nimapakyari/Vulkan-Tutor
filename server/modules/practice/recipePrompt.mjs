@@ -4,9 +4,12 @@ import { availableInteractionKinds, isInteractionAvailable } from "./interaction
 import { availableMediaDirections, diagramObjects, mediaPlaybackDirections, recipeRegistry } from "./recipeRegistry.mjs";
 import { subjectToolKinds } from "../subjects/index.mjs";
 import { studyLanguageName } from "../../../shared/subjectModules/studyLanguage.ts";
+import { boards, matchingBoards } from "./boards/catalog.mjs";
 
 // Keep planning cheap: every topic sees the action menu; detailed schemas follow the selected kinds.
 const actionMenu = [
+  ...boards.map(({kind,action}) => [[kind],action]),
+  [["cascade-lab"], "Predict a downstream change from one input through 2–4 linked steps, first guided then independently. Use arithmetic or categorical rules, e.g. batches → cost or subject → pronoun → verb"],
   [["transition-lab"], "Act out 2–6 events by updating a small set of live values. Carry each verified state forward, e.g. Git snapshots, batch updates, cache or traversal states"],
   [["trend-lab"], "Select evidence across two periods, distinguishing final levels from changes before writing a comparison"],
   [["recall-lab"], "Type useful phrases twice, first in context and later in new sentences from memory"],
@@ -66,7 +69,7 @@ export function sceneRecipeSelection(kinds) {
     return active.length ? [{ rank: priority(active[0]), line: `• ${description} → ${active.join(" or ")}.` }] : [];
   }).sort((a, b) => a.rank - b.rank).map(entry => entry.line);
   return `Choose by learner action across subject boundaries:\n${menu.join("\n")}
-Use the menu as options, with no quota. First identify a mistake this learner could plausibly make. Choose an action whose result distinguishes that mistake from a sound decision. State what visibly changes in observation. If replacing the activity with a sentence loses nothing, omit it unless explicitly requested.
+Use the menu as options, with no quota. Name a plausible mistake and choose an action that exposes it. One goal per scene. State what visibly changes in observation. Let a worked model lead to changing a different case by hand, then an independent attempt. Reuse the material with a new constraint when useful. Never require controls outside the tool. If replacing the activity with a sentence loses nothing, omit it unless explicitly requested.
 Before returning the outline, inspect its practical outcomes. If all the learner does is type explanations, find the first place they can perform the skill and plan that scene. For exploration, specify two settings with observably different results. For practice, name a goal the tool can actually check. Use tools across subjects when they fit the action. Keep a text-only request or genuinely verbal goal in its own medium.`;
 }
 
@@ -97,8 +100,10 @@ ${descriptions.join("\n")}`;
 
 export function openingRecipeKinds(subject, goal = "", profile) {
   const selected = subjectToolKinds(profile, goal);
-  if (selected) return availableInteractionKinds(selected);
-  const portable = ["illustration", "plot-lab", "trend-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
+  const broadPath = /\b(?:algorithms?|data structures?|coding interviews?|leetcode|curriculum|comprehensive|from scratch)\b|الگوریتم|ساختمان داده|مصاحبه|از صفر/iu;
+  const relevant = profile?.id !== "english" && broadPath.test(goal) ? boards.map(b=>b.kind) : matchingBoards(goal);
+  if (selected) return availableInteractionKinds([...new Set([...selected, ...relevant])]);
+  const portable = ["illustration", "cascade-lab", "plot-lab", "trend-lab", "sequence-lab", "decision-lab", "composed-scene", "flashcards"];
   const intent = [
     [/\b(?:group(?:ing| by)|aggregat(?:ion|e)|pivot tables?|spreadsheets?|pandas|sql|data analysis)\b|تجمیع|گروه‌بندی/iu, ["table-lab"]],
     [/\b(?:flash\s?cards?|vocabulary|glossary|word list|memorize|memorise)\b/i, ["word"]],
@@ -122,14 +127,14 @@ export function openingRecipeKinds(subject, goal = "", profile) {
       /\b(?:listening|dictation)\b/i.test(goal) ? ["listening-set", "gap-lab", "language-lab"] :
       /\b(?:task\s*2|essays?|speaking)\b/i.test(goal) ? ["language-lab", "writing", "edit-lab", "compose", "gap-lab"] :
       /\b(?:relative clauses?|word placement|vocabulary|tenses?|register|grammar|collocations?|listening|dictation)\b/i.test(goal) ?
-        ["recall-lab", "edit-lab", "gap-lab", "match-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
+        ["recall-lab", "edit-lab", "gap-lab", "match-lab", "cascade-lab", "clause-scope", "focus", "word", "tense-timeline", "register-shift", "language-lab"] :
         ["language-lab", "compose", "gap-lab", "match-lab", "dialogue", "reading-evidence", "listening-set"],
     mathematics: ["parameter-lab", "distribution", "plot-lab", "studio", "algorithm-sort"],
     music: ["notation", "fretboard", "guitar-score"],
     physics: ["refraction", "orbit", "motion-lab", "parameter-lab", "studio"],
   };
   const broad = ["inspect-lab", "parameter-lab", "timeline-lab", "motion-lab", "diagram"];
-  return availableInteractionKinds([...new Set([...intent, ...(bySubject[subject] ?? (intent.length ? ["diagram"] : broad)), ...portable])]);
+  return availableInteractionKinds([...new Set([...intent, ...(bySubject[subject] ?? (intent.length ? ["diagram"] : broad)), ...relevant, ...portable])]);
 }
 
 const illustrationExamples = {

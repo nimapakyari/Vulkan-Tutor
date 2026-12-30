@@ -217,7 +217,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       <div className="course-plan-lessons">
       {chapters.map(({ number, title, objective, start, end, lessonCount }) => {
         const steps = outline.lessons.slice(start, end);
-        const planned = steps.some(step => !step.deferredTitle) && <ol className="course-plan-steps" aria-label="Planned lessons">
+        const planned = steps.some(step => !step.deferredTitle) && <ol key={number} className="course-plan-steps" aria-label="Planned lessons">
         {steps.map((step, position) => {
           const index = start + position;
           if (step.deferredTitle) return null;

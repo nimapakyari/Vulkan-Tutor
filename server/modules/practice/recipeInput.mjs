@@ -4,6 +4,7 @@ import { teachingLanguageSchema } from "../../../shared/course/teachingLanguage.
 import { isInteractionAvailable } from "./interactionAvailability.mjs";
 import { maxRecipeLength, recipeRegistry } from "./recipeRegistry.mjs";
 import { applyScenePatch } from "./sceneRepair.mjs";
+import { compileReplyTiles } from "./interactions/language/replyTiles.mjs";
 import { readSceneJson } from "./sceneJson.mjs";
 
 function parseRecipe(text, original) {
@@ -54,7 +55,11 @@ function parseRecipe(text, original) {
         if (layer?.shape === "path" && typeof layer.d === "string") layer.shape = layer.d;
       }
     }
-    const result = schema.safeParse(value);
+    let result = schema.safeParse(value);
+    if (!result.success && value.kind === "compose") {
+      const compiled = compileReplyTiles(value);
+      if (compiled) result = schema.safeParse(compiled);
+    }
     if (result.success) {
       if (value !== data) {
         const previous = schema.safeParse(original);

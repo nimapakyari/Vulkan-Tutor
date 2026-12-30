@@ -7,6 +7,7 @@ import { createStore } from "../server/adapters/sqlite/store.mjs";
 import { buildCourseSectionPrompt, readCourseLessonBlocks, readCourseOutline, previewCourseSection } from "../server/modules/generation/prompts.mjs";
 import { checkTeachingScene } from "../server/modules/practice/artifact.mjs";
 import { createPracticeBuilder } from "../server/modules/practice/builder.mjs";
+import { inspectSceneRecipeLine } from "../server/modules/practice/recipeInput.mjs";
 import { compileSceneRecipe } from "../server/modules/practice/recipe.mjs";
 import { rcState, rcVoltage } from "../server/modules/practice/recipeRc.mjs";
 import { chartVisual, circularOrbitRadius, traceLight } from "../server/modules/practice/recipeVisuals.mjs";
@@ -15,6 +16,7 @@ import { demoGroupedLanguage } from "../server/adapters/ai/demoLanguage.mjs";
 import { demoWordLesson } from "../server/adapters/ai/demoWords.mjs";
 import { blendSurround, contextPalettes } from "../server/modules/practice/recipeColorContext.mjs";
 import { studioModel } from "../server/modules/practice/recipeStudio.mjs";
+import { boardExamples } from "../previews/storybook/stories/boardExamples.mjs";
 
 const chart = {
   labels: ["2022", "2023", "2024"], unit: "Change in visitors",
@@ -23,6 +25,7 @@ const chart = {
 const make = (kind, fields) => ({ v: 1, lang: "en", kind, title: "Explore " + kind, ...fields });
 const dialogue = demoRecipe("dialogue", "Polite Requests");
 const fixtures = [
+  ...boardExamples,
   make("illustration", { task: "Blend a sample and read each share.", layers: [
     { shape: "bottle", box: [70, 8, 60, 99], color: "#bba675", finish: "glass" },
   ], mix: { layer: 0, unit: "g", parts: [{ name: "Oil", color: "#cc9765", max: 20, start: 5 },
@@ -57,6 +60,28 @@ const fixtures = [
     { string: 6, fret: 0, duration: "quarter" }, { string: 6, fret: 2, duration: "eighth" },
     { string: 6, fret: 3, duration: "eighth" }, { string: 5, fret: 0, duration: "half" },
   ]] }),
+  make("cascade-lab", {
+    prompt:"How many frames are in the full loop?", input:"Seconds", values:[2, 3, 4, 5],
+    steps:[{ label:"Frames", op:"multiply", by:12 }, { label:"With hold", op:"add", by:6 }],
+    why:"The animation runs at twelve frames per second, then holds for six extra frames.",
+  }),
+  make("cascade-lab", {
+    prompt:"Choose the form of be.", input:"Name", values:["Ana","Ana and Raj","I","Raj"],
+    steps:[{ label:"Pronoun", op:"map", pairs:[["Ana","she"],["Ana and Raj","they"],["I","I"],["Raj","he"]] },
+      { label:"Verb", op:"map", pairs:[["she","is"],["they","are"],["I","am"],["he","is"]] }],
+    why:"Replace a name with the matching pronoun, then choose the verb.",
+  }),
+  make("transition-lab", {
+    fields:[{ name:"Working copy", values:["v1","v2","v3"] }, { name:"Index", values:["v1","v2","v3"] }],
+    start:["v2", "v1"], events:[
+      { action:"Stage the working copy.", after:["v2","v2"], why:"Staging copies the current version into the index." },
+      { action:"Edit the file again.", after:["v3","v2"], why:"The edit changes the working copy, leaving the snapshot intact." },
+    ],
+  }),
+  make("table-lab", {
+    columns:["Team","Shift","Tickets"], rows:[["A","AM",3],["A","AM",6],["B","AM",7],["B","PM",4]],
+    operation:"sum", group:0, filter:"AM", why:"Only morning tickets count toward each team's total.",
+  }),
   make("code-trace", {
     lang: "en", title: "A padded command or an unknown command", codeLanguage: "Rust",
     source: 'let command = input.trim();\nmatch command {\n    "q" => println!("quit"),\n    _ => println!("help"),\n}',
@@ -268,6 +293,23 @@ describe("the lesson recipe path", () => {
     }
     expect(sceneRecipeSchema.safeParse({ ...recipe, parts: ["Only Mina", ...recipe.parts.slice(1)] }).success).toBe(false);
     expect(sceneRecipeSchema.safeParse(recipe).success).toBe(true);
+  });
+
+  it("turns natural response chunks into a shuffled, reproducible bank without punctuation-only buttons", () => {
+    const { tiles, answers: [answer], repair, ...base } = demoRecipe("compose", "", "en");
+    const { order, ...response } = answer;
+    const build = fields => inspectSceneRecipeLine(":::scene " + JSON.stringify({ ...base, end: ".", ...fields })).recipe;
+    const chunks = ["Although it takes longer", ",", "we should", "keep it."];
+    const recipe = build({ answers: [{ ...response, chunks }] });
+    expect(recipe).toEqual(build({ answers: [{ ...response, chunks }] }));
+    expect(recipe.answers[0].order.map(i => recipe.tiles[i]).join(" ")).toBe("Although it takes longer, we should keep it");
+    expect(recipe.tiles).not.toContain(",");
+    expect(sceneRecipeSchema.safeParse(recipe).success).toBe(true);
+    const legacy = build({ tiles: ["I suggest keeping it", "although it takes an extra minute", ",", "Although it takes an extra minute"],
+      answers: [{ ...response, order: [3, 2, 0] }], repair: { ...response, order: [1, 0] } });
+    expect(legacy.answers[0].order.map(i => legacy.tiles[i]).join(" ")).toBe("Although it takes an extra minute, I suggest keeping it");
+    expect(legacy.repair).toBeUndefined();
+    expect(build({ tiles, answers: [{ ...response, order: [0, 9, 1] }] })).toBeUndefined();
   });
 
   it("rejects out-of-range or repeated phrase pieces, an ordered answer bank, and a duplicated branch", () => {

@@ -191,7 +191,7 @@ article.lesson-copy .lesson-table { inline-size: fit-content; }
 .danger-button:hover:not(:disabled) { background: var(--error-ink); border-color: var(--error-ink); }
 
 @media (min-width: 841px) {
-  .app-shell[data-page="study"] { height: 100dvh; overflow: hidden; }
+  .app-shell[data-page="study"] { height: 100dvh; overflow: clip; }
   .lesson-pane { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .lesson-pane { scrollbar-color: var(--line) transparent; }
 }

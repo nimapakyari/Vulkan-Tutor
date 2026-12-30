@@ -27,12 +27,17 @@ const compositionPanel = {
   signal: "Teach a beginner how a sinusoidal signal differs after adding a phase delay. Let the student change the delay and compare the displacement against the unchanged wave on one diagram.",
 };
 const args = process.argv.slice(2);
-const prompts = args.includes("--composed") ? compositionPanel : panel;
+const quick = args.includes("--quick");
+const prompts = quick ? {
+  programming: panel.programming,
+  language: panel.language,
+  art: "Teach a beginner how neighboring colors change the perceived brightness of one paint swatch. Let me test it.",
+} : args.includes("--composed") ? compositionPanel : panel;
 const topics = args.find(arg => arg.startsWith("--topics="))?.slice(9).split(",") ?? Object.keys(prompts);
 if (topics.some(topic => !Object.hasOwn(prompts, topic))) throw new Error("Unknown evaluation topic.");
 const live = args.includes("--live");
 const planOnly = args.includes("--plan-only");
-const selection = live ? { provider: "codex", model: "gpt-6.2-sol", effort: "medium", research: true } : { research: false };
+const selection = live ? { provider: "codex", model: "gpt-6.2-sol", effort: quick ? "low" : "medium", research: !quick } : { research: false };
 const state = await mkdtemp(join(tmpdir(), "vulkan-evaluation-"));
 const socket = createServer().listen(0, "127.0.0.1");
 await once(socket, "listening");

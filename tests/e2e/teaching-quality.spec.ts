@@ -2,6 +2,7 @@ import { clickActivity } from "./activity-pointer";
 import { expect, test, type Page } from "@playwright/test";
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 import { programmingLabFixtures } from "../../server/modules/subjects/programming/labFixtures.mjs";
+import { boardExamples } from "../../previews/storybook/stories/boardExamples.mjs";
 
 async function lesson(page: Page, body: string, activities: ReturnType<typeof compileSceneRecipe>[] = []) {
   const id = "teaching-quality-fixture";
@@ -14,6 +15,29 @@ async function lesson(page: Page, body: string, activities: ReturnType<typeof co
   await page.route("**/api/attempt", (route) => route.fulfill({ json: { memory: view.memory } }));
   await page.goto("/?course=" + id);
 }
+
+test("replays a solved traversal from a new origin without replacing the learner's attempt", async ({ page }) => {
+  const scene = compileSceneRecipe(boardExamples.find(board => board.goal?.type === "visit"));
+  await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "board-replay" }]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const board = frame.locator("#board-surface");
+  const steps = frame.getByRole("slider", { name: "Review steps" });
+  await expect(steps).toBeHidden();
+  for (const index of [0,1,2,3,4]) await frame.locator("#move-" + index).press("Enter");
+  await frame.locator("#board-check").press("Enter");
+  await expect(board).toHaveAttribute("data-solved", "true");
+  await expect(steps).toHaveValue("5");
+  await frame.getByRole("combobox", { name: "Replay from" }).selectOption({ label: "E" });
+  await expect(steps).toHaveValue("1");
+  await expect(frame.locator("#board-readout")).toHaveText("E");
+  await expect(frame.locator(".net-pending bdi").first()).toHaveText("C");
+  await steps.press("ArrowRight");
+  await expect(frame.locator("#board-readout")).toHaveText("E · C");
+  await expect(board).toHaveAttribute("data-solved", "true");
+  await page.reload();
+  await expect(steps).toHaveValue("5");
+  await expect(frame.locator("#board-readout")).toHaveText("A · B · C · D · E");
+});
 
 test("keeps empty check feedback collapsed and animates a real queue update and array hint", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
@@ -43,9 +67,8 @@ test("keeps empty check feedback collapsed and animates a real queue update and 
 
   await page.getByRole("heading", { name: "Read a cell" }).scrollIntoViewIfNeeded();
   const arrayFrame = page.frameLocator('iframe[title="Read a cell"]');
-  const hint = arrayFrame.getByRole("button", { name: "Hint", exact: true });
-  await hint.hover();
-  await expect(arrayFrame.getByRole("tooltip")).toHaveText("Hint");
+  const hint = page.getByRole("complementary", { name: "Read a cell" }).getByRole("button", { name: "Hint", exact: true });
+  await expect(hint).toHaveAttribute("title", "Hint");
   const disclosure = arrayFrame.locator("#array-hint-text");
   await disclosure.evaluate(panel => panel.addEventListener("transitionrun", event => {
     if (event.target === panel && (event as TransitionEvent).propertyName === "grid-template-rows") {
@@ -315,6 +338,11 @@ test("checks normal and edge cases against an editable program and clears stale 
   ];
   await lesson(page, [fence + "task-javascript", "Fix total so it can add all items.", "--- starter ---",
     "function total(values) { return values[0] + values[1]; }", "--- cases ---", JSON.stringify(checks), fence].join("\n"));
+  const recorded: unknown[] = [];
+  await page.route("**/api/task-attempt", route => {
+    recorded.push(route.request().postDataJSON());
+    return route.fulfill({ json: { memory: { notes: [], skills: [], profile: [] } } });
+  });
   const editor = page.getByRole("textbox", { name: "Your code" });
   await expect(page.locator(".lesson-code-bar")).toContainText("JavaScript");
   const results = page.locator(".task-case-results");
@@ -322,10 +350,26 @@ test("checks normal and edge cases against an editable program and clears stale 
   await page.getByRole("button", { name: "Run test cases" }).click();
   await expect(results).toContainText("1 of 2 cases passed");
   await expect(results).toContainText("NaN");
-  await editor.fill("function total(values) { return values.reduce((sum, value) => sum + value, 0); }");
+  await page.getByRole("button", { name: "Use in my test" }).click();
+  await expect(page.getByLabel("Print a test result")).toHaveValue(checks[1].check);
+  await expect(page.getByLabel("Expected last line")).toHaveValue("0");
+  await page.getByRole("button", { name: "Run my test" }).click();
+  await expect(page.locator(".code-trial [role=status]")).toContainText("NaN");
+  const replacement = "function total(values) { return values.reduce((sum, value) => sum + value, 0); }";
+  await editor.press("ControlOrMeta+a");
+  await page.keyboard.insertText(replacement);
+  await expect(editor).toHaveText(replacement);
   await expect(page.getByText("1 of 2 cases passed")).toHaveCount(0);
   await page.getByRole("button", { name: "Run test cases" }).click();
   await expect(results).toContainText("2 of 2 cases passed");
+  const details = results.getByRole("button", { name: "Test details" });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await details.click();
+  await expect(results.getByRole("listitem")).toHaveCount(2);
+  await expect.poll(() => recorded.length).toBe(2);
+  expect(recorded).toEqual([[true, false], [true, true]].map(passed => ({
+    lessonId: "teaching-quality-fixture", taskId: expect.stringMatching(/^task-/), result: { kind: "tests", passed },
+  })));
 });
 
 test("drags blocks and rewires an animated route, with keyboard movement and local persistence", async ({ page }) => {
@@ -394,7 +438,7 @@ test("drags blocks and rewires an animated route, with keyboard movement and loc
   await expect(sourcePort).toHaveAttribute("aria-pressed", "true");
   await queuePort.press("Enter");
   await expect(frame.locator("#canvas-reading")).toHaveAttribute("data-links", "1");
-  await clickActivity(frame.getByRole("button", { name: "Reset" }));
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(queue).toHaveCount(0);
   await expect(from).toHaveAttribute("data-position", "22,27");
   for (const width of [1440, 680, 360]) {
@@ -419,6 +463,7 @@ test.describe("canvas on a touch screen", () => {
     const claim = frame.getByRole("button", { name: "Connect Claim · right edge" });
     const evidence = frame.getByRole("button", { name: "Connect Evidence · left edge" });
     const block = frame.getByRole("button", { name: "Claim", exact: true });
+    await expect(claim).toBeInViewport();
     const blockBounds = await block.boundingBox();
     const portBounds = await claim.boundingBox();
     if (!blockBounds || !portBounds) throw new Error("The block or its handle is missing.");
@@ -552,7 +597,13 @@ test("operates eight lesson components with mixed placement, narrow layout and r
   await lesson(page, recipes.map((_, index) => "Inspect this example.\n\n<!-- any:practice " + (index + 1) + " -->").join("\n\n"),
     recipes.map((recipe) => compileSceneRecipe({ ...base, ...recipe })));
   const frame = (title: string) => page.frameLocator('iframe[title="' + title + '"]');
-  const reveal = (title: string) => page.getByRole("heading", { name: title, exact: true }).scrollIntoViewIfNeeded();
+  const reveal = async (title: string) => {
+    const heading = page.getByRole("heading", { name: title, exact: true });
+    await expect(async () => {
+      await heading.scrollIntoViewIfNeeded();
+      await expect(heading).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
+  };
   await reveal("Trace insertion");
   const sortSteps = frame("Trace insertion").getByRole("combobox", { name: "Step" });
   await expect(sortSteps).toBeVisible();
@@ -623,6 +674,30 @@ test("places a wide chart beside the reading and keeps the table responsive", as
   await expect(frame.locator("#scene-value-0")).toHaveText("42");
 });
 
+test("lets a reader try a changed phrase in context without scoring an alternative as wrong", async ({ page }) => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const model = { view: "contrast", pattern: "Action and timing", items: [
+    { label: "Already done", sentence: "I have sent the form.", focus: "have sent", why: "The form is on its way." },
+    { label: "Still planned", sentence: "I will send the form.", focus: "will send", why: "This is a promise." },
+  ] };
+  await lesson(page, ["Change what the reader expects.", fence + "language-study", JSON.stringify(model), fence].join("\n"));
+  await page.getByRole("button", { name: "Write from memory" }).click();
+  const input = page.getByPlaceholder("Try from memory");
+  await expect(input).toBeVisible();
+  await expect(page.getByText("have sent", { exact: true })).not.toBeVisible();
+  await input.fill("sent");
+  await input.press("Enter");
+  await expect(page.locator(".study-in-context")).toHaveText("I sent the form.");
+  await expect(page.locator(".study-cue mark")).toHaveText("have sent");
+  await expect(page.locator(".study-match")).toHaveCount(0);
+  await input.fill("have sent");
+  await input.press("Enter");
+  await expect(page.getByText("Matches the model")).toBeVisible();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+});
+
 test("recalls a phrase without a visible model, accepts a natural alternative and preserves the result", async ({ page }) => {
   const scene = compileSceneRecipe({ v: 1, kind: "language-lab", lang: "en", exampleLang: "en", title: "At the ticket desk",
     situation: "You need a ticket there and back.", turns: [
@@ -636,12 +711,18 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   const check = frame.getByRole("button", { name: "Check phrase" });
   await expect(frame.getByText("Recall the phrase")).toBeVisible();
   await expect(frame.locator("#lab-example")).toBeHidden();
+  await input.fill("a ticket return");
+  await expect(frame.locator("#lab-reveal")).toBeHidden();
+  await input.press("Enter");
+  await expect(frame.locator("#lab-check-reason")).toContainText("order");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
   await input.fill("a single ticket");
   await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toContainText("Try again");
   await input.fill("A round-trip ticket.");
   await clickActivity(check);
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
+  await expect(frame.locator("#lab-check-reason")).toContainText("Both versions include the return trip.");
   await clickActivity(frame.getByRole("button", { name: "Next turn", exact: true }));
   await expect(input).toHaveValue("");
   await input.fill("Does the ticket reserve a seat?");
@@ -650,6 +731,99 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   await clickActivity(frame.getByRole("button", { name: "Previous turn", exact: true }));
   await expect(input).toHaveValue("A round-trip ticket.");
   await expect(frame.locator("#lab-check-status")).toHaveText("That works.");
+});
+
+test("returns to a difficult expression in a new sentence and keeps answers attached to their cues", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, kind: "recall-lab", lang: "en", exampleLang: "en", title: "Choose a time marker", items: [
+    { cue: "I have lived here ___ May.", transfer: "He has worked here ___ graduation.", accept: ["since"],
+      hint: "The date marks the starting point.", why: "Both expressions mark the start." },
+    { cue: "We waited ___ three hours.", transfer: "The bakery was open ___ a decade.", accept: ["for"],
+      hint: "Look at the duration.", why: "Both phrases say how long." },
+    { cue: "They arrived ___ noon.", transfer: "She takes her break ___ midnight.", accept: ["at"],
+      hint: "What time exactly?", why: "We use at for these points in the day." },
+  ] });
+  await lesson(page, "Distinguish a starting point from a duration.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator("iframe.activity-frame");
+  const input = frame.locator("#phrase-input");
+  const submit = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+  };
+  const advance = async (text: string) => {
+    await submit(text);
+    await frame.locator("#phrase-next").press("Enter");
+  };
+  await advance("since");
+  await submit("since");
+  await expect(frame.locator("#phrase-note")).toHaveText("Look at the duration.");
+  await advance("for");
+  await advance("at");
+  await expect(frame.locator("#phrase-sentence")).toContainText("bakery");
+  await advance("for");
+  await expect(frame.locator("#phrase-sentence")).toContainText("graduation");
+  await advance("since");
+  await submit("at");
+  await expect(frame.locator("#phrase-note")).toHaveText("We use at for these points in the day.");
+});
+
+test("revises an earlier sentence in context and assembles the learner's own Japanese paragraph", async ({ page }) => {
+  const scene = compileSceneRecipe({ v: 1, kind: "writing", lang: "en", exampleLang: "ja", title: "Change a plan",
+    prompt: "Write a note to a friend about a change of plan.", tip: "Give a reason and an alternative.",
+    reveal: "Compare", format: "paragraph", joinDrills: true, example: "今日は雨です。明日行きましょう。", drills: [
+      { pattern: "…です。", task: "Explain why today is difficult.", sample: "今日は雨です。", reason: "A reason first." },
+      { pattern: "…ましょう。", task: "Suggest a new time.", sample: "明日行きましょう。", reason: "Make a suggestion." },
+    ] });
+  await lesson(page, "Tell a friend why your plan changed.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator('iframe[title="Change a plan"]');
+  const tip = frame.locator("#writing-tip");
+  const main = frame.locator("#scene-draft");
+  const hint = page.getByRole("button", { name: "Hint", exact:true });
+  await expect(tip).toBeHidden();
+  await expect(frame.locator("#scene-reveal")).toBeHidden();
+  await expect(main).not.toHaveAttribute("aria-describedby", /writing-tip/);
+  await hint.press("Enter");
+  await expect(tip).toBeVisible();
+  await expect(main).toHaveAttribute("aria-describedby", /writing-tip/);
+  await hint.press("Enter");
+  await expect(tip).toBeHidden();
+  await clickActivity(frame.locator("#writing-drills-toggle"));
+  const field = frame.locator("#writing-drill-draft");
+  await field.fill("今日は風が強いです。");
+  await field.press("Enter");
+  await field.fill("来週行きましょう。");
+  await clickActivity(frame.getByRole("button", { name: /^Revise sentence 1/ }));
+  await expect(field).toHaveValue("今日は風が強いです。");
+  await field.fill("今日は雪です。");
+  await field.press("Enter");
+  await expect(field).toHaveValue("来週行きましょう。");
+  await field.press("Enter");
+  await expect(frame.locator("#scene-draft")).toHaveValue("今日は雪です。来週行きましょう。");
+  await expect(frame.locator("#scene-reveal")).toBeVisible();
+  await expect(frame.locator("#writing-comparison")).toBeHidden();
+});
+
+test("keeps a repeated prompt in the header and exposes phrase starters only on request", async ({ page }) => {
+  const scene = compileSceneRecipe({ v:1, kind:"language-lab", lang:"en", exampleLang:"en", title:"Ask for a table",
+    situation:"Can you book a table?", turns:[
+      { target:"A request", mode:"write", task:"Ask for a table.", cue:"You can book a table in advance.", patterns:["Could we …", "a table for two"],
+        sample:"Could we have a table for two?", note:"A polite request." },
+      { target:"Specify a time", mode:"write", task:"Say when you need it.", cue:"You can only book a table for tomorrow.",
+        sample:"We'd like to eat now.", note:"Give the time." },
+    ] });
+  await lesson(page, "Plan a meal with a friend.\n\n<!-- any:practice -->", [scene]);
+  const frame = page.frameLocator('iframe[title="Ask for a table"]');
+  await expect(page.getByRole("heading", { name:"Ask for a table" })).toBeVisible();
+  await expect(frame.locator("#lab-task")).toBeHidden();
+  await expect(frame.locator(".lab-situation")).toBeHidden();
+  await expect(frame.locator("#lab-patterns")).toBeHidden();
+  await page.getByRole("button", { name:"Hint", exact:true }).click();
+  await expect(frame.locator("#lab-patterns")).toBeVisible();
+  await expect(frame.locator("#lab-tip")).toBeHidden();
+  await frame.getByRole("button", { name:"Next turn" }).press("Enter");
+  await expect(frame.locator("#lab-task")).toBeVisible();
+  await expect(frame.locator(".lab-situation")).toBeVisible();
+  await expect(frame.locator("#lab-patterns")).toBeHidden();
+  await expect(page.getByRole("button", { name:"Hint", exact:true })).toHaveCount(0);
 });
 
 test("edits a curve directly and from the keyboard with its landmarks fixed", async ({ page }) => {
@@ -722,14 +896,19 @@ test("canvas add, label, and remove are independent and an edited board survives
       success: "The board now contains one text piece and no triangle.", hint: "Replace the triangle with a text piece." } });
   await lesson(page, "<!-- any:practice -->", [{ ...scene, id: "canvas-edit" }]);
   const frame = page.frameLocator("iframe.activity-frame");
-  await frame.getByRole("button", { name: "Old marker" }).click();
-  await frame.getByRole("button", { name: "Remove selected piece" }).click();
-  await frame.getByRole("button", { name: "Add piece", exact: true }).click();
-  await frame.getByRole("button", { name: "Text", exact: true }).click();
-  await frame.getByRole("button", { name: "Edit label" }).click();
+  await clickActivity(frame.getByRole("button", { name: "Old marker" }));
+  await clickActivity(frame.getByRole("button", { name: "Remove selected piece" }));
+  await expect(frame.locator("#canvas-board")).toHaveAttribute("data-node-count", "1");
+  const add = frame.getByRole("button", { name: "Add piece", exact: true });
+  await add.press("Enter");
+  await expect(add).toHaveAttribute("aria-expanded", "true");
+  await expect(frame.getByRole("button", { name: "Text", exact: true })).toBeFocused();
+  await clickActivity(frame.getByRole("button", { name: "Text", exact: true }));
+  await expect(frame.locator("#canvas-node-1")).toHaveAttribute("data-shape", "text");
+  await clickActivity(frame.getByRole("button", { name: "Edit label" }));
   const field = frame.getByRole("textbox", { name: "Piece label" });
   await field.fill("North");
-  await frame.getByRole("button", { name: "Check answer", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "Check answer", exact: true }));
   await expect(frame.locator("#canvas-feedback")).toContainText("one text piece");
   await expect(frame.getByRole("button", { name: "North", exact: true })).toBeVisible();
   await expect(frame.locator(".canvas-port")).toHaveCount(0);
@@ -784,7 +963,7 @@ test("canvas checks the node name, shape and direction after contextual edits", 
   const check = frame.getByRole("button", { name: "Check answer", exact: true });
   await expect(frame.locator("#canvas-selection")).toBeHidden();
   await expect(frame.getByRole("button", { name: "Add piece" })).toHaveAttribute("aria-expanded", "false");
-  await frame.getByRole("button", { name: "Service", exact: true }).click();
+  await clickActivity(frame.getByRole("button", { name: "Service", exact: true }));
   await frame.getByRole("button", { name: "Change shape" }).press("Enter");
   await frame.getByRole("button", { name: "Queue", exact: true }).press("Enter");
   await frame.locator("#canvas-node-1 bdi").dblclick();
@@ -796,11 +975,11 @@ test("canvas checks the node name, shape and direction after contextual edits", 
   const destination = frame.getByRole("button", { name: "Connect Worker · left edge" });
   await destination.press("Enter");
   await source.press("Enter");
-  await check.click();
+  await clickActivity(check);
   await expect(frame.locator("#canvas-feedback")).toHaveText("Check the name, shape, and direction.");
   await source.press("Enter");
   await destination.press("Enter");
-  await check.click();
+  await clickActivity(check);
   await expect(frame.locator("#canvas-feedback")).toHaveText("The directed worker route is ready.");
   await page.reload();
   await expect(frame.getByRole("button", { name: "Worker", exact: true })).toHaveAttribute("data-shape", "queue");

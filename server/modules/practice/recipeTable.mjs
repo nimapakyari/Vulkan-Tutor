@@ -39,26 +39,41 @@ function mount({ columns, rows, target, labels, question, why }, summarize) {
   const describe = ({ group, operation, filter }) => JSON.stringify([
     labels.ops[operation], columns[group], ...(filter ? [columns[filter.column], filter.value] : []),
   ]);
+  // Retain each group's bar across filters so that changes have a visible starting point.
+  const output = get("output");
+  const summaries = new Map();
   function render() {
     const done = solved();
     const value = state.operation || "count";
     const result = summarize(rows, state.group, state.filter, value);
     const peak = Math.max(.01, ...result.map(item => Math.abs(item.value)));
-    get("output").replaceChildren(...result.map(({ name, value, count }) => {
-      const line = document.createElement("div");
-      const label = document.createElement("bdi");
-      const bar = document.createElement("i");
-      const metric = document.createElement("bdi");
-      label.textContent = name || labels.all;
+    const keys = result.map(({ name }) => state.group + ":" + name);
+    for (const [key, {line}] of summaries) {
+      if (keys.includes(key)) continue;
+      line.remove();
+      summaries.delete(key);
+    }
+    result.forEach(({ name, value, count }, i) => {
+      const key = keys[i];
+      if (!summaries.has(key)) {
+        const line = document.createElement("div");
+        const label = document.createElement("bdi");
+        const bar = document.createElement("i");
+        const metric = document.createElement("bdi");
+        label.textContent = name || labels.all;
+        metric.dir = "ltr";
+        line.append(label, bar, metric);
+        summaries.set(key, {line, bar, metric});
+      }
+      const {line, bar, metric} = summaries.get(key);
+      if (output.children[i] !== line) output.insertBefore(line, output.children[i] ?? null);
       bar.style.setProperty("--fraction", Math.abs(value) / peak);
       bar.toggleAttribute("data-negative", value < 0);
-      metric.textContent = String(Number(value.toFixed(2)));
-      if (Number(metric.textContent) !== value) metric.textContent = "≈ " + metric.textContent;
-      metric.dir = "ltr";
+      const rounded = Number(value.toFixed(2));
+      const text = (rounded !== value ? "≈ " : "") + rounded;
+      if (metric.textContent !== text) metric.textContent = text;
       line.title = count + " " + labels.rows;
-      line.append(label, bar, metric);
-      return line;
-    }));
+    });
     [0, 1].forEach(column => {
       const header = get("group-" + column);
       header.setAttribute("aria-pressed", String(state.group === column));
@@ -189,10 +204,10 @@ export function tableLab({ columns, rows, group, filter, operation, why, lang })
       #table-output i { display:block; height:.48rem; border-radius:99px; background:var(--canvas-teal); transform-origin:left; transform:scaleX(var(--fraction)); }
       #table-output i[data-negative] { background:var(--canvas-violet); }
       @media(prefers-reduced-motion:no-preference) {
-        html:not([data-practice-motion=reduced]) #table-output i { animation:table-roll .28s var(--ease-out) backwards; }
+        html:not([data-practice-motion=reduced]) #table-output i { transition:transform .28s var(--ease-out),background-color .18s ease; }
+        @starting-style { html:not([data-practice-motion=reduced]) #table-output i { transform:scaleX(0); } }
         html:not([data-practice-motion=reduced]) .recipe[data-scene-kind=table-lab] tr { transition:background-color .18s ease,color .18s ease; }
       }
-      @keyframes table-roll { from { transform:scaleX(0); } }
     `,
   };
 }
