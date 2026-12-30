@@ -535,7 +535,9 @@
   border:1px solid var(--interaction-border); border-radius:var(--interaction-radius);
 }
 .lesson-task .lesson-task-prompt { font-size:var(--interaction-body-size); line-height:1.5; }
-.lesson-task[data-task-kind=write] textarea { max-inline-size:min(100%, 48ch); }
+.lesson-task[data-task-kind=write] :is(.dictated-field,textarea) { max-inline-size:min(100%,48ch); }
+.lesson-task[data-task-kind=write] .dictated-field:has(> .dictation-control) textarea { max-inline-size:none; }
+.lesson-task .dictation-control .dictation-button { min-block-size:32px; }
 .lesson-task textarea { field-sizing:content; max-block-size:18rem; }
 .lesson-number-task, .lesson-choice-task { display:grid; gap:var(--space-3); justify-items:start; }
 .lesson-number-entry { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
@@ -667,20 +669,12 @@
   color: var(--body-ink);
   font-size: .95rem;
 }
-.lesson-reading-action summary {
-  min-block-size: var(--control-size);
-  padding-block: var(--space-2);
-  cursor: pointer;
-  font-size: var(--interaction-label-size);
-  font-weight: 600;
-  color: var(--interaction-accent);
-}
+.lesson-reading-action label { display:block; margin-block-start:var(--space-2); }
 .lesson-reading-action textarea {
-  inline-size: 100%;
+  display:block; box-sizing:border-box; inline-size: 100%;
   border: 1px solid var(--interaction-border);
   border-radius: var(--interaction-radius);
   padding: var(--space-3);
-  margin-block-end: var(--space-2);
   background: var(--interaction-field);
   color: var(--ink);
   font: inherit;

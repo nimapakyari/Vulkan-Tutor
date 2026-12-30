@@ -1,10 +1,8 @@
-.activity-dictation-slot { display:flex; justify-content:flex-end; align-items:center; }
-.activity-dictation-slot:empty { display:none; }
-.activity-dictation-slot .dictation-control .dictation-error {
-  inset-block-start:calc(100% + 5px);
-  inset-block-end:auto;
-}
-.interaction-header-meta .activity-dictation-slot .dictation-error { inset-inline-end:-2.25rem; }
+/* Only the microphone intercepts clicks. Its containing overlay clips
+   coordinates from opaque frames to the bounds of the current exercise. */
+.activity-dictation-overlay { position:absolute; inset:0; overflow:clip; pointer-events:none; }
+.activity-dictation-slot { position:absolute; display:flex; pointer-events:auto; }
+.activity-dictation-slot .dictation-control .dictation-error { inset-inline-end:0; }
 .activity-mount[data-activity-ready] .activity-frame { animation:activity-ready var(--disclosure-duration) var(--ease-out) both; }
 @keyframes activity-ready { from { opacity:.62; } to { opacity:1; } }
 @media (prefers-reduced-motion:reduce) {

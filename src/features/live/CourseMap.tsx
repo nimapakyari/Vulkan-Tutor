@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChartNoAxesColumn, Check, ChevronDown, ChevronRight, ExternalLink, Flag, GitBranch, LockKeyhole, ClipboardList, Plus, RefreshCw, LocateFixed } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ExternalLink, Flag, GitBranch, LockKeyhole, ClipboardList, Plus, RefreshCw, LocateFixed } from "lucide-react";
 import { Dialog } from "../../ui/Dialog";
 import { courseChapters, type LessonChapter } from "../../../shared/practice/courseChapters";
 import type { CourseOutline } from "../../../shared/contracts/course";
@@ -20,7 +20,6 @@ type Props = {
   onClose: () => void;
   branches?: Branch[];
   onBranch?: (id: string, lessonId: string) => void;
-  onProgress?: () => void;
   rows?: LessonRow[];
   chapterId?: string;
   evidence?: PathEvidence;
@@ -30,7 +29,6 @@ type Props = {
   notice?: string;
   onQuiz?: () => void;
   onAdd?: (chapter?: LessonChapter) => void;
-  chapterPractice?: Record<string, { practiceQuestions: number; quizAttempts: number }>;
   activityRevisions?: { title: string; run: () => void }[];
   revisionBusy?: boolean;
 };
@@ -80,9 +78,9 @@ function route({ outline, lessons, alignedLessons, branches, lessonId }: Omit<Pr
 // Keep even a flat, legacy plan with hundreds of lessons cheap to render.
 const pageSize = 25;
 
-export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect, onClose, branches, onBranch, onProgress,
+export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect, onClose, branches, onBranch,
   rows = [], chapterId, evidence, teachingLanguage = "en", nextBuildStatus, buildActions = [], notice,
-  onQuiz, onAdd, chapterPractice, activityRevisions = [], revisionBusy }: Props) {
+  onQuiz, onAdd, activityRevisions = [], revisionBusy }: Props) {
   const fa = teachingLanguage === "fa";
   const label = (english: string, farsi: string) => fa ? farsi : english;
   const [closing, close] = useState(false);
@@ -135,7 +133,6 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
   const focus = preview && stops[preview.index];
   const noun = single ? label("Lesson", "درس") : label("Chapter", "فصل");
   const selectedChapter = rows[chapter.start]?.chapter;
-  const practice = selectedChapter && chapterPractice?.[selectedChapter.id];
   const review = practiceToRevisit(rows, evidence);
   const next = nextStep(rows, rows[current.index], chapterId);
   const revise = label("Revise interactive", "بازبینی تعامل");
@@ -179,12 +176,9 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
   return <Dialog open={!closing} title={outline.title} lang={teachingLanguage}
     className="lv-roadmap lv-orbit" onClose={() => close(true)} onAfterClose={finish}
     headerActions={<>
-      {onQuiz && <button className="lv-orbit-progress" type="button" onClick={() => launch(onQuiz)}
+      {onQuiz && <button className="lv-orbit-quiz" type="button" onClick={() => launch(onQuiz)}
         aria-label={label("Create quiz", "ساخت آزمون")} title={label("Create quiz", "ساخت آزمون")}>
         <ClipboardList size={18}/><span>{label("Create quiz", "ساخت آزمون")}</span></button>}
-      {onProgress && <button className="lv-orbit-progress" type="button" onClick={() => launch(onProgress)}
-        aria-label={label("Detailed progress", "آمار پیشرفت")} title={label("Detailed progress", "آمار پیشرفت")}>
-        <ChartNoAxesColumn size={18}/><span>{label("Progress", "پیشرفت")}</span></button>}
     </>}>
     <div className="lv-orbit-status" data-initial-focus tabIndex={-1}>
       <strong>{percent}%</strong>
@@ -269,31 +263,12 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
       {focus && <div role="tooltip" className="lv-space-tooltip" id={id + "-preview"}>
         <small>{noun} {focus.index + 1} · {focus.status}</small>
         <strong dir="auto">{focus.title}</strong>
-        {preview.branch ? <span>{focus.side.slice(0, 3).map(b => b.title).join(" · ")}</span> : <>
-          {focus.objective && focus.objective !== focus.title && <span dir="auto">{focus.objective}</span>}
-          {!single && <span className="lv-space-skills">{focus.subset.slice(0, 3).map(s => s.title).join(" · ")}
-            {focus.subset.length > 3 && " · +" + (focus.subset.length - 3) + " more"}</span>}
-        </>}
+        {preview.branch && <span>{focus.side.slice(0, 2).map(b => b.title).join(" · ")}</span>}
       </div>}
     </div>
     <div className="lv-orbit-content">
       <div className="lv-orbit-guide">
-        {current.lesson && <button className="lv-orbit-locate" type="button" onClick={() => {
-          choose(active);
-          requestAnimationFrame(() => document.getElementById(id + "-step-" + current.index)?.focus());
-        }}>
-          <LocateFixed size={18}/><span>{label("You are here", "درس فعلی")} · {current.index + 1}<strong dir="auto">{current.title}</strong></span>
-        </button>}
-        {outline.goal && outline.goal !== outline.title && <p className="lv-orbit-goal"><strong>{label("Goal", "هدف")}</strong> · {outline.goal}</p>}
-        {review && <button type="button" className="lv-orbit-action" onClick={() => onSelect(review.id)}>
-          {label("Review lesson", "مرور درس")} {review.number} · <bdi>{review.skill}</bdi>
-        </button>}
-        {notice && <p role="status">{notice}</p>}
-        {error && <p className="error-text" role="alert">{error}</p>}
-        {buildActions.map(action => <button key={action.label} type="button" className="lv-orbit-action"
-          disabled={!!pending} aria-busy={pending === action.label} onClick={() => void build(action)}>
-          {action.label}{pending === action.label && <LoaderGrid />}</button>)}
-        {!!sources?.length && <details><summary>{label("Sources", "منابع")} · {sources.length}</summary><ul>
+        {!!sources?.length && <details className="lv-orbit-sources"><summary>{label("Sources", "منابع")} · {sources.length}</summary><ul>
           {sources.map(({ ref, reason, host }) => {
             const date = ref.discovery?.updated || ref.discovery?.published || ref.discovery?.pushed;
             return <li key={ref.url}>
@@ -305,6 +280,22 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
           })}
         </ul></details>}
         {!!outline.research?.unavailable?.length && <p>Couldn’t verify {outline.research.unavailable.join(", ")}.</p>}
+
+        {current.lesson && <button className="lv-orbit-locate" type="button" onClick={() => {
+          choose(active);
+          requestAnimationFrame(() => document.getElementById(id + "-step-" + current.index)?.focus());
+        }}>
+          <LocateFixed size={16}/>{label("Current lesson", "درس فعلی")} · {current.index + 1}
+        </button>}
+        {outline.goal && outline.goal !== outline.title && <details><summary>{label("Course goal", "هدف دوره")}</summary><p dir="auto">{outline.goal}</p></details>}
+        {review && <button type="button" className="lv-orbit-action" onClick={() => onSelect(review.id)}>
+          {label("Review lesson", "مرور درس")} {review.number} · <bdi>{review.skill}</bdi>
+        </button>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
+        {buildActions.map(action => <button key={action.label} type="button" className="lv-orbit-action"
+          disabled={!!pending} aria-busy={pending === action.label} onClick={() => void build(action)}>
+          {action.label}{pending === action.label && <LoaderGrid />}</button>)}
       </div>
       <div key={chapter.start} className="lv-orbit-chapter">
         <div className="lv-orbit-chapter-heading">
@@ -315,12 +306,12 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
             disabled={!group.some(s => s.lesson)} onClick={() => launch(() => onAdd(selectedChapter))}>
             <Plus size={16}/>{label("Add lesson", "افزودن درس")}</button>}
         </div>
-        {practice && !!(practice.practiceQuestions || practice.quizAttempts) &&
-          <small>{practice.practiceQuestions} practiced · {practice.quizAttempts} quizzes</small>}
         {chapter.title !== outline.title && <h3>{chapter.title}</h3>}
+        {(info?.project || info?.checkpoint || chapter.objective && chapter.objective !== chapter.title && chapter.objective !== outline.goal) && <details className="lv-plan"><summary>{label("Chapter plan","برنامهٔ فصل")}</summary>
         {chapter.objective !== chapter.title && chapter.objective !== outline.goal && <p>{chapter.objective}</p>}
         {info?.project && <p><strong>Project</strong> · {info.project}</p>}
         {info?.checkpoint && info.checkpoint !== chapter.objective && <p className="lv-orbit-check"><Flag size={16} aria-hidden="true"/><span><strong>Ready when</strong> · {info.checkpoint}</span></p>}
+        </details>}
         <ol className="lv-orbit-steps">
           {group.map(({ lesson, index, plan, title, branches: side }) => {
             const skill = plan.learning?.skill || lesson?.objective || plan.objective;
@@ -329,7 +320,7 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
                 data-preview={single && selected === index || undefined} onClick={() => { if (lesson) onSelect(lesson.id); }}>
                 <span className="lv-orbit-dot">{lesson?.completed ? <Check size={15} aria-label={label("Completed", "تکمیل شد")}/> : index + 1}</span>
                 <span dir="auto"><span>{title}</span>
-                  {skill && skill !== title && <small>{skill}</small>}
+                  {skill && skill !== title && (selected===index && single || index===current.index && !single) && <small>{skill}</small>}
                   {!lesson && <small>{index === planned?.index && nextBuildStatus || label("Not built yet", "هنوز آماده نشده")}</small>}
                   {lesson && next?.number === index + 1 && current.index !== index && <small>{label("Up next", "درس بعدی")}</small>}
                 </span>

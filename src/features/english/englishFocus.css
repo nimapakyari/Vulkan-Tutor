@@ -5,7 +5,7 @@
   scroll-padding-block-end: 6rem;
 }
 
-:is(.english-focus, .english-progress-dialog) {
+.english-focus {
   --english-ink: var(--language-ink);
   --english-deep: var(--language-ink);
   --english-cue: var(--language-card);
@@ -192,34 +192,6 @@
 }
 .english-auto-advance input { flex:none; }
 
-
-.english-progress-body { display: grid; gap: var(--space-5); min-inline-size: 0; }
-.english-progress-body h3 { margin: 0; color: var(--ink); font-size: 1.06rem; overflow-wrap: anywhere; }
-.english-chapter-totals, .english-evidence { display: grid; gap: var(--space-2); }
-.english-chapter-totals dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--english-cue);
-}
-.english-chapter-totals dt { color: var(--body-ink); font-size: .79rem; }
-.english-chapter-totals dd { margin: var(--space-1) 0 0; color: var(--english-ink); font-size: 1.15rem; font-weight: 840; font-variant-numeric: tabular-nums; }
-.english-chapter-totals dd span { color: var(--muted); font-size: .93rem; font-weight: 650; }
-.english-progress-note { color: var(--muted); font-size: .88rem; }
-.english-progress-error { color: var(--error-ink); }
-.english-evidence-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.english-evidence-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); padding-block: var(--space-2); }
-.english-evidence-list li + li { border-block-start: 1px solid var(--soft-line); }
-.english-evidence-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-inline-size: 0; color: var(--muted); font-size: .79rem; }
-.english-evidence-copy p { flex: 1 0 100%; color: var(--ink); font-size: .91rem; overflow-wrap: anywhere; }
-.english-evidence-copy .english-evidence-note { color: var(--muted); font-size: .83rem; }
-.english-evidence-result[data-outcome=correct] { color: var(--success-ink); }
-.english-evidence-result[data-outcome=incorrect] { color: var(--notice-ink); }
-.english-evidence-actions { display: flex; align-items: center; flex-shrink: 0; }
-.english-evidence-actions button { inline-size: var(--control-size); block-size: var(--control-size); }
 
 @keyframes english-reveal {
   from { opacity: .32; translate: 9px 2px; }

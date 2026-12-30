@@ -341,13 +341,10 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     </InteractionActions>;
   if (compactReading) return <div className="lesson-reading-action" id={taskId}>
     <div id={promptId}><LessonMarkdown body={task.prompt} direction={teachingLanguage === "fa" ? "rtl" : "ltr"} /></div>
-    <details>
-      <summary>{teachingLanguage === "fa" ? "پاسخ من" : "Your response"}</summary>
-      {textarea}
-      {reviewControls}
-      {error && <p role="alert">{error}</p>}
-      {storageError && <p role="status">Your browser could not save this draft.</p>}
-    </details>
+    {textarea}
+    {reviewControls}
+    {error && <p role="alert">{error}</p>}
+    {storageError && <p role="status">Your browser could not save this draft.</p>}
   </div>;
   const showHeader = inlineFeedback || !(task.choice || numeric);
   const reset = <ActivityReset persian={teachingLanguage === "fa"} disabled={busy || (!speaking && work.draft === task.starter && !work.checked && !work.review && !error)}

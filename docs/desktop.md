@@ -8,7 +8,7 @@ Vulkan Tutor runs its server on your Mac and opens the course workspace in a nat
 2. Open the disk image and drag **Vulkan Tutor** to **Applications**.
 3. Open Vulkan Tutor from Applications. Community builds are ad-hoc signed. If macOS blocks the first launch, open **System Settings → Privacy & Security**, find the entry for Vulkan Tutor, and choose **Open Anyway** after verifying the download.
 
-The release includes SHA-256 checksum files. To verify a download, place its `.dmg` and `.dmg.sha256` in the same directory and run `shasum -a 256 -c Vulkan-Tutor-0.9.3-macOS-arm64.dmg.sha256`, using the filename for the version and architecture you downloaded.
+The release includes SHA-256 checksum files. To verify a download, place its `.dmg` and `.dmg.sha256` in the same directory and run `shasum -a 256 -c Vulkan-Tutor-0.9.5-macOS-arm64.dmg.sha256`, using the filename for the version and architecture you downloaded.
 
 ## Connect an AI provider
 

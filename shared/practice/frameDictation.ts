@@ -9,7 +9,7 @@ export function insertDictation(value: string, text: string, start: number, end:
 
 // Runs inside the opaque lesson frame. No microphone, audio, or credentials cross
 // the boundary. The trusted host can send text only to the same visible field.
-export function installFrameDictation(send: (kind: string, value: number) => void, insertText: typeof insertDictation) {
+export function installFrameDictation(send: (kind: string, value: number | {id:number; top:number; right:number}) => void, insertText: typeof insertDictation) {
   type Field = HTMLInputElement | HTMLTextAreaElement;
   const selector = 'textarea,input:not([type]),input[type=text],input[type=search]';
   let target: Field | undefined;
@@ -25,17 +25,38 @@ export function installFrameDictation(send: (kind: string, value: number) => voi
       !field.closest('[hidden],[inert],[aria-disabled=true],[aria-hidden=true],[data-no-dictation]') &&
       field.getClientRects().length > 0 && getComputedStyle(field).visibility === "visible";
   }
+  let previousPosition = "";
+  const size = new ResizeObserver(schedule);
+  function position() {
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const top = Math.round(rect.bottom - Math.min(20,rect.height/2) - 16);
+    const right = Math.round(innerWidth - rect.right + 5);
+    const key = generation + "/" + top + "/" + right;
+    if (previousPosition !== key) {
+      previousPosition = key;
+      send("dictation-position",{id:generation,top,right});
+    }
+  }
   function refresh(invalidate = false) {
     const fields = enabled ? [...document.querySelectorAll<Field>(selector)].filter(writable) : [];
     // Never guess which answer to change on a form with several questions.
     const next = fields.find(field => field === document.activeElement) ??
       (target && fields.includes(target) ? target : fields.length === 1 ? fields[0] : undefined);
     const waiting = !next && fields.length > 1;
-    if (target === next && needsFocus === waiting && !invalidate) return;
+    if (target === next && needsFocus === waiting && !invalidate) return position();
+    size.disconnect();
+    if (target !== next) target?.removeAttribute("data-dictatable");
     target = next;
     needsFocus = waiting;
     original = undefined;
-    send("dictation-target", target ? ++generation : waiting ? -1 : 0);
+    send("dictation-target", target ? ++generation : 0);
+    if (target) {
+      target.setAttribute("data-dictatable","");
+      size.observe(target);
+      size.observe(document.body);
+      position();
+    }
   }
   function schedule() {
     if (enabled && !scheduled) scheduled = requestAnimationFrame(() => { scheduled = 0; refresh(); });
@@ -58,6 +79,9 @@ export function installFrameDictation(send: (kind: string, value: number) => voi
     }
   }, true);
   window.addEventListener("resize", schedule);
+  document.addEventListener("scroll", schedule, true);
+  document.addEventListener("transitionend", schedule, true);
+  document.addEventListener("animationend", schedule, true);
 
   return {
     get inserting() { return inserting; },

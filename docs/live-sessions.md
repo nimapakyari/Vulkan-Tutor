@@ -10,7 +10,7 @@ This guide covers the connected 0.9 preview on macOS and the local web app. The 
 4. Use **Previous board** after a detour. Say or type “Go back to my code” to restore your last code board. “Back to the course” opens your linked lesson or returns to the main exercise in a standalone session. Reopen the last session on the dashboard or use the history icon for an older one.
 5. Choose the **Make this a course** icon in the header to plan a longer route. The question and practice stay in the session. The new course is a separate dashboard item.
 
-English lessons keep **Ask Vulkan** under the current page. Type, dictate or choose **Explain selection**. The reply takes the place of the explanation. The exercise stays in view unless the tutor brings up another task. Choose **Lesson** to restore the page with your work intact. The three-dot menu offers **Practice**, **Quiz** and **New example**. Choose a recent exercise above the board to continue your work. Say “Back to the course” to put the board away. Find earlier questions under **Saved → This lesson**.
+English lessons keep **Ask Vulkan** under the current page. Type, dictate or choose **Explain selection**. Replies follow the lesson text. On wide screens, drag the divider to adjust the reading width or double-click to reset. Each column scrolls independently. The exercise stays in view unless the tutor brings up another task. Choose **Lesson exercise** to restore the original task with your work intact. The three-dot menu offers **Practice**, **Quiz** and **New example**. Choose a recent exercise above the board to continue your work. Say “Back to the course” to put the board away. Find earlier questions under **Saved → This lesson**.
 
 When you use a lesson exercise, Vulkan keeps a short description of the most recent action in the open lesson. Ask a question or choose **Hint for this attempt** after an error to include that cue. Clicking and typing alone do not call the tutor. This cue carries the exercise title and a description such as “Ran python code”, without the contents of the editor. Explicit submissions for review can include your answer.
 
@@ -20,7 +20,7 @@ Each lesson restores its own session. Opening a lesson does not request a model 
 
 Use **New course → Advanced → Lesson delivery** to choose one step at a time, by chapter or all at once. In the live mode you can practise while the planner works. Select the **Course map** icon to open the plan. Hover or focus a milestone for details. See your progress, inspect sources, open a ready lesson or return to an earlier practice branch. Close the map to resume the same view. For steps without a supplied duration, the estimate uses five minutes each. A checked lesson means completed. It does not establish independent performance.
 
-**Continue** requests the next unpublished step in a live course. Use the arrows beside the lesson title to move between lessons. The forward arrow follows the same completion rules. Say “Back to the course” to leave a detour or “Next lesson” to advance. In a free session, **Next** asks for another task. Live replies and background planning have separate Codex workers.
+**Continue** requests the next unpublished step in a live course. Open **Course map** to switch lessons. Say “Back to the course” to leave a detour or “Next lesson” to advance. In a free session, **Next** asks for another task. Live replies and background planning have separate Codex workers.
 
 ## Practise and review
 

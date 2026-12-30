@@ -94,7 +94,7 @@ test("a planned course launches into the lesson and waits for Continue before wr
   await page.getByRole("menuitem",{name:"Practice"}).click();
   const work=page.locator(".lesson-exchange .lb-writing");
   await work.fill("My comparison");
-  await expect(page.locator(".lesson-reading")).toBeHidden();
+  await expect(page.locator(".lesson-reading")).toBeVisible();
   await expect(page.locator(".lesson-practice-stack iframe:visible, .english-focus-practice iframe:visible")).toHaveCount(0);
   await page.locator(".lv-origin").click();
   await expect(page.locator(".lesson-reading")).toBeVisible();
@@ -114,7 +114,8 @@ test("a planned course launches into the lesson and waits for Continue before wr
   if (await button("Skip").isVisible()) await button("Skip").click();
   await expect.poll(ready,{timeout:15000}).toBe(2);
   await expect(page.locator(".lesson-picker-caption")).toHaveText("Writing an overview",{timeout:15000});
-  await button("Previous lesson").click();
+  await button("Course map").click();
+  await page.locator(".lv-orbit-steps").getByRole("button",{name:/Comparing figures/}).click();
   await expect(work).toHaveValue("My comparison");
 });
 

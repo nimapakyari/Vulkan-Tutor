@@ -53,10 +53,9 @@
 @media (max-width:520px) {
   .lv-tools-trigger span { display:none; }
 }
-/* Only one explanation and one exercise may occupy the lesson tracks. */
+/* Keep the original exercise mounted behind a temporary live board. */
 .lesson-turn:empty, .lesson-live-task:empty,
-.lesson-turn:not(:empty) + .lesson-reading,
-:is(.lesson-practice-stack,.english-focus-practice):has(> .lesson-live-task:not(:empty)) > :not(.lesson-live-task) {
+:is(.lesson-practice-stack,.english-focus-practice):has(> .lesson-live-task:not(:empty)) > :not(.lesson-live-task,.lesson-turn-end) {
   display:none !important;
 }
 .lesson-turn,.lesson-live-task { min-width:0; }
@@ -91,7 +90,7 @@
   text-wrap:pretty;
 }
 .lesson-exchange .lv-ways { margin-block:6px 0; }
-.lesson-turn-end { display:grid; justify-items:end; margin-block-start:18px; }
+.lesson-turn-end { display:grid; justify-items:end; min-width:0; }
 .lesson-turn-end > * { width:100%; min-width:0; }
 .lesson-turn-end .lesson-finish { margin:0; }
 .notebook-sections {
@@ -132,13 +131,37 @@
 .lv-speech :is(span,strong) { overflow-wrap:anywhere; }
 .live-board .lb-slot[data-single=true] { border-radius:50%; }
 
+.lesson-divider { display:none; }
+.lesson-turn:not(:empty) { margin-block:1.35rem .75rem; }
+.lesson-turn .lv-earlier,.lesson-turn .lv-speech {
+  font:inherit; font-size:.94em; line-height:1.68;
+  color:var(--ink); letter-spacing:normal;
+}
+.lesson-turn .lv-earlier { color:var(--body-ink); margin-block-end:1rem; }
+.lesson-turn .lv-speech { text-wrap:pretty; }
 @container study-reading (min-width:46rem) {
-  .study[data-live-lesson] .lesson-layout[data-two-column] .lesson-practice-stack { position:sticky; }
-  .study[data-live-lesson] :is(.lesson-layout[data-two-column] .lesson-practice-stack,.english-focus-stage[data-has-activities] .english-focus-practice)::before {
-    content:""; position:absolute; pointer-events:none; inset-block:0; inset-inline-start:calc(var(--lesson-column-gap) / -2); width:1px;
-    background:linear-gradient(transparent, var(--line) 10%, color-mix(in srgb,var(--primary) 36%,var(--line)),var(--line) 90%,transparent);
+  .app-shell[data-page=study] .lesson-inner:has(.lesson-live-task:not(:empty)) { max-inline-size:var(--lesson-spread); }
+  .study[data-live-lesson] :is(.lesson-layout[data-two-column],.english-focus-stage[data-has-activities],.lesson-layout[data-reading-only]:has(.lesson-live-task:not(:empty)),.english-focus-stage:has(.lesson-live-task:not(:empty))):has(> .lesson-divider) {
+    display:grid; max-inline-size:100%;
+    grid-template-columns:clamp(18rem,calc(var(--reading-share,56%) - var(--lesson-column-gap)/2),calc(100% - 21rem - var(--lesson-column-gap))) var(--lesson-column-gap) minmax(0,1fr);
+    gap:0; align-items:start;
   }
-  .study[data-live-lesson] .english-focus-stage[data-has-activities] .english-focus-practice { position:relative; }
+  :is(.lesson-layout[data-reading-only],.english-focus-stage:not([data-has-activities])):not(:has(.lesson-live-task:not(:empty))) > .lesson-divider { display:none; }
+  .study[data-live-lesson] :is(.lesson-layout[data-two-column],.english-focus-stage[data-has-activities],.lesson-layout:has(.lesson-live-task:not(:empty)),.english-focus-stage:has(.lesson-live-task:not(:empty))):has(> .lesson-divider) > :is(.lesson-reading,.english-focus-intro,.lesson-practice-stack,.english-focus-practice) {
+    max-block-size:var(--track-height); overflow:auto; position:relative; inset:auto;
+    overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent;
+    padding:4px 5px 16px; scroll-padding-block:16px;
+  }
+  .lesson-divider {
+    display:grid; place-items:center; align-self:stretch; position:relative;
+    cursor:col-resize; touch-action:none; user-select:none;
+    background:linear-gradient(transparent,var(--line) 10%,var(--line) 90%,transparent) center/1px 100% no-repeat;
+  }
+  .lesson-divider::after {
+    content:""; width:4px; height:36px; border-radius:4px; background:var(--line);
+    transition:background .16s ease;
+  }
+  .lesson-divider:is(:hover,:active,:focus-visible)::after { background:var(--primary); }
 }
 @media (max-width:820px) {
 
@@ -148,12 +171,10 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   :root:not([data-workspace-motion=reduced]) .lv-inline .lv-clue { animation:lv-appear .2s var(--ease-out); }
-  :root:not([data-workspace-motion=reduced]) .lv-speech > :is(span,strong) { animation:lv-word .25s var(--ease-out) both; }
   :root:not([data-workspace-motion=reduced]) .lesson-exchange .lv-text { animation:lv-appear .24s var(--ease-out); }
   :root:not([data-workspace-motion=reduced]) .dialog.live-class { transition:inline-size .29s var(--ease-out); }
   :root:not([data-workspace-motion=reduced]) .live-class .dialog-content { transition:block-size .29s var(--ease-out); }
 }
-@keyframes lv-word { from { opacity:.15; } to { opacity:1; } }
 .live-sources { margin-top:12px; color:var(--muted); font-size:.88rem; line-height:1.55; }
 .live-sources summary { width:fit-content; cursor:pointer; font-weight:600; }
 .live-sources section { margin-top:12px; }
@@ -176,7 +197,6 @@
 .live-board .lb-typing { position:relative; }
 .live-board .lb-pen { opacity:0; position:absolute; pointer-events:none; z-index:3; height:1rem; width:2px; left:0; top:0; border-radius:2px; background:var(--primary); }
 @media(prefers-reduced-motion:no-preference) {
-  :root:not([data-workspace-motion=reduced]) .lv-speech > :is(mark,code) { animation:lv-word .22s var(--ease-out); }
   :root:not([data-workspace-motion=reduced]) .lv-speech[aria-busy=true]::after { animation:lv-caret 740ms ease-in-out infinite alternate; }
   :root:not([data-workspace-motion=reduced]) .live-board:not([data-paused=true]) .lb-bar { transform-origin:left; animation:lv-fill 380ms var(--ease-out) both; }
   :root:not([data-workspace-motion=reduced]) .live-board:not([data-paused=true]) .lb-bar[data-negative=true] { transform-origin:right; }

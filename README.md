@@ -83,7 +83,7 @@ Providers can stream plain text. Vulkan parses the plan and scene descriptions, 
 
 ## Inside a lesson
 
-Select a paragraph to reveal its speaker, or reach the speaker with the keyboard. Use the speaker beside a section or tutor reply to read it aloud. The lesson-level speaker reads the lesson in order, and activating the playing speaker stops it. Newly authored lessons can include hidden spoken alternatives for formulas and technical terms. Existing lessons use their visible text. The voice comes from **Settings → Voice services**.
+Select text and choose **Read selection** to listen. When local speech is available, the teacher can read English lessons automatically. Use **Audio** to mute the teacher separately from music. Newly authored lessons can include hidden spoken alternatives for formulas and technical terms. Existing lessons use their visible text. The voice comes from **Settings → Voice services**.
 
 Vulkan plays a quiet ambient score that fades in gradually. Use the speaker button in the lesson toolbar to mute all app audio. The connected app remembers your choice. In **Settings → Sound**, choose Mira, Deep focus, Night air, or **By page**. Browsers that require a gesture start the score after your first interaction.
 
@@ -105,7 +105,7 @@ Ask about the current exercise in **Ask Vulkan**. Use **Review my answer** for f
 
 The default course opens on the first ready lesson. **Continue** prepares the next step when needed. With chapter delivery, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
-Open **Course map** to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
+Open **Course map** to create a quiz. Use **Add lesson** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
 
 Choose **Revise interactive** in **Course map** and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
 

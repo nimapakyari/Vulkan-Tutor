@@ -1,6 +1,9 @@
+import { createPortal } from "react-dom";
+import { markStyles, readLessonMarks } from "../study/readingMarks";
+import "./notebookHeader.css";
 import { DictationButton } from "../study/Dictation";
 import { DictatedField } from "../study/DictatedField";
-import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useId, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, Bookmark, FileText, MessageCircle, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { json, post } from "../../app/apiClient";
@@ -98,8 +101,8 @@ function SavedExcerpt({ text }: { text: string }) {
   </Suspense> : plain}</div>;
 }
 
-function groupItems<Key>(items: SavedItem[], keyFor: (item: SavedItem) => Key) {
-  const groups = new Map<Key, SavedItem[]>();
+function groupItems<Key, T>(items: T[], keyFor: (item: T) => Key) {
+  const groups = new Map<Key, T[]>();
   for (const item of items) {
     const key = keyFor(item);
     const group = groups.get(key);
@@ -109,8 +112,9 @@ function groupItems<Key>(items: SavedItem[], keyFor: (item: SavedItem) => Key) {
   return groups;
 }
 
-export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSource, onAsk, language, lang = "en" }: {
-  courseId: string; lessons: LessonSummary[]; onOpenLesson: (item: SavedItem) => void;
+export function SavedPanel({ searchSlot, courseId, lessons, onOpenLesson, onOpenEnglishSource, onAsk, language, lang = "en" }: {
+  searchSlot: HTMLDivElement | null;
+  courseId: string; lessons: LessonSummary[]; onOpenLesson: (item: Pick<SavedItem, "courseId" | "lessonId" | "blockId">) => void;
   onOpenEnglishSource?: (source: EnglishNotebookSource) => void;
   language?: string;
   onAsk: (item: SavedItem) => void; lang?: Language;
@@ -122,6 +126,12 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   const restore = useRef<string | null>(null);
   const [filter, setFilter] = useState<Category | "all" | "notebook">(language ? "notebook" : "all");
   const [term, setTerm] = useState("");
+  const [searching,setSearching] = useState(false);
+  const [color,setColor] = useState<typeof markStyles[number]>();
+  const marks = useMemo(() => lessons.flatMap(lesson => readLessonMarks(lesson.id).map(mark => ({
+    ...mark, kind:"highlight" as const, lessonId:lesson.id, lessonTitle:lesson.title, courseId, blockId:mark.section,
+    id:JSON.stringify([lesson.id,mark.section,mark.style,mark.start,mark.end])
+  }))), [courseId, lessons]);
   const [editing, setEditing] = useState<string>();
   const [archivedId, setArchivedId] = useState<string>();
   const entries = useQuery({
@@ -155,9 +165,12 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   const ordered = lessons.toReversed();
   const lessonById = new Map(ordered.map((lesson, index) => [lesson.id, { ...lesson, number: index + 1 }]));
   const showChapters = new Set(lessons.flatMap(({ chapter }) => chapter ? [chapter.id] : [])).size > 1;
-  const visible = entries.data?.items.filter((item) => (filter === "all" || (item.kind === "practice" ? "practice" : "note") === filter) &&
+  const marked = marks.filter(mark => (filter === "all" || (filter === "note" && (!color || color === mark.style))) &&
+    (!normalized || [mark.quote,mark.lessonTitle,lessonById.get(mark.lessonId)?.chapter?.title ?? ""].some(text =>
+      text.normalize("NFKC").toLocaleLowerCase().includes(normalized))));
+  const visible = [...marked, ...(filter === "note" && color ? [] : entries.data?.items.filter((item) => (filter === "all" || (item.kind === "practice" ? "practice" : "note") === filter) &&
     (!normalized || [item.heading, item.excerpt, item.note, item.lessonTitle, lessonById.get(item.lessonId)?.chapter?.title ?? ""].some((part) =>
-      part.normalize("NFKC").toLocaleLowerCase().includes(normalized)))) ?? [];
+      part.normalize("NFKC").toLocaleLowerCase().includes(normalized)))) ?? [])];
   const grouped = groupItems(visible.toSorted((a, b) => (lessonById.get(a.lessonId)?.number ?? Number.MAX_SAFE_INTEGER) -
     (lessonById.get(b.lessonId)?.number ?? Number.MAX_SAFE_INTEGER)), item => showChapters ? lessonById.get(item.lessonId)?.chapter?.id : undefined);
   if (archivedId) return <div className="study-list">
@@ -176,25 +189,30 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
   </div>;
   return <div className="notebook" data-language-notebook={language || undefined} lang={lang} dir="ltr">
     <div className="notebook-tools">
-      <div className="library-search notebook-search" role="search">
-        <Search size={17} aria-hidden="true" /><input ref={search} type="search" dir="auto" aria-label={labels.search}
-          placeholder={labels.search} value={term} onChange={event => setTerm(event.target.value)} onKeyDown={event => {
-            if (event.key === "Escape" && term && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              event.stopPropagation();
-              setTerm("");
-            }
-          }} />
-        <DictationButton target={search} label="Dictate search" />
-        {term && <button type="button" className="icon-button" aria-label={labels.clear} onClick={() => {
-          setTerm(""); search.current?.focus({ preventScroll: true });
-        }}><X size={15} /></button>}
-      </div>
+      {searchSlot && createPortal(searching ?
+        <div className="library-search notebook-search" role="search">
+          <input ref={search} type="search" dir="auto" autoFocus aria-label={labels.search}
+            placeholder="Search…" value={term} onChange={event => setTerm(event.target.value)} onKeyDown={event => {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                event.preventDefault(); event.stopPropagation(); setTerm(""); setSearching(false);
+              }
+            }} />
+          <DictationButton target={search} label="Dictate search" />
+          <button type="button" className="icon-button" aria-label={labels.clear} onClick={() => {
+            if (term) { setTerm(""); search.current?.focus(); } else setSearching(false);
+          }}><X size={15} /></button>
+        </div> : <button className="icon-button" type="button" title={labels.search} aria-label={labels.search}
+          onClick={()=>setSearching(true)}><Search size={17}/></button>, searchSlot)}
       <div className="notebook-filter" role="group" aria-label="Saved items filter">
         {language ? <button type="button" aria-pressed={filter === "notebook"} onClick={() => setFilter("notebook")}>Vocabulary</button> :
           <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{labels.all}</button>}
         {categories.map((category) => <button key={category} type="button" aria-pressed={filter === category}
           onClick={() => setFilter(category)}>{labels.categories[category]}</button>)}
+        {filter === "note" && marks.length>0 && <div className="notebook-colors" role="group" aria-label="Filter highlights">
+          {markStyles.filter(style=>marks.some(mark=>mark.style===style)).map(style=>
+            <button type="button" key={style} aria-label={"Filter by "+style} title={style}
+              data-mark-style={style} aria-pressed={style===color} onClick={()=>setColor(style===color ? undefined : style)} />)}
+        </div>}
       </div>
     </div>
     {entries.isPending && filter !== "notebook" && <p role="status">{labels.loading}</p>}
@@ -210,6 +228,12 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
           <BidiText text={lessonById.get(lessonId)?.title ?? items[0].lessonTitle} /></h4>
         <ul className="notebook-list">
           {items.map((item) => {
+            if (item.kind==="highlight") return <li key={item.id}>
+              <button type="button" className="notebook-mark" title={labels.go} onClick={()=>onOpenLesson(item)}>
+                <span dir="auto"><mark data-mark-style={item.style}>{item.quote}</mark></span>
+                <ArrowUpRight size={16} aria-hidden="true"/>
+              </button>
+            </li>;
             const category = item.kind === "practice" ? "practice" : "note";
             const Icon = icons[category];
             const excerpt = item.excerpt;

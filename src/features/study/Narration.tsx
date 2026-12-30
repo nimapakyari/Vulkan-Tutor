@@ -53,12 +53,8 @@ export function NarrationButton({ label, content, className }: {
 export function NarrationParagraph({ text, language, children }: { text: string; language: string; children?: ReactNode }) {
   const locale = useContext(NarrationLanguage);
   const enabled = useContext(NarrationPlayer)?.narrationEnabled && locale;
-  return <p className={enabled ? "narrated-block" : undefined} lang={language} dir="auto"
-    tabIndex={enabled ? -1 : undefined} data-narration-on-select={enabled ? "" : undefined}
-    onClick={enabled ? selectNarrationBlock : undefined}
+  return <p lang={language} dir="auto"
     data-narration-text={enabled ? text : undefined} data-narration-lang={enabled ? language : undefined}>
     {children ?? text}
-    {enabled && <NarrationButton label={enabled.startsWith("fa") ? "خواندن این بند" : "Read this paragraph"}
-      content={() => [{ text, language }]} />}
   </p>;
 }

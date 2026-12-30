@@ -1,11 +1,11 @@
 import { Check } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
 import { LessonChecks } from "../study/LessonChecks";
-import { LessonEnd, LessonSlot } from "../live/LessonFlow";
+import { ExerciseSlot, LessonDivider, LessonSlot } from "../live/LessonFlow";
 import { LessonCompletion } from "../study/LessonCompletion";
 import "./englishFocus.css";
 
@@ -57,6 +57,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
   buildingNext, next, nextLabel, onChapterEnd, arriving, onComplete, onSkip, onSelectActivity, autoAdvance,
   count, complete }: FocusLessonProps & { count: number; complete: number }) {
   const uid = useId();
+  const liveExercise = useContext(ExerciseSlot);
   const activityKey = `english-active-activity/${lessonId}`;
   const [activityId, setActivityId] = useState(() => {
     if (targetActivityId) return targetActivityId;
@@ -151,7 +152,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
 
   const label = chapterEnd ? (fa ? "پایان فصل" : "Finish chapter") : next || buildingNext ? nextLabel ?? (fa ? "ادامه" : "Continue") :
     isComplete ? (fa ? "درس کامل شد" : "Lesson complete") : (fa ? "تکمیل درس" : "Mark lesson complete");
-  const dock = <LessonEnd><LessonCompletion completed={isComplete} count={count} done={progressCount} motion={motion}
+  const dock = <div className="lesson-turn-end"><LessonCompletion completed={isComplete} count={count} done={progressCount} motion={motion}
     teachingLanguage={teachingLanguage} buildingNext={buildingNext && !next} disabled={!chapterEnd && isComplete && !next}
     label={label} remaining={unfinished.length} onConfirm={setConfirm} onPractice={() => {
       const index = activities.findIndex(item => unfinished.includes(item.id));
@@ -172,16 +173,17 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
       if (!chapterEnd) return next?.();
       const finished = Math.min(count, progressCount + Number(!isComplete && !skip));
       onChapterEnd(finished === count);
-    }} /></LessonEnd>;
+    }} /></div>;
   return <section className="english-focus" dir={direction} data-motion={motion ? "on" : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
       <LessonContent {...introduction} renderFocusedLayout={(reading, exercises) => <div className="english-focus-stage"
         data-has-activities={Boolean(chosen || exercises.length) || undefined}>
         <div className="english-focus-intro">
           <h1 id={`${uid}-title`} ref={headingRef} dir={direction} tabIndex={-1}><BidiText text={title} direction={direction} /></h1>
           {reading}
-          {!chosen && exercises.length === 0 && <><LessonSlot exercise />{dock}</>}
+          {!liveExercise && !chosen && exercises.length === 0 && dock}
         </div>
-        {(chosen || exercises.length > 0) && <div className="english-focus-practice">
+        <LessonDivider />
+        {(liveExercise || chosen || exercises.length > 0) && <div className="english-focus-practice">
           <LessonSlot exercise />
           {chosen && <InteractionCard variant="language" className="english-focus-work" label={multipleActivities ? "Activities" : "Activity"}>
           {multipleActivities && <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>

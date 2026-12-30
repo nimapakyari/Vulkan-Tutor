@@ -62,6 +62,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     ':is(button,[role=button],input[type=submit]){animation:none!important}',
     ':where(button:not(:disabled),[role=button]:not([aria-disabled=true])):active{scale:var(--control-scale)}',
     ':where(input,textarea)::placeholder{color:var(--muted);opacity:1}',
+    'body :is(input,textarea)[data-dictatable]{padding-right:42px!important;min-height:38px;box-sizing:border-box}',
     practiceSkin,
     teachingStage,
     embedded ? embeddedTeachingStage : "",

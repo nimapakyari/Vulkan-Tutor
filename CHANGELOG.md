@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.5 (local preview)
+
+- Read follow-up answers directly after the lesson. Resize the desktop reading column by dragging the divider or using the arrow keys. Double-click or press Enter to reset.
+- Keep the exercise and Continue in their own column while reading long explanations.
+- Simplify course navigation and the map. Find highlights by color in Key notes and search from the notebook header.
+- Keep dictation inside answer fields and collapse guides without leaving empty space. Select text to read it aloud.
+
+## 0.9.4 (local preview)
+
+- Archive sessions on the dashboard or delete them from history. Restore Supertonic F5 at normal playback speed.
+
 ## 0.9.3 (local preview)
 
 - The live teacher now uses the lesson’s own reading and practice columns. Ask a question while keeping your current exercise, or try a new task and return to your original draft.

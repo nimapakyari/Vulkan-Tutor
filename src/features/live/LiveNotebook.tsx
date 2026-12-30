@@ -81,14 +81,14 @@ export function LiveNotebook({ studio, session, history, onClose, problem }: Pro
   const unavailable = ["thinking", "offline", "conflict"].includes(studio.status);
   return <article className="live-notebook" aria-label="Session notebook">
     {problem}
-    <section className="ln-selections" aria-label="Saved selections">
+    {notes.length>0 && <section className="ln-selections" aria-label="Saved selections">
       <h3><Bookmark aria-hidden="true" />Saved selections{notes.length > 0 && <span className="ln-count">{notes.length}</span>}</h3>
-      {!notes.length && <p className="ln-empty">Select text on the board or in a reply, then choose <strong>Save selection</strong>.</p>}
       {notes.map((note, index) => <Selection key={note.id} note={note} first={!index} studio={studio} unavailable={unavailable}
         change={next => studio.edit({ notes: next ? notes.map(item => item.id === note.id ? next : item) :
           notes.filter(item => item.id !== note.id) })} />)}
-    </section>
+    </section>}
     <div className="ln-session">
+      <Fold title={<><BookOpen aria-hidden="true"/>Lesson recap</>}>
       <section className="ln-recap" aria-label="Session recap">
         <h3 dir="auto" title={topic}>{topic}</h3>
         {session.goal !== topic && <p className="ln-goal" dir="auto" title={session.goal}>{session.goal}</p>}
@@ -96,14 +96,14 @@ export function LiveNotebook({ studio, session, history, onClose, problem }: Pro
         {mistake && <p className="ln-watch"><strong>Watch for</strong> {mistake}</p>}
         {next && <p><strong>Next</strong> {next}</p>}
       </section>
-      <Fold expanded={skills.length > 0} title={<><ListChecks aria-hidden="true" />Practice evidence
+      </Fold>
+      {skills.length>0 && <Fold title={<><ListChecks aria-hidden="true" />Practice evidence
         {skills.length > 0 && <span className="ln-count">{skills.length}</span>}</>}>
-        {!skills.length && <p>Submit a task to see feedback on your work.</p>}
         {skills.map(turn => <Evidence key={turn.id} turn={turn} disabled={unavailable} review={() => {
           onClose();
           void studio.send("Test this on a new example: " + (turn.skill || topic), "review");
         }} />)}
-      </Fold>
+      </Fold>}
       <Fold title={<><History aria-hidden="true" />Recent conversation</>}>
         {!turns.length && <p>Your questions and replies will appear here.</p>}
         {turns.map(turn => <div key={turn.id} className="ln-turn">

@@ -2,7 +2,6 @@ import { animatePanelHeight } from "./panelMotion";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { QueryClientContext } from "@tanstack/react-query";
 import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
 import headingFont from "@fontsource-variable/rethink-sans/files/rethink-sans-latin-wght-normal.woff2?inline";
@@ -41,7 +40,6 @@ type SandboxProps = {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onHint?: (hint?: HeaderHint) => void;
-  dictationSlot?: HTMLElement | null;
   onRepair?: (error: string) => void;
   repairStatus?: ActivityRepairStatus;
   onState?: (state: unknown) => void;
@@ -73,7 +71,7 @@ function ConnectedSandbox(props: SandboxProps) {
   return <PracticeFrame {...props} dictationAvailable={dictationAvailable} />;
 }
 
-function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
+function PracticeFrame({ onHint, dictationAvailable = false, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
   onComplete, onLocalVerdict, onLocalReset, onLearnerAction, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
   sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: SandboxProps & { dictationAvailable?: boolean }) {
   const persian = teachingLanguage === "fa";
@@ -88,7 +86,7 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
   const framePort = useRef<MessagePort | null>(null);
   const canDictate = dictationAvailable && !sequenceSolved && !repairStatus?.pending;
   const dictationEnabled = useRef(canDictate);
-  const [field, setField] = useState<{ port: MessagePort; target: number; token?: string }>();
+  const [field, setField] = useState<{ port: MessagePort; target: number; token?: string; position?: { top:number; right:number } }>();
   const [tooLong, setTooLong] = useState(false);
   useLayoutEffect(() => {
     dictationEnabled.current = canDictate;
@@ -199,7 +197,6 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
       lastSummary = summary;
       handlers.current.onLearnerAction?.(summary);
     }
-    let releaseHeightHold: (() => void) | undefined;
     const mountedFrame = activityFrame;
     let measurementTimer: number | undefined;
     const boundary = fillViewport ? mountedFrame.closest<HTMLElement>(".dialog-body") : undefined;
@@ -253,30 +250,6 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
         const activity = frame.getBoundingClientRect();
         if (activity.top < viewport.bottom && activity.bottom > viewport.top) readingPosition = pane.scrollTop;
       }
-      if (mount && pane && height < previousHeight &&
-          (readingPosition !== undefined || interacted || document.activeElement === frame)) {
-        // Only keep space that would otherwise clamp the reader's scroll position.
-        const spare = Math.max(0, pane.scrollHeight - pane.clientHeight - pane.scrollTop);
-        const held = Math.ceil(Math.max(previousHeight, parseFloat(mount.style.minBlockSize) || 0) - spare);
-        if (held > height) {
-          mount.style.minBlockSize = held + "px";
-          if (!releaseHeightHold) {
-            const releaseIfPossible = () => {
-              const reserve = parseFloat(mount.style.minBlockSize) - parseFloat(frame.style.height);
-              if (reserve <= 0 || pane.scrollHeight - pane.clientHeight - pane.scrollTop >= reserve) releaseHeightHold?.();
-            };
-            const observer = new ResizeObserver(releaseIfPossible);
-            observer.observe(pane);
-            pane.addEventListener("scroll", releaseIfPossible, { passive: true });
-            releaseHeightHold = () => {
-              observer.disconnect();
-              pane.removeEventListener("scroll", releaseIfPossible);
-              mount.style.removeProperty("min-block-size");
-              releaseHeightHold = undefined;
-            };
-          }
-        }
-      }
       // Discrete changes need easing. A stream of measurements from an already
       // animated disclosure should follow the inner animation without lag.
       const now = performance.now();
@@ -289,7 +262,6 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
       }
       lastResize = now;
       frame.style.height = height + "px";
-      if (mount && height >= parseFloat(mount.style.minBlockSize)) releaseHeightHold?.();
       // A browser may anchor to text below the exercise as the feedback grows.
       if (pane && readingPosition !== undefined && pane.scrollTop !== readingPosition) pane.scrollTop = readingPosition;
     }
@@ -310,8 +282,15 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
         learnerAction = action;
         summarize();
       } else if (message.kind === "dictation-target" && port && Number.isSafeInteger(message.data)) {
-        setField(message.data > 0 || message.data === -1 ? {port, token, target:message.data} : undefined);
+        setField(message.data > 0 ? {port, token, target:message.data} : undefined);
         setTooLong(false);
+      } else if (message.kind === "dictation-position" && message.data) {
+        const {id, top, right} = message.data;
+        if (!Number.isFinite(top) || !Number.isFinite(right)) return;
+        // The frame supplies layout only. Capture always requires a user
+        // gesture on the trusted control, clipped to this frame's rectangle.
+        setField(current => current && current.target === id && current.port === port
+          ? {...current,position:{top,right}} : current);
       } else if (message.kind === "dictation-overflow") {
         setTooLong(true);
       } else if (message.kind === "hint-state" && builtInScene && embedded) {
@@ -431,7 +410,6 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
       paletteObserver.disconnect();
       sizeObserver?.disconnect();
       narrow?.removeEventListener("change", updateMinimum);
-      releaseHeightHold?.();
       reviewRequest?.abort();
       mediaRequest?.abort();
       handlers.current.onHint?.();
@@ -469,8 +447,7 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
   // Only a host button starts capture. Frame messages can report a target, never
   // request microphone access. Remount to cancel audio if the target changes.
   const mic = canDictate && ready && field && field.token === token &&
-    <DictationButton key={token + "/" + field.target} disabled={field.target < 0}
-      label={field.target < 0 ? "Choose a field to dictate" : "Dictate answer"}
+    <DictationButton key={token + "/" + field.target} label="Dictate answer"
       onStart={() => {
         setTooLong(false);
         narration?.stop();
@@ -487,8 +464,6 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
       <span role="status">{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
       {(activeAssets?.error || onRepair) && <InteractionActions>{activeAssets?.error ? retryButton : repairButton(error)}</InteractionActions>}
     </div>}
-    {mic && (dictationSlot ? createPortal(mic, dictationSlot) :
-      <div className="activity-dictation-slot">{mic}</div>)}
     {mic && tooLong && <div role="alert" className="artifact-error">That text won’t fit. Try a shorter phrase.</div>}
     <div className="activity-view">
       {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :
@@ -497,6 +472,9 @@ function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, acti
         {html && <iframe key={token} ref={ref} className="activity-frame" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
           aria-hidden={!ready} style={{ visibility: ready ? undefined : "hidden" }}
           title={fallback ? (persian ? "توضیح مفهوم" : "Explain the idea") : activity.title} />}
+        {mic && field?.position && <div className="activity-dictation-overlay">
+          <div className="activity-dictation-slot" style={field.position}>{mic}</div>
+        </div>}
       </div>
     </div>
     {!fallback && !repairStatus?.pending && (error || checkNotice || repairStatus?.error) && <div className="artifact-error">

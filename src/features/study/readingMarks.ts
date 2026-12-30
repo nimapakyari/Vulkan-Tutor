@@ -26,9 +26,9 @@ export function markOffsets(article: HTMLElement, range: Range) {
   return segments;
 }
 
-function readMarks(key: string): Mark[] {
+export function readLessonMarks(lessonId: string): Mark[] {
   try {
-    const saved: Mark[] = JSON.parse(workspaceStorage.getItem(key) ?? "[]");
+    const saved: Mark[] = JSON.parse(workspaceStorage.getItem("reading-marks/" + lessonId) ?? "[]");
     return saved.filter(mark => markStyles.includes(mark.style) && typeof mark.quote === "string" &&
       typeof mark.section === "string" && Number.isInteger(mark.start) && mark.start >= 0 &&
       mark.end === mark.start + mark.quote.length && mark.end > mark.start);
@@ -54,7 +54,7 @@ function locate(section: HTMLElement, mark: Mark) {
 
 export function useReadingMarks(article: RefObject<HTMLElement | null>, lessonId: string) {
   const key = "reading-marks/" + lessonId;
-  const [marks, setMarks] = useState(() => readMarks(key));
+  const [marks, setMarks] = useState(() => readLessonMarks(lessonId));
   const [failed, setFailed] = useState(false);
   const available = typeof Highlight !== "undefined" && Boolean(CSS.highlights);
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { LessonSlot } from "../live/LessonFlow";
+import { LessonDivider, LessonSlot } from "../live/LessonFlow";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
@@ -249,7 +249,6 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     data-two-column={split || undefined} data-reading-only={(!split && !focusedIntro) || undefined}
     data-focused-intro={focusedIntro || undefined} dir={direction} ref={article}>
     <LessonTarget key={`target:${lessonId}`} target={target} />
-    <LessonSlot />
     <div className="lesson-reading">
     {heading}
     {jumpSections.length > 1 && <nav className="lesson-section-jumps" aria-label="Sections in this lesson">
@@ -259,12 +258,14 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     </nav>}
     {content}
     {remaining}
+    <LessonSlot />
     </div>
+    {!focusedIntro && <LessonDivider />}
     {(split || completion) && <div ref={practiceStack} className="lesson-practice-stack">
       {!focusedIntro && <LessonSlot exercise />}
       {activities}
       {checks}
-      {completion && <div data-lesson-completion>{completion}</div>}
+      {completion && <div data-lesson-completion className="lesson-turn-end">{completion}</div>}
     </div>}
     {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} studyLanguage={studyLanguage} onSave={onSave}
       onQuickSave={onQuickSave} onExplain={onExplain} onEnglishSave={onEnglishSave} />}

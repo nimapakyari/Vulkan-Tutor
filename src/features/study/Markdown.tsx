@@ -96,10 +96,13 @@ function NarratedMarkdownBlock({ tag: Tag, node, children, className, ...props }
     return <Tag className={className} {...props}>{children}</Tag>;
   }
   const heading = Tag === "h2" || Tag === "h3";
-  const revealOnSelect = Tag !== "div";
+  if (Tag === "p" || Tag === "li") {
+    return <Tag {...props} className={className} data-narration-text={text} data-narration-lang={locale}>{children}</Tag>;
+  }
+  const revealOnSelect = heading;
   const fa = language.startsWith("fa");
   const kind = heading ? (fa ? "خواندن این بخش" : "Read this section") :
-    Tag === "div" ? (fa ? "خواندن این جدول" : "Read this table") : (fa ? "خواندن این بند" : "Read this paragraph");
+    (fa ? "خواندن این جدول" : "Read this table");
   return <Tag {...props} aria-labelledby={heading ? labelId : props["aria-labelledby"]} className={[className, heading ? "narrated-heading" : "narrated-block"].filter(Boolean).join(" ")}
     tabIndex={revealOnSelect ? -1 : props.tabIndex} data-narration-on-select={revealOnSelect ? "" : undefined}
     onClick={revealOnSelect ? selectNarrationBlock : props.onClick}

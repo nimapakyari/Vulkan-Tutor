@@ -104,8 +104,8 @@
 }
 html[data-workspace-motion=reduced] .ui-panel-arrive { animation: none; }
 @media (prefers-reduced-motion: reduce) { .ui-panel-arrive { animation: none; } }
-.dialog:is(.program-progress,.workspace-settings-dialog,.saved-dialog,.quiz-dialog,.notebook-capture) { --font-heading:var(--font-language-heading); }
-.dialog:is(.program-progress,.workspace-settings-dialog,.saved-dialog,.english-progress-dialog,.quiz-dialog,.notebook-capture) .dialog-header h2 {
+.dialog:is(.workspace-settings-dialog,.saved-dialog,.quiz-dialog,.notebook-capture) { --font-heading:var(--font-language-heading); }
+.dialog:is(.workspace-settings-dialog,.saved-dialog,.quiz-dialog,.notebook-capture) .dialog-header h2 {
   font-size:1.25rem; font-weight:740; letter-spacing:-.02em; line-height:1.3;
 }
 .quiz-dialog { inline-size: min(calc(100% - 2 * var(--dialog-inset)), 30rem); }

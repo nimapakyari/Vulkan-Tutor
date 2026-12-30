@@ -165,7 +165,8 @@ test("the offline demo enables a device voice through Settings", async ({ page }
   await expect(narration).toBeChecked();
   await settings.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /Practical Programming/ }).click();
-  await page.getByRole("button", { name: "Read this paragraph" }).first().press("Enter");
+  await expect(page.getByRole("button", { name:"Read this paragraph" })).toHaveCount(0);
+  await page.getByRole("button", { name:"Read this section" }).first().press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-tts", /index/i);
 });
 

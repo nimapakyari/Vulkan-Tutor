@@ -24,7 +24,6 @@ export default function LiveActivityBoard({sessionId, boardId = sessionId, board
   const [retry,setRetry] = useState(0);
   const [replay,setReplay] = useState(0);
   const [hint,setHint] = useState<HeaderHint>();
-  const [slot,setSlot] = useState<HTMLSpanElement | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const current = useRef(board);
   const url = sessions + "/" + sessionId + "/activity?boardId=" + encodeURIComponent(boardId ?? "");
@@ -66,13 +65,12 @@ export default function LiveActivityBoard({sessionId, boardId = sessionId, board
   if (!activity) return <ActivityLoading label="Opening activity…" />;
   return <InteractionCard className="live-board" data-kind="activity" label={board.title} lang="en" dir="ltr">
     <InteractionHeader title={board.title} action={<>
-      <span className="activity-dictation-slot" ref={setSlot} />
       {hint && <button className="activity-hint" type="button" disabled={disabled}
         onClick={hint.activate} aria-expanded={hint.expanded}><Lightbulb size={16} aria-hidden />Hint</button>}
       <ActivityReset onReset={restart} disabled={disabled} />
     </>} />
     <div className="activity-answer-stage" ref={stage} tabIndex={-1} inert={disabled}>
-      <Sandbox key={replay} embedded activity={activity} activityId={id} onHint={setHint} dictationSlot={slot}
+      <Sandbox key={replay} embedded activity={activity} activityId={id} onHint={setHint}
         initialState={board.snapshot} restarting={replay>0}
         onStateChange={snapshot => patch({snapshot:snapshot as Board["snapshot"]})}
         onLearnerAction={action => patch({action:action?.trim().slice(0,240) || undefined})}

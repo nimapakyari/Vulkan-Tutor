@@ -31,19 +31,26 @@
 .lesson-picker-titles { display:grid; min-inline-size:0; line-height:1.28; gap:2px; }
 .lesson-picker-course { font-weight:620; }
 .lesson-navigation[data-current-lesson] .lesson-picker-course { font-size:.75rem; font-weight:550; color:var(--muted); }
-.lesson-navigation .icon-button {
-  flex:none; width:36px; height:40px; min-inline-size:0; min-block-size:0;
-  background:none; color:var(--muted); border:0;
-}
-.lesson-navigation .icon-button:is(:focus-visible,:hover):not(:disabled) { color:var(--on-accent); background:var(--accent); }
-.lesson-navigation .icon-button:disabled { opacity:.33; cursor:default; }
+.lesson-caption-meta { display:flex; gap:10px; min-width:0; color:var(--muted); align-items:baseline; }
+.lesson-caption-meta :is(span,small,bdi) { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.lesson-caption-meta small { display:flex; flex:none; max-width:55%; gap:4px; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.lesson-caption-meta small bdi { max-width:14rem; }
+.dialog.add-lesson-dialog { width:min(30rem,calc(100vw - 32px)); max-width:100%; max-height:calc(100dvh - 32px); }
+.add-lesson-dialog .dialog-content { display:flex; flex-direction:column; max-height:calc(100dvh - 36px); }
+.add-lesson-dialog :is(.dialog-header,.dialog-footer) { flex-shrink:0; }
+.add-lesson-dialog .dialog-body { min-height:0; min-width:0; overflow:auto; overflow-wrap:anywhere; }
+.add-lesson-dialog .add-lessons-form { grid-template-columns:minmax(0,1fr); gap:8px; }
+.add-lesson-dialog .add-lessons-form > strong { color:var(--muted); font-size:.82rem; font-weight:550; }
+.add-lesson-dialog .add-lessons-form textarea { min-block-size:5rem; max-block-size:34dvh; width:100%; resize:vertical; }
+.add-lesson-dialog .dialog-actions { flex-wrap:wrap; }
+.add-lesson-dialog .dialog-footer { border:0; }
 @media (max-width:715px) {
   .lesson-navigation[data-current-lesson] .lesson-picker-course { display:none; }
   .workspace-controls .lesson-navigation { gap:2px; }
   .lesson-picker-titles > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.875rem; }
 }
 @media (max-width:464px) {
-  .workspace-controls .lesson-navigation .icon-button { display:none; }
+  .lesson-caption-meta small { max-width:100%; }
 }
 
 .workspace-bar :is(.dashboard-back,.workspace-lesson-actions [data-control=glass]):not(:hover,:focus-visible,[aria-pressed=true],[data-state=open]) {
@@ -660,8 +667,8 @@ html[data-workspace-motion=reduced] :is(.lesson-inner,.workspace-controls) { tra
     padding-block-start:var(--lesson-headroom);
     scroll-padding-block-start:var(--lesson-headroom);
   }
-  .lesson-picker-titles > span { white-space:normal; overflow-wrap:anywhere; }
-  .lesson-picker-caption { font-size:.925rem; font-weight:620; color:var(--body-ink); }
+  .lesson-picker-titles > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lesson-picker-caption { font-size:.91rem; font-weight:570; color:var(--body-ink); }
 }
 
 :root[data-dark] .dialog {

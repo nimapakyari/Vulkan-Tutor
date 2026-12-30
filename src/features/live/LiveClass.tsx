@@ -211,26 +211,32 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,co
     const current = stage.current?.querySelector<HTMLElement>(".lv-exercises [aria-current=true]");
     if (current && current.parentElement) current.parentElement.scrollLeft = current.offsetLeft - current.parentElement.offsetLeft;
   },[s?.id,s?.boardId,book,turnVisible]);
-  // Scroll within the existing reading pane once per question, never on a
-  // token or while typing. The original task stays mounted above this step.
+  // Follow the active reply inside the reading track, leaving the lab still.
   const turnId = s?.turns.at(-1)?.id;
+  const speechLine = useRef<HTMLDivElement>(null);
+  const painted = useRef(0);
+  useLayoutEffect(()=>{
+    const line = speechLine.current;
+    if (!line || !busy) { painted.current=0; return; }
+    const start = painted.current;
+    painted.current=line.children.length;
+    if (document.documentElement.dataset.workspaceMotion==="reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Stagger just the new batch, never replay the sentence on each token.
+    for(let i=start;i<line.children.length;i++) {
+      line.children[i].animate([{opacity:.12,filter:"blur(1.5px)"},{opacity:1,filter:"blur(0px)"}],
+        {duration:230,delay:Math.min(135,(i-start)*19),fill:"backwards",easing:"cubic-bezier(.2,.7,.25,1)"});
+    }
+  },[busy,reply]);
   useLayoutEffect(() => {
-    if (!expanded || !turnVisible || !dock?.stepTarget || !s || dock.notes) return;
-    if (!busy && !s.prompt && !s.board) return;
-    const target = dock.stepTarget;
+    const target = dock?.stepTarget;
+    if (!expanded || !turnVisible || !target || dock?.notes) return;
     const frame = requestAnimationFrame(() => {
-      const pane = target.closest(".lesson-pane");
-      if (!pane || !target.getClientRects().length) return;
-      const bounds = target.getBoundingClientRect();
-      const view = pane.getBoundingClientRect();
-      if (bounds.top < view.top || bounds.bottom > view.bottom) {
-        const delta = Math.min(bounds.top - view.top - 18, bounds.bottom - view.bottom + 76);
-        const reduced = document.documentElement.dataset.workspaceMotion==="reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
-        pane.scrollBy({top:delta,behavior:reduced ? "instant" : "smooth"});
-      }
+      const current = target.querySelector(".lv-speech");
+      const reduced = document.documentElement.dataset.workspaceMotion==="reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      current?.scrollIntoView({block:"nearest",behavior:reduced ? "instant" : "smooth"});
     });
     return ()=>cancelAnimationFrame(frame);
-  },[expanded,turnVisible,turnId,busy,dock?.stepTarget,dock?.notes,s?.boardId]);
+  },[expanded,turnVisible,turnId,busy,dock?.stepTarget,dock?.notes]);
   function returnToLesson() {
     if (busy) studio.interrupt(false);
     voice.interrupt();
@@ -425,15 +431,14 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,co
       style={{"--teacher-width":width+"%"} as CSSProperties}>
       <section className="lv-teacher" aria-label="Tutor">
         {turnVisible && <div className="lv-text">
-          {dock && <button type="button" className="lv-origin" onClick={returnToLesson}>
-            <ArrowLeft size={15}/>Lesson
-          </button>}
+          {dock && s.turns.filter((turn,i,all)=>turn.answer && (busy || turn.answer!==s.prompt) && all.findLastIndex(t=>t.answer===turn.answer)===i).map(turn=>
+            <div className="lv-earlier" key={turn.id}><TeacherWords text={turn.answer}/></div>)}
           {s.courseId && !courseReady && <p className="lv-stage" role="status">{linked?.buildState==="failed" ? "Course needs attention" : "Preparing course…"}</p>}
           {building && <p className="lv-stage" role="status">Planning your course…</p>}
           {!dock && !s.board && <p className="lv-goal" title={s.goal}>{s.goal}</p>}
           {last?.stage && !busy && last.answer===s.prompt && <p className="lv-stage" data-stage={last.stage}>
             {last.stage==="retry" ? <RotateCcw/> : <Check/>} {stages[last.stage]}</p>}
-          <div className="lv-speech" aria-live="polite" aria-atomic="true" aria-busy={busy}>
+          <div ref={speechLine} className="lv-speech" aria-live="polite" aria-atomic="true" aria-busy={busy}>
             {busy && !reply ? <span className="lv-dots" aria-hidden><i/><i/><i/></span> :
               <TeacherWords key={s.boardId} text={reply || s.prompt || (paused ? "Ready when you are." : error ? "" : "Ask about this step.")}/>}
           </div>
@@ -462,6 +467,9 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,co
         <section className="lv-work" id="live-work" ref={stage} aria-label="Your work" onScroll={e=>{
           if (Math.abs(e.currentTarget.scrollTop-s.scroll)>1 && !busy) edit({scroll:e.currentTarget.scrollTop});
         }}>
+          {dock && <button type="button" className="lv-origin" onClick={returnToLesson}>
+            <ArrowLeft size={15}/>Lesson exercise
+          </button>}
           {s.exercises && s.exercises.length>1 && <nav className="lv-exercises" aria-label="Recent exercises">
             {s.exercises.map(({id,title},index)=><button type="button" key={id}
               title={title} aria-label={"Exercise "+(index+1)+": "+title} aria-current={s.boardId===id}
