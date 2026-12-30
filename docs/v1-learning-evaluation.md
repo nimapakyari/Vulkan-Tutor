@@ -81,4 +81,6 @@ A copy of the generated 0.9.5 database contained six courses, 24 lessons, seven 
 
 All 76 registered recipe fixtures went through the production browser validator. Its fixture checks cover the authored controls, narrow layouts and relevant keyboard actions. The course browser tests additionally exercise reloads, failed runs, interrupted turns, keyboard navigation and legacy lesson material. [Interaction inventory and results](v1-interaction-review.md)
 
+The final unit run passed all 396 tests across 28 files. The connected Chromium suite had 125 passing scenarios after targeted reruns and two skips for unavailable native compilers (Go and Rust). All three offline browser scenarios passed, including spoken playback of selected text and the six-lesson local course walkthrough. The connected and offline production builds both completed.
+
 The production web build includes the UI and local server used by the macOS shell. The review ran on Windows. Native launch, microphone permissions and disk-image packaging still require a Mac. The matched generation panel used English with research disabled. Live microphone recognition, source quality and long-term learner outcomes were outside that panel.

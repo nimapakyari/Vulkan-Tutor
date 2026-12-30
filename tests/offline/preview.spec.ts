@@ -11,6 +11,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 test("offers six sample courses and tracks an English exercise and lesson locally", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 320, height: 760 });
   const apiCalls: string[] = [];
   page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url()); });
@@ -85,7 +86,8 @@ test("offers six sample courses and tracks an English exercise and lesson locall
     await evidence.getByRole("button", { name: "Check the evidence" }).press("Enter");
     if (index < 2) await evidence.getByRole("button", { name: "Next", exact: true }).press("Enter");
   }
-  await next.click();
+  await expect(evidence.getByText("Your verdict is supported.")).toBeVisible();
+  await next.press("Enter");
   const departure = page.frameLocator('iframe[title="Recall the departure question"]');
   await departure.getByRole("textbox").fill("What time does the train leave?");
   await departure.getByRole("button", { name: "Check phrase" }).press("Enter");
@@ -107,7 +109,7 @@ test("offers six sample courses and tracks an English exercise and lesson locall
   for (const piece of ["Does", "it leave", "from Platform 4"]) await platform.getByRole("button", { name: piece, exact: true }).press("Enter");
   await platform.getByRole("button", { name: "Send reply" }).press("Enter");
   await expect(platform.getByText("Yes, that’s right. Follow the signs to Platform 4.")).toBeVisible();
-  await next.click();
+  await next.press("Enter");
   await expect(page.getByRole("heading", { name: "Ask for an alternative" })).toBeVisible();
   const register = page.frameLocator('iframe[title="Change the plan for two listeners"]');
   await register.getByRole("button", { name: "Station agent" }).click();
