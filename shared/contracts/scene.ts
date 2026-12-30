@@ -193,6 +193,11 @@ const missingPhrase = text(145).refine(line => line.split("___").length === 2 &&
 const phraseKey = {
   accept: z.array(text(52)).min(1).max(4), hint: text(105), why: text(155),
 };
+// In a sentence-boundary exercise the punctuation or case can be the entire correction.
+const editedText = (value: string) => value.normalize("NFKC").replace(/[‘’]/gu, "'").trim().replace(/\s+/gu, " ");
+export function requiresLiteralEdit(source: string, accepted: string[]) {
+  return accepted.some(value => words(value) === words(source));
+}
 const phraseDeck = { ...common, exampleLang: languageTagSchema.default("en") };
 const differentCues = (lines: string[]) => new Set(lines.map(words)).size === lines.length;
 const stateValue = text(18).regex(/^[^\r\n]+$/u);
@@ -229,7 +234,7 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
   z.object({ ...phraseDeck, kind: z.literal("edit-lab"),
     items: z.array(z.object({ ...phraseKey, chunks: z.array(text(55)).min(2).max(6),
       error: z.number().int().min(0).max(5) }).refine(({ chunks, error, accept }) =>
-      error < chunks.length && !accept.some(value => words(value) === words(chunks[error])),
+      error < chunks.length && !accept.some(value => editedText(value) === editedText(chunks[error])),
     "Identify one incorrect chunk and supply a different replacement.")).min(1).max(6),
   }).refine(({ items }) => differentCues(items.map(item => item.chunks.join(" "))), "Use different sentences."),
   composedSceneSchema,

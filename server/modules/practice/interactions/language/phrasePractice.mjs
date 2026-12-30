@@ -1,3 +1,4 @@
+import { requiresLiteralEdit } from "../../../../../shared/contracts/scene.ts";
 import { actionButton, html } from "../../recipeVisuals.mjs";
 import { recallFeedback } from "./recallFeedback.mjs";
 
@@ -37,9 +38,15 @@ function mount({ items, exampleLang, labels, lang }, diagnose) {
   const question = () => editing ? item().chunks.join(" ") : index < items.length ? item().cue : item().transfer;
   const save = () => window.any.saveState({ index, entries, order,
     bookmark: matches(entries[index], index) ? slot(index) : -1 });
-  const clean = text => text.normalize("NFKC").toLocaleLowerCase(exampleLang).replace(/[‘’]/gu, "'")
-    .trim().replace(/[.!?。！]+$/u, "").replace(/\s+/gu, " ").trim();
-  const matches = (entry, i) => entry.checked && items[slot(i)].accept.some(a => clean(a) === clean(entry.text));
+  const normalize = (text, prompt) => {
+    const value = text.normalize("NFKC").replace(/[‘’]/gu, "'").trim().replace(/\s+/gu, " ");
+    return prompt.literal ? value : value.toLocaleLowerCase(exampleLang).replace(/[.!?。！]+$/u, "").trim();
+  };
+  const clean = text => normalize(text, item());
+  const matches = (entry, i) => {
+    const prompt = items[slot(i)];
+    return entry.checked && prompt.accept.some(a => normalize(a, prompt) === normalize(entry.text, prompt));
+  };
   function prepareRecall() {
     const difficulty = i => entries[i].misses + (entries[i].help === "solution" ? 2 : Number(Boolean(entries[i].help)));
     order = [...natural].sort((a, b) => difficulty(b) - difficulty(a));
@@ -134,7 +141,7 @@ function mount({ items, exampleLang, labels, lang }, diagnose) {
     if (state.checked || !clean(state.text) || (editing && !state.found)) return;
     if (state.help) window.any.markHelp(state.help);
     const { correct } = window.any.check({ question:question(), answer:clean(state.text),
-      expected:item().accept.map(clean), mode:"words", misconception:item().hint });
+      expected:item().accept.map(clean), mode:item().literal ? "exact" : "words", misconception:item().hint });
     state.checked = true;
     if (!correct) {
       state.misses++;
@@ -227,7 +234,9 @@ export function phrasePractice({ items, lang, exampleLang }) {
       @media(prefers-reduced-motion:reduce){ #phrase-fill {transition:none} }
       html[data-practice-motion=reduced] #phrase-fill {transition:none}
     `,
-    mount, helper:recallFeedback, data: { items, exampleLang, labels, lang },
+    mount, helper:recallFeedback, data: { exampleLang, labels, lang,
+      items: items.map(item => item.chunks && requiresLiteralEdit(item.chunks[item.error], item.accept)
+        ? { ...item, literal:true } : item) },
     steps: [
       ...(first.chunks ? [{ action:"click", control:"phrase-part-" + first.error,
         verify:[{ target:"phrase-original", expected:first.chunks[first.error] }] }] : []),
