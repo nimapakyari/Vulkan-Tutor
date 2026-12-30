@@ -329,7 +329,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const legacyFirstPractice = Boolean(!focusedEnglish && !programmingChapterWriting && !paced && preparePractice && job.id === job.courseId);
       const research = {};
       const researched = !outline && selection.provider !== "demo" ?
-        await researchCourse(job.question, { signal: abort.signal, metrics: research, discover: job.options?.research !== false }) : [];
+        await researchCourse(job.question, { signal: abort.signal, metrics: research, programming: profile?.id === "programming", discover: job.options?.research !== false }) : [];
       const openingReferences = mergeSubjectReferences(profile, researched, [], openingRequest);
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;

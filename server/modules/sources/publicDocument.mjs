@@ -22,7 +22,7 @@ export function isPublicAddress(address) {
   return family === 6 && publicIPv6.check(address, "ipv6") && !nonPublic.check(address, "ipv6");
 }
 
-function documentURL(input) {
+export function documentURL(input) {
   const url = URL.canParse(input) ? new URL(input) : null;
   if (!url || url.protocol !== "https:" || url.port || url.username || url.password || url.href.length > 700) return;
   const host = url.hostname.replace(/\.$/, "");

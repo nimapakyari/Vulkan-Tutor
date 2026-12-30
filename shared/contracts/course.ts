@@ -120,6 +120,14 @@ export const courseReferenceSchema = z.object({
   url: z.url({ protocol: /^https$/ }).max(700),
   excerpt: z.string().trim().min(1).max(780),
   supplied: z.literal(true).optional(),
+  discovery: z.object({
+    via: z.enum(["web", "github", "hacker-news"]),
+    published: z.iso.date().optional(),
+    updated: z.iso.date().optional(),
+    pushed: z.iso.date().optional(),
+    stars: z.number().int().nonnegative().optional(),
+    points: z.number().int().nonnegative().optional(),
+  }).optional(),
   sections: z.array(z.string().trim().min(1).max(120)).max(18).optional(),
   passages: z.array(z.object({
     heading: z.string().trim().max(120),

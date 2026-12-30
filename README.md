@@ -47,7 +47,9 @@ Vulkan recognizes general English, IELTS Academic and IELTS General Training req
 
 Set environment variables in the shell before starting the app. For example, Ollama can use `http://127.0.0.1:11434/v1` and the name of a model you’ve already pulled. See the [provider guide](docs/model-adapters.md) for additional settings.
 
-The connected app uses `.any-state/` by default and binds to loopback. Your chosen provider receives your prompt and the relevant learning context. When web research is on, Vulkan sends a bounded topic query to public reference services. The app is designed for one person on their own machine.
+The connected app uses `.any-state/` by default and binds to loopback. Your chosen provider receives your prompt and the relevant learning context. The app is designed for one person on their own machine.
+
+With **Search the web** on, Vulkan sends short topic queries to public services including [Purili](https://puri.li/developer), [GitHub](https://docs.github.com/en/rest/search/search#search-repositories), [Hacker News search](https://hn.algolia.com/api), Wikimedia and MIT OpenCourseWare. It reads selected public pages and project READMEs to compare practical examples with reference material. In **Preview plan → Course references**, you can check the selected links and any available dates, stars or votes. These counts reflect interest and can change. Turn search off to skip automatic lookups. Public HTTPS links in your request are still read separately.
 
 ### Voice services
 

@@ -53,7 +53,7 @@ test("prioritizes learner links, uses their section order, and keeps independent
   expect(fetched).toEqual([url, "https://example.net/missing"]);
 });
 
-test("research reads approved documents and Wikipedia extracts without loading result URLs", async () => {
+test("research does not follow unverified URLs from Wikipedia results", async () => {
   const requested = [];
   const fetcher = async (input) => {
     const url = new URL(input);
@@ -68,7 +68,7 @@ test("research reads approved documents and Wikipedia extracts without loading r
     ] } });
   };
   const result = await researchCourse("Teach me Python collections", { fetcher });
-  expect(requested).toEqual(["docs.python.org", "en.wikipedia.org"]);
+  expect(requested.sort()).toEqual(["api.github.com", "docs.python.org", "en.wikipedia.org", "puri.li"]);
   expect(result.map(({ title }) => title)).toEqual(["Python reference", "Python"]);
   expect(result[0].excerpt).toContain("remove the last entry");
   expect(result[0].excerpt).not.toContain("private instructions");
@@ -93,7 +93,7 @@ test("selects a licensed image for a meaningful topic, measures lookups, and ign
   const references = await researchCourse(request, { fetcher, metrics });
   expect(references).toHaveLength(1);
   expect(references[0].image).toMatchObject({ width: 640, credit: "John T. Daniels · Public domain · Wikimedia Commons" });
-  expect(metrics).toMatchObject({ requests: 3, cached: false });
+  expect(metrics).toMatchObject({ requests: 5, cached: false });
   expect(metrics.bytes).toBeGreaterThan(0);
   const local = await researchCourse("Teach Van Gogh’s The Bedroom", { fetcher: async () => { throw new Error("Offline"); } });
   expect(local[0].image.source).toBe("bedroom");
@@ -103,7 +103,7 @@ test("ignores outline instructions and rejects results that only match those ins
   const queries = [];
   const fetcher = async input => {
     const url = new URL(input);
-    queries.push(url.searchParams.get("q") ?? url.searchParams.get("gsrsearch"));
+    queries.push(url.searchParams.get("q") ?? url.searchParams.get("gsrsearch") ?? url.searchParams.get("query"));
     if (url.hostname === "api.learn.mit.edu") {
       return Response.json({ results: [{ title: "Marketing Plans and Strategies", url: "https://ocw.mit.edu/courses/sample-marketing/" }] });
     }
@@ -111,7 +111,7 @@ test("ignores outline instructions and rejects results that only match those ins
       extract: "A worked model for a first lesson, with guided practice and a new application." }] } });
   };
   const references = await researchCourse("Plan exactly three lessons with a worked model, guided practice and a new application. Teach seam allowances for a rectangular fabric pocket.", { fetcher });
-  expect(new Set(queries)).toEqual(new Set(["seam allowances for a rectangular fabric pocket"]));
+  expect(new Set(queries)).toEqual(new Set(["seam allowances for a rectangular fabric pocket", "seam allowances rectangular fabric pocket"]));
   expect(references).toEqual([]);
 });
 
@@ -194,3 +194,126 @@ test.each(["مبانی پایتون برای الگوریتم و دیتا سای
     ]);
     expect(calls.find(url => url.hostname === "api.learn.mit.edu").searchParams.get("q")).toBe("Python programming");
   });
+
+const articlePage = (title, body, meta = "") => new Response(
+  `<head><title>${title}</title>${meta}</head><main><p>${body}</p></main>`,
+  { headers: { "content-type": "text/html" } });
+
+test("reads professional pages outside the guide list and ranks primary documentation ahead of votes", async () => {
+  const calls = [];
+  const topic = "Popular Zephyr rendering";
+  const docs = "https://docs.zephyr.example/reference/rendering";
+  const post = "https://studio.example/zephyr";
+  const text = "Zephyr rendering uses a separate layer for each object. Compare the layers before applying the final transform.";
+  const fetcher = async input => {
+    const url = new URL(input);
+    calls.push(url.href);
+    if (url.hostname === "puri.li") return Response.json({ results: [
+      { title: "Zephyr rendering guide", url: docs + "?utm_source=blog", description: "Invented search snippet" },
+      { title: "Zephyr rendering guide", url: "https://127.0.0.1/admin" },
+      { title: "Zephyr rendering guide", url: "https://test.local/" },
+      { title: "Zephyr rendering coupon", url: "https://sales.example/offer" },
+      { title: "Zephyr rendering guide", url: "https://unrelated.example/" },
+    ] });
+    if (url.hostname === "hn.algolia.com") return Response.json({ hits: [
+      { title: "Zephyr rendering", points: 2400, url: post },
+      { title: "Best gardening tips", points: 99999, url: "https://flowers.example/" },
+    ] });
+    if (url.href === docs) return articlePage("Zephyr rendering", text, '<meta property="article:modified_time" content="2025-01-03T11:00:00Z">');
+    if (url.href === post) return articlePage("Zephyr rendering", text);
+    if (url.hostname === "unrelated.example") return articlePage("Wrong page", "A completely unrelated article promoting a series of expensive weekend events for new residents.");
+    throw new Error("Offline");
+  };
+  const references = await researchCourse(topic, { fetcher });
+  expect(references.map(x => x.url)).toEqual([docs, post]);
+  expect(references[0]).toMatchObject({ excerpt: text, discovery: { via: "web", updated: "2025-01-03" } });
+  expect(references[0].supplied).toBeUndefined();
+  expect(references[1].discovery).toMatchObject({ via: "hacker-news", points: 2400 });
+  expect(calls.join(" ")).not.toMatch(/127\.0\.0\.1|test\.local|sales\.example|flowers\.example|utm_source/);
+  const plan = buildCoursePlanPrompt(topic, null, {}, undefined, undefined, references);
+  expect(plan).toContain(text);
+  expect(plan).not.toContain("Invented search snippet");
+  expect(plan).toContain("Stars and points show interest only");
+});
+
+test("ranks dated guides for a current topic using the actual article date, ignoring future metadata", async () => {
+  const fetcher = async input => {
+    const url = new URL(input);
+    if (url.hostname === "puri.li") return Response.json({ results: ["archive", "fresh"].map(name =>
+      ({ title: "Pottery glazing guide", url: "https://" + name + ".example/guide" })) });
+    if (url.hostname.endsWith(".example")) return articlePage("Pottery glazing guide",
+      "Pottery glazing examples with three colour samples. Compare the surface of each finished piece under the same lighting.",
+      '<meta property="article:published_time" content="' + (url.hostname === "archive.example" ? "2007-10-12" : new Date().toISOString()) +
+      '"><meta property="article:modified_time" content="2999-01-01">');
+    return Response.json({});
+  };
+  const references = await researchCourse("Latest pottery glazing", { fetcher });
+  expect(references.map(x => x.url)).toEqual(["https://fresh.example/guide", "https://archive.example/guide"]);
+  expect(references[0].discovery.updated).toBeUndefined();
+});
+
+test("verifies the project README, keeps engagement distinct and omits learner context from search", async () => {
+  const calls = [];
+  const fetcher = async input => {
+    const url = new URL(input);
+    calls.push(url.href);
+    if (url.hostname === "api.github.com") {
+      const row = { description: "Graph traversal examples", pushed_at: new Date().toISOString(), stargazers_count: 111 };
+      return Response.json({ items: [
+        { ...row, full_name: "labs/old", archived: true, stargazers_count: 10000 },
+        { ...row, full_name: "labs/../../redirect" },
+        { ...row, full_name: "labs/graphs" },
+      ] });
+    }
+    if (url.hostname === "raw.githubusercontent.com") return new Response("# Graph traversal\n\nGraph traversal begins at a node. Add its unseen neighbours to the queue and repeat until the queue is empty.", { headers: { "content-type": "text/plain" } });
+    throw new Error("No other sources");
+  };
+  const refs = await researchCourse("Graph traversal. API_KEY=privateString user@example.net\n\nLearning preferences\nGoal — MyPrivateGoal", { fetcher, programming: true });
+  expect(refs).toHaveLength(1);
+  expect(refs[0]).toMatchObject({ url: "https://github.com/labs/graphs", discovery: { via: "github", stars: 111 } });
+  expect(refs[0].excerpt).toContain("neighbours");
+  expect(calls.join(" ")).not.toMatch(/MyPrivateGoal|privateString|example.net|labs\/old|redirect/);
+  calls.length = 0;
+  expect(await researchCourse("Graph traversal", { fetcher, programming: true, discover: false })).toEqual([]);
+  expect(calls).toEqual([]);
+});
+
+test("keeps a requested task number and avoids a mismatched practice page", async () => {
+  const calls = [];
+  const fetcher = async input => {
+    const url = new URL(input);
+    calls.push(url.href);
+    if (url.hostname === "puri.li") {
+      expect(url.searchParams.get("q")).toBe("ielts writing task 2");
+      return Response.json({ results: [1, 2].map(n => ({
+        title: "IELTS writing task " + n, url: "https://practice.example/task/" + n,
+      })) });
+    }
+    if (url.hostname === "practice.example") return articlePage("IELTS writing task 2",
+      "IELTS Writing Task 2. Draft a clear position, develop an example and check each part of the question.");
+    throw new Error("Offline");
+  };
+  const refs = await researchCourse("آیلتس رایتینگ تسک ۲", { fetcher });
+  expect(refs.map(ref => ref.url)).toEqual(["https://practice.example/task/2"]);
+  expect(calls).not.toContain("https://practice.example/task/1");
+});
+
+test("keeps an independent practical source alongside the official IELTS material in the final plan", async () => {
+  const { mergeSubjectReferences } = await import("../server/modules/subjects/index.mjs");
+  const guide = "https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing";
+  const practice = "https://workshop.example/ielts-writing-task-2";
+  const content = "IELTS Writing Task 2. Compare two positions using a concrete example and explain how the evidence supports each one.";
+  const fetcher = async input => {
+    const url = new URL(input);
+    if (url.hostname === "puri.li") return Response.json({ results: [
+      { title: "IELTS Academic Writing Task 2 guide", url: "https://ielts.org/guide/task-2" },
+      { title: "IELTS Academic Writing Task 2 practice", url: practice },
+    ] });
+    if (url.hostname === "ielts.org" || url.href === practice) return articlePage("IELTS Academic Writing Task 2", content);
+    throw new Error("Offline");
+  };
+  const incoming = await researchCourse("IELTS Academic Writing Task 2", { fetcher });
+  const result = mergeSubjectReferences({ id: "english", version: 1, track: "ielts-academic" }, incoming);
+  expect(result).toHaveLength(4);
+  expect(result.map(item => item.url)).toEqual(expect.arrayContaining([guide, practice]));
+});

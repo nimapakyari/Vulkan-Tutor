@@ -1,6 +1,8 @@
 import { parse } from "parse5";
 import { readFile } from "node:fs/promises";
 import { courseReferenceSchema } from "../../../shared/contracts/course.ts";
+import { splitPreferences } from "../../../shared/course/learningPreferences.ts";
+import { discoverPages, discoveryIntent, evidenceDate } from "./webDiscovery.mjs";
 import { explicitDocumentURLs, fetchPublicDocument } from "./publicDocument.mjs";
 
 const guides = [
@@ -120,14 +122,41 @@ function anchoredContent(document, url) {
   return { roots: [node.childNodes?.length ? node : node.parentNode], heading: "" };
 }
 
-async function readExplicitDocument(url, query, signal, fetcher) {
-  const response = await fetcher(url, { signal, headers, redirect: "error" });
+function pageDates(document, passages) {
+  const dates = {};
+  for (const meta of named(document, "head")?.childNodes ?? []) {
+    if (meta.nodeName !== "meta") continue;
+    const attrs = Object.fromEntries(meta.attrs.map(({ name, value }) => [name, value]));
+    const key = attrs.property ?? attrs.name ?? attrs.itemprop;
+    const day = evidenceDate(attrs.content);
+    if (!day) continue;
+    if (/^(article:published_time|datePublished|publishdate)$/i.test(key)) dates.published = day;
+    if (/^(article:modified_time|dateModified|og:updated_time)$/i.test(key)) dates.updated = day;
+  }
+  // Some documentation sites stamp the template separately from the article.
+  const label = passages.slice(0, 3).map(p => p.text).join(" ").match(
+    /\blast updated:?\s+(\d{4}-\d{2}-\d{2}|[A-Za-z]{3,9} \d{1,2}, \d{4})/i)?.[1];
+  if (label) {
+    const time = Date.parse(label + " UTC");
+    const day = Number.isFinite(time) && evidenceDate(new Date(time).toISOString());
+    if (day) dates.updated = day;
+  }
+  return dates;
+}
+
+async function readDocument(url, query, signal, fetcher, candidate) {
+  const response = await fetcher(candidate?.read ?? url, { signal, headers, redirect: "error" });
   const type = response.headers.get("content-type") ?? "";
   if (!/^(?:text\/(?:html|plain|markdown)|application\/xhtml\+xml)\b/i.test(type)) {
     await response.body?.cancel().catch(() => {});
     return;
   }
-  const body = await boundedText(response);
+  let body = await boundedText(response, candidate ? 210_000 : 450_000);
+  if (candidate && !/html/i.test(type)) {
+    body = body.replace(/^---\r?\n[\s\S]{0,2000}?\r?\n---\r?\n/u, "")
+      .replace(/!\[[^\]\n]{0,200}\]\([^)\n]+\)/gu, "")
+      .replace(/\[([^\]\n]{0,200})\]\([^)\n]+\)/gu, "$1").replace(/<[^>\n]{1,400}>/gu, "");
+  }
   if (!body.trim()) return;
   const parsed = /html/i.test(type) ? parse(body) : undefined;
   const landing = parsed && anchoredContent(parsed, url);
@@ -140,6 +169,7 @@ async function readExplicitDocument(url, query, signal, fetcher) {
   }
   function addPassage(value, keepLines = false) {
     const text = (keepLines ? value.trim() : normalize(value)).slice(0, 440);
+    if (candidate && /^(?:!\[|https?:\/\/|\[!\[)/u.test(text)) return;
     if (text.length >= 24 && passages.length < 210 && !passages.some(item => item.text === text)) passages.push({ heading, text });
   }
   function visit(node) {
@@ -166,10 +196,20 @@ async function readExplicitDocument(url, query, signal, fetcher) {
   const terms = new Set(topicTokens(query));
   const ranked = passages.map((item, index) => ({ ...item, index,
     score: topicTokens(item.heading + " " + item.text).filter(word => terms.has(word)).length }));
-  const samples = [...ranked.slice(0, 2), ...ranked.toSorted((a, b) => b.score - a.score)]
-    .filter(({ index }, position, all) => all.findIndex(item => item.index === index) === position).slice(0, 8)
+  const matches = ranked.toSorted((a, b) => b.score - a.score);
+  const title = normalize(parsed ? plain(named(parsed, "title") ?? {}) : sections[0]) || candidate?.title || new URL(url).hostname;
+  if (candidate) {
+    // Use the page itself, never a search snippet or a repository description.
+    const best = matches.slice(0, 4)
+      .sort((a, b) => a.index - b.index).map(({ heading, text }) => ({ heading, text }));
+    if (best.reduce((size, item) => size + item.text.length, 0) < 70) return;
+    return courseReferenceSchema.safeParse({
+      title: title.slice(0, 180), url, discovery: { ...candidate.discovery, ...(parsed && pageDates(parsed, passages)) },
+      excerpt: best.map(item => item.text).join(" ").slice(0, 780), passages: best,
+    }).data;
+  }
+  const samples = [...new Set([...ranked.slice(0, 2), ...matches])].slice(0, 8)
     .sort((a, b) => a.index - b.index).map(({ heading, text }) => ({ heading, text }));
-  const title = normalize(parsed ? plain(named(parsed, "title") ?? {}) : sections[0]) || new URL(url).hostname;
   return courseReferenceSchema.safeParse({
     title: title.slice(0, 180), url, supplied: true,
     excerpt: (samples.slice(0, 2).map(item => item.text).join(" ") || sections.join(" · ")).slice(0, 780),
@@ -251,6 +291,8 @@ async function searchSyllabus(topic, signal, fetcher) {
 }
 
 const boilerplate = /\b(?:teach me|teach|i want to|create me|i need to|help me|learn how to|a course on|from scratch|explain|build|create|comprehensive|beginner-to-project|beginner|advanced|introduction to|course|learn)\b/giu;
+const shortTopics = new Map([["go", "Go programming"], ["c#", "C# programming"], ["ml", "machine learning"],
+  ["ai", "artificial intelligence"], ["js", "JavaScript"], ["ui", "user interface"], ["ux", "user experience"]]);
 const focusedTopics = [
   /\bbinary search\b/iu, /\bIELTS(?: Academic| General Training)? (?:Writing|Reading|Speaking|Listening)\b/iu,
   /\bsupervised learning\b|\b(?:logistic|linear) regression\b|\btransformer(?:s)?\b|\bneural networks?\b/iu,
@@ -269,11 +311,13 @@ function courseTopic(text) {
   const algorithms = /\b(?:algorithms?|data structures?)\b/i.exec(clean);
   if (algorithms && (!python || algorithms.index < python.index) &&
       /\b(?:interviews?|data structures?)\b|مصاحبه|ساختار داده/iu.test(subject)) {
-    return { query: "algorithms data structures", topic: "algorithms" };
+    const interview = /interview|مصاحبه/iu.test(clean);
+    return { query: "algorithms data structures", topic: "algorithms", web: interview ? "algorithms data structures interview" : undefined };
   }
   if (python && /\b(?:foundations?|fundamentals?|basics?|programming)\b|مبانی|پایه|صفر/iu.test(clean)) {
     const data = /\b(?:numpy|data science)\b/i.test(clean);
-    return { query: data ? "Python programming NumPy" : "Python programming", topic: "Python programming" };
+    return { query: data ? "Python programming NumPy" : "Python programming", topic: "Python programming",
+      web: data ? "Python data science" : undefined };
   }
   return {};
 }
@@ -379,16 +423,21 @@ export async function scenePhoto(subject, references = [], { signal, research = 
   if (length) return { id: "lesson-reference", ...source, mediaType, bytes: Buffer.concat(chunks).toString("base64") };
 }
 
-export async function researchCourse(question, { signal, fetcher = fetch, metrics, discover = true, suppliedBy = [] } = {}) {
-  const explicitURLs = explicitDocumentURLs([question, ...suppliedBy].join("\n"));
-  const topicText = question.replace(/(?:https?:\/\/|www\.)\S+|[\w.%+-]+@[\w.-]+\.\w+|\b\d{7,}\b/gu, " ");
+export async function researchCourse(question, { signal, fetcher = fetch, metrics, discover = true, suppliedBy = [], programming = false } = {}) {
+  const { topic: request } = splitPreferences(question);
+  const explicitURLs = explicitDocumentURLs([request, ...suppliedBy].join("\n"));
+  const topicText = request
+    .replace(/\bbearer\s+\S+|\b(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_|github_pat_)[\w-]{8,}/giu, " ")
+    .replace(/(?:https?:\/\/|www\.)\S+|[\w.%+-]+@[\w.-]+\.\w+|\b\d{7,}\b/gu, " ");
   const focus = courseTopic(topicText.slice(0, 500));
-  const query = focus.query ?? (topicText.split(/[\n.!?]/u).map(part => normalize(part.replace(boilerplate, " ")
+  const subject = focus.query ?? (topicText.split(/[\n!?؟]|\.(?=\s|$)/u).map(part => normalize(part.replace(boilerplate, " ")
     .replace(/\b(?:for me|with my|using my|at my)\b.*$/iu, " ")))
-    .find(part => part.length >= 3 && !/^(?:plan\s+)?(?:exactly\s+)?(?:one|two|three|four|\d+|a|an)\s+(?:complete\s+)?lessons?\b/i.test(part)) ?? "").slice(0, 140);
+    .find(part => part.length >= 2 && !/^(?:plan\s+)?(?:exactly\s+)?(?:one|two|three|four|\d+|a|an)\s+(?:complete\s+)?lessons?\b/i.test(part)) ?? "").slice(0, 140);
+  const query = shortTopics.get(subject.toLowerCase()) ?? subject;
   const lookup = discover && query.length >= 3;
   if (!lookup && !explicitURLs.length) return [];
-  const key = JSON.stringify([lookup, query.toLowerCase(), explicitURLs]);
+  const intent = discoveryIntent(focus.web ?? query, topicText, programming);
+  const key = JSON.stringify([lookup, query.toLowerCase(), explicitURLs, intent]);
   const prior = cache.get(key);
   if (metrics) Object.assign(metrics, { cached: false, requests: 0, bytes: 0 });
   if (fetcher === fetch && prior && Date.now() - prior.at < 20 * 60_000) {
@@ -402,9 +451,9 @@ export async function researchCourse(question, { signal, fetcher = fetch, metric
     return response;
   };
   const fetchReference = observed(fetcher);
-  const explicitFetch = observed(fetcher === fetch ? fetchPublicDocument : fetcher);
-  const withinTime = AbortSignal.any([signal, AbortSignal.timeout(4300)].filter(Boolean));
-  const explicitResults = Promise.allSettled(explicitURLs.map(url => readExplicitDocument(url, query, withinTime, explicitFetch)));
+  const publicFetch = observed(fetcher === fetch ? fetchPublicDocument : fetcher);
+  const withinTime = AbortSignal.any([signal, AbortSignal.timeout(lookup ? 5500 : 4300)].filter(Boolean));
+  const explicitResults = Promise.allSettled(explicitURLs.map(url => readDocument(url, query, withinTime, publicFetch)));
   const known = guides.filter(([matcher]) => matcher.test(query)).slice(0, 2);
   const photo = photoTopic(query, topicText);
   const localPhoto = bedroomReference(query);
@@ -413,7 +462,15 @@ export async function researchCourse(question, { signal, fetcher = fetch, metric
   const urls = known.map(([, url]) => url);
   if (introductory) urls.unshift("https://docs.python.org/3/tutorial/introduction.html");
   const guidesToRead = urls.filter(url => !explicitURLs.includes(url)).slice(0, 2);
-  const syllabus = lookup && !photo && !localPhoto && (!known.length || introductory || /^algorithms?$/i.test(topic));
+  const syllabus = lookup && !photo && !localPhoto && (intent.academic || !known.length || introductory || /^algorithms?$/i.test(topic));
+  const web = lookup && !localPhoto ? discoverPages(intent, {
+    exclude: [...explicitURLs, ...guidesToRead],
+    json: async url => {
+      const response = await fetchReference(url, { signal: withinTime, headers, redirect: "error" });
+      return JSON.parse(await boundedText(response, 90_000));
+    },
+    read: item => readDocument(item.url, intent.topic, withinTime, publicFetch, item),
+  }) : [];
   const sources = syllabus ? [searchSyllabus(topic, withinTime, fetchReference)] : [];
   if (syllabus && !known.length) sources.push(searchWiki(topic, withinTime, fetchReference, "en.wikibooks.org"));
   const results = await Promise.allSettled([
@@ -433,7 +490,15 @@ export async function researchCourse(question, { signal, fetcher = fetch, metric
   const background = [...(visual?.status === "fulfilled" && visual.value ? [visual.value] : []),
     ...results.flatMap(result => result.status === "fulfilled" && result.value ? result.value : [])]
     .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)));
-  const references = mergeCourseReferences(suppliedReferences, background);
+  const discovered = await web;
+  const priority = background.filter(ref => ref.image || guidesToRead.includes(ref.url) ||
+    (intent.academic && new URL(ref.url).hostname === "ocw.mit.edu"));
+  // A second result from an already represented site should not crowd out
+  // an independent example in the small course reference budget.
+  const host = ref => new URL(ref.url).hostname.replace(/^www\./, "");
+  const represented = new Set([...suppliedReferences, ...priority].map(host));
+  const independent = discovered.filter(ref => !represented.has(host(ref)));
+  const references = mergeCourseReferences(suppliedReferences, [...priority, ...independent, ...discovered, ...background]);
   if (fetcher === fetch && references.length && !unavailable.length) {
     if (cache.size >= 64) cache.delete(cache.keys().next().value);
     cache.set(key, { at: Date.now(), references });

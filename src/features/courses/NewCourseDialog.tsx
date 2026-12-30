@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree, S
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { IntakeQuestion } from "../../../shared/course/learningPreferences";
-import type { CourseOptions } from "../../../shared/contracts/course";
+import type { CourseOptions, CourseOutline } from "../../../shared/contracts/course";
 import { resolveTeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { courseChapters } from "../../../shared/practice/courseChapters";
 import { detectSubjectModule } from "../../../shared/subjectModules/registry";
@@ -15,6 +15,17 @@ import { BidiText } from "../study/BidiText";
 import { LoaderGrid } from "../../ui/LoaderGrid";
 import type { Course } from "../../types";
 import type { CoursePlanDraft, PlanRefinement } from "./useCoursePlans";
+
+function referenceDetails(info: NonNullable<CourseOutline["references"]>[number]["discovery"]) {
+  if (!info) return null;
+  const details = [
+    info.updated ? `Updated ${info.updated}` : info.published && `Published ${info.published}`,
+    info.pushed && `Last push ${info.pushed}`,
+    info.stars && `${info.stars.toLocaleString("en")} GitHub stars`,
+    info.points && `${info.points.toLocaleString("en")} Hacker News points`,
+  ].filter(Boolean);
+  return details.length ? <small>{details.join(" · ")}</small> : null;
+}
 
 export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId, initialGoal, onParentChange, onClose, onPreview, onDirect, onApprove, onAfterClose }: {
   open: boolean; draft?: CoursePlanDraft; defaults?: CourseOptions; onClose: () => void; onAfterClose: () => void;
@@ -201,8 +212,8 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
         </div>
         {(Boolean(outline.references?.length) || Boolean(outline.research?.unavailable?.length)) &&
           <details className="plan-references"><summary>Course references</summary>
-          {!!outline.references?.length && <ul>{outline.references.map(({ title, url }) =>
-            <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>}
+          {!!outline.references?.length && <ul>{outline.references.map(({ title, url, discovery }) =>
+            <li key={url}><a href={url} target="_blank" rel="noreferrer">{title}</a>{referenceDetails(discovery)}</li>)}</ul>}
           {!!outline.research?.unavailable?.length && <p>Couldn’t read {outline.research.unavailable.join(", ")}.</p>}
         </details>}
       </div>

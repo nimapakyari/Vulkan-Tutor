@@ -44,7 +44,7 @@ async function generatePlan({ request, response, registry, store, shutdownSignal
     const newSource = refinement && explicitDocumentURLs(refinement.instruction).length;
     const incoming = selection.provider === "demo" || (outline?.references?.length && !newSource) ? [] :
       await researchCourse(question, { signal, metrics: research, discover: options?.research !== false && !outline?.references?.length,
-        suppliedBy: refinement ? [refinement.instruction] : [] });
+        programming: options.subjectModule?.id === "programming", suppliedBy: refinement ? [refinement.instruction] : [] });
     const references = mergeSubjectReferences(options.subjectModule, incoming, outline?.references, question);
     signal.throwIfAborted();
     const context = { subjectVocabulary: subjectVocabulary(options.subjectModule, store, question),

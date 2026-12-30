@@ -482,6 +482,8 @@ html[data-workspace-motion=reduced] .library-row[data-enterable]:active { scale:
 .plan-references { margin-block-start: var(--space-2); color: var(--body-ink); font-size: .83rem; overflow-wrap: anywhere; }
 .plan-references summary { cursor: pointer; color: var(--on-accent); font-weight: 720; }
 .plan-references ul { padding-inline-start: 20px; }
+.plan-references li + li { margin-block-start: var(--space-2); }
+.plan-references small { display: block; color: var(--muted); font-size: .77rem; }
 .plan-references a { color: var(--on-accent); text-underline-offset: .18em; }
 
 .workspace-settings { display:grid; gap:var(--space-5); container:workspace-settings / inline-size; }
