@@ -314,6 +314,10 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
           const prompt = buildCourseQuizPrompt(course, quiz.lessons, context, reason, options, passageNumber, englishReview);
           const raw = await generateWithModel("quiz", prompt, Math.min(9600, (options.english ? 2100 : 550) + 340 * options.questionCount));
           const draft = readCourseQuizSet(raw, options, language, course.subjectModule, passageNumber);
+          for (const question of draft.questions) {
+            if (question.lessonNumber && !quiz.lessonNumbers.includes(question.lessonNumber)) throw new Error("Use a lessonNumber from the selected scope.");
+            if (!question.lessonNumber && quiz.lessonNumbers.length===1) question.lessonNumber=quiz.lessonNumbers[0];
+          }
           if (checkReadingKeys) {
             await verifyReadingKeys(draft, (prompt, budget) => generateWithModel("quiz", prompt, budget), passageNumber);
           }
@@ -335,6 +339,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
           });
         } else parsed = await writeQuiz(quiz.options);
         const activity = await verify(compileCourseQuiz(parsed));
+        activity.reviewLessons = parsed.questions.map(q=>q.lessonNumber ?? null);
         if (checkReadingKeys) activity.validation.keyCheck = "reading-key-review";
         else if (parsed.questions.some(({ type }) => type === "numeric")) activity.validation.keyCheck = "quiz-calculation";
         return [activity];

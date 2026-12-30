@@ -21,18 +21,9 @@ test("offers six sample courses and tracks an English exercise and lesson locall
   await courses.getByRole("button", { name: /English for a Train Journey/ }).click();
   await expect(page.getByRole("heading", { name: "Ask for a return ticket" })).toBeVisible();
   const next = page.getByRole("button", { name: "Continue", exact: true });
-  const tutor = page.getByRole("button", { name: /Ask Vulkan/i });
   await expect(next).toBeVisible();
-  await expect(tutor).toBeVisible();
-  expect(await tutor.locator(".tutor-launch-label").evaluate(label => {
-    const [ask, product] = [...label.children];
-    return ask.textContent === "Ask" && product.textContent === "Vulkan" &&
-      parseFloat(getComputedStyle(ask).fontSize) > parseFloat(getComputedStyle(product).fontSize);
-  })).toBe(true);
-  await expect.poll(async () => {
-    const [button, orb] = await Promise.all([next.boundingBox(), tutor.boundingBox()]);
-    return Boolean(button && orb && button.x + button.width < orb.x);
-  }).toBe(true);
+  await expect(page.getByRole("button", { name: /Ask Vulkan/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name:"Course map" })).toBeInViewport();
   const actionRow = page.locator(".completion-switch");
   const actionBounds = () => actionRow.evaluate(node => {
     const box = node.getBoundingClientRect();
@@ -166,7 +157,10 @@ test("the offline demo enables a device voice through Settings", async ({ page }
   await settings.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /Practical Programming/ }).click();
   await expect(page.getByRole("button", { name:"Read this paragraph" })).toHaveCount(0);
-  await page.getByRole("button", { name:"Read this section" }).first().press("Enter");
+  const excerpt = page.locator(".lesson-copy p").filter({hasText:/index/i}).first();
+  await excerpt.scrollIntoViewIfNeeded();
+  await excerpt.evaluate(node => window.getSelection()?.selectAllChildren(node));
+  await page.getByRole("button", { name:"Read selection" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-tts", /index/i);
 });
 

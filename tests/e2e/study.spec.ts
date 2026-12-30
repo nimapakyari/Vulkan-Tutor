@@ -7,6 +7,13 @@ import type { Course } from "../../src/types";
 
 import { demoOrigin as target } from "../demo-origin.mjs";
 const headers = { origin: target };
+// These scenarios exercise the archived lesson reader and its existing material.
+test.beforeEach(async ({page})=>{
+  await page.addInitScript(()=>{
+    const course=new URLSearchParams(location.search).get("course");
+    if (window===window.top && course) localStorage.setItem("course/teacher/"+course,"off");
+  });
+});
 async function expectBottomSheet(dialog: Locator) {
   await expect.poll(() => dialog.evaluate((node) => {
     const { left, right, bottom } = node.getBoundingClientRect();
@@ -327,7 +334,7 @@ test("builds and restores a quiz for individually selected lessons", async ({ re
   const picks = dialog.getByRole("group", { name: "Lessons covered" });
   const count = view.lessons.length;
   expect(count).toBeGreaterThanOrEqual(3);
-  await expect(picks.locator('button[aria-pressed="true"]')).toHaveCount(count);
+  await expect(picks.locator('.quiz-lesson-picks button[aria-pressed="true"]')).toHaveCount(count);
   for (const number of [2, ...Array.from({ length: count - 3 }, (_, index) => index + 4)]) {
     await picks.getByRole("button", { name: "Lesson " + number, exact: true }).click();
   }
@@ -396,7 +403,8 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
   await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
   await page.getByRole("button", { name: "Course map" }).click();
   await page.locator(".lv-orbit-steps").getByRole("button", { name: new RegExp(ordered[0].title) }).click();
-  await page.getByRole("button", { name: "Finish course" }).click();
+  await expect(page.locator(".activity-mount").first()).toHaveAttribute("aria-busy","false");
+  await page.getByRole("button", { name: "Finish course" }).press("Enter");
   const ending = page.getByRole("region", { name: "Course complete" });
   await expect(ending.getByRole("heading", { name: "Course complete" })).toBeFocused();
   expect(view.followUps).toHaveLength(2);
@@ -650,6 +658,7 @@ test("keeps a one-lesson text-only plan focused and leaves practice optional", a
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
   await dialog.getByRole("button", { name: "Build course" }).click();
   const { course } = await (await accepted).json();
+  await page.evaluate(id=>localStorage.setItem("course/teacher/"+id,"off"),course.id);
   const row = page.locator(`[data-course-id="${course.id}"] .library-course`);
   await expect(row).toBeEnabled();
   await row.click();

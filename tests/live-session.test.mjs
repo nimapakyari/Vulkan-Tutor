@@ -56,6 +56,28 @@ async function studio(lesson) {
 const openingLesson = { id:"first",courseId:"comparisons",question:"Compare two values",title:"Two values",
   body:"Which is larger?",activities:[{ id:"a",title:"Compare",skill:"ordering",html:"<p>Compare 1 and 2.</p>" }] };
 
+it("requires writing evidence and accepts a spoken submission without saving its transcript", async () => {
+  const {store, first, generate, turn} = await studio(openingLesson);
+  const entry = store.live.read(first.id);
+  const boardId = randomUUID();
+  store.live.save(entry, {...entry.state, boardId, board: {
+    kind:"writing", title:"Explain the comparison", prompt:"Which value is larger and why?",
+  }, flow:{phase:"practice", steps:[], help:0, practiceId:boardId}});
+
+  const check = {lessonAction:"check", message:"Check my work."};
+  const empty = await turn("answer", undefined, check);
+  expect(empty.saved.flow.feedback).toBe("Write your response first.");
+  expect(empty.saved.flow.outcome).toBeUndefined();
+  expect(generate).not.toHaveBeenCalled();
+
+  const spoken = "Six exceeds two by four.";
+  const result = await turn("answer", 'Both your comparison and difference are correct.\n{"result":"correct"}', {
+    ...check, message:spoken, spoken:true,
+  });
+  expect(result.saved.flow.outcome).toBe("independent");
+  expect(JSON.stringify(result.saved.turns)).not.toContain(spoken);
+});
+
 it("opens the exact lesson without a turn or history clutter, preserving notes, work and the original activity", async () => {
   const {store,root,request,generate,first} = await studio();
   store.saveLesson(openingLesson);

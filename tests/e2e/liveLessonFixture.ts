@@ -7,6 +7,7 @@ export async function mockLiveLesson(page: Page) {
   const saved = new Map<string, LiveSession>();
   await page.route("**/api/live/branches?*", route=>route.fulfill({ json: [] }));
   await page.route("**/api/live/sessions", route => {
+    if (route.request().method()==="GET") return route.fulfill({json:[...saved.values()]});
     const data = route.request().postDataJSON();
     const session = saved.get(data.lessonId) ?? {
       ...data, revision:0, updated:1, board:null, draft:"", scroll:0, prompt:"", next:"", notes:[],

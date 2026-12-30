@@ -11,6 +11,7 @@ import { json } from "../../app/apiClient";
 
 type Props = BoardProps<"code"> & {
   onDictation?: (active: boolean) => void;
+  courseAction?:ReactNode;
   toolbar: HTMLDivElement | null;
   onAction: (message: string) => void;
   disabled?: boolean;
@@ -93,7 +94,7 @@ function showWriting(element: HTMLElement) {
   return finish;
 }
 
-export default function LiveCodeBoard({ board, onChange, onAction, disabled, toolbar, onDictation, focus, fresh, paused, children }: Props) {
+export default function LiveCodeBoard({ board, onChange, onAction, disabled, toolbar, courseAction, onDictation, focus, fresh, paused, children }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const current = useRef({ board, onChange });
   const active = useRef<AbortController | null>(null);
@@ -136,7 +137,7 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
           setRunning(false);
           setError("");
         }
-        onChange({ ...board, selection: [anchor, head], ...(changed && { draft: value, run: undefined }) });
+        onChange({ ...board, selection: [anchor, head], ...(changed && { draft: value, run: undefined, results:undefined }) });
       })]),
       ...(offsets && { selection: EditorSelection.single(...offsets), scrollIntoView: true }),
     });
@@ -183,28 +184,50 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
     }
   }
 
+  async function checkCases() {
+    if (!runnable || !board.cases || active.current) return;
+    const controller=new AbortController();
+    active.current=controller;
+    setRunning(true); setError("");
+    try {
+      const results=[];
+      for (const test of board.cases) {
+        const run=await runLessonCode(runnable,source,controller.signal,test.check);
+        if (active.current!==controller) return;
+        if (run.status==="timeout" || run.status==="output-limit") throw new Error("The test could not finish. Edit or retry.");
+        const actual=(run.stderr || run.stdout).trim();
+        results.push({passed:run.status==="ok" && actual===test.expected.trim(), actual:actual.slice(0,350)});
+      }
+      current.current.onChange({...current.current.board,results});
+      onAction("Check the results of my lesson tests.");
+    } catch(reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Tests unavailable. Try again.");
+    } finally { if (active.current===controller) stop(); }
+  }
   return <div className="lb-stack lb-typing" ref={host}>
     <CodeEditor toolbar={toolbar} onDictation={onDictation} label="Your code" value={source} language={board.language} starter={board.code}
       onChange={draft => {
         // Fall back to the editor API if its view has not attached yet.
-        if (!editor.current) onChange({ ...board, draft, run:undefined, selection:undefined });
+        if (!editor.current) onChange({ ...board, draft, run:undefined, results:undefined, selection:undefined });
       }}
       onExecute={runnable ? run : undefined} />
     {!runnable && <p className="lb-caption">{compiler && capabilities.isPending ? "Checking compiler…" :
-      "Local execution is unavailable. Edit your " + board.language + " code for review."}</p>}
+      board.cases ? "The local compiler is unavailable. Your code is saved. Restore the runtime to run the tests." : "Local execution is unavailable. Edit your " + board.language + " code for review."}</p>}
     <div className="lb-row lb-run-actions">
       {runnable && <button type="button" className="lb-control lb-play" disabled={!running && !source.trim()}
         onClick={running ? stop : run} title={running ? "Stop run" : "Run code (⌘/Ctrl + Enter)"}>
         {running ? <><Square size={14} aria-hidden />Stop</> : <><Play size={15} aria-hidden />Run</>}
       </button>}
-      <CheckBoard disabled={!source.trim() || running || disabled} label="Review my code"
-        onClick={() => onAction(board.run ? "Check my code and explain the latest run." : "Review my code for this task.")} />
+      {courseAction || <CheckBoard disabled={!source.trim() || running || disabled || Boolean(board.cases && !runnable)} label={board.cases ? "Run lesson tests" : "Review my code"}
+        onClick={board.cases ? checkCases : () => onAction(board.run ? "Check my code and explain the latest run." : "Review my code for this task.")} />}
     </div>
     <div role="status" className="lb-output">
       {running ? "Running…" : error ? <span className="lb-error">{error}</span> : board.run &&
         <><strong className={board.run.status === "ok" ? "" : "lb-error"}>{statusText[board.run.status]}</strong>
         <pre>{board.run.output || (board.run.status === "ok" ? "No printed output." : "Check the code and run it again.")}</pre></>}
     </div>
+    {board.results && board.cases && <ul className="lb-test-results">{board.results.map((r,i)=><li key={i}>
+      {board.cases?.[i].name} · {r.passed ? "Passed" : "Got "+(r.actual || "no output")+" (expected "+board.cases?.[i].expected+")"}</li>)}</ul>}
     {board.suggestion && board.suggestion !== source && <div className="lb-stack">
       <strong>Suggested changes</strong>
       <pre className="lb-diff">{diff(source, board.suggestion)}</pre>
@@ -212,7 +235,7 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
         <button type="button" className="lb-control" onClick={() => onChange({ ...board, suggestion: undefined })}>Keep mine</button>
         <button type="button" className="lb-control" onClick={() => {
           stop();
-          onChange({ ...board, draft: board.suggestion, run: undefined, selection: [0,0], suggestion: undefined });
+          onChange({ ...board, draft: board.suggestion, results:undefined, run: undefined, selection: [0,0], suggestion: undefined });
           editor.current?.focus();
         }}>Apply changes</button>
       </div>

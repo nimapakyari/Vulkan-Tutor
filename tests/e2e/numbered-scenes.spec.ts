@@ -20,6 +20,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await dialog.getByRole("button", { name: "Build course" }).click();
   const { course } = await (await accepted).json();
   await page.locator(`[data-course-id="${course.id}"] .library-course`).click();
+  await page.getByRole("button",{name:"Lesson material",exact:true}).click();
   const cards = page.locator(".inline-practice[data-compact]");
   await expect(cards).toHaveCount(20);
   const nav = page.getByRole("navigation", { name: "Sections in this lesson" });

@@ -112,6 +112,7 @@ export function createStore(path) {
     "CASE WHEN b.id=c.id AND json_extract(b.options,'$.openAfterChapter')=1 THEN coalesce(" +
     "json_extract(nullif(b.outline,''),'$.chapters[0].lessonCount'),json_extract(nullif(b.outline,''),'$.chapters[0].through')," +
     "json_array_length(nullif(b.outline,''),'$.lessons'),1) END AS buildOpeningTotal, " +
+    "(SELECT json_extract(initial.options,'$.lessonExperience') FROM course_builds initial WHERE initial.course_id=c.id ORDER BY initial.rowid LIMIT 1) AS lessonExperience, " +
     "json_extract(b.options,'$.live') AS buildLive, b.finish_in_background AS buildFinishing, " +
     `CASE WHEN NOT b.finish_in_background AND ${stagedChapterBuild} THEN 1 END AS buildChapterMode, ` +
     "CASE WHEN json_type(b.options,'$.revision')='array' THEN 'revision' END AS buildKind, " +

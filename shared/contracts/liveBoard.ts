@@ -21,19 +21,26 @@ const common = {
   selection: z.tuple([z.int().min(0).max(20_000), z.int().min(0).max(20_000)]).optional(),
 };
 
+const activityWork = {
+  snapshot: z.json().refine(value => JSON.stringify(value).length <= 16_000).optional(),
+  helped:z.boolean().optional(), completed:z.boolean().optional(), action:label(240).optional(),
+  verdict:z.enum(["correct","incorrect","unscored"]).optional(),
+  attempt:z.object({question:label(500),answer:label(500)}).optional(),
+};
+
 export const liveBoardSchema = z.discriminatedUnion("kind", [
   // Only persist the validated recipe and bounded learner data. The renderer
   // is compiled from trusted components on demand, never from saved HTML.
   z.object({
     ...common, kind: z.literal("activity"),
     recipe: sceneRecipeSchema.refine(recipe => JSON.stringify(recipe).length <= 16_000),
-    snapshot: z.json().refine(value => JSON.stringify(value).length <= 16_000).optional(),
-    action: label(240).optional(),
-    verdict: z.enum(["correct", "incorrect", "unscored"]).optional(),
-    attempt: z.object({ question: label(500), answer: label(500) }).optional(),
+    ...activityWork,
   }),
+  z.object({...common,...activityWork,kind:z.literal("published"), activityId:label(180), version:label(64)}),
   z.object({
     ...common, kind: z.literal("code"), language: label(30), code: z.string().max(20_000),
+    cases: z.array(z.object({name:label(48), check:label(240), expected:label(160)})).min(2).max(4).optional(),
+    results: z.array(z.object({passed:z.boolean(), actual:z.string().max(350)})).min(2).max(4).optional(),
     suggestion: z.string().max(20_000).refine(code => !!code.trim()).optional(),
     run: z.object({ status: z.enum(["ok", "runtime-error", "compile-error", "timeout", "output-limit"]), output: z.string().max(2000) }).optional(),
   }),
@@ -48,7 +55,8 @@ export const liveBoardSchema = z.discriminatedUnion("kind", [
     unit: label(16).optional(), language: z.enum(["python","javascript"]).optional(), editable: z.boolean().optional(),
   }),
   z.object({
-    ...common, kind: z.literal("sequence"), items: z.array(z.union([label(72), z.number()])).min(2).max(24),
+    ...common, kind: z.literal("sequence"), items: z.array(z.union([label(160), z.number()])).min(2).max(24),
+    reference:z.string().max(3500).optional(), answerIndices:z.array(index).max(24).optional(), explanation:label(320).optional(),
     mode: z.enum(["order", "select"]).optional(), single: z.boolean().optional(), allowNone: z.boolean().optional(), selected: z.array(index).max(24).optional(),
   }),
   z.object({ ...common, kind: z.literal("diagram"), nodes: z.array(label(40)).min(2).max(10), edges: z.array(edge).max(30) }),
@@ -78,6 +86,7 @@ export const liveBoardSchema = z.discriminatedUnion("kind", [
     new Set(board.edges.map(String)).size !== board.edges.length ||
     board.edges.some(([a,b]) => a === b || a >= board.nodes.length || b >= board.nodes.length))) invalid("edges");
   if (board.kind === "data" && board.original && board.original.length !== board.rows.length) invalid("original");
+  if (board.kind === "sequence" && board.answerIndices && (new Set(board.answerIndices).size!==board.answerIndices.length || board.answerIndices.some(i=>i>=board.items.length))) invalid("answerIndices");
   if (board.kind === "sequence" && board.single && (board.selected?.length ?? 0)>1 && board.mode !== "order") invalid("selected");
   if (board.kind === "sequence" && board.selected && (new Set(board.selected).size !== board.selected.length ||
     board.selected.some(i => i >= board.items.length))) invalid("selected");
@@ -86,6 +95,14 @@ export const liveBoardSchema = z.discriminatedUnion("kind", [
 });
 
 export type LiveBoardData = z.infer<typeof liveBoardSchema>;
+
+export function liveWorkChanged(before: LiveBoardData | null, after: LiveBoardData | null) {
+  if (!before || !after) return before !== after;
+  const prior: Record<string, unknown> = before;
+  const next: Record<string, unknown> = after;
+  return [...new Set([...Object.keys(prior), ...Object.keys(next)])].some(key =>
+    !["selection", "step", "focus"].includes(key) && JSON.stringify(prior[key]) !== JSON.stringify(next[key]));
+}
 
 export const liveBoardDirections = `One live board, plain JSON. Include kind, title (2–5 words naming the object), prompt (one concrete action, usually <18 words). Don't repeat speech or labels. Optional focus (exact quote or label), steps:[{focus,note}] only to reveal a change or guide attention, one short insight each. Fields by kind:
 code: language, code (manual run python/javascript/sql; rust/go if installed; others editable). For a trace, add variables:[["x",0],["known",true]] to each step and focus exact code. These are guided examples, never observed output.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 (development branch)
+
+- Connected courses open a worked example one step at a time. Predictions pause the teacher. Replacement examples and side questions keep the same lesson position.
+- Independent practice opens in its own view. Code cases run in the configured runtime, structured exercises use their checks, and writing can be submitted against the actual task. The notebook distinguishes skips, assisted work and independent work.
+- The course map exposes learning targets, prerequisites, reviewed sources and quiz scope. Chapter endings offer an optional chapter assessment.
+- Existing lesson material, saved activities, notes and free sessions remain accessible. New live state and course preferences use additive SQLite storage.
+
 ## 0.9.5 (local preview)
 
 - Read follow-up answers directly after the lesson. Resize the desktop reading column by dragging the divider or using the arrow keys. Double-click or press Enter to reset.

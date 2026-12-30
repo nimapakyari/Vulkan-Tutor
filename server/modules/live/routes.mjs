@@ -1,6 +1,8 @@
+import { liveWorkChanged } from "../../../shared/contracts/liveBoard.ts";
 import { z } from "zod";
-import { liveStart, liveRequest, liveEdit } from "../../../shared/contracts/live.ts";
+import { liveStart, liveRequest, liveEdit, liveActionRecord } from "../../../shared/contracts/live.ts";
 import { beginStream, sendJson, readBody, responseSignal } from "../../http/transport.mjs";
+import { compileSceneRecipe } from "../practice/recipe.mjs";
 import { liveActivity } from "./activity.mjs";
 import { teach } from "./tutor.mjs";
 
@@ -9,7 +11,7 @@ const version = z.object({ revision: z.number().int().nonnegative() });
 const keyText = z.string().trim().min(1).max(180);
 const stale = response => sendJson(response,409,{ error: "This session changed. Reload it before continuing." });
 
-export async function liveRoutes({ request, response, url, store, registry, conversations, interrupted, shutdownSignal }) {
+export async function liveRoutes({ request, response, url, store, registry, conversations, interrupted, shutdownSignal, validator }) {
   if (!url.pathname.startsWith("/api/live/")) return;
   const { method } = request;
   const live = store.live;
@@ -72,8 +74,14 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     const { revision, preference, ...edit } = liveEdit.parse(body);
     if (state.board?.kind !== edit.board?.kind) return stale(response);
     if (state.board?.kind === "activity" && JSON.stringify(state.board.recipe) !== JSON.stringify(edit.board.recipe)) return stale(response);
+    if (state.board?.kind === "published" && (state.board.activityId !== edit.board.activityId || state.board.version !== edit.board.version)) return stale(response);
+    if (state.board?.kind === "sequence" && (JSON.stringify(state.board.answerIndices)!==JSON.stringify(edit.board.answerIndices) || state.board.explanation!==edit.board.explanation)) return stale(response);
+    if (state.board?.kind === "code" && JSON.stringify(state.board.cases) !== JSON.stringify(edit.board.cases)) return stale(response);
+    const actions=z.array(liveActionRecord).max(256).default([]).parse(body.actions);
+    if (actions.some(event=>event.boardId!==(state.boardId ?? entry.id))) return stale(response);
+    const changedWork = state.flow?.phase === "practice" && liveWorkChanged(state.board, edit.board);
     current()?.abort.abort();
-    return show(live.save(entry,{...state,...edit},undefined,body.updatePreference === true ? preference : undefined));
+    return show(live.save(entry,{...state,...edit,...(changedWork && {flow:{...state.flow,outcome:undefined,feedback:undefined}})},undefined,body.updatePreference === true ? preference : undefined,actions));
   }
   if (method !== "POST") return;
   if (action === "back") {
@@ -88,14 +96,18 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     const previous=index<0 ? live.parked(id,target) : frames[index];
     if (!previous && !target) return sendJson(response,400,{error:"This session has no code board yet."});
     if (!previous) return sendJson(response,404,{error:"This board is no longer available in this lesson."});
-    if (target && index===stack.length) return show(entry);
+    if (target && index===stack.length && (state.flow?.phase==="practice" || !state.flow && !body.guided)) return show(entry);
     current()?.abort.abort();
     const anchor=!target && (typeof count==="string" || index===stack.length) && previous.anchor;
     const prompt=anchor || previous.prompt;
     const sourceTurn=anchor ? previous.anchorSourceTurn : previous.sourceTurn;
     // A parked board opens as a detour from the active question. Keep edits
     // and notes, but never leak a clue or code suggestion from another board.
-    return show(live.save(entry,{...previous,prompt,sourceTurn,notes,unopened,
+    const samePractice=previous.board && (previous.boardId ?? id)===state.flow?.practiceId;
+    const flow=state.flow && samePractice ? {...state.flow,phase:"practice",aside:undefined} : state.flow && previous.board ? {...state.flow,phase:"practice",practiceId:previous.boardId ?? id,aside:undefined,
+      help:previous.lessonHelp ?? (previous.assisted ? 1 : 0), outcome:previous.lessonOutcome,feedback:previous.lessonFeedback} : state.flow;
+    const selectedFlow=body.guided && previous.board && !flow ? {phase:"practice",steps:[],help:0,practiceId:previous.boardId ?? id} : flow;
+    return show(live.save(entry,{...previous,flow:selectedFlow,prompt,sourceTurn,notes,unopened,
       stack:index<0 ? frames.slice(-16) : stack.slice(0,index)}));
   }
   if (action === "course") {
@@ -105,6 +117,7 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     return show(live.save({...entry,courseId:id},state));
   }
   if (action !== "turns") return;
+  if (input.lessonAction && !entry.lessonId) return sendJson(response,400,{error:"Open a course lesson first."});
   if (input.savedItemId) {
     const saved = entry.lessonId && store.saved.get(entry.courseId,input.savedItemId);
     if (!saved || saved.lessonId !== entry.lessonId) {
@@ -132,12 +145,22 @@ export async function liveRoutes({ request, response, url, store, registry, conv
       build?.provider === "codex" ? { provider: "codex", speed: build.options.speed } : build?.options;
     const selection = registry.selectionFor(settings,build?.provider);
     const generate = (prompt,update) => registry.generate(selection,"live",prompt,update,{signal,maxOutputTokens:1700});
-    const change = await teach(store,{...live.view(entry),state},input,generate,text => event("phrase",text),signal,
-      input.preview ? text => event("preview",text) : undefined);
+    const preparing = input.lessonAction==="practice" || input.lessonAction==="replace";
+    const phrases = [];
+    const change = await teach(store,{...live.view(entry),state},input,generate,
+      text => preparing ? phrases.push(text) : event("phrase",text),signal,
+      input.preview && !preparing ? text => event("preview",text) : undefined);
+    if (input.lessonAction && change.state.boardId===input.id && change.state.board.kind==="activity") {
+      await validator.validate(compileSceneRecipe(change.state.board.recipe),signal);
+      change.state.validatedBoardId = input.id;
+    }
     signal.throwIfAborted();
     if (current() === turn) {
       const updated = live.save(entry,change.state,change.turn);
-      if (updated) event("ready",live.view(updated));
+      if (updated) {
+        for (const text of phrases) event("phrase",text);
+        event("ready",live.view(updated));
+      }
       else event("error","Your work changed during the reply. Reload this session.");
     }
   } catch (error) {

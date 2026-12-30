@@ -50,6 +50,7 @@ type SandboxProps = {
   onLearnerAction?: (action: string | null) => void;
   initialState?: unknown;
   initialStateUpdatedAt?: number;
+  externalWritingReview?:boolean;
   inlineReview?: boolean;
   languageTheme?: boolean;
   timedLanguagePractice?: boolean;
@@ -72,7 +73,7 @@ function ConnectedSandbox(props: SandboxProps) {
 }
 
 function PracticeFrame({ onHint, dictationAvailable = false, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
-  onComplete, onLocalVerdict, onLocalReset, onLearnerAction, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
+  onComplete, onLocalVerdict, onLocalReset, onLearnerAction, initialState, initialStateUpdatedAt, inlineReview = false, externalWritingReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
   sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: SandboxProps & { dictationAvailable?: boolean }) {
   const persian = teachingLanguage === "fa";
   const ref = useRef<HTMLIFrameElement>(null);
@@ -118,7 +119,7 @@ function PracticeFrame({ onHint, dictationAvailable = false, activity, activityI
   const builtInScene = !fallback && (activity.recipe?.version === 1 || nativeScene);
   const tracksCompletion = !fallback && supportsEnglishActivityCompletion(activity);
   const hostExampleCount = embedded && activity.recipe?.kind === "language-lab" && (activity.recipe.bookmarks?.length ?? 0) > 1;
-  const writingFeedback = embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
+  const writingFeedback = !externalWritingReview && embedded && builtInScene && ["writing", "language-lab", "tense-timeline", "voice-shift"].includes(activity.recipe?.kind ?? "");
   const storageKey = "any-activity/" + activityId + (fallback ? "/reading" : "");
   const hostHint = Boolean(embedded && onHint && builtInScene);
   const trackLearnerActions = Boolean(onLearnerAction);
@@ -238,6 +239,7 @@ function PracticeFrame({ onHint, dictationAvailable = false, activity, activityI
 
     let resizeAnimation: Animation | undefined;
     let lastResize = 0;
+    let clearReservedSpace: (()=>void) | undefined;
     function resizeFrame(frame: HTMLIFrameElement, pixels: number, interacted: boolean) {
       const height = Math.max(80, Math.min(embedded ? 60_000 : 2400, Math.ceil(pixels)));
       if (frame.style.height === height + "px") return;
@@ -261,6 +263,15 @@ function PracticeFrame({ onHint, dictationAvailable = false, activity, activityI
         }
       }
       lastResize = now;
+      if (mount && pane && readingPosition!==undefined && height<previousHeight &&
+          pane.scrollHeight-pane.clientHeight-(previousHeight-height)<readingPosition) {
+        clearReservedSpace?.();
+        const top=readingPosition;
+        mount.style.minBlockSize=previousHeight+"px";
+        const moved=()=>{if (Math.abs(pane.scrollTop-top)>2) clearReservedSpace?.();};
+        clearReservedSpace=()=>{pane.removeEventListener("scroll",moved);mount.style.minBlockSize="";clearReservedSpace=undefined;};
+        pane.addEventListener("scroll",moved,{passive:true});
+      }
       frame.style.height = height + "px";
       // A browser may anchor to text below the exercise as the feedback grows.
       if (pane && readingPosition !== undefined && pane.scrollTop !== readingPosition) pane.scrollTop = readingPosition;
@@ -405,6 +416,7 @@ function PracticeFrame({ onHint, dictationAvailable = false, activity, activityI
     return () => {
       window.removeEventListener("message", connect);
       activityFrame.removeEventListener("load", requestHeight);
+      clearReservedSpace?.();
       resizeAnimation?.cancel();
       window.clearTimeout(measurementTimer);
       paletteObserver.disconnect();

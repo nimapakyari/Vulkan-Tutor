@@ -121,10 +121,12 @@ test("opens the first lesson directly, shows details on demand and navigates a s
   await expect(page.getByRole("heading",{name:"Focus an image"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const scopedQuiz = page.waitForRequest(request => request.url().includes("/quiz?"));
-  await page.getByRole("button", { name: "Chapter practice" }).click();
-  const quiz = page.getByRole("dialog", { name: "Chapter practice" });
+  await page.getByRole("button", { name: "Course map" }).click();
+  await map.getByRole("button", { name: "Create quiz" }).click();
+  const quiz = page.getByRole("dialog", { name: "Course quiz" });
+  await quiz.getByRole("button", {name:"Light",exact:true}).click();
   await expect(quiz.getByRole("button", { name: "Lesson 2" })).toHaveAttribute("aria-pressed", "true");
-  await expect(quiz.getByRole("button", { name: "Lesson 1" })).toHaveCount(0);
+  await expect(quiz.getByRole("button", { name: "Lesson 1" })).toHaveAttribute("aria-pressed","false");
   await expect(quiz.getByLabel("Exact question count")).toBeVisible();
   expect(new URL((await scopedQuiz).url()).searchParams.get("lessonNumbers")).toBe("2");
   await page.keyboard.press("Escape");
@@ -238,6 +240,7 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   expect(original.activities).toHaveLength(2);
   expect(original.activities.every((item) => item.validation?.state === "verified")).toBe(true);
   await page.goto("/?course=" + id + "&lesson=" + original.id);
+  await page.getByRole("button", {name:"Lesson material",exact:true}).click();
   const aiming = page.frameLocator('iframe[title="Distance and target width"]');
   const model = aiming.locator("#studio-value-0");
   await expect(model).toHaveText("2.58 bits");

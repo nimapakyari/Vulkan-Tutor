@@ -210,7 +210,7 @@ export async function generationRoutes({ request, response, url, store, registry
     const { build, busy } = store.builds.enqueue({
       id, courseId: existing?.id ?? id, question, parentCourseId: parent?.id,
       provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: live ? false : targetChapter ? true : options.buildAll,
-        ...(live && { live: true }),
+        ...(!existing && {lessonExperience:1}), ...(live && { live: true }),
         lessonCount: targetChapter ? 1 : options.lessonCount, lessonCountMode: targetChapter ? "exact" : options.lessonCountMode,
         subjectModule: options.subjectModule, subjectMode: options.subjectMode,
         referenceChapter: reference ? arrayChapterVersion : undefined,

@@ -1,0 +1,92 @@
+.guided-lesson {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem) 0 3rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.guided-practice {
+  max-width: 64rem;
+}
+.guided-lesson > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+.guided-lesson h1 {
+  margin: 0;
+  font: 600 clamp(1.2rem, 2.2vw, 1.6rem)/1.3 var(--font-ui);
+}
+.guided-step,
+.guided-aside,
+.guided-reply {
+  font-size: clamp(1.04rem, 1.6vw, 1.2rem);
+  line-height: 1.65;
+}
+.guided-step + .guided-step {
+  margin-block-start: 1.75rem;
+}
+.guided-lesson blockquote,
+.guided-aside,
+.guided-prediction {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem;
+  border-inline-start: 3px solid var(--focus);
+}
+.guided-prediction p,
+.guided-aside p {
+  margin: 0.4rem 0;
+}
+.guided-drawing {
+  max-width: 32rem;
+  margin: 1rem 0;
+}
+.guided-drawing svg {
+  display: block;
+  width: 100%;
+  color: var(--ink);
+}
+.guided-drawing text {
+  fill: currentColor;
+  font: 10px var(--font-ui);
+}
+.guided-drawing figcaption {
+  font-size: 0.9rem;
+}
+.guided-table {
+  overflow-x: auto;
+}
+.guided-table table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.guided-table th,
+.guided-table td {
+  border-bottom: 1px solid var(--soft-line);
+  text-align: start;
+  padding: 0.4rem 1rem;
+}
+.guided-lesson mark {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--focus) 25%, transparent);
+}
+.guided-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block: 1.2rem;
+}
+.guided-board {
+  min-width: 0;
+  margin-block: 1rem;
+}
+.lv-inline .guided-compose {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.guided-board[inert] {
+  opacity: 0.88;
+}

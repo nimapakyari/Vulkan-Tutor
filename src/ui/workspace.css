@@ -43,6 +43,7 @@
 .add-lesson-dialog .add-lessons-form > strong { color:var(--muted); font-size:.82rem; font-weight:550; }
 .add-lesson-dialog .add-lessons-form textarea { min-block-size:5rem; max-block-size:34dvh; width:100%; resize:vertical; }
 .add-lesson-dialog .dialog-actions { flex-wrap:wrap; }
+@media(max-width:480px) { .dialog.add-lesson-dialog { width:100%; max-height:100dvh; } }
 .add-lesson-dialog .dialog-footer { border:0; }
 @media (max-width:715px) {
   .lesson-navigation[data-current-lesson] .lesson-picker-course { display:none; }
@@ -51,6 +52,13 @@
 }
 @media (max-width:464px) {
   .lesson-caption-meta small { max-width:100%; }
+}
+@media (max-width:375px) {
+  .app-shell[data-page=study]:has(.workspace-controls) { --chrome-top:calc(var(--control-large) + 2.25rem + env(safe-area-inset-top)); }
+  .workspace-controls:has(.lesson-navigation[data-current-lesson]) { row-gap:0; }
+  .workspace-controls .lesson-navigation[data-current-lesson] { grid-column:1 / -1; grid-row:2; min-width:0; }
+  .workspace-controls .lesson-navigation[data-current-lesson] .lesson-caption-meta { display:none; }
+  .workspace-controls .workspace-actions { grid-row:1; }
 }
 
 .workspace-bar :is(.dashboard-back,.workspace-lesson-actions [data-control=glass]):not(:hover,:focus-visible,[aria-pressed=true],[data-state=open]) {

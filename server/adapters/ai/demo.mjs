@@ -343,7 +343,29 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
   const topic = topicFor(requestIn(prompt));
   const studyCode = demoMultilingualCode(prompt);
   const reference = prompt.match(/"link":"(\/api\/course\/[\w%.-]+\/sources\/[\w-]+\?page=\d+&part=\d+)"/)?.[1];
-  if (prompt.startsWith("You are Vulkan, a live")) {
+  if (prompt.startsWith("You are Vulkan, a live") && prompt.includes("Course teaching action: ")) {
+    const action=/^Course teaching action: (.+)$/m.exec(prompt)?.[1];
+    const scope=JSON.parse(/^Study context: (.+)$/m.exec(prompt)[1]);
+    const message=JSON.parse(/^Learner: (.+)$/m.exec(prompt)[1]);
+    const code=/python|missing values|sensor/i.test(scope.goal+" "+scope.lesson?.[0]);
+    const alternative=action==="example";
+    const start=action==="start" || alternative;
+    const check=action==="check" || action==="predict";
+    const correct=code ? /no|removed|false|drop/i.test(message) : /difference|change|15|fifteen/i.test(message);
+    const say=start ? code ? "A free item has a price of zero. A missing price has no value yet. Watch which entries this condition keeps." :
+      "You can describe a sale by its final value or by the distance it moved. Look at the two years." :
+      action==="next" ? code ? "Checking explicitly for a missing value keeps the free item." : "Subtract the starting value to describe the change. Use the final value to describe the endpoint." :
+      check ? correct ? "Yes. That identifies the change the condition or comparison makes." : "Look again at what is being compared with the starting value." :
+      action==="help" ? "Look at the starting and ending values in your own attempt." :
+      action==="replace" || action==="practice" ? "Try the same decision with a fresh pair of readings." : "Compare the change with the final reading. They answer different questions.";
+    const step=start ? code ? {show:{kind:"code",language:"python",code:alternative ? "readings = [0, None, -2]\n[x for x in readings if x]" : "prices = [12, 0, None]\n[p for p in prices if p]",focus:alternative ? "if x" : "if p"},question:"Will zero stay?",choices:["Yes","No"]} :
+      {show:{kind:"table",columns:["Year","Sales"],rows:alternative ? [["2022","25"],["2023","45"]] : [["2024","40"],["2025","60"]]},question:"What does by describe?",choices:["The final value","The difference"]} :
+      {ready:true,show:code ? {kind:"code",language:"python",code:"[p for p in prices if p is not None]",focus:"is not None"} : {kind:"text",text:"Sales rose by 20 to 60.",focus:"by 20"}};
+    result=say+"\n"+JSON.stringify(start || action==="next" ? {step} : check ? {result:correct ? "correct" : "retry"} :
+      action==="replace" || action==="practice" ? {board:code ? {kind:"code",title:"Sensor readings",prompt:"Keep every recorded value, including zero.",language:"python",code:"def clean(values):\n    pass",
+        cases:[{name:"Empty",check:"print(clean([]))",expected:"[]"},{name:"Mixed",check:"print(clean([0, -2, None]))",expected:"[0, -2]"}]} :
+        {kind:"writing",title:"Sales report",text:"Last year: 75 units. This year: 60 units.",prompt:"Describe the decrease in one sentence."}} : {});
+  } else if (prompt.startsWith("You are Vulkan, a live")) {
     const example = prompt.includes("Change the representation");
     const board = example
       ? {kind:"reading",title:"Spot the comparison",prompt:"Select the phrase that tells you how much changed.",text:"Sales rose by twelve units, reaching forty."}

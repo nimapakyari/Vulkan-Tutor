@@ -1,20 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, json, post, streamEvents } from "../../app/apiClient";
 import { workspaceStorage } from "../../app/workspaceStorage";
+import { liveWorkChanged } from "../../../shared/contracts/liveBoard";
 import type { CourseOptions } from "../../../shared/contracts/course";
-import type { LiveEntry, LiveEvent, LiveRequest, LiveSession, LiveEdit } from "../../../shared/contracts/live";
+import type { LiveActionRecord, LiveEntry, LiveEvent, LiveRequest, LiveSession, LiveEdit } from "../../../shared/contracts/live";
 
 export const sessions = "/api/live/sessions";
 const draftKey = (id: string) => "vulkan/live-draft/" + id;
 const path = (s: LiveSession) => sessions + "/" + s.id;
 type Changes = Partial<Omit<LiveEdit,"revision">>;
+function applyChanges(session: LiveSession, changes: Changes): LiveSession {
+  const flow = session.flow;
+  if (flow?.phase === "practice" && changes.board !== undefined && liveWorkChanged(session.board, changes.board)) {
+    return {...session, ...changes, flow: {...flow, outcome: undefined, feedback: undefined}};
+  }
+  return {...session, ...changes};
+}
 type Call = { id: string; abort: AbortController };
 
 
 export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (text: string | null) => void) {
   const [session, setSession] = useState<LiveSession>();
   const [fresh,setFresh] = useState<string>();
-  const pausedRequest = useRef<Pick<LiveRequest,"message"|"mode"|"spoken"|"fromLesson"|"noteId"|"savedItemId"|"activity"> | undefined>(undefined);
+  const pausedRequest = useRef<Pick<LiveRequest,"message"|"mode"|"spoken"|"fromLesson"|"noteId"|"savedItemId"|"activity"|"lessonAction"> | undefined>(undefined);
   const [reply, setReply] = useState("");
   const [status, setStatus] = useState<"idle"|"saving"|"thinking"|"paused"|"offline"|"conflict">("idle");
   const [error, setError] = useState("");
@@ -24,6 +32,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
   const current = useRef<LiveSession | undefined>(undefined);
   const sync = useRef<Promise<void> | undefined>(undefined);
   const pending = useRef<Changes>({});
+  const events = useRef<LiveActionRecord[]>([]);
   const timer = useRef(0);
   const mounted = useRef(false);
   const initialId = useRef(crypto.randomUUID());
@@ -40,32 +49,34 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
   }
   function cache(s: LiveSession) {
     try {
-      if (!Object.keys(pending.current).length) workspaceStorage.removeItem(draftKey(s.id));
-      else workspaceStorage.setItem(draftKey(s.id),JSON.stringify({revision:s.revision, changes:pending.current}));
+      if (!Object.keys(pending.current).length && !events.current.length) workspaceStorage.removeItem(draftKey(s.id));
+      else workspaceStorage.setItem(draftKey(s.id),JSON.stringify({revision:s.revision, changes:pending.current,events:events.current}));
     } catch { setError("Browser storage is full. Keep this tab open until your changes save."); }
   }
   async function flush(): Promise<void> {
     clearTimeout(timer.current);
     if (sync.current) await sync.current;
     const s = current.current;
-    if (!s || !Object.keys(pending.current).length) return;
+    if (!s || (!Object.keys(pending.current).length && !events.current.length)) return;
     if (sync.current) return flush();
     const changes = pending.current;
+    const actions=events.current.slice(0,256);
     const { revision, board, draft, scroll, notes, preference } = s;
     if (!call.current) setStatus("saving");
     const write = json<LiveSession>(path(s)+"/checkpoint",{ ...post({
-      revision, board, draft, scroll, notes, preference, updatePreference: changes.preference !== undefined,
+      revision, board, draft, scroll, notes, preference, actions, updatePreference: changes.preference !== undefined,
     },AbortSignal.timeout(10000)),method:"PUT" }).then(saved => {
       if (current.current?.id !== s.id) return;
       const later = Object.fromEntries(Object.entries(pending.current).filter(([key,value]) => changes[key as keyof Changes] !== value));
+      events.current.splice(0,actions.length);
       pending.current = later;
-      replace({...saved,...later});
+      replace(applyChanges(saved, later));
       cache(saved);
       setStatus(value => value === "saving" ? "idle" : value);
     }).finally(() => { sync.current = undefined; });
     sync.current = write;
     await write;
-    if (Object.keys(pending.current).length) return flush();
+    if (Object.keys(pending.current).length || events.current.length) return flush();
   }
   function interrupt(pause = true) {
     speech(null);
@@ -85,8 +96,20 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
     if (call.current && (changes.board || changes.draft !== undefined || changes.notes)) interrupt();
     if (changes.board || changes.notes) pausedRequest.current = undefined;
     if (changes.board || changes.draft !== undefined || changes.notes) setRetry(undefined);
+    const board=changes.board;
+    let action;
+    if (s.flow && board && s.board) {
+      if (board.kind==="code" && s.board.kind==="code") {
+        if (board.results && board.results!==s.board.results) action="Ran lesson tests: "+board.results.filter(r=>r.passed).length+"/"+board.results.length;
+        else if (board.run && board.run!==s.board.run) action="Ran "+board.language+": "+board.run.status;
+      } else if ((board.kind==="activity" || board.kind==="published") && (s.board.kind==="activity" || s.board.kind==="published")) {
+        if (board.verdict && board.verdict!==s.board.verdict) action="Exercise result: "+board.verdict;
+        else if (board.action && board.action!==s.board.action && !/edit|typ|wrote|entered text/i.test(board.action)) action=board.action;
+      }
+      if (action) events.current.push({id:crypto.randomUUID(),boardId:s.boardId ?? s.id,stepId:s.flow.steps.at(-1)?.id,action});
+    }
     pending.current = {...pending.current,...changes};
-    const value = {...s,...changes};
+    const value = applyChanges(s, changes);
     replace(value);
     cache(value);
     clearTimeout(timer.current);
@@ -94,7 +117,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       if (!call.current) void flush().catch(fail);
     },450);
   }
-  async function send(message: string, mode: LiveRequest["mode"]="ask", spoken=false, replay?: LiveRequest, context: Pick<LiveRequest,"fromLesson"|"noteId"|"savedItemId"|"activity"> = {}) {
+  async function send(message: string, mode: LiveRequest["mode"]="ask", spoken=false, replay?: LiveRequest, context: Pick<LiveRequest,"fromLesson"|"noteId"|"savedItemId"|"activity"|"lessonAction"> = {}) {
     if (!message.trim() || !current.current || (!replay && (status === "offline" || status === "conflict"))) return;
     interrupt(false);
     const active = {id:replay?.id ?? crypto.randomUUID(),abort:new AbortController()};
@@ -128,10 +151,10 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
           call.current = null;
           pausedRequest.current = undefined;
           if (event.payload.boardId === input.id) setFresh(input.id);
-          replace({...event.payload,...pending.current});
+          replace(applyChanges(event.payload, pending.current));
           setReply(""); setStatus("idle");
           if (Object.keys(pending.current).length) void flush().catch(fail);
-          return;
+          return event.payload;
         }
       }
       throw new Error("The reply was interrupted. Retry to recover it.");
@@ -141,15 +164,15 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       setRetry(input); fail(reason);
     }
   }
-  async function back(count:number|"root"|"code"=1, targetBoardId?:string) {
+  async function back(count:number|"root"|"code"=1, targetBoardId?:string,guided=false) {
     interrupt(false);
     pausedRequest.current = undefined;
     try {
       await flush();
       const s = current.current;
       if (s && (targetBoardId || s.depth || s.prompt)) {
-        const previous = await json<LiveSession>(path(s)+"/back",post({revision:s.revision,count,targetBoardId}));
-        replace({...previous,...pending.current});
+        const previous = await json<LiveSession>(path(s)+"/back",post({revision:s.revision,count,targetBoardId,guided}));
+        replace(applyChanges(previous, pending.current));
       }
     } catch(reason) { fail(reason); }
   }
@@ -166,11 +189,13 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       try { local = JSON.parse(workspaceStorage.getItem(draftKey(s.id)) ?? "null"); } catch { /* No local draft. */ }
       if (local && !recover) {
         pending.current = local.changes;
-        replace({...s,...local.changes});
+        events.current=local.events || [];
+        replace(applyChanges(s, local.changes));
         setStatus(local.revision === s.revision ? "offline" : "conflict");
         setError("There are unsaved edits on this device.");
       } else {
         pending.current = {};
+        events.current=[];
         cache(s);
         replace(s);
         if (!entry.resumeLesson && !id && (!s.turns.length || (mode === "ask" && goal !== s.goal))) void send(goal,mode);
@@ -231,6 +256,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
         if (sync.current) await sync.current;
         await json(path(session),{...post({revision:current.current?.revision}),method:"DELETE"});
         pending.current = {};
+        events.current=[];
         cache(session);
         workspaceStorage.removeItem(draftKey(session.id)+"/previous");
       } else if (status !== "conflict" && status !== "offline") await flush();

@@ -4,7 +4,7 @@ import { ActivityReset } from "../practice/InteractionCard";
 import { Copy, WrapText } from "lucide-react";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, keymap } from "@codemirror/view";
+import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, toggleComment } from "@codemirror/commands";
 import { bracketMatching, HighlightStyle, foldKeymap, indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
@@ -43,8 +43,10 @@ async function languageExtension(language: string): Promise<Extension> {
 const languageLabels: Record<string, string> = { sql: "SQL", sqlite: "SQLite", python: "Python", py: "Python", javascript: "JavaScript", js: "JavaScript",
   typescript: "TypeScript", ts: "TypeScript", rust: "Rust", rs: "Rust", go: "Go", golang: "Go" };
 
-export default function CodeEditor({ toolbar, label, language, value, starter, onChange, onExecute, actions, locale = "en" }: {
+export default function CodeEditor({ toolbar, label, language, value, starter, onChange, onExecute, actions, focusText, readOnly=false, locale = "en" }: {
   toolbar: HTMLElement | null; label: string; language: string; value: string; starter: string; onChange: (value: string) => void;
+  focusText?:string;
+  readOnly?: boolean;
   onDictation?: (active: boolean) => void;
   onExecute?: () => void; actions?: ReactNode; locale?: "en" | "fa";
 }) {
@@ -52,6 +54,7 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
   const editor = useRef<EditorView>(null);
   const current = useRef({ onChange, onExecute });
   const doc = useRef(value);
+  const [point] = useState(()=>new Compartment());
   const [mode] = useState(() => new Compartment());
   const [wrapping] = useState(() => new Compartment());
   const [wrap, setWrap] = useState(true);
@@ -72,7 +75,7 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
       return diagnostics;
     }, { delay: 500 });
     const view = new EditorView({ parent: element.current, state: EditorState.create({ doc: doc.current, extensions: [
-      history(), drawSelection(), highlightActiveLine(), bracketMatching(), indentOnInput(),
+      point.of([]), EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly), history(), drawSelection(), highlightActiveLine(), bracketMatching(), indentOnInput(),
       closeBrackets(), autocompletion(), search({ top: true }), highlightSelectionMatches(), syntaxDiagnostics,
       syntaxHighlighting(workspaceHighlight), mode.of([]), wrapping.of([]),
       keymap.of([
@@ -92,7 +95,7 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
       editor.current = null;
       view.destroy();
     };
-  }, [label, locale, mode, wrapping]);
+  }, [readOnly, label, locale, mode, wrapping]);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +113,13 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
   useEffect(() => {
     editor.current?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
   }, [label, locale, wrap, wrapping]);
+
+  useEffect(()=>{
+    const view=editor.current;
+    const at=focusText ? view?.state.doc.toString().indexOf(focusText) ?? -1 : -1;
+    view?.dispatch({effects:point.reconfigure(EditorView.decorations.of(at>=0 && focusText ?
+      Decoration.set([Decoration.mark({class:"lb-focus"}).range(at,at+focusText.length)]) : Decoration.none))});
+  },[focusText,value,point,readOnly,label,locale]);
 
   async function copy() {
     try {

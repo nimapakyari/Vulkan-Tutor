@@ -37,6 +37,13 @@ export function createLiveRepository(db) {
     );
     CREATE INDEX IF NOT EXISTS live_skill ON live_evidence(skill,created);
     CREATE INDEX IF NOT EXISTS live_turns_by_session ON live_turns(session,created DESC);
+    CREATE TABLE IF NOT EXISTS live_course_preferences (
+      course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE, note TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS live_actions (
+      session TEXT NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE, id TEXT NOT NULL,
+      board TEXT NOT NULL, step TEXT, action TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(session,id)
+    );
     CREATE TABLE IF NOT EXISTS live_preference (id INTEGER PRIMARY KEY CHECK(id=1), note TEXT NOT NULL);
   `);
   // An index of teaching cues, not another transcript. One pointer per skill
@@ -102,7 +109,8 @@ export function createLiveRepository(db) {
       (SELECT count(*) FROM live_sessions WHERE course_id=? AND lesson_id IS NULL)=1)
     AND ?=(SELECT id FROM lessons WHERE course_id=? ORDER BY coalesce(sort_position,rowid) LIMIT 1)
     RETURNING id`);
-  const preference = () => db.prepare("SELECT note FROM live_preference WHERE id=1").get()?.note ?? "";
+  const preference = courseId => courseId ?
+    db.prepare("SELECT note FROM live_course_preferences WHERE course_id=?").get(courseId)?.note ?? "" : db.prepare("SELECT note FROM live_preference WHERE id=1").get()?.note ?? "";
   const recent = db.prepare(`SELECT json_remove(payload,'$.sources') AS payload FROM live_turns
     WHERE session=? ORDER BY created DESC,rowid DESC LIMIT 16`);
   const recentTopics = db.prepare(`SELECT json_extract(payload,'$.skill') AS skill FROM live_turns
@@ -177,7 +185,7 @@ export function createLiveRepository(db) {
   }
   function view(entry) {
     const { state, ...info } = entry;
-    const { stack, assisted, unopened, sourceTurn, anchorSourceTurn, ...work } = state;
+    const { stack, assisted, unopened, sourceTurn, anchorSourceTurn, guidedBookmark, ...work } = state;
     const skills = assessed.all(info.id).map(r => JSON.parse(r.payload));
     const sources = sourceTurn && sourceFor.get(info.id,sourceTurn)?.sources;
     const titles = Object.fromEntries([work,...stack].filter(f=>f.board?.title).map(f=>[f.boardId ?? info.id,f.board.title]));
@@ -185,11 +193,11 @@ export function createLiveRepository(db) {
     if (work.board && !exercises.some(item=>item.id===(work.boardId ?? info.id))) {
       exercises.unshift({id:work.boardId ?? info.id,title:work.board.title});
     }
-    return { ...info, ...work, preference: preference(), depth: stack.length, previous: stack.at(-1)?.board?.title || stack.at(-1)?.next,
+    return { ...info, ...work, preference: preference(info.courseId), depth: stack.length, previous: stack.at(-1)?.board?.title || stack.at(-1)?.next,
       ...(sources && { sources:JSON.parse(sources) }), ...(exercises.length && { exercises }),
       turns: recent.all(entry.id).reverse().map(r => JSON.parse(r.payload)), skills };
   }
-  function save(entry, state, turn, pref) {
+  function save(entry, state, turn, pref, actions=[]) {
     if (turn) {
       state = { ...state, sourceTurn: turn.sources?.length ? turn.id : undefined };
       if (state.anchor === state.prompt) state.anchorSourceTurn = state.sourceTurn;
@@ -214,7 +222,12 @@ export function createLiveRepository(db) {
         if (turn.stage) evidence.run(entry.id,turn.id,turn.skill.toLowerCase(),turn.created,turn.stage);
         if (turn.stage || turn.finding) cue.run(entry.id,turn.id);
       }
-      if (pref !== undefined) db.prepare("INSERT OR REPLACE INTO live_preference VALUES(1,?)").run(pref);
+      for (const event of actions) db.prepare("INSERT OR IGNORE INTO live_actions VALUES(?,?,?,?,?,?)")
+        .run(entry.id,event.id,event.boardId,event.stepId ?? null,event.action,Date.now());
+      if (pref !== undefined) {
+        if (entry.courseId) db.prepare("INSERT OR REPLACE INTO live_course_preferences VALUES(?,?)").run(entry.courseId,pref);
+        else db.prepare("INSERT OR REPLACE INTO live_preference VALUES(1,?)").run(pref);
+      }
       db.exec("COMMIT");
       return read(entry.id);
     } catch (error) { db.exec("ROLLBACK"); throw error; }

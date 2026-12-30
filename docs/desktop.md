@@ -25,7 +25,7 @@ See [model adapters](model-adapters.md) for API keys, model IDs, and CLI overrid
 
 ## Live sessions
 
-In a local 0.9 build, connect your model first. **Live session** works with text alone. For English speech, choose a local transcription service and an English voice in Settings. See [live setup and recovery](live-sessions.md). The app bundle does not include voice models.
+Connect your model in Settings before opening a new live lesson. **Live session** works with text alone. For English speech, choose a local transcription service and an English voice in Settings. See [live setup and recovery](live-sessions.md). The app bundle does not include voice models.
 
 ## Courses and voice
 

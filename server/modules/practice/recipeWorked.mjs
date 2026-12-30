@@ -36,7 +36,7 @@ function mountWorked({ steps, transfer, labels }) {
   const entries = cases.map((item, index) => {
     const previous = saved?.entries?.[index];
     const draft = typeof previous?.draft === "string" ? previous.draft.slice(0, 420) : "";
-    return { draft, cue: Boolean(item.hint && previous?.cue),
+    return { draft, feedback: typeof previous?.feedback === "string" ? previous.feedback.slice(0,2400) : undefined, cue: Boolean(item.hint && previous?.cue),
       revealed: Boolean(previous?.revealed && (item.hint || draft.trim())) };
   });
   const reduced = window.any?.motion ?? matchMedia("(prefers-reduced-motion: reduce)");
@@ -133,7 +133,7 @@ function mountWorked({ steps, transfer, labels }) {
     try {
       const result = await window.any.coach({ prompt: (item.given + "\n" + item.question).slice(0, 1200), answer,
         rubric: (item.answer + "\n" + item.why).slice(0, 1200) });
-      if (entry.draft.trim() === answer) entry.feedback = [result.feedback, result.hint].filter(Boolean).join(" ");
+      if (entry.draft.trim() === answer) { entry.feedback = [result.feedback, result.hint].filter(Boolean).join(" "); save(); }
     } catch { if (entry.draft.trim() === answer) entry.feedback = labels.retry; }
     finally {
       reviewing = false;

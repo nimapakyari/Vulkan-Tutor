@@ -1,3 +1,4 @@
+import { clickActivity } from "./activity-pointer";
 import { expect, test, type Page } from "@playwright/test";
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 
@@ -49,9 +50,9 @@ test("a learner can resize two real headings while keeping their reading positio
   const headingRatio = async () => (await fontSize(travel)) / (await fontSize(cost));
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await frame.getByRole("radio", { name: "Both equal" }).click();
+    await clickActivity(frame.getByRole("radio", { name: "Both equal" }));
     await expect.poll(headingRatio).toBeCloseTo(1);
-    await frame.getByRole("radio", { name: "Transit", exact: true }).click();
+    await clickActivity(frame.getByRole("radio", { name: "Transit", exact: true }));
     await expect.poll(headingRatio).toBeCloseTo(1.6);
     const [left, right] = await Promise.all([travel.boundingBox(), cost.boundingBox()]);
     expect(left!.x + left!.width).toBeLessThan(right!.x);

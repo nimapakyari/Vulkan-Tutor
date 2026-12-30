@@ -326,6 +326,12 @@ export function CourseMap({ outline, lessons, alignedLessons, lessonId, onSelect
                 </span>
                 {lesson ? <ChevronRight size={17} aria-label={label("Open lesson", "باز کردن درس")}/> : <LockKeyhole size={15} aria-label={label("Planned", "در برنامه")}/>}
               </button>
+              {plan.learning && <details className="lv-plan"><summary>{label("Lesson goal","هدف درس")}</summary>
+                <p>{plan.objective}</p>
+                {!!plan.learning.prerequisites?.length && <p>{label("Before this","پیش‌نیاز")} · {plan.learning.prerequisites.map(n=>outline.lessons[n-1]?.title ?? n).join(" · ")}</p>}
+                {plan.learning.rationale && <p>{plan.learning.rationale}</p>}
+                <p>{label("Ready when","معیار موفقیت")} · {plan.learning.criterion || plan.learning.transfer}</p>
+              </details>}
               {lesson && lesson.id === lessonId && activityRevisions.length === 1 &&
                 <button className="lv-orbit-secondary" type="button" disabled={revisionBusy} onClick={() => launch(activityRevisions[0].run)}>
                   <RefreshCw size={15}/><span>{revise}</span></button>}

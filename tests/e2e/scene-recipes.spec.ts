@@ -15,6 +15,7 @@ async function planAndOpen(page: Page, question: string, course: RegExp) {
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
   await dialog.getByRole("button", { name: "Build course" }).click();
   const { course: created } = await (await accepted).json();
+  await page.evaluate(id=>localStorage.setItem("course/teacher/"+id,"off"),created.id);
   await page.locator(`[data-course-id="${created.id}"]`).getByRole("button", { name: course }).click();
   return page.frameLocator("iframe.activity-frame");
 }
@@ -424,11 +425,14 @@ for (const forceMedia of [false, true]) {
     const decoded = () => scene.locator("body").evaluate(() => (window as Window & { guitarMedia?: { played: number } }).guitarMedia?.played);
     const muted = () => scene.locator("body").evaluate(() => (window as Window & { any?: { soundMuted(): boolean } }).any?.soundMuted());
     await expect(scene.locator("#guitar-reference-note")).toHaveText("B3");
-    await page.getByRole("banner").getByRole("button", { name: "Mute sound", exact: true }).click();
+    await page.getByRole("banner").getByRole("button", {name:"Audio",exact:true}).click();
+    const music=page.getByRole("switch",{name:"Music & effects"});
+    await music.click();
     await expect.poll(muted).toBe(true);
     await expect(listen).toBeDisabled();
     expect(await audio()).toEqual([]);
-    await page.getByRole("banner").getByRole("button", { name: "Unmute sound", exact: true }).click();
+    await music.click();
+    await page.keyboard.press("Escape");
     await expect.poll(muted).toBe(false);
     await scene.getByRole("button", { name: "String 3 · fret 4", exact: true }).press("Enter");
     await expect(scene.locator("#guitar-relationship")).toHaveText("Same pitch, different position");
@@ -750,7 +754,7 @@ test("holds the reading position when visible feedback changes without frame foc
 for (const lesson of [
   { lang: "en", target: "en", dir: "ltr", width: 390, course: /^Writing from a Chart/,
     question: "Teach me to draft and rewrite a sentence about library visits.",
-    table: "View chart data", tableValue: "32", checks: "Check my sentence", compare: "Compare with a sample", hide: "Hide sample",
+    table: "Compare values", tableValue: "32", checks: "Check my sentence", compare: "Sample", hide: "Hide sample",
     first: "Museum visits rose by 58,000.", revision: "Museum attendance climbed by 18,000 to 58,000.",
     sample: /7,000 to 25,000/ },
 ] as const) {
@@ -828,10 +832,7 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(draft).toHaveValue(attempt);
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await clickActivity(scene.getByRole("button", { name: "Review my answer" }));
-  const panel = page.getByRole("dialog", { name: /Ask Vulkan/ });
-  await expect(panel.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
-  await expect(scene.locator("body")).not.toContainText("The reasoning matches the rule");
-  await panel.getByRole("button", { name: "Close dialog" }).click();
+  await expect(scene.locator("#scene-worked-feedback")).toContainText("The reasoning matches the rule");
   await expect(scene.locator("#scene-worked-answer")).toBeEmpty();
   await compare.press("Enter");
   await expect(scene.locator("#scene-worked-attempt")).toHaveText(attempt);
@@ -840,13 +841,7 @@ test("keeps the English independent problem and its attempt after reload", async
   await expect(scene.locator("#scene-worked-answer")).toContainText("One ticket costs $7.");
   await expect(scene.locator("#scene-worked-why")).toContainText("Remove the single fee");
   await expect(page.locator(".lesson-copy")).not.toContainText("One ticket costs $7.");
-  const openTutor = page.getByRole("button", { name: "Ask Vulkan" });
-  const conversation = page.getByRole("dialog", { name: /Ask Vulkan/ });
-  await openTutor.click();
-  await expect(conversation.locator(".learner-question")).toHaveText(attempt);
-  await expect(conversation.getByLabel("Tutor answer")).toContainText("The reasoning matches the rule");
   await page.reload();
-  await openTutor.click();
-  await expect(conversation.locator(".learner-question")).toHaveText(attempt);
-  await expect(conversation.getByLabel("Tutor answer")).toContainText("Try the same rule on a new example");
+  await expect(scene.locator("#scene-worked-attempt")).toHaveText(attempt);
+  await expect(scene.locator("#scene-worked-feedback")).toContainText("Try the same rule on a new example");
 });

@@ -1,6 +1,6 @@
 // Shared by initial plans, later chapters and revisions.
 export function learningPath(profile) {
-  return `Plan backwards from a realistic unaided performance in the time available. State it in goal with a clear success criterion. Each objective names one achievable action and what to check. Probe uncertain prerequisites before skipping them.
+  return `Plan backwards from a realistic unaided performance in the time available. Extract the learner’s current level, time budget, intended use and observable outcome from their request. State the goal with a clear success criterion and respect the stated constraints. Each objective names one achievable action and what to check. Probe uncertain prerequisites before skipping them.
 For novices show a worked decision, then a partial solution, then a fresh case without the cue. Fade support faster where evidence warrants. Give a smaller retry for a likely error and a clear point to move on.
 After intervening work use learning.recallFrom for relevant prior skills. Mix familiar methods by changing which clue decides between them. Each chapter delivers a checkable part of the goal. Test it on new material to the same standard.
 ${profile?.id === "english" ? "Keep required language practice. Reuse a real situation while introducing a new form. Change the intention for independent production." :
@@ -14,7 +14,7 @@ export function lessonSequence(profile, from, through, total) {
   const ending = through === total
     ? "Close the original task. Show how to verify the result independently, interpret a failure and recognize the limits. No teaser."
     : "End with a concrete result the learner can use.";
-  return [opening, "Keep the deciding fact beside the step it explains. Align comparisons in a small table, show relationships in a diagram or emphasize a change. Make the prose clear aloud. Give instructions once.", profile?.id === "english"
+  return [opening, "Teach one ability in two to four compact moves around a worked example. Choose one primary independent transfer task on new material. Keep the deciding fact beside the step it explains. Align comparisons in a small table, show relationships in a diagram or emphasize a change. Make the prose clear aloud. Give instructions once.", profile?.id === "english"
     ? "Use natural turns at the learner’s level. Model a line before asking for a new one. Correct one high-value issue at a time."
     : `Show the crucial intermediate step and why it works. Name the first thing to check if it fails. In "explain" lessons show the result without assigning work. Omit task fences, scenes and practice markers. In "practice" keep the decision, evidence and check together. Honor approved activities.`,
     ending].join("\n");

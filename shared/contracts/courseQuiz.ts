@@ -4,7 +4,7 @@ import { defaultQuizOptions, maxQuizQuestions, quizOptionsSchema } from "./cours
 import { chartEvidenceSchema } from "./scene.ts";
 
 const boundedText = (max: number) => z.string().trim().min(1).max(max);
-const question = { prompt: boundedText(210), reason: boundedText(185) };
+const question = { lessonNumber: z.int().positive().optional(), prompt: boundedText(210), reason: boundedText(185) };
 const option = boundedText(88);
 const normalized = (text: string) => text.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
 const distinct = (answers: string[]) => new Set(answers.map(normalized)).size === answers.length;

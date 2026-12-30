@@ -1,5 +1,6 @@
+import { LessonMarkdown } from "../study/Markdown";
 import { DictatedField } from "../study/DictatedField";
-import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, PencilLine, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { CourseOptions } from "../../../shared/contracts/course";
@@ -19,6 +20,8 @@ type Props = {
   board: LiveBoardData;
   onChange: (next: LiveBoardData) => void;
   onAction: (message: string) => void;
+  courseAction?: ReactNode;
+  guided?:boolean;
   disabled?: boolean;
   paused?: boolean;
   fresh?: boolean;
@@ -163,13 +166,13 @@ function formatValue(value: string | number | boolean | null, board: LiveBoardDa
 }
 
 export function LiveBoard(props: Props) {
-  if (props.board.kind === "activity") return <Suspense fallback={<p role="status">Opening activity…</p>}>
+  if (props.board.kind === "activity" || props.board.kind === "published") return <Suspense fallback={<p role="status">Opening activity…</p>}>
     <LiveActivityBoard {...props} key={props.boardId ?? props.sessionId} board={props.board} />
   </Suspense>;
   return <NativeBoard {...props} />;
 }
 
-function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDictation }: Props) {
+function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDictation, guided, courseAction }: Props) {
   const titleId = useId();
   const [following, setFollowing] = useState(() => board.step !== undefined);
   const editedTable = board.kind === "data" && !!board.original && board.rows.some(([,value],i) => value !== board.original?.[i]);
@@ -218,16 +221,17 @@ function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDic
     <header className="lb-heading">
       {title && <span className="lb-context">{title}</span>}
       <h3 className="lb-prompt" id={titleId}><TextWithMarks text={prompt} focus={focus} /></h3>
-      {summary ? <CheckBoard label={summary.label} disabled={disabled || !summary.message} onClick={() => onAction(summary.message)} /> :
+      {summary ? !guided && <CheckBoard label={summary.label} disabled={disabled || !summary.message} onClick={() => onAction(summary.message)} /> :
         <div className="lb-tools" ref={setToolbar} />}
     </header>
     {board.kind === "code" && <Suspense fallback={<p role="status">Opening editor…</p>}>
       <CodeBoard {...objectProps} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} toolbar={toolbar}
-        paused={paused} fresh={fresh}>{walkthrough}</CodeBoard>
+        courseAction={courseAction} paused={paused} fresh={fresh}>{walkthrough}</CodeBoard>
     </Suspense>}
     {board.kind === "reading" && <Passage {...objectProps} board={board} />}
     {reference && <p className="lb-passage lb-reference"><TextWithMarks text={reference} focus={focus} /></p>}
     {board.kind === "data" && <DataBoard {...objectProps} board={board} />}
+    {board.kind === "sequence" && board.reference && <LessonMarkdown body={board.reference} direction="ltr"/>}
     {board.kind === "sequence" && <SequenceBoard {...objectProps} board={board} />}
     {board.kind === "diagram" && <DiagramBoard {...objectProps} board={board} />}
     {board.kind === "physics" && <PhysicsBoard {...objectProps} board={board} paused={paused || disabled} />}
@@ -235,5 +239,6 @@ function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDic
     {board.kind !== "code" && walkthrough}
     {board.kind !== "sequence" && board.kind !== "diagram" && board.kind !== "code" &&
       <Response {...objectProps} editedTable={editedTable} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} />}
+    {guided && summary && (courseAction || <CheckBoard label={summary.label} disabled={disabled || !summary.message} onClick={()=>onAction(summary.message)}/>)}
   </InteractionCard>;
 }

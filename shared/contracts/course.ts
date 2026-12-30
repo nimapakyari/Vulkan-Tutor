@@ -103,6 +103,9 @@ const outlineLessonSchema = z.object({
     depth: lessonDepthSchema.optional(),
     prerequisites: z.array(z.number().int().min(1).max(maxCourseLessons - 1)).max(3)
       .refine((items) => new Set(items).size === items.length).optional(),
+    rationale: z.string().trim().min(1).max(200).optional().catch(undefined),
+    misconception: z.string().trim().min(1).max(180).optional().catch(undefined),
+    criterion: z.string().trim().min(1).max(200).optional().catch(undefined),
     transfer: z.string().trim().min(8).max(200),
     runnableExercise: z.enum(runnableCodeLanguages).optional(),
     recallFrom: z.number().int().min(1).max(maxCourseLessons - 1).optional(),

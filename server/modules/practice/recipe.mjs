@@ -1,3 +1,4 @@
+import { lessonRole } from "./lessonRole.mjs";
 import { sceneRecipeSchema } from "../../../shared/contracts/scene.ts";
 import { englishProgressAttribute } from "../../../shared/subjectModules/english/study.ts";
 import { recipeRegistry } from "./recipeRegistry.mjs";
@@ -39,7 +40,9 @@ export function compileSceneRecipe(input, eventImages) {
   }).join("\n    ");
   return {
     title: recipe.title, skill: recipe.title, recipe: {
-      kind: recipe.kind, version: recipe.v, ...(recipe.kind === "word" ? { term: recipe.term } : {}),
+      kind: recipe.kind, version: recipe.v, ...(lessonRole(recipe) !== lessonRole({kind: recipe.kind}) && {role:lessonRole(recipe)}),
+      ...(recipe.kind === "writing" && { review: { prompt: recipe.prompt, chart: recipe.graph,
+        source: recipe.diagramText ?? recipe.illustration?.description, criteria: [recipe.tip, ...(recipe.checks ?? [])] } }), ...(recipe.kind === "word" ? { term: recipe.term } : {}),
       ...(visual && { visual: true }),
       ...(bookmarks && { bookmarks }),
       ...(task1 && { task1 }),

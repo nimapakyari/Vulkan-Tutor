@@ -1,5 +1,5 @@
 import { LessonDivider, LessonSlot } from "../live/LessonFlow";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebookKind,
@@ -7,7 +7,7 @@ import { englishNotebookKinds, type EnglishNotebookEncounter, type EnglishNotebo
 import { SelectionBookmark } from "./SelectionBookmark";
 import { lessonPracticeParts, type LessonPracticePart } from "../../../shared/practice/slots";
 import { lessonLayout, lessonSections } from "../../../shared/practice/lessonSections";
-import { NarrationLanguage } from "./Narration";
+import { NarrationLanguage, NarrationPlayer } from "./Narration";
 import { BidiText } from "./BidiText";
 import { LessonGlossary, LessonMarkdown, LessonReferences } from "./Markdown";
 
@@ -65,6 +65,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
   const focusedIntro = Boolean(renderFocusedLayout);
   const locale = teachingLanguage === "fa" ? "fa-IR" : "en-US";
 
+  const narrationEnabled = useContext(NarrationPlayer)?.narrationEnabled;
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
     const root = article.current;
@@ -267,7 +268,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       {checks}
       {completion && <div data-lesson-completion className="lesson-turn-end">{completion}</div>}
     </div>}
-    {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} studyLanguage={studyLanguage} onSave={onSave}
+    {(onSave || narrationEnabled) && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} studyLanguage={studyLanguage} onSave={onSave}
       onQuickSave={onQuickSave} onExplain={onExplain} onEnglishSave={onEnglishSave} />}
   </article>;
   return <LessonReferences value={references?.map(({ url }) => url) ?? []}>

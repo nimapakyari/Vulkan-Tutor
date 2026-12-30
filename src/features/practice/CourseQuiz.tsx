@@ -16,7 +16,7 @@ import { profileStudyLanguage, studyLanguageName } from "../../../shared/subject
 const Sandbox = lazy(() => import("./Sandbox").then(({ Sandbox }) => ({ default: Sandbox })));
 type QuizSelection = { lessonNumbers: number[] };
 type QuizSettings = QuizOptions & { english?: EnglishQuizSettings };
-type QuizRecord = { quiz: ({ lessonId: string; activity: Activity & { quizSession?: EnglishQuizSession } } & Partial<QuizSelection & QuizSettings>) | null };
+type QuizRecord = { quiz: ({ lessonId: string; activity: Activity & { quizSession?: EnglishQuizSession; reviewLessons?:(number|null)[] } } & Partial<QuizSelection & QuizSettings>) | null };
 type EnglishModule = { id: "english"; track: EnglishQuizSession["track"]; targetLanguage?: string; skills?: ("reading" | "writing" | "speaking" | "listening")[] };
 type QuizScore = { correct: number; total: number };
 type Baseline = QuizScore & { activityId: string };
@@ -42,8 +42,9 @@ const persianLabels = {
     match: "جفت‌کردن", numeric: "پاسخ عددی", explain: "توضیح استدلال" },
 };
 
-export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, language, open, onClose, record, coach, speak, motion, durable = false, programming }: {
+export function CourseQuiz({ courseId, lessonCount, chapter, lessons, plannedCount, onReviewLesson, subjectModule, language, open, onClose, record, coach, speak, motion, durable = false, programming }: {
   courseId: string; lessonCount: number; language: "en" | "fa"; open: boolean; onClose: () => void; programming?: boolean;
+  lessons?:Pick<Lesson,"id"|"title"|"chapter"|"objective">[]; plannedCount?:number; onReviewLesson?:(id:string)=>void;
   chapter?: { title: string; lessonNumbers: number[]; kind?: "lesson"; purpose?: EnglishStudyPurpose };
   subjectModule?: EnglishModule;
   record: (lesson: EvidenceTarget, index: number, attempt: Attempt) => Promise<void>;
@@ -58,6 +59,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   const [selection, setSelection] = useState<number[] | null>(null);
   const [optionsChoice, setOptionsChoice] = useState<QuizSettings | null>(null);
   const [score, setScore] = useState<{ activityId: string; value: QuizScore } | null>(null);
+  const [missed,setMissed] = useState<{activity:string; lessons:number[]}>();
   const [showResult, setShowResult] = useState(true);
   const countHintId = useId();
   const request = useRef<AbortController>(null);
@@ -72,6 +74,12 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     queryFn: ({ signal }) => json<QuizRecord>(path, { signal }),
   });
   const allLessons = Array.from({ length: lessonCount }, (_, index) => index + 1);
+  const groups = new Map<string,{title:string;numbers:number[]}>();
+  lessons?.forEach((lesson,i)=>{
+    if (!lesson.chapter) return;
+    const group=groups.get(lesson.chapter.id) ?? {title:lesson.chapter.title,numbers:[]};
+    group.numbers.push(i+1);groups.set(lesson.chapter.id,group);
+  });
   const availableLessons = chapter?.lessonNumbers ?? allLessons;
   const selected = selection && new Set(selection);
   const lessonNumbers = selected ? availableLessons.filter(number => selected.has(number)) : availableLessons;
@@ -168,6 +176,11 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   }
 
   function saveScore(state: unknown) {
+    if (quiz?.activity.id && state && typeof state==="object" && "entries" in state && Array.isArray(state.entries)) {
+      const review = quiz.activity.reviewLessons;
+      const lessons = [...new Set<number>(state.entries.flatMap((entry,index)=>entry?.correct===false && review?.[index] ? [review[index]!] : []))];
+      setMissed({activity:quiz.activity.id,lessons});
+    }
     if (!quiz?.activity.id || !baselineKey) return;
     const summary = state && typeof state === "object" && "summary" in state ? state.summary : undefined;
     const result = quizScore(summary);
@@ -227,6 +240,10 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
         session.fullWriting ? "Full Academic Writing · 2 tasks · 60 minutes" :
         `${skillNames[session.skill]} · ${session.mode === "timed" ? "Timed section practice" : "Guided practice"}`}
         {session.skill === "speaking" && " · Feedback on your written rehearsal"}</p>}
+      {onReviewLesson && lessons && missed?.activity===quiz.activity.id && missed?.lessons.map(n=>quizLessons.includes(n) && lessons[n-1] && <button key={n} type="button" className="subtle-button" onClick={()=>{dismiss();onReviewLesson(lessons[n-1].id);}}>{t("Review a missed skill","مرور مهارت نیازمند تمرین")} · {lessons[n-1].objective || lessons[n-1].title}</button>)}
+      {onReviewLesson && lessons && <details className="quiz-scope"><summary>{t("Review covered skills","مرور مهارت‌های آزمون")}</summary>
+        {quizLessons.map(n=>lessons[n-1] && <button type="button" className="subtle-button" key={n} onClick={()=>{dismiss();onReviewLesson(lessons[n-1].id);}}>
+          {lessons[n-1].title} · {lessons[n-1].objective}</button>)}</details>}
       {previousScore && currentScore && previousScore.total === currentScore.total && <dl className="quiz-comparison">
         <div><dt>First set</dt><dd>{previousScore.correct} / {previousScore.total}</dd></div>
         <div><dt>Fresh set</dt><dd>{currentScore.correct} / {currentScore.total}</dd></div>
@@ -236,7 +253,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           languageTheme={activated}
           initialState={draft.saved?.draft} initialStateUpdatedAt={draft.saved?.updatedAt} onStateChange={draft.save}
           onAnswer={(attempt) => void record(evidence, 0, attempt)} onCoach={(input, signal) => coach(evidence, 0, input, signal)}
-          onSpeak={speak} teachingLanguage={language} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
+          onSpeak={speak} teachingLanguage={language} onState={saveScore} onRepair={() => generate(true)} />
       </Suspense>}
     </div> : <div className="course-quiz quiz-config ui-panel-arrive" key="setup" ref={panelTitle} tabIndex={-1}>
       {chapter?.purpose && chapter.kind !== "lesson" && <fieldset className="quiz-option" disabled={build.isPending}>
@@ -256,7 +273,15 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
       </fieldset>}
       <fieldset className="quiz-lesson-range" disabled={build.isPending}>
         <legend>{chapter?.title ?? labels.scope}</legend>
-        <LessonPicker available={availableLessons} chosen={lessonNumbers} onChange={chooseLessons} language={language} />
+        {(plannedCount ?? 0)>lessonCount && <p>{t("This quiz covers ready lessons only. Planned lessons become available after publication.","این آزمون فقط درس‌های آماده را پوشش می‌دهد.")}</p>}
+        {!chapter && groups.size>0 && <div className="quiz-scope-actions">
+          <button type="button" className="subtle-button" onClick={()=>chooseLessons(allLessons)}>{t("All ready lessons","همهٔ درس‌های آماده")}</button>
+          {[...groups].map(([id,{title,numbers}])=>{
+            const pressed=numbers.every(n=>lessonNumbers.includes(n));
+            return <button type="button" className="subtle-button" key={id} aria-pressed={pressed}
+              onClick={()=>chooseLessons(pressed ? lessonNumbers.filter(n=>!numbers.includes(n)) : [...new Set([...lessonNumbers,...numbers])])}>{title}</button>;
+          })}</div>}
+        <LessonPicker titles={lessons?.map(l=>l.title)} available={availableLessons} chosen={lessonNumbers} onChange={chooseLessons} language={language} />
       {!lessonNumbers.length && <small role="status">{t("Select at least one lesson.", "دست‌کم یک درس را انتخاب کن.")}</small>}
       </fieldset>
       {options.english && <EnglishQuizSetup settings={options.english} skills={skills} disabled={build.isPending} allowFullReading={allowFullReading} allowFullWriting={allowFullWriting}
@@ -318,8 +343,8 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   </Dialog>;
 }
 
-function LessonPicker({ available, chosen, onChange, language }: {
-  available: number[]; chosen: number[]; onChange: (lessons: number[]) => void; language: "en" | "fa";
+function LessonPicker({ available, titles, chosen, onChange, language }: {
+  available: number[]; titles?:string[]; chosen: number[]; onChange: (lessons: number[]) => void; language: "en" | "fa";
 }) {
   const [expandedOnce, setExpandedOnce] = useState(false);
   const compact = available.length > 16;
@@ -330,7 +355,7 @@ function LessonPicker({ available, chosen, onChange, language }: {
     {available.map(value => {
       const pressed = selected.has(value);
       const label = number.format(value);
-      return <button type="button" key={value} aria-label={(fa ? "درس " : "Lesson ") + label}
+      return <button type="button" key={value} title={titles?.[value-1]} aria-label={(fa ? "درس " : "Lesson ") + label}
         aria-pressed={pressed} onClick={() => onChange(pressed ? chosen.filter(n => n !== value) : [...chosen, value])}>
         {label}
       </button>;

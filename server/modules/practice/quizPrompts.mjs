@@ -66,7 +66,7 @@ export function buildCourseQuizPrompt(course, lessons, context, repair, options 
   return `${vulkanTutorVoiceFor(language)}
 
 Return :::quiz followed by one JSON object with {lang:"${language}",questions:[...]}. No markup outside the JSON. Assess only the supplied lessons. Write exactly ${options.questionCount} questions. ${difficulty} ${format} ${repair ? "Correct this validation issue: " + repair : ""}
-Each question has type, prompt (≤210) and reason (≤185, explaining the answer). Keep labels within 88 characters. Question shapes:
+Each question has lessonNumber (the number of the supplied lesson teaching this specific skill), type, prompt (≤210) and reason (≤185, explaining the answer). Keep labels within 88 characters. Question shapes:
 ${shapes}
 ${englishDirections(options.english, course.subjectModule, passageNumber)}
 ${courseLanguageFor(course.subjectModule, language)}

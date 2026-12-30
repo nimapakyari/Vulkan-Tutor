@@ -15,6 +15,7 @@ test("renders a two-column lesson, local formulas and compact interactions on th
   const { course } = await (await accepted).json();
   await page.locator(`[data-course-id="${course.id}"] .library-course`).click();
 
+  await page.getByRole("button",{name:"Lesson material",exact:true}).click();
   const lesson = page.locator(".lesson-copy");
   const columns = lesson.locator(".lesson-columns");
   await expect(columns.locator(".katex-display")).toHaveCount(2);

@@ -736,7 +736,7 @@ test("recalls a phrase without a visible model, accepts a natural alternative an
   await clickActivity(frame.getByRole("button", { name: "Next turn", exact: true }));
   await expect(input).toHaveValue("");
   await input.fill("Does the ticket reserve a seat?");
-  await clickActivity(frame.getByRole("button", { name: "See a sample", exact: true }));
+  await clickActivity(frame.getByRole("button", { name: "Sample", exact: true }));
   await expect(frame.getByText("Does the ticket include a seat?", { exact: true })).toBeVisible();
   await clickActivity(frame.getByRole("button", { name: "Previous turn", exact: true }));
   await expect(input).toHaveValue("A round-trip ticket.");

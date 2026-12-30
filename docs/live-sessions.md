@@ -1,6 +1,6 @@
 # Learn with a live tutor
 
-This guide covers the connected 0.9 preview on macOS and the local web app. The offline demo has six prepared courses. It does not call a model.
+This guide covers the connected 1.0 course experience on macOS and the local web app. The offline demo has six prepared courses. It does not call a model.
 
 ## Start with one question
 
@@ -10,11 +10,19 @@ This guide covers the connected 0.9 preview on macOS and the local web app. The 
 4. Use **Previous board** after a detour. Say or type “Go back to my code” to restore your last code board. “Back to the course” opens your linked lesson or returns to the main exercise in a standalone session. Reopen the last session on the dashboard or use the history icon for an older one.
 5. Choose the **Make this a course** icon in the header to plan a longer route. The question and practice stay in the session. The new course is a separate dashboard item.
 
-English lessons keep **Ask Vulkan** under the current page. Type, dictate or choose **Explain selection**. Replies follow the lesson text. On wide screens, drag the divider to adjust the reading width or double-click to reset. Each column scrolls independently. The exercise stays in view unless the tutor brings up another task. Choose **Lesson exercise** to restore the original task with your work intact. The three-dot menu offers **Practice**, **Quiz** and **New example**. Choose a recent exercise above the board to continue your work. Say “Back to the course” to put the board away. Find earlier questions under **Saved → This lesson**.
+## Follow a course lesson
+
+The teacher opens the first worked step above **Ask Vulkan**. A question pauses the example. Answer or choose **Pass** to move on. Ask for another example to replace that step. A side question has a return action at the point where you paused.
+
+**Start practice** switches to the exercise. Submit using its check or review control. **Help me** uses your current attempt. Request the full solution explicitly if you need it. **Revisit explanation** and **Return to practice** keep your draft. Ask for another exercise to replace the current task after validation. Previous boards remain accessible from the course map.
+
+After a successful check, choose **Continue** when ready. **Skip exercise** records the skip and advances. Use the course map or the optional chapter-ending assessment for a formal quiz. The map lets you combine ready chapters or individual lessons. A quick question from the teacher stays inside the conversation.
+
+**Lesson material** opens the original authored lesson and its tools. Older saved courses can open directly in that view. Choose **Teach this lesson** to enter guided teaching.
 
 When you use a lesson exercise, Vulkan keeps a short description of the most recent action in the open lesson. Ask a question or choose **Hint for this attempt** after an error to include that cue. Clicking and typing alone do not call the tutor. This cue carries the exercise title and a description such as “Ran python code”, without the contents of the editor. Explicit submissions for review can include your answer.
 
-Each lesson restores its own session. Opening a lesson does not request a model response. Empty sessions stay out of dashboard history. When you enter the first lesson after planning a course, the original session follows it if there is a unique match. The tutor can draw on earlier learning evidence in the same course. When research supplied relevant material, expand the sources under the reply to inspect the exact excerpts sent to the model. Those passages are context, not a guarantee that every claim is verified.
+Each lesson restores its own session. Opening a new guided lesson requests its first teaching step. Reopening a saved step restores its text and pending question. Empty sessions stay out of dashboard history. When you enter the first lesson after planning a course, the original session follows it if there is a unique match. The tutor can draw on earlier learning evidence in the same course. When research supplied relevant material, expand the sources under the reply to inspect the exact excerpts sent to the model. Those passages are context, not a guarantee that every claim is verified.
 
 ## Control the pace
 
@@ -31,7 +39,7 @@ Use **New course → Advanced → Lesson delivery** to choose one step at a time
 
 ## Voice and privacy
 
-English is the language of live tutoring in this preview. Use **Settings → Voice services** and configure [compatible HTTP endpoints](../README.md#voice-services) on loopback. Run your transcription and speech services separately. An available local macOS voice can also provide playback. Models are separate from the installer.
+The guided teacher uses the course teaching language. Live microphone conversation is available in English. Use **Settings → Voice services** and configure [compatible HTTP endpoints](../README.md#voice-services) on loopback. Run your transcription and speech services separately. An available local macOS voice can also provide playback. Models are separate from the installer.
 
 The default teacher voice is male. You can switch under **Teacher voice**. A change applies to the next playback and persists across launches. Supertonic 3 uses F5 and M5 at normal speed. Automatic playback on macOS depends on the voices installed on the Mac. Other providers may expose their own voice IDs under **Advanced voice services**. The app manages pacing. You can mute the tutor without turning off other sounds.
 

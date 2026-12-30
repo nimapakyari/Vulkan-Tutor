@@ -81,7 +81,7 @@ function readSelection(article: HTMLElement, studyLanguage?: string): BookmarkPo
 }
 
 export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, onQuickSave, onExplain, onEnglishSave }: {
-  article: RefObject<HTMLElement | null>; lessonId: string; studyLanguage?: string; onSave: (input: SaveItemInput) => void;
+  article: RefObject<HTMLElement | null>; lessonId: string; studyLanguage?: string; onSave?: (input: SaveItemInput) => void;
   onExplain?: (text:string)=>void;
   onQuickSave?: (input: SaveItemInput) => void;
   onEnglishSave?: (input: EnglishNotebookSave) => Promise<boolean>;
@@ -101,7 +101,7 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
     const input: SaveItemInput = { lessonId, kind: "quote", category: "note", blockId: selected.blockId,
       heading: block?.querySelector("h2,h3")?.textContent ?? "", excerpt: selected.text };
     if (quickly && onQuickSave) onQuickSave(input);
-    else onSave(input);
+    else onSave?.(input);
   }
   const save = useEffectEvent(saveSelection);
 
@@ -112,7 +112,7 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
       frame = requestAnimationFrame(() => setPosition(article.current ? readSelection(article.current, studyLanguage) : null));
     };
     function shortcut(event: KeyboardEvent) {
-      if (event.code !== "KeyS" || !event.altKey || !event.shiftKey || !article.current) return;
+      if (!onSave || event.code !== "KeyS" || !event.altKey || !event.shiftKey || !article.current) return;
       const selected = readSelection(article.current, studyLanguage);
       if (!selected) return;
       event.preventDefault();
@@ -132,7 +132,7 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
       window.visualViewport?.removeEventListener("resize", sync);
       document.removeEventListener("keydown", shortcut);
     };
-  }, [article, lessonId, studyLanguage]);
+  }, [article, lessonId, studyLanguage, onSave]);
 
   if (explain && onExplain) return <SelectionMeaning selection={explain} lessonId={lessonId}
     dismiss={()=>setExplain(undefined)} onExplain={onExplain} onSave={()=>{saveSelection(explain,!!onQuickSave);setExplain(undefined);}}/>;
@@ -151,7 +151,7 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
     data-english-notebook={notebook || undefined}
     lang="en" dir="ltr" style={{ left: Math.min(innerWidth - inset, Math.max(inset, position.left)), top: position.top }}
     onPointerDown={(event) => event.preventDefault()}>
-    {marks.available && position.segments.length > 0 && <>
+    {onSave && marks.available && position.segments.length > 0 && <>
       {markStyles.map(style => {
         const label = style === "underline" ? "Underline" : "Highlight in " + style;
         return <button type="button" className="icon-button" key={style} aria-label={label} title={label}
@@ -170,12 +170,12 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
       onClick={() => saveSelection(position, true)}><Bookmark size={17} /></button>}
     {notebook && <button type="button" className="icon-button" aria-label="Save to notebook" title="Save to notebook"
       onClick={() => saveSelection(position, false, true)}><Bookmark size={17} aria-hidden="true" /></button>}
-    {position.structured && <button type="button" className="icon-button" title={position.structured.label} aria-label={position.structured.label} onClick={() => {
+    {onSave && position.structured && <button type="button" className="icon-button" title={position.structured.label} aria-label={position.structured.label} onClick={() => {
       if (position.structured) saveSelection({ ...position, text: position.structured.markdown }, Boolean(onQuickSave));
     }}>{position.structured.label === "Save table" ? <Table2 size={17} /> : <Sigma size={17} />}</button>}
-    <button className="icon-button" type="button" aria-label="Save selection"
+    {onSave && <button className="icon-button" type="button" aria-label="Save selection"
       aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+S" title="Save with options"
-      onClick={() => saveSelection(position)}><Ellipsis size={19} /></button>
+      onClick={() => saveSelection(position)}><Ellipsis size={19} /></button>}
   </div>, document.body);
 }
 

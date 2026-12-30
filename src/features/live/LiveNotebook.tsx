@@ -6,7 +6,7 @@ import { DictatedField } from "../study/DictatedField";
 import type { useLiveSession } from "./useLiveSession";
 import "./liveNotebook.css";
 
-export const stages = { retry: "Try again", assisted: "With help", independent: "Independent", reviewed: "Reviewed later" };
+export const stages = { retry: "Try again", assisted: "With help", independent: "Independent", reviewed: "Reviewed later", skipped: "Skipped" };
 type Studio = Pick<ReturnType<typeof useLiveSession>, "status" | "edit" | "send" | "askNote">;
 type Props = { studio: Studio; session: LiveSession; history?:ReactNode; onClose: () => void; problem: ReactNode };
 
@@ -114,7 +114,7 @@ export function LiveNotebook({ studio, session, history, onClose, problem }: Pro
       {history && <Fold title={<><History aria-hidden="true" />Earlier questions</>}>{history}</Fold>}
       <Fold title={<><SlidersHorizontal aria-hidden="true" />Teaching preference</>}>
         <DictatedField label="Dictate teaching preference">
-          <label>How should Vulkan teach you across sessions?
+          <label>{session.courseId ? "How should Vulkan teach you in this course?" : "How should Vulkan teach you in free sessions?"}
             <TextareaAutosize maxLength={400} maxRows={6} value={session.preference}
               onChange={e => studio.edit({ preference: e.target.value })} placeholder="Show me one small example first." />
           </label>

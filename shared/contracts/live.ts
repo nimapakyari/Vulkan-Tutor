@@ -1,3 +1,4 @@
+import { lessonAction, type LessonFlow } from "./lessonFlow.ts";
 import { z } from "zod";
 import { liveBoardSchema, type LiveBoardData } from "./liveBoard.ts";
 import { modelSelectionSchema } from "./course.ts";
@@ -13,6 +14,10 @@ export const liveNote = z.object({
   id: z.uuid(), quote: z.string().trim().min(1).max(800), source: phrase, sentence: z.string().max(1200),
   correction: z.string().max(1200).optional(), meaning: z.string().max(600).optional(),
 });
+export const liveActionRecord = z.object({
+  id:z.uuid(), boardId:key, stepId:key.optional(), action:z.string().trim().min(1).max(240)
+});
+export type LiveActionRecord=z.infer<typeof liveActionRecord>;
 export const liveEdit = z.object({
   revision, board: liveBoardSchema.nullable(), draft: z.string().max(8000), scroll: z.number().min(0).max(1e7),
   notes: z.array(liveNote).max(200), preference: z.string().trim().max(400),
@@ -20,6 +25,7 @@ export const liveEdit = z.object({
 export const liveRequest = z.object({
   id: z.uuid(), revision, message: z.string().trim().min(1).max(12000), spoken: z.boolean().default(false),
   mode: z.enum(["ask","practice","example","hint","answer","advance","shorter","review","aside","fix","meaning"]), noteId:z.uuid().optional(),
+  lessonAction: lessonAction.optional(),
   activity: z.object({title:key,action:z.string().trim().min(1).max(240)}).optional(),
   fromLesson: z.boolean().optional(), savedItemId:key.optional(), preview: z.boolean().optional(), model: modelSelectionSchema.partial().optional(),
 });
@@ -39,10 +45,11 @@ export type LiveSource = {
 };
 export type LiveTurn = {
   id: string; message: string; answer: string; created: number; boardId?: string; skill?: string; finding?: string;
-  mistake?: string; stage?: "assisted" | "independent" | "reviewed" | "retry"; sample?: string;
+  mistake?: string; stage?: "assisted" | "independent" | "reviewed" | "retry" | "skipped"; sample?: string;
 };
 export type LiveSummary = { id: string; revision: number; goal: string; courseId?: string; lessonId?: string; updated: number; next: string; title?: string };
 export type LiveSession = LiveSummary & LiveEdit & {
+  flow?: LessonFlow;
   sources?: LiveSource[];
   exercises?: { id: string; title: string }[];
   turns: LiveTurn[]; depth: number; boardId?: string; prompt: string; previous?: string; alternative?: string;

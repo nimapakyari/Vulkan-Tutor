@@ -8,11 +8,11 @@ Vulkan turns a learning goal into an editable course plan. Work through examples
 
 ![The Vulkan dashboard in dark mode with six sample courses](docs/showcase/dashboard.png)
 
-## Live sessions in 0.9
+## Live lessons in 1.0
 
-The development build includes [live tutoring](docs/live-sessions.md) in English. Start with a question, try a task on the shared board, or ask directly in the **Ask Vulkan** field under a lesson. You can interrupt, ask for a different example and return to an unfinished answer. **Make this a course** turns a session into a longer path.
+Start with a question or a course goal. In a course, Vulkan shows one worked move at a time. Answer a prediction, ask why, or ask for a different example at the same point. **Start practice** opens a full-width task. **Revisit explanation** keeps your unfinished work. The teacher records independent work, work with help and skipped exercises separately. [Live lesson guide](docs/live-sessions.md)
 
-New courses default to **One step at a time**. The first ready lesson opens automatically. Choose **Practice**, **Quiz** or **New example** from the field’s menu. Use **Course map** to jump to lessons or revisit exercises. The **Audio** menu controls teacher narration separately from music. Open **Advanced → Lesson delivery** to choose chapter builds or background generation instead. The offline web preview still uses prepared lessons and requires no model. The 0.9 installer is a local build until a public release is published.
+New connected courses default to **One step at a time**. **Continue** advances after feedback. **Course map** opens the route, references, saved exercises and formal quiz setup. Chapter endings also offer a quiz for that chapter. **Lesson material** opens the authored page, and **Teach this lesson** returns to the live teacher. In a free session, **Make this a course** carries the conversation into planning. The offline preview uses six prepared courses. [1.0 evaluation and upgrade results](docs/v1-learning-evaluation.md)
 
 ## Install on macOS
 

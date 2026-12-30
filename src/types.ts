@@ -19,6 +19,7 @@ export type Activity = {
     kind: SceneRecipe["kind"];
     version: SceneRecipe["v"];
     visual?: true;
+    role?: "exercise" | "writing" | "demonstration";
     moments?: true;
     term?: string;
     bookmarks?: ({ term: string; note: string } | null)[];
@@ -53,6 +54,7 @@ export type Course = {
   buildSettled?: number | null;
   buildOpeningTotal?: number | null;
   buildFinishing?: number | null;
+  lessonExperience?:number | null;
   buildLive?: number | null;
   buildChapterMode?: number | null;
   buildTotal?: number | null;

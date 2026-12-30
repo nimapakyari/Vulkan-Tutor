@@ -7,7 +7,7 @@ import { LiveNotebook, stages } from "./LiveNotebook";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { parseLiveCommand } from "../../../shared/contracts/liveCommands";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ListChecks, Target, ChevronDown, Ellipsis, ArrowLeft, ArrowRight, ArrowUp, Bookmark, BookOpen, Map as CourseMapIcon, Check, GitBranch, Lightbulb, ListTree, Mic, Pause, Play, RotateCcw, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { Target, ChevronDown, Ellipsis, ArrowLeft, ArrowRight, ArrowUp, Bookmark, BookOpen, Map as CourseMapIcon, Check, GitBranch, Lightbulb, ListTree, Mic, Pause, Play, RotateCcw, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { Course } from "../../types";
 import { courseLocked } from "../courses/buildRequests";
@@ -34,7 +34,6 @@ type LessonDock = {
   speakerReady:(ready:boolean)=>void;
   reading:boolean;
   covered:boolean;
-  quiz?:()=>void;
   request?: { lessonId:string; text:string } | { lessonId:string; boardId:string } | { lessonId:string; savedItemId:string; heading:string };
   advance:()=>void;
   consumed:()=>void;
@@ -290,12 +289,6 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,co
       if (!turnVisible || (last?.stage && last.stage !== "retry") || /\bnext lesson\b/i.test(message)) requestAnimationFrame(dock.advance);
       return;
     }
-    if (dock?.quiz && /^(?:please )?(?:give me |start |take |open )?(?:a |the )?(?:short |lesson )?quiz(?: me)?[.!]?$/i.test(message)) {
-      if (!spoken) edit({draft:""});
-      voice.interrupt();
-      dock.quiz();
-      return;
-    }
     if (intent==="replay" && s.prompt && audio && voice.canSpeak) {
       if (!spoken) edit({draft:""});
       studio.interrupt(false);
@@ -333,13 +326,9 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,co
   }
   const more = s && !book && !deleting && (
     <Menu.Root modal={false}>
-              <Menu.Trigger type="button" className="lv-tool lv-tools-trigger" aria-label="More teaching tools" title="Practice, quiz or new example">{dock ? <><span>Tools</span><ChevronDown/></> : <Ellipsis/>}</Menu.Trigger>
+              <Menu.Trigger type="button" className="lv-tool lv-tools-trigger" aria-label="More teaching tools" title="Practice or new example">{dock ? <><span>Tools</span><ChevronDown/></> : <Ellipsis/>}</Menu.Trigger>
               <Menu.Content align={dock ? "start":"end"} sideOffset={4} className="lv-actions" onEscapeKeyDown={event=>event.stopPropagation()}>
                 <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Let’s practise this lesson.","practice")} aria-label="Practice"><Target/><span>Practice<small>Try a fresh task</small></span></Menu.Item>
-                <Menu.Item disabled={busy || disconnected || (!!dock && !dock.quiz)} onSelect={()=>{
-                  if (dock) { voice.stop(); dock.quiz?.(); }
-                  else void send("Give me a short quiz on this topic with several questions, one at a time.","practice");
-                }} aria-label="Quiz"><ListChecks/><span>Quiz<small>Check what you know</small></span></Menu.Item>
                 {(dock || !turnVisible || !s.prompt) && <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Show this another way.","example")} aria-label="New example"><GitBranch/><span>New example<small>See it another way</small></span></Menu.Item>}
                 {!dock && <Menu.Item disabled={busy || disconnected} onSelect={()=>setDeleting(true)}><Trash2/>Delete session…</Menu.Item>}
               </Menu.Content>
