@@ -594,7 +594,7 @@ Lesson: ${JSON.stringify(planned)}`;
           const correction = missed ? planIssue ??
             "The previous output missed a complete lesson or its required editable code exercise with valid cases. Return the full block and follow the requested formats." : "";
           raw = await registry.generate(selection, "course", prompt + (correction ? `\n${correction}` : ""),
-            preview, { signal, maxOutputTokens });
+            preview, { signal, maxOutputTokens, planning: !beforeOutline });
         } catch (error) {
           generationError = error;
           raw = latestText;

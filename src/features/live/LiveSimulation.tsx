@@ -121,6 +121,10 @@ export function PhysicsBoard({ board, onChange, paused, focus }: BoardProps<"phy
   return <div className="lb-stack">
     <svg className="lb-stage" viewBox="0 0 480 210" role="img"
       aria-label={pendulum ? "Pendulum and horizontal displacement over one cycle" : "Projectile trajectory from launch to landing"}>
+      <g fill="var(--muted)" fontSize={13}>
+        <text x={pendulum ? 169 : 19} y="14">{pendulum ? "Sideways movement" : "Height"}</text>
+        <text x="458" y="205" textAnchor="end">{pendulum ? "Time" : "Distance"}</text>
+      </g>
       <path d={pendulum ? "M169 24V182H456 M169 104H456" : "M19 14V187H463"} stroke="var(--line)" fill="none" />
       {pendulum && <>
         <path d="M56 19H98 M77 19V185" stroke="var(--line)" strokeDasharray="3 4" />
@@ -133,7 +137,7 @@ export function PhysicsBoard({ board, onChange, paused, focus }: BoardProps<"phy
       <circle cx={x} cy={y} r={pendulum ? 6 : 8} fill="var(--canvas-copper)" />
     </svg>
     <div className="lb-row">
-      <button type="button" className="lb-control" title={paused ? "Resume the session to play" : playing ? "Pause" : "Play"}
+      <button type="button" className="lb-control lb-play" title={paused ? "Resume the session to play" : playing ? "Pause" : "Play"}
         aria-label={playing ? "Pause" : "Play"} disabled={paused}
         onClick={() => {
           if (playing) seek(progress);
@@ -141,7 +145,7 @@ export function PhysicsBoard({ board, onChange, paused, focus }: BoardProps<"phy
             if (progress === 1) { last.current = 0; setProgress(0); }
             setPlaying(true);
           }
-        }}>{playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}</button>
+        }}>{playing ? <><Pause size={15} aria-hidden />Pause</> : <><Play size={15} aria-hidden />Play</>}</button>
       <input type="range" className="lb-time" aria-label="Simulation time" min="0" max="1" step=".001" value={progress}
         aria-valuetext={(duration*progress).toFixed(2) + " seconds"} onChange={event => seek(event.currentTarget.valueAsNumber)} />
       <span className="lb-caption">{(duration * progress).toFixed(2)} s</span>
@@ -154,9 +158,9 @@ export function PhysicsBoard({ board, onChange, paused, focus }: BoardProps<"phy
       </>}</div>
     <div className="lb-row lb-result">
       <strong>{reading}</strong>
-      <span className="lb-caption">{pendulum ? "Displacement over time · small angles" : "Level ground · no drag · auto scale"}</span>
+      <span className="lb-caption">{pendulum ? "Small angles" : "Level ground · no drag · auto scale"}</span>
       <button type="button" className="lb-control" disabled={playing || recorded || full}
-        onClick={() => onChange(measured(board))}>{recorded ? "Recorded" : full ? "Table full" : "Record"}</button>
+        onClick={() => onChange(measured(board))}>{recorded ? "Saved" : full ? "Table full" : "Save run"}</button>
     </div>
     <Measurements board={board} onChange={onChange} restore={row => reset({ ...board, ...(row.length === 1
       ? { length:row[0] } : { angle:row[0], speed:row[1] }) })} />
@@ -221,6 +225,8 @@ export function SceneBoard({board, focus, onChange}: BoardProps<"scene">) {
         if (value !== undefined) onChange({ ...board, rotation:value });
       }}
       onPointerCancel={() => { drag.current = undefined; setPreview(undefined); }}>
+      {board.rotation === undefined && preview === undefined && part === undefined &&
+        <text x="14" y="23" fontSize="14" fill="var(--muted)">Drag to rotate</text>}
       <defs><radialGradient id={gradient} cx=".28" cy=".2" r=".8">
         <stop stopColor="white" stopOpacity=".6" /><stop offset=".5" stopColor="white" stopOpacity=".04" />
         <stop offset="1" stopColor="black" stopOpacity=".25" />

@@ -1,10 +1,12 @@
 import { clickActivity } from "./activity-pointer";
+import { mockLiveLesson } from "./liveLessonFixture";
 import { expect, test, type Page } from "@playwright/test";
 import { compileSceneRecipe } from "../../server/modules/practice/recipe.mjs";
 import { programmingLabFixtures } from "../../server/modules/subjects/programming/labFixtures.mjs";
 import { boardExamples } from "../../previews/storybook/stories/boardExamples.mjs";
 
 async function lesson(page: Page, body: string, activities: ReturnType<typeof compileSceneRecipe>[] = []) {
+  await mockLiveLesson(page);
   const id = "teaching-quality-fixture";
   const course = { id, title: "Applied practice", latestLessonId: id, resumeLessonId: id, lessonCount: 1, goal: "", updated: 1 };
   const lesson = { id, courseId: id, title: "A fresh attempt", body, question: "Teach this", objective: "Use the method", activities, questions: [] };
@@ -545,10 +547,12 @@ test("keeps distinct drafts and sends the current audience to the tutor", async 
   await clickActivity(frame.getByRole("button", { name: "Review my answer" }));
   expect((await request).postDataJSON()).toMatchObject({ prompt: expect.stringContaining("Project lead"),
     answer: "Could I send the draft on Monday instead?", writing: { focus: "short", language: "en", draftLanguage: "en" } });
-  const panel = page.getByRole("dialog", { name: /Ask Vulkan/ });
-  await expect(panel.getByLabel("Tutor answer")).toContainText("offer a first pass");
-  await expect(frame.locator("body")).not.toContainText("offer a first pass");
-  await panel.getByRole("button", { name: "Close dialog" }).click();
+  await expect(frame.locator("#register-feedback")).toContainText("offer a first pass");
+  await expect(frame.locator("#register-feedback")).toBeVisible();
+  const teacher = page.getByRole("region", { name: "Live teacher" });
+  await expect(teacher).toHaveAttribute("data-view", "dock");
+  await expect(teacher.getByRole("textbox", { name: "Ask Vulkan" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await clickActivity(frame.getByRole("button", { name: "See a sample" }));
   await expect(frame.locator("#register-sample")).toContainText("share the outline");
   await page.reload();

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { liveBoardSchema, type LiveBoardData } from "../shared/contracts/liveBoard";
 import { motionFor } from "../src/features/live/LiveSimulation";
+import { boardAttempt, boardCopy } from "../src/features/live/liveBoardWork";
 
 const task = { title:"Keep zero", prompt:"Which readings are known?" };
 const boards: LiveBoardData[] = [
@@ -56,4 +57,35 @@ test("projectile path has level endpoints and complementary angles give equal ra
   expect(flight(45,28).distance).toBeCloseTo(4*flight(45).distance);
   expect(flight(45).point(0)[1]).toBeCloseTo(flight(45).point(1)[1]);
   expect(flight(45).point(.5)[1]).toBeLessThan(flight(45).point(0)[1]);
+});
+
+test("the first action appears once, including when a model repeats it in notes", () => {
+  const copy = boardCopy({kind:"writing", title:"Compare the totals", prompt:"Compare  the totals.",
+    text:"Monday had 12 visitors, Tuesday had 18.",
+    steps:[{focus:"Monday",note:"Compare the totals!"},{focus:"12",note:"Start with the smaller value."}]});
+  expect(copy.title).toBeUndefined();
+  expect(copy.reference).toContain("12 visitors");
+  expect(copy.steps).toEqual(["","Start with the smaller value."]);
+});
+
+test("selecting evidence is enough to identify a phrase, but cannot answer an explanation", () => {
+  const passage: LiveBoardData = {kind:"reading",title:"A change",prompt:"Highlight the amount.",
+    text:"Sales rose by twelve units.",evidence:[14,26]};
+  expect(boardAttempt(passage).message).toContain("twelve units");
+  const question = { ...passage, prompt:"Select a phrase and explain the change." };
+  expect(boardAttempt(question).message).toBe("");
+  expect(boardAttempt({...question, draft:"It went up."}).message).toContain("It went up.");
+  expect(boardAttempt({...question, draft:"It went up."}).message).toContain("twelve units");
+});
+
+test("table edits, selected parts and recorded runs can be submitted directly without a second answer", () => {
+  const table: LiveBoardData = {kind:"data",title:"Missing value",prompt:"Set January to zero.",rows:[["Jan",0]]};
+  expect(boardAttempt(table).message).toBe("");
+  expect(boardAttempt(table,true).label).toBe("Check table");
+  expect(boardAttempt({...table,editable:false},true).message).toBe("");
+  expect(boardAttempt({...boards[6], prompt:"Select the sensor."}).message).toContain("Sensor");
+  expect(boardAttempt({...boards[7], prompt:"Record the period."}).message).toContain("recorded");
+  expect(boardAttempt({...boards[7], prompt:"Test two lengths. Which swings faster?"}).message).toBe("");
+  expect(boardAttempt({...boards[7],prompt:"Explain what changed."}).message).toBe("");
+  expect(boardAttempt({...boards[7],draft:"The period increased."}).message).toBe("The period increased.");
 });

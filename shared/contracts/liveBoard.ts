@@ -33,11 +33,12 @@ export const liveBoardSchema = z.discriminatedUnion("kind", [
   z.object({ ...common, kind: z.literal("writing"), text: z.string().max(6000).optional() }),
   z.object({
     ...common, kind: z.literal("data"), rows: z.array(z.tuple([label(48), z.number().min(-1e9).max(1e9).nullable()])).min(1).max(20),
+    original: z.array(z.number().min(-1e9).max(1e9).nullable()).max(20).optional(),
     unit: label(16).optional(), language: z.enum(["python","javascript"]).optional(), editable: z.boolean().optional(),
   }),
   z.object({
     ...common, kind: z.literal("sequence"), items: z.array(z.union([label(72), z.number()])).min(2).max(24),
-    mode: z.enum(["order", "select"]).optional(), allowNone: z.boolean().optional(), selected: z.array(index).max(24).optional(),
+    mode: z.enum(["order", "select"]).optional(), single: z.boolean().optional(), allowNone: z.boolean().optional(), selected: z.array(index).max(24).optional(),
   }),
   z.object({ ...common, kind: z.literal("diagram"), nodes: z.array(label(40)).min(2).max(10), edges: z.array(edge).max(30) }),
   z.object({
@@ -65,6 +66,8 @@ export const liveBoardSchema = z.discriminatedUnion("kind", [
   if (board.kind === "diagram" && (new Set(board.nodes).size !== board.nodes.length ||
     new Set(board.edges.map(String)).size !== board.edges.length ||
     board.edges.some(([a,b]) => a === b || a >= board.nodes.length || b >= board.nodes.length))) invalid("edges");
+  if (board.kind === "data" && board.original && board.original.length !== board.rows.length) invalid("original");
+  if (board.kind === "sequence" && board.single && (board.selected?.length ?? 0)>1 && board.mode !== "order") invalid("selected");
   if (board.kind === "sequence" && board.selected && (new Set(board.selected).size !== board.selected.length ||
     board.selected.some(i => i >= board.items.length))) invalid("selected");
   if (board.kind === "scene" && board.part !== undefined && board.part >= board.parts.length) invalid("part");
@@ -77,7 +80,7 @@ export const liveBoardDirections = `One live board, plain JSON. Include kind, ti
 code: language, code (manual run python/javascript/sql; rust/go if installed; others editable). For a trace, add variables:[["x",0],["known",true]] to each step and focus exact code. These are guided examples, never observed output.
 reading: text (original passage, select evidence). writing: optional text (reference to respond to).
 data: rows:[[label,number|null],...], optional unit. Editable with linked bars. null = missing. Set editable:false for fixed evidence like IELTS. Only for code lessons add language:"python" or "javascript" for linked values.
-sequence: items:[string|number,...], mode:"select" or "order" (tap items in desired order). Set allowNone:true if the answer could be empty.
+sequence: items:[string|number,...], mode:"select" or "order" (tap items in desired order). For one correct option set single:true. Set allowNone:true if the answer could be empty.
 diagram: nodes:[distinct labels], edges:[[fromIndex,toIndex],...] zero-based directed.
 physics: model:"pendulum" (length .2–3 m) or "projectile" (angle 5–85 degrees, speed 1–40 m/s). Play records one cycle or flight.
 scene: parts:[{label,shape:"box"|"sphere"|"cylinder",at:[x,y,z],size:1}] for spatial concepts.

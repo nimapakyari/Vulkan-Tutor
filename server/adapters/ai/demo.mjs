@@ -348,7 +348,7 @@ export async function runDemo(prompt, onUpdate, { cwd, signal }) {
     const board = example
       ? {kind:"reading",title:"Spot the comparison",prompt:"Select the phrase that tells you how much changed.",text:"Sales rose by twelve units, reaching forty."}
       : {kind:"writing",title:"Compare two values",prompt:"Write a sentence comparing the two years.",text:"Sales in 2024 were 20 units. In 2025 they were 35 units."};
-    result = "A difference tells you how far apart two values are.\n" + JSON.stringify({
+    result = "Last week we sold ten tickets. This week we sold sixteen. We can say, “Sales rose by six tickets.”\n" + JSON.stringify({
       next: "Describe the difference without looking at a model answer.",
       ...(!prompt.includes("Do not replace the board.") && { board, clue:"Try subtracting the smaller value first." }),
     });

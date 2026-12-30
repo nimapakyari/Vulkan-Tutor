@@ -85,7 +85,57 @@ test("a long explanation can begin at a natural break without dropping words", (
   expect(parts.join(" ")).toBe(line);
 });
 
+test("prefers an opening sentence to a comma, keeping names and decimal numbers together", () => {
+  const first = "For the first experiment, Dr. Roy used 2.5 liters of water.";
+  const followUp = "If you double the number of samples, how much water will you need?";
+  expect(spokenPhrases(first + " " + followUp).map(part => part.text)).toEqual([first, followUp]);
+});
+
+test("a short opening limits the next clip so it can render while the first is playing", () => {
+  const sentences = ["Let's try it together.", "The first number tells us how many places to move.",
+    "What would change if we counted backward instead?"];
+  expect(spokenPhrases(sentences.join(" ")).map(part => part.text)).toEqual(sentences);
+});
+
 afterEach(() => vi.unstubAllGlobals());
+
+test("slower narration preserves pitch and reports waiting, audible energy and stop separately", async () => {
+  const response = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", () => response.promise);
+  class Player {
+    playbackRate = 1;
+    preservesPitch = false;
+    onplaying?: () => void;
+    pause = vi.fn();
+    removeAttribute() {}
+    async play() { this.onplaying?.(); }
+  }
+  const element = new Player();
+  vi.stubGlobal("Audio", class { constructor() { return element; } });
+  const context = {
+    currentTime: 0, state: "running",
+    createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
+    createAnalyser: () => ({ getFloatTimeDomainData: (array: Float32Array) => array.fill(.08), disconnect() {} }),
+    createBiquadFilter: () => ({ connect() {}, disconnect() {}, gain: {}, frequency: {} }),
+  };
+  const waiting = vi.fn(), failure = vi.fn();
+  const player = createSpeaker(context as unknown as AudioContext, {
+    canListen: true, canSpeak: true, playbackVoice: "male", playbackSpeed: .9, playbackTone: "soft",
+  }, vi.fn(), failure, undefined, waiting);
+  player.speak("Try it once more.");
+  expect(waiting).toHaveBeenLastCalledWith(true);
+  expect(player.level()).toBe(0);
+  response.resolve(new Response("audio", { headers: { "Content-Type": "audio/wav" } }));
+  await vi.waitFor(() => expect(player.playing).toBe(true));
+  expect(waiting).toHaveBeenLastCalledWith(false);
+  expect(element.playbackRate).toBe(.9);
+  expect(element.preservesPitch).toBe(true);
+  expect(player.level()).toBeCloseTo(.48);
+  player.stop();
+  expect(element.pause).toHaveBeenCalled();
+  expect(player.level()).toBe(0);
+  expect(failure).not.toHaveBeenCalled();
+});
 
 test("replay uses a recent teacher clip only for the same speaker and keeps a bounded buffer", async () => {
   const fetcher = vi.fn(async () => new Response(new Uint8Array([0])));

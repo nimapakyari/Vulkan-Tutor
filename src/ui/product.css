@@ -3,7 +3,7 @@
   --glass-fill: color-mix(in srgb, var(--paper) 93%, transparent);
   background-image: var(--surface-grain);
 }
-.dialog:not(.tutor-panel) {
+.dialog {
   --paper: var(--dialog-surface);
   --stage: var(--dialog-field);
   --answer-surface: var(--dialog-field);

@@ -34,10 +34,7 @@
 @keyframes tutor-circle { from { transform:rotate(90deg); } to { transform:rotate(450deg); } }
 @keyframes tutor-letter { 0%,100% { opacity:.62; transform:translateY(0); } 25% { opacity:1; transform:translateY(-.1em) scale(1.12); } }
 @media (hover:hover) and (pointer:fine) {
-  .tutor-launch:hover .ai-loader { transform:translateY(-2px) scale(1.025); }
-  .tutor-launch:hover .ai-loader[data-working=false] .ai-loader-light { opacity:.46; }
 }
-.tutor-launch:focus-visible { outline:2px solid var(--focus); outline-offset:5px; }
 .ai-loader[data-motion=false],.ai-loader[data-motion=false]::before,.ai-loader[data-motion=false] * { animation:none!important; transition:none!important; transform:none!important; }
 @media (prefers-reduced-motion:reduce) {
   .ai-loader,.ai-loader::before,.ai-loader * { animation:none!important; transition:none!important; transform:none!important; }

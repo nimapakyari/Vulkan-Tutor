@@ -25,5 +25,4 @@
 .lv-roadmap small { display:block; font-size:.88rem; font-weight:500; color:var(--muted); }
 .lv-roadmap ul { display:grid; gap:10px; padding-inline-start:16px; }
 .lv-roadmap a { color:var(--primary); }
-.tutor-panel .lv-course { display:inline-flex; gap:6px; align-items:center; min-height:36px; border:0; color:var(--primary); font-size:.9rem; font-weight:650; background:none; }
 .course-library[data-empty] :is(.dashboard-launch,.session-resume) { justify-content:center; }

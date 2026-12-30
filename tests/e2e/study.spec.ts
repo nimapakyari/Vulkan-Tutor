@@ -1,4 +1,5 @@
 import { clickActivity } from "./activity-pointer";
+import { mockLiveLesson } from "./liveLessonFixture";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -116,11 +117,10 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await lessonPicker.click();
   await expect(page.getByRole("menu").getByText("1 of 2 completed")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name:"Ask Vulkan" }).click();
-  await page.getByRole("textbox", { name: "Ask about this lesson" }).fill("What does a difference measure?");
-  await page.getByRole("button", { name: "Send lesson question" }).click();
-  await expect(page.getByLabel("Tutor answer")).toContainText("A difference measures");
-  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Ask Vulkan" }).fill("What does a difference measure?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.locator(".lv-speech")).toContainText("Sales rose by six tickets");
+  await page.getByRole("button", { name:"Back to lesson" }).click();
   await lessonPicker.click();
   await expect(steps).toHaveCount(2);
   await page.keyboard.press("Escape");
@@ -183,34 +183,35 @@ test("checks answers, offers a new example, and asks before updating the course"
   await expect.poll(async () => (await (await request.get("/api/course/" + id)).json()).lessons.length).toBe(3);
 });
 
-test("opens the lesson tutor as a sheet, keeps the conversation and restores focus", async ({ request, page }) => {
+test("keeps the live tutor in the lesson on mobile and reopens the conversation after reload", async ({ request, page }) => {
   const { id } = await createCourse(request, "IELTS change vocabulary");
   await page.setViewportSize({ width:390, height:850 });
   await page.goto("/?course=" + id);
-  const launcher = page.getByRole("button", { name:"Ask Vulkan" });
-  await launcher.click();
-  const panel = page.getByRole("dialog", { name:"Ask Vulkan" });
-  await expectBottomSheet(panel);
-  const input = panel.getByRole("textbox");
-  await expect(input).toBeFocused();
-  const panelBounds = (await panel.boundingBox())!;
-  await page.mouse.click(20, panelBounds.y / 2);
-  await expect(panel).toBeVisible();
-  const suggestions = panel.getByRole("group", { name: "Suggested questions" });
-  await expect(suggestions.getByRole("button")).toHaveCount(3);
-  await suggestions.getByRole("button", { name: "Where should I start?" }).click();
-  await expect(input).toHaveValue("Where should I start?");
-  await expect(input).toBeFocused();
-  await input.fill("What does a difference measure?");
-  await input.press("Enter");
-  await expect(panel.getByLabel("Tutor answer")).toBeVisible();
+  const panel = page.getByRole("region", { name:"Live teacher" });
+  const input = panel.getByRole("textbox", { name:"Ask Vulkan" });
+  const question = "What does a difference measure?";
+  const answer = "Sales rose by six tickets";
+  await expect(input).toBeInViewport({ratio:1});
+  await panel.getByRole("button", {name:"More teaching tools"}).click();
+  await expect(page.getByRole("menuitem", {name:"New example"})).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(launcher).toBeFocused();
-  await launcher.click();
-  await expect(panel.getByLabel("Tutor answer")).toBeVisible();
+  await input.fill(question);
+  await input.press("Enter");
+  await expect(panel.locator(".lv-speech")).toContainText(answer);
+  await expect(page.getByRole("region", {name:"Lesson",exact:true})).toBeVisible();
+  await input.press("Escape");
+  await expect(input).toBeFocused();
+  await expect(panel.locator(".lv-speech")).toBeHidden();
+  await page.reload();
+  await panel.getByRole("button", {name:"Reopen live reply"}).click();
+  await expect(panel.locator(".lv-speech")).toContainText(answer);
+  await panel.getByRole("button", {name:"Session notebook"}).click();
+  await panel.getByText("Recent conversation").click();
+  await expect(panel.locator(".ln-turn")).toContainText(question);
+  await expect(panel.locator(".ln-turn")).toContainText(answer);
 });
 
-test("keeps dark tutor controls, formulas, and rich replies readable in the responsive panel", async ({ request, page }) => {
+test("keeps dark live controls, formulas and earlier rich replies readable in the notebook", async ({ request, page }) => {
   const { id, view } = await createCourse(request, "IELTS change vocabulary");
   const response = Promise.withResolvers<void>();
   const answer = [
@@ -222,49 +223,60 @@ test("keeps dark tutor controls, formulas, and rich replies readable in the resp
     "```js\nconst change = 24 - 18;\n```",
     "[Read the source](/api/course/test/sources/note?page=1&part=1)",
   ].join("\n\n");
-  await page.route("**/api/lesson-question", async route => {
-    const { question } = route.request().postDataJSON();
+  await page.route("**/api/bootstrap?*", async route => {
+    const original = await route.fetch();
+    const data = await original.json();
+    data.view.lesson.questions = [{id:"dark-tutor-turn",question:"How do I compare these values?",answer,created:1}];
+    await route.fulfill({response:original,json:data});
+  });
+  await page.route("**/api/live/sessions/*/turns", async route => {
     await response.promise;
-    await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "done", turn: {
-      id: "dark-tutor-turn", question, answer, created: 1,
-    } }) + "\n" });
+    await route.continue();
   });
   await page.setViewportSize({ width: 1440, height: 840 });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name: "Ask Vulkan" }).press("Enter");
-  const panel = page.getByRole("dialog", { name: /^Ask Vulkan/ });
-  const box = panel.getByRole("textbox", { name: "Ask about this lesson" });
-  const suggest = panel.getByRole("button", { name: "Show me a worked example." });
-  await expect(panel.locator(".tutor-lesson-context")).toHaveText(`Lesson 1 · ${view.lesson?.title}`);
+  const panel = page.getByRole("region", { name: "Live teacher" });
+  const box = panel.getByRole("textbox", { name: "Ask Vulkan" });
+  await expect(page.getByRole("heading", { name:view.lesson.title, level:1 })).toBeVisible();
   await expect(panel).toHaveCSS("color-scheme", "dark");
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+  await box.focus();
   await expect(box).toBeFocused();
-  await expect(suggest).toBeVisible();
   const contrast = () => panel.evaluate(node => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
-    const luminance = (color: string) => {
+    const luminance = (colors: string[]) => {
       context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
       return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(channel => channel / 255)
         .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
         .reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0);
     };
-    const styles = getComputedStyle(node);
+    // Notebook replies use translucent fills over the lesson surface.
+    const surfaceColors = (start: Element) => {
+      const colors = [];
+      for (let surface: Element | null = start; surface; surface = surface.parentElement) {
+        const color = getComputedStyle(surface).backgroundColor;
+        if (color !== "rgba(0, 0, 0, 0)") colors.unshift(color);
+      }
+      return colors;
+    };
     const check = (selector: string, surface?: string, pseudo?: string) => {
       const element = node.querySelector(selector);
       if (!element) return;
       const sample = surface ? node.querySelector(surface)! : element;
-      const background = getComputedStyle(sample).backgroundColor;
-      const fg = luminance(getComputedStyle(element, pseudo).color);
-      const bg = luminance(background === "rgba(0, 0, 0, 0)" ? styles.backgroundColor : background);
-      return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+      const colors = surfaceColors(sample);
+      const fg = luminance([...colors,getComputedStyle(element, pseudo).color]);
+      const bg = luminance(colors);
+      return { label: selector + (pseudo ?? ""), ratio: (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05) };
     };
-    return { dark: luminance(styles.backgroundColor), text: [
-      check(".tutor-starters button"), check(".dialog-header .icon-button"),
-      check("textarea", ".tutor-composer"), check("textarea", ".tutor-composer", "::placeholder"),
+    return { dark: luminance(surfaceColors(node)), text: [
+      check(".lv-controls button", ".lv-compose"), check(".lv-controls [aria-label='More teaching tools']", ".lv-compose"),
+      check("textarea", ".lv-compose"), check("textarea", ".lv-compose", "::placeholder"),
       check(".learner-question"), check(".katex", ".katex-display"), check("mark"),
       check(".tutor-answer th"), check(".tutor-answer pre code", ".tutor-answer pre"), check(".tutor-answer a"),
     ].filter(ratio => ratio !== undefined) };
@@ -272,28 +284,32 @@ test("keeps dark tutor controls, formulas, and rich replies readable in the resp
   const initial = await contrast();
   expect(initial.dark).toBeLessThan(.06);
   expect(initial.text).toHaveLength(4);
-  expect(Math.min(...initial.text)).toBeGreaterThanOrEqual(4.5);
-  await suggest.click();
+  for (const { label, ratio } of initial.text) expect.soft(ratio, label).toBeGreaterThanOrEqual(4.5);
+  await box.fill("How can I compare these values?");
   await box.press("Enter");
-  await expect(panel.getByRole("status")).toContainText("Preparing a reply");
-  await expect(panel.locator(".tutor-aura")).toHaveAttribute("data-working", "true");
+  await expect(panel.getByRole("status")).toContainText("Preparing reply");
+  await expect(panel.locator(".lv-speech")).toHaveAttribute("aria-busy","true");
   response.resolve();
+  await expect(panel.locator(".lv-speech")).toContainText("Sales rose by six tickets");
+  await expect(panel.locator(".lv-speech")).toHaveAttribute("aria-busy","false");
+  const audit = await new AxeBuilder({ page }).include(".lv-inline").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  await panel.getByRole("button", { name:"Session notebook" }).click();
+  await panel.getByText("Earlier questions").click();
   await expect(panel.getByLabel("Tutor answer")).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Compare the values" })).toBeVisible();
   await expect(panel.locator(".tutor-answer .katex-display")).toBeVisible();
   await expect(panel.getByRole("link", { name: "Read the source" })).toBeVisible();
   const reply = await contrast();
-  expect(Math.min(...reply.text)).toBeGreaterThanOrEqual(4.5);
-  const audit = await new AxeBuilder({ page }).include(".tutor-panel").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-  expect(audit.violations.map(({ id }) => id)).toEqual([]);
+  expect(reply.text.length).toBeGreaterThanOrEqual(6);
+  for (const { label, ratio } of reply.text) expect.soft(ratio, label).toBeGreaterThanOrEqual(4.5);
   await page.setViewportSize({ width: 320, height: 760 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".tutor-aura")).toHaveCSS("pointer-events", "none");
-  expect(await panel.locator(".tutor-aura").evaluate(node => getComputedStyle(node, "::before").animationName)).toBe("none");
-  expect(await panel.locator(".dialog-body").evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-  await expect(panel.getByRole("button", { name: "Close dialog" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Ask Vulkan" })).toBeFocused();
+  await expect(panel.locator(".live-notebook")).toHaveCSS("animation-name", "none");
+  expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await panel.getByRole("button", { name: "Back to session" }).click();
+  await box.press("Escape");
+  await expect(box).toBeFocused();
 });
 
 test("builds and restores a quiz for individually selected lessons", async ({ request, page }) => {
@@ -404,6 +420,7 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
 });
 
 test("opens course completion after the final build settles", async ({ page }) => {
+  await mockLiveLesson(page);
   const id = "settling-last-lesson";
   let completed = false;
   let built = false;
@@ -437,45 +454,54 @@ test("grows the lesson question field up to five lines before it scrolls", async
   const { id } = await createCourse(request, "Explain a loop boundary");
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name:"Ask Vulkan" }).click();
-  const input = page.getByRole("textbox", { name: "Ask about this lesson" });
+  const input = page.getByRole("textbox", { name: "Ask Vulkan" });
   const measure = () => input.evaluate((field) => ({ height: field.clientHeight, scroll: field.scrollHeight }));
-  const viewport = page.locator(".tutor-composer-viewport");
-  await expect(input).toHaveCSS("scrollbar-width", "none");
+  const viewport = page.locator(".lv-compose");
   await input.fill("First question");
   const single = await measure();
   await input.fill("First\nSecond\nThird\nFourth\nFifth");
   const five = await measure();
   expect(five.height).toBeGreaterThan(single.height * 2);
   expect(five.scroll).toBeLessThanOrEqual(five.height + 1);
-  await expect.poll(async () => Math.round((await viewport.boundingBox())!.height)).toBe(five.height);
+  await expect(input).toBeInViewport({ratio:1});
   await input.fill(["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"].join("\n"));
   const eight = await measure();
   expect(eight.height).toBe(five.height);
   expect(eight.scroll).toBeGreaterThan(eight.height);
-  const clearances = await page.locator(".tutor-composer").evaluate(form => {
+  const clearances = await viewport.evaluate(form => {
     const bounds = form.getBoundingClientRect();
-    const button = form.querySelector("button")!.getBoundingClientRect();
+    const button = form.querySelector("button[type=submit]")!.getBoundingClientRect();
     return [bounds.right - button.right, bounds.bottom - button.bottom];
   });
-  expect(Math.min(...clearances)).toBeGreaterThanOrEqual(8);
+  expect(Math.min(...clearances)).toBeGreaterThanOrEqual(6);
 });
 
 test("keeps a newer question draft when the tutor request fails", async ({ request, page }) => {
   const { id } = await createCourse(request, "IELTS draft recovery");
   const fail = Promise.withResolvers<void>();
-  await page.route("**/api/lesson-question", async (route) => {
-    await fail.promise;
+  const pending = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route("**/api/live/sessions/*/turns", async (route) => {
+    if (++attempts > 1) {
+      pending.resolve();
+      await fail.promise;
+    }
     await route.fulfill({ status: 500, json: { error: "The tutor disconnected." } });
   });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name:"Ask Vulkan" }).click();
-  const input = page.getByRole("textbox", { name: "Ask about this lesson" });
+  const input = page.getByRole("textbox", { name: "Ask Vulkan" });
   await input.fill("What should I compare?");
-  await page.getByRole("button", { name: "Send lesson question" }).click();
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("alert")).toContainText("The tutor disconnected.");
+  await expect(input).toHaveValue("What should I compare?");
+  await input.press("Enter");
+  await pending.promise;
+  await expect(page.getByRole("button", {name:"Pause reply"})).toBeVisible();
   await input.fill("How should I describe a decrease?");
   fail.resolve();
-  await expect(page.getByRole("alert")).toHaveText("The tutor disconnected.");
+  // Editing cancels the older turn. Its late error must not replace the new draft.
+  await expect(page.getByRole("button", {name:"Send question"})).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(input).toHaveValue("How should I describe a decrease?");
 });
 
@@ -627,7 +653,7 @@ test("keeps a one-lesson text-only plan focused and leaves practice optional", a
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(page.getByRole("button", { name: "Practice", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ask Vulkan" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Ask Vulkan" })).toBeInViewport();
 });
 test("fits a narrow viewport and restores keyboard focus", async ({ request, page }) => {
   const { id } = await createCourse(request, "IELTS comparisons");
@@ -709,7 +735,7 @@ test("keeps activities in the single reading pane and controls reachable at 200 
   await page.setViewportSize({ width: 360, height: 780 });
   await page.addStyleTag({ content: "html { font-size: 200% } .lesson-copy { font-size: 2rem }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await expect(page.getByRole("button", { name: "Ask Vulkan" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Ask Vulkan" })).toBeInViewport();
   const lesson = page.getByRole("region", { name: "Lesson", exact: true });
   await expect(lesson.getByText("rose by 20", { exact: true })).toBeVisible();
   await expect.poll(() => lesson.evaluate((pane) => pane.scrollHeight - pane.clientHeight)).toBeGreaterThan(120);
@@ -762,15 +788,15 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await expectBottomSheet(page.getByRole("dialog", { name: "Add lesson" }));
   await page.keyboard.press("Escape");
   await expect(actions).toBeFocused();
-  const launcher = page.getByRole("button", { name: "Ask Vulkan" });
+  const composer = page.getByRole("textbox", { name: "Ask Vulkan" });
   const nextLesson = page.getByRole("button", { name: "Continue", exact: true });
   const picker = banner.getByRole("button", { name: "Choose lesson" });
-  await expect(launcher).toHaveCSS("width", "72px");
+  await expect(composer).toBeInViewport({ratio:1});
   await expect(banner.getByRole("button", { name: "Next lesson" })).toHaveCount(0);
-  const pickerBounds = (await picker.boundingBox())!;
-  const numberBounds = (await picker.locator(".lesson-picker-number").boundingBox())!;
   expect((await nextLesson.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect(numberBounds.x + numberBounds.width).toBeLessThan(pickerBounds.x + pickerBounds.width / 2);
+  await expect(picker).toHaveAccessibleDescription(/Lesson 1 .*Comparing figures/);
+  await expect(picker.locator(".lesson-picker-number")).toHaveCount(0);
+  await expect(banner.getByRole("button", {name:"Course map"})).toBeInViewport({ratio:1});
   await expect(picker.locator(".lesson-picker-caption")).toBeVisible();
   await nextLesson.press("Enter");
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeFocused();
@@ -829,13 +855,13 @@ test("puts lesson navigation in the header and keeps the question dock inside th
   await expect(reading).toHaveAttribute("aria-busy", "true");
   await expect(page.getByRole("button", { name: "New course", exact: true })).toHaveCount(0);
   bootstrap.resolve();
-  await expect(page.getByRole("button", { name: "Ask Vulkan" })).toBeVisible();
-  await expect(reading.getByRole("heading", { level: 1 })).toHaveCount(0);
   await expect(reading.locator(".lesson-skeleton")).toBeVisible();
+  await expect(reading.getByRole("heading", { level: 1 })).toHaveCount(0);
   renderer.resolve();
+  await expect(page.getByRole("textbox", { name:"Ask Vulkan" })).toBeVisible();
   await expect(reading.getByRole("article")).toBeVisible();
   await expect(page.getByRole("banner").getByRole("link", { name: "Back to dashboard" })).toBeVisible();
-  const dock = page.locator(".composer-dock");
+  const dock = page.locator(".lv-compose");
   const bounds = await reading.boundingBox();
   const dockBounds = await dock.boundingBox();
   expect(dockBounds!.x).toBeGreaterThanOrEqual(bounds!.x);
@@ -1248,60 +1274,51 @@ test("keeps appearance settings after reload and quiets the dashboard animation"
   await expect(page.getByRole("button", { name: "New course", exact: true })).toBeVisible();
 });
 
-test("expands the tutor into the toolbar space while keeping the lesson picker operable", async ({ request, page }) => {
+test("keeps lesson tools and the picker usable during an inline live reply", async ({ request, page }) => {
   const { id } = await createCourse(request, "Chart landmarks");
   await page.setViewportSize({ width: 1640, height: 820 });
   await page.goto("/?course=" + id);
-  const launcher = page.getByRole("button", { name: "Ask Vulkan" });
-  const panel = page.getByRole("dialog", { name: "Ask Vulkan" });
+  const panel = page.getByRole("region", {name:"Live teacher"});
+  const input = panel.getByRole("textbox", {name:"Ask Vulkan"});
   const header = page.getByRole("banner");
   const track = () => page.evaluate(() => [".workspace-controls", ".lesson-inner"].map(selector => {
     const { left, right } = document.querySelector(selector)!.getBoundingClientRect();
     return { left, right };
   }));
-  const next = page.getByRole("button", { name: "Continue", exact: true });
-  const picker = header.getByRole("button", { name: "Choose lesson" });
+  const next = page.getByRole("button", { name:"Continue",exact:true });
+  const picker = header.getByRole("button", { name:"Choose lesson" });
   await expect(next).toBeVisible();
   expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-  await expect(header.getByRole("button", { name: "Next lesson" })).toHaveCount(0);
+  await expect(header.getByRole("button", { name:"Next lesson" })).toHaveCount(0);
   const iconControls = header.locator('[data-control="glass"]:visible');
-  await expect(iconControls).toHaveCount(4);
+  await expect(iconControls).toHaveCount(5);
+  await expect(header.getByRole("button", {name:"Course map"})).toBeVisible();
   for (const control of await iconControls.all()) await expect(control).toHaveCSS("width", "48px");
   const closed = await track();
-  await launcher.click();
-  await expect.poll(async () => (await track())[0].left).toBeLessThan(closed[0].left - 10);
-  const expanded = await track();
-  expect(expanded[1].left).toBeLessThan(closed[1].left);
-  await expect(launcher).toBeHidden();
-  const headerBox = (await header.boundingBox())!;
-  await expect(panel).toBeVisible();
-  expect((await panel.boundingBox())!.width).toBeGreaterThan(450);
-  await expect.poll(async () => (await panel.boundingBox())!.y).toBeLessThan(headerBox.y + headerBox.height);
-  await expect(header.getByRole("button", { name: "Saved" })).toBeVisible();
-  await expect(header.getByRole("button", { name: /Mute/ })).toBeVisible();
+  await input.fill("How can I compare the totals?");
+  await input.press("Enter");
+  await expect(panel.locator(".lv-speech")).toContainText("Sales rose by six tickets");
+  await expect.poll(track).toEqual(closed);
+  const reading = page.getByRole("region", {name:"Lesson",exact:true});
   await expect.poll(async () => {
-    const [saved, tutor] = await Promise.all([header.getByRole("button", { name: "Saved" }).boundingBox(), panel.boundingBox()]);
-    return Boolean(saved && tutor && saved.x + saved.width < tutor.x);
+    const [lesson, tutor] = await Promise.all([reading.boundingBox(),panel.boundingBox()]);
+    return Boolean(lesson && tutor && lesson.y + lesson.height <= tutor.y + 1);
   }).toBe(true);
-  await expect(panel.locator(".dialog-header .tutor-lesson-context")).toContainText("Lesson 1");
-  await expect(panel.locator(".dialog-body")).toHaveCSS("scrollbar-gutter", "auto");
-  await expect(panel.locator(".ai-loader, img, canvas")).toHaveCount(0);
-  // The desktop lesson title is accessible but visually clipped in the article.
+  await expect(header.getByRole("button", { name:"Saved" })).toBeVisible();
+  await expect(header.getByRole("button", { name:/Mute/ })).toBeVisible();
   await page.getByRole("heading", { name: "Work through an example", level: 2 }).click();
-  await expect(panel).toBeVisible();
+  await expect(panel.locator(".lv-speech")).toBeVisible();
   await page.frameLocator("iframe.activity-frame").locator("body").click();
-  await expect(panel).toBeVisible();
+  await expect(panel.locator(".lv-speech")).toBeVisible();
   await picker.click();
   await expect(page.getByRole("menu")).toBeVisible();
-  await expect(page.locator("dialog.tutor-panel[open]")).toBeVisible();
   await expect(page.locator(".picker-next-slot")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Close dialog" }).click();
-  await expect(panel).toBeHidden();
+  await expect(panel.locator(".lv-speech")).toBeVisible();
+  await panel.getByRole("button", {name:"Back to lesson"}).click();
+  await expect(input).toBeFocused();
   await expect(next).toBeVisible();
-  await expect(header.getByRole("button", { name: "Saved" })).toBeVisible();
-  await expect(page.locator(".workspace-lesson-actions")).toHaveCSS("opacity", "1");
+  await expect(header.getByRole("button", {name:"Saved"})).toBeVisible();
+  await expect(page.locator(".workspace-lesson-actions")).toHaveCSS("opacity","1");
   await expect.poll(track).toEqual(closed);
-  await expect(launcher).toBeVisible();
 });

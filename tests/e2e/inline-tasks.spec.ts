@@ -1,6 +1,8 @@
+import { mockLiveLesson } from "./liveLessonFixture";
 import { expect, test } from "@playwright/test";
 
 test("writes, runs Python, gets contextual feedback and restores a draft on mobile", async ({ page }) => {
+  const sessions = await mockLiveLesson(page);
   const id = "test-inline";
   const course = {id, title:"Workshop", lessonCount:1, buildState:"complete", completedLessonCount:0};
   const lesson = {id, courseId:id, title:"Search", question:"Search a list", objective:"Find the target", activities:[], questions:[],
@@ -32,27 +34,39 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   expect(await page.locator(".lesson-inner").evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(900);
   await lab.getByRole("button",{name:"Run code"}).click();
   await expect(lab.locator("pre").last()).toHaveText("4",{timeout:25000});
+  const tutor = page.getByRole("region", { name: "Live teacher" });
+  await page.route("**/api/live/sessions/*/turns", async route => {
+    const data = route.request().postDataJSON();
+    expect(data).toMatchObject({
+      message:"Why is it four?", fromLesson:true,
+      activity:{ title:"Count the comparisons.", action:expect.stringMatching(/^Ran python code/i) },
+    });
+    expect(route.request().postData()).not.toContain("from collections import deque");
+    const session = sessions.get(id)!;
+    await route.fulfill({ contentType:"application/x-ndjson", body:JSON.stringify({
+      kind:"ready", sessionId:session.id, turnId:data.id, seq:1, boardRevision:data.revision,
+      payload:{...session,draft:"",prompt:"Which end did you remove?",revision:data.revision+1}
+    })+"\n" });
+  });
+  await tutor.getByRole("textbox", { name: "Ask Vulkan" }).fill("Why is it four?");
+  await tutor.getByRole("button", { name: "Send question" }).click();
+  await expect(tutor.locator(".lv-speech")).toContainText("Which end did you remove?");
+  await tutor.getByRole("button", { name: "Back to lesson" }).click();
+  await expect(lab.locator("pre").last()).toHaveText("4");
   const writing=page.locator("[data-task-kind=write]");
   const answerField = (await writing.getByLabel("Your answer").boundingBox())!;
   expect(answerField.width).toBeLessThan((await lab.getByRole("textbox", { name: "Your code" }).boundingBox())!.width);
   await writing.getByLabel("Your answer").fill("The last ticket has ID 4.");
   await writing.getByRole("button",{name:"Review my answer"}).click();
-  const tutor = page.getByRole("dialog", { name: /Ask Vulkan/ });
-  await expect(tutor.getByRole("status")).toContainText("Preparing a reply");
-  await expect(tutor.locator(".ai-loader")).toHaveCount(0);
-  await tutor.getByRole("button", { name: "Close dialog" }).click();
-  const launcher = page.getByRole("button", { name: "Ask Vulkan" });
-  await expect(launcher.locator(".ai-loader")).toHaveAttribute("data-working", "true");
-  await launcher.click();
+  await expect(writing.getByRole("button",{name:"Reviewing…"})).toBeDisabled();
+  await expect(page.getByRole("dialog", { name: /Ask Vulkan/ })).toHaveCount(0);
   finishReview();
-  await expect(tutor.getByRole("status")).toHaveCount(0);
-  await expect(writing).not.toContainText("rightmost ticket");
-  await expect(writing.getByRole("button", { name: "Review my answer" })).toHaveCount(1);
-  await expect(writing.getByRole("button", { name: "Read this paragraph" })).toHaveCount(0);
-  await expect(tutor.getByText("Lesson 1 · Search", { exact: true })).toBeVisible();
-  await expect(tutor.locator(".learner-question")).toHaveText("The last ticket has ID 4.");
-  await expect(tutor.getByLabel("Tutor answer")).toContainText("rightmost ticket");
-  await tutor.getByRole("button", { name: "Close dialog" }).click();
+  await expect(writing.locator(".lesson-task-review")).toContainText("rightmost ticket");
+  await expect(writing.getByRole("button", { name: "Review my answer" })).toHaveCount(0);
+  await writing.getByLabel("Your answer").fill("Revising this answer");
+  await expect(writing.getByRole("button", { name: "Review my answer" })).toBeVisible();
+  await expect(writing.locator(".lesson-task-review")).toHaveCount(0);
+  await writing.getByLabel("Your answer").fill("The last ticket has ID 4.");
   const tsEditor = page.locator("[data-task-kind=code] .cm-content");
   await expect(tsEditor).toContainText("const double");
   await expect(tsEditor.locator("span").first()).toBeVisible();

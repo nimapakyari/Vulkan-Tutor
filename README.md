@@ -10,7 +10,7 @@ Vulkan turns a learning goal into an editable course plan. Work through examples
 
 ## Live sessions in 0.9
 
-The development build includes [live tutoring](docs/live-sessions.md) in English. Start with a question, try a task on the shared board, or open a live session from **Ask Vulkan** in an existing lesson. You can interrupt, ask for a different example and return to an unfinished answer. **Make this a course** turns a session into a longer path.
+The development build includes [live tutoring](docs/live-sessions.md) in English. Start with a question, try a task on the shared board, or ask directly in the **Ask Vulkan** field under a lesson. You can interrupt, ask for a different example and return to an unfinished answer. **Make this a course** turns a session into a longer path.
 
 New courses default to **One step at a time**. Open **Advanced → Lesson delivery** to choose chapter builds or background generation instead. The offline web preview still uses prepared lessons and requires no model. The 0.9 installer is a local build until a public release is published.
 
@@ -101,9 +101,9 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
 
 [See the full gallery and reusable interaction images](docs/showcase/README.md).
 
-Select the animated orb to open Ask Vulkan. **Review my answer** opens the same conversation with your submitted draft and its feedback. You can ask a follow-up there or return after closing the lesson. The header shows the lesson number and title. Close the tutor with its close button or Escape.
+Ask about the current exercise in **Ask Vulkan**. Use **Review my answer** for feedback next to a submitted draft. Select **Session notebook** to revisit earlier questions. Open **Course map** for progress, milestones and practice branches.
 
-Vulkan prepares all of the first chapter before a new course opens. It takes you straight to lesson one. With **Build all lessons** off, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
+The default course opens on the first ready lesson. **Continue** prepares the next step when needed. With chapter delivery, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
 Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
 

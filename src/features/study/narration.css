@@ -26,4 +26,3 @@
 }
 
 .tutor-lesson-context { margin:var(--space-half) 0 0; font-size:.8rem; color:var(--muted); overflow-wrap:anywhere; }
-.tutor-panel[dir=rtl] .tutor-composer { padding-inline:var(--space-4) var(--composer-button-inset); }

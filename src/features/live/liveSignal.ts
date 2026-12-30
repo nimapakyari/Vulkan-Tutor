@@ -6,6 +6,7 @@ const maxFrames = 45 * 50;
 export function detectUtterances(start: () => void, finish: (frames: Float32Array[]) => void) {
   let frames: Float32Array[] = [];
   let floor = .001;
+  let level = 0;
   let attack = 0;
   let active = false;
   let quiet = 0;
@@ -21,10 +22,12 @@ export function detectUtterances(start: () => void, finish: (frames: Float32Arra
 
   return {
     flush,
+    get level() { return active ? level : 0; },
     push(frame: Float32Array, speaking: boolean, practice: boolean) {
       let energy = 0;
       for (let i = 0; i < frame.length; i++) energy += frame[i] * frame[i];
       const rms = Math.sqrt(energy / frame.length);
+      level = Math.min(1, Math.max(level * .7, (rms - floor) * 10));
       frames.push(frame);
       if (active) {
         quiet = rms < Math.max(.004, floor * 1.8) ? quiet + 1 : 0;

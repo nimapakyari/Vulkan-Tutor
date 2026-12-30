@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, PencilLine, Undo2, X } from "lucide-react";
 import type { BoardProps } from "./LiveBoard";
 
 export function DataBoard({ board, onChange, focus }: BoardProps<"data">) {
@@ -9,7 +9,9 @@ export function DataBoard({ board, onChange, focus }: BoardProps<"data">) {
   const zero = -min * scale;
   return <div className="lb-stack">
     <table className="lb-data">
-      <thead><tr><th scope="col">Item</th><th scope="col">{board.unit || "Value"}</th><th scope="col"><span className="lb-hidden">Relative size</span></th></tr></thead>
+      <thead><tr><th scope="col">Item</th><th scope="col">
+        {board.editable !== false && <PencilLine aria-hidden size={13} />} {board.unit || "Value"}
+      </th><th scope="col"><span className="lb-hidden">Relative size</span></th></tr></thead>
       <tbody>{board.rows.map(([label, value], i) => <tr key={i}>
         <th scope="row"><span className={focus === label || focus === String(value) ? "lb-focus" : ""}>{label}</span></th>
         <td>{board.editable === false ? value ?? "Missing" : <input type="number" step="any" min={-1e9} max={1e9} value={value ?? ""}
@@ -18,7 +20,7 @@ export function DataBoard({ board, onChange, focus }: BoardProps<"data">) {
             const field = event.currentTarget;
             const next = field.value === "" ? null : field.valueAsNumber;
             if (next !== null && (!Number.isFinite(next) || Math.abs(next) > 1e9)) return;
-            onChange({ ...board, rows: board.rows.with(i, [label, next]) });
+            onChange({ ...board, original: board.original ?? board.rows.map(row=>row[1]), rows: board.rows.with(i, [label, next]) });
           }} />}</td>
         <td>{value === null ? "—" : <div className="lb-plot" aria-hidden>
           <i className="lb-baseline" style={{ left: zero + "%" }} />
@@ -40,23 +42,28 @@ export function SequenceBoard({ board, onChange, focus }: BoardProps<"sequence">
   const selected = board.selected ?? [];
   const order = board.mode === "order";
   function pick(index: number) {
-    onChange({ ...board, selected: selected.includes(index) ? selected.filter(i => i !== index) : [...selected,index] });
+    const next = selected.includes(index) ? selected.filter(i => i !== index) : board.single && !order ? [index] : [...selected,index];
+    onChange({ ...board, selected: next.length ? next : undefined });
   }
   return <div className="lb-stack">
+    {order && <div className="lb-row lb-tray">
+      <p className="lb-order" role="status">{selected.length
+        ? selected.map(index => <span key={index}>{board.items[index]}</span>)
+        : "Choose what comes first"}</p>
+      {selected.length > 0 && <button type="button" className="lb-control" aria-label="Undo last choice" title="Undo last choice"
+        onClick={() => pick(selected[selected.length-1])}><Undo2 size={16} aria-hidden /></button>}
+    </div>}
     <div className="lb-row" role="group" aria-label={order ? "Choose items in order" : "Choose items"}>
       {board.items.map((item, index) => {
         const pos = selected.indexOf(index);
         return <button type="button" className="lb-piece lb-token" key={index} aria-pressed={pos !== -1} onClick={() => pick(index)}>
-          <span className="lb-slot">{pos !== -1 && (order ? <small>{pos+1}</small> : <Check size={15} aria-hidden />)}</span>
+          <span className="lb-slot" data-order={order} data-single={board.single && !order}>{pos !== -1 && (order ? <small>{pos+1}</small> : <Check size={15} aria-hidden />)}</span>
           <span className={focus === String(item) ? "lb-focus" : ""}>{item}</span>
         </button>;
       })}
       {board.allowNone && !order && <button type="button" className="lb-control"
         aria-pressed={board.selected?.length === 0} onClick={() => onChange({ ...board, selected: [] })}>None</button>}
     </div>
-    {order && selected.length > 0 && <p className="lb-order" role="status">
-      {selected.map(index => <span key={index}>{board.items[index]}</span>)}
-    </p>}
   </div>;
 }
 
@@ -72,6 +79,7 @@ function edgePath(a: Anchor, b: Anchor) {
 
 export function DiagramBoard({ board, onChange, focus }: BoardProps<"diagram">) {
   const [from, setFrom] = useState<number>();
+  const [over,setOver] = useState<number>();
   const network = useRef<HTMLDivElement>(null);
   const marker = useId();
   const [anchors, setAnchors] = useState<Anchor[]>([]);
@@ -95,6 +103,8 @@ export function DiagramBoard({ board, onChange, focus }: BoardProps<"diagram">) 
     if (edges.length <= 30) onChange({ ...board, edges });
     setFrom(undefined);
   }
+  const candidate = from !== undefined && over !== undefined && from !== over && anchors[from] && anchors[over];
+  const removing = candidate && board.edges.some(([a,b]) => a === from && b === over);
   return <div className="lb-stack">
     <div ref={network} className="lb-network" onKeyDown={event => {
       if (event.key === "Escape" && from !== undefined) { event.stopPropagation(); setFrom(undefined); }
@@ -103,6 +113,9 @@ export function DiagramBoard({ board, onChange, focus }: BoardProps<"diagram">) 
         <defs><marker id={marker} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10Z" fill="currentColor" />
         </marker></defs>
+        {candidate && from !== undefined && over !== undefined && !removing &&
+          <path d={edgePath(anchors[from],anchors[over])} stroke="currentColor" strokeDasharray="4 5"
+            fill="none" strokeWidth="2" markerEnd={"url(#"+marker+")"} />}
         {board.edges.map(([a,b]) => {
           if (!anchors[a] || !anchors[b]) return null;
           const d = edgePath(anchors[a], anchors[b]);
@@ -115,6 +128,8 @@ export function DiagramBoard({ board, onChange, focus }: BoardProps<"diagram">) 
         })}
       </svg>
       {board.nodes.map((label, index) => <button key={index} className="lb-piece" type="button"
+        onPointerEnter={() => setOver(index)} onPointerLeave={() => setOver(undefined)}
+        onFocus={() => setOver(index)} onBlur={() => setOver(undefined)}
         aria-pressed={index === from} onClick={() => {
           if (from === undefined) setFrom(index);
           else if (index === from) setFrom(undefined);
@@ -122,8 +137,9 @@ export function DiagramBoard({ board, onChange, focus }: BoardProps<"diagram">) 
         }}><span className={focus === label ? "lb-focus" : ""}>{label}</span></button>)}
     </div>
     <div className="lb-row lb-connections">
-      <p className="lb-caption" role="status">{board.edges.length === 30 ? "Remove a link first." :
-        from === undefined ? "Choose a start and end point." : board.nodes[from] + " → Choose a destination"}</p>
+      <p className="lb-caption" role="status">{removing ? "Select again to remove this link." :
+        board.edges.length === 30 ? "Remove a link first." :
+        from === undefined ? "Pick a start, then a destination." : board.nodes[from] + " → Choose a destination"}</p>
       {board.edges.length > 0 && <details className="lb-caption">
         <summary>{board.edges.length} {board.edges.length === 1 ? "link" : "links"}</summary>
         <div className="lb-row">{board.edges.map(([a,b]) => <button type="button" className="lb-control" key={a+"-"+b} onClick={() => connect(a,b)}

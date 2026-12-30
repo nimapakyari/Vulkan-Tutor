@@ -1,6 +1,7 @@
 import { modelSelectionSchema } from "../../../shared/contracts/course.ts";
 import { findCli } from "./process.mjs";
 import { closeCodex, discoverCodex, runCodex } from "./codex.mjs";
+import { preferredCodexModel, routeCodex } from "./codexRouting.mjs";
 import { runOpenClaw } from "./openclaw.mjs";
 import { runSdk } from "./sdk.mjs";
 import { runDemo } from "./demo.mjs";
@@ -16,7 +17,8 @@ function modelsFrom(ids, defaultId, tuning = {}) {
 
 export function createProviderRegistry({ cwd, usage, env = process.env, adapters = [] }) {
   const demo = env.ANY_DEMO === "1";
-  const codexModel = env.ANY_CODEX_MODEL || "gpt-6.2-sol";
+  const codexModel = env.ANY_CODEX_MODEL || "gpt-6.3-astra";
+  const reuse = env.ANY_CODEX_REUSE !== "0";
   const openaiModel = env.ANY_OPENAI_MODEL || "gpt-6-astra";
   const anthropicModel = env.ANY_ANTHROPIC_MODEL || "claude-sonnet-4-6";
   const openclawModel = env.ANY_OPENCLAW_MODEL || "openai/gpt-6-astra";
@@ -30,8 +32,8 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
   const openclaw = findCli("openclaw", env);
   const defaultProvider = demo ? "demo" : "codex";
   const connections = new Map([
-    ["codex", { id: "codex", name: "Codex", available: Boolean(codex), command: codex, defaultModel: codexModel,
-      local: false, setup: "Install and sign in to Codex.", models: modelsFrom(env.ANY_CODEX_MODELS ?? "gpt-6.3-astra", codexModel, { efforts, speeds: serviceTiers }), run: runCodex }],
+    ["codex", { id: "codex", name: "Codex", available: Boolean(codex), command: codex, defaultModel: codexModel, pinned: Boolean(env.ANY_CODEX_MODEL),
+      local: false, setup: "Install and sign in to Codex.", models: modelsFrom(env.ANY_CODEX_MODELS, codexModel, { efforts, speeds: serviceTiers }), run: runCodex }],
     ["openai", { id: "openai", kind: "openai", name: "OpenAI API", available: Boolean(env.OPENAI_API_KEY), apiKey: env.OPENAI_API_KEY,
       defaultModel: openaiModel, local: false, setup: "Set OPENAI_API_KEY on the server.",
       models: modelsFrom(env.ANY_OPENAI_MODELS ?? "gpt-6.3-astra", openaiModel) }],
@@ -56,27 +58,39 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
   let refresh;
   let listedAt = 0;
 
-  async function discover() {
+  // A turn should never wait for an unrelated adapter's network discovery.
+  // Coalesce the UI catalog request and concurrent generation startup.
+  let codexRefresh;
+  let codexListedAt = 0;
+  function refreshCodex() {
     const connection = connections.get("codex");
-    const compatible = connections.get("compatible");
-    const tasks = [];
-    if (!demo && connection.available) tasks.push(discoverCodex({ cwd, command: connection.command }).then((data) => {
-      const visible = data.filter((item) => !item.hidden && (item.model || item.id));
-      const found = visible.map((item) => {
+    if (demo || !connection.available || Date.now() - codexListedAt < 120_000) return;
+    if (codexRefresh) return codexRefresh;
+    codexRefresh = discoverCodex({ cwd, command: connection.command, reuse }).then(data => {
+      const found = data.filter(item => !item.hidden && (item.model || item.id)).map(item => {
         const id = item.model || item.id;
-        const fast = item.serviceTiers?.some((tier) => tier.id === "priority") || item.additionalSpeedTiers?.includes("fast");
-        return { id, name: item.displayName || id,
-          efforts: (item.supportedReasoningEfforts ?? []).map((entry) => entry.reasoningEffort).filter((entry) => efforts.includes(entry)),
+        const fast = item.serviceTiers?.some(tier => tier.id === "priority") || item.additionalSpeedTiers?.includes("fast");
+        return { id, name: item.displayName || id, isDefault: item.isDefault,
+          efforts: (item.supportedReasoningEfforts ?? []).map(entry => entry.reasoningEffort).filter(entry => efforts.includes(entry)),
           speeds: fast ? serviceTiers : ["standard"] };
       });
       if (found.length) {
-        const configured = modelsFrom(env.ANY_CODEX_MODELS, env.ANY_CODEX_MODEL, { efforts, speeds: serviceTiers });
-        connection.models = [...new Map([...configured, ...found].map((model) => [model.id, model])).values()];
-        const preferred = visible.find((item) => (item.model || item.id) === codexModel) ??
-          visible.find((item) => item.isDefault) ?? visible[0];
-        connection.defaultModel = env.ANY_CODEX_MODEL || preferred.model || preferred.id;
+        const configured = modelsFrom(env.ANY_CODEX_MODELS, env.ANY_CODEX_MODEL);
+        connection.models = [...new Map([...configured, ...found].map(model => [model.id, model])).values()];
+        connection.defaultModel = env.ANY_CODEX_MODEL || preferredCodexModel(found).id;
       }
-    }).catch(() => {}));
+    }).catch(() => {
+      // Keep the last working catalog during a temporary CLI failure.
+    }).finally(() => {
+      codexRefresh = undefined;
+      codexListedAt = Date.now();
+    });
+    return codexRefresh;
+  }
+
+  async function discover() {
+    const compatible = connections.get("compatible");
+    const tasks = [refreshCodex()];
     if (compatible.available) tasks.push(fetch(compatible.baseURL + "/models", {
       signal: AbortSignal.timeout(4500),
       headers: compatible.apiKey ? { Authorization: "Bearer " + compatible.apiKey } : {},
@@ -105,6 +119,12 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
     const connection = connections.get(provider);
     if (!connection?.available) throw new Error(connection?.setup || "Choose a configured model provider.");
     const model = connection.models.find((candidate) => candidate.id === (options.model ?? connection.defaultModel));
+    // A saved Codex model or speed may have left this account's catalog.
+    // Stay on the same provider and select only advertised capabilities.
+    if (provider === "codex" && (!model || (options.effort && !model.efforts.includes(options.effort)) ||
+        (options.speed && !model.speeds.includes(options.speed)))) {
+      return routeCodex({ provider, model: options.model ?? connection.defaultModel, effort: options.effort, speed: options.speed }, connection);
+    }
     if (!model) throw new Error("Choose a model available for this provider.");
     const effort = options.effort ?? (model.efforts.includes("medium") ? "medium" : model.efforts[0]);
     const speed = options.speed ?? model.speeds[0];
@@ -125,10 +145,16 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
 
   const supportsImageInput = (provider) => ["codex", "openai", "anthropic"].includes(provider) || connections.get(provider)?.imageInput === true;
 
-  async function generate(selection, task, prompt, onUpdate, { signal, maxOutputTokens, image }) {
+  async function generate(selection, task, prompt, onUpdate, { signal, maxOutputTokens, image, planning = false }) {
     const connection = connections.get(selection.provider);
     if (!connection?.available) throw new Error("Reconnect this course’s model provider.");
-    return schedule(connection, task, signal, async (signal) => {
+    const lane = planning ? "course-plan" : task;
+    return schedule(connection, lane, signal, async signal => {
+      if (connection.id === "codex") {
+        await refreshCodex();
+        signal?.throwIfAborted();
+        selection = routeCodex(selection, connection, lane);
+      }
       const started = performance.now();
       let first;
       let report;
@@ -147,6 +173,7 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
         };
         signal?.throwIfAborted();
         const options = { ...selection, signal, maxOutputTokens, image, cwd, command: connection.command,
+          ...(connection.id === "codex" && { reuse }),
           onUsage: (value) => { report = value; } };
         const result = connection.run ? await connection.run(prompt, update, options) : await runSdk(connection, prompt, update, options);
         signal?.throwIfAborted();

@@ -1,3 +1,4 @@
+import { useLessonActivity } from "../live/lessonActivity";
 import { UpdateCheck, wasSolved } from "../study/LessonChecks";
 import { type ReactNode, createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { ActivityReset, InteractionActionIcon, InteractionActions } from "./InteractionCard";
@@ -38,6 +39,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
   const sequenceNext = useContext(ActivityNext);
   const advance = onAdvance ?? sequenceNext;
   const activityId = lesson.id + "/" + (activity?.id ?? index);
+  const record = useLessonActivity(activityId,activity?.title || lesson.title);
   const update = useContext(UpdateCheck);
   const solvedKey = "activity-solved/" + activityId;
   const [solved, setSolved] = useState(() => completedCorrectly ?? wasSolved(activityId));
@@ -65,6 +67,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
     try { workspaceStorage.removeItem(solvedKey); } catch { /* Session only. */ }
   }
   function restart() {
+    record?.(null);
     clearSolved();
     try {
       for (const suffix of ["", "/reading"]) {
@@ -89,7 +92,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
     </>)}
     <div className="activity-answer-stage" data-activity-solved={hasNext || undefined} inert={hasNext} ref={stage} tabIndex={-1}>
       <Suspense fallback={<ActivityLoading label={persian ? "در حال باز کردن تمرین…" : "Opening activity…"} />}>
-      <Sandbox onHint={setHint} dictationSlot={dictationSlot} key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded restarting={replays > 0} sequenceSolved={hasNext}
+      <Sandbox onLearnerAction={record} onHint={setHint} dictationSlot={dictationSlot} key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded restarting={replays > 0} sequenceSolved={hasNext}
         learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => {
           onAttempt(attempt, index);
           if (!supportsEnglishActivityCompletion(activity) && attempt.correct === true) markSolved();

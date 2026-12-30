@@ -275,7 +275,7 @@
 .lesson-reading [data-lesson-section]:empty { display:none; }
 .lesson-reading [data-lesson-section]:first-of-type > :first-child { margin-block-start:0; }
 @media (min-width: 716px) {
-  .app-shell:has(.lesson-picker-number) :is(.lesson-reading,.english-focus-intro) > h1 {
+  .app-shell:has([data-current-lesson]) :is(.lesson-reading,.english-focus-intro) > h1 {
     position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); margin:0;
   }
 }
@@ -325,7 +325,6 @@
   .lesson-finish:has(> button) {
     flex-direction: column;
     align-items: center;
-    padding-right: calc(var(--orb-size) + var(--space-2));
   }
   .lesson-finish > button + .lesson-completion { flex: none; width: 100%; padding-right: 0; }
 }

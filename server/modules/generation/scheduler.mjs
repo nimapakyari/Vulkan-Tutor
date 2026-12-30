@@ -1,6 +1,7 @@
 const priority = { live: -1, question: 0, coach: 0, "course-plan": 0, practice: 1, repair: 1, quiz: 1, course: 2, review: 2, "question-practice": 3 };
 const practiceTasks = new Set(["practice", "repair", "quiz", "review", "question-practice"]);
 const limits = { live: 1, question: 1, coach: 1, plan: 1, course: 2, practice: 2 };
+const maxBackground = 3;
 const backgroundTasks = new Set(["course", "course-plan", "practice", "repair", "review", "question-practice"]);
 
 function enqueue(group, item) {
@@ -20,6 +21,11 @@ export function createScheduler() {
     function drain() {
       const index = group.queue.findIndex((item) => {
         if (connection.local) return group.running === 0;
+        // Reserve independent slots for a voice turn and direct questions.
+        // A planner can overlap two lesson writers, but bulk practice cannot
+        // create an unbounded burst on an API or Codex connection.
+        if (["plan", "course", "practice"].includes(item.lane) &&
+            group.lanes.plan + group.lanes.course + group.lanes.practice >= maxBackground) return false;
         return group.lanes[item.lane] < limits[item.lane];
       });
       if (index === -1) return;

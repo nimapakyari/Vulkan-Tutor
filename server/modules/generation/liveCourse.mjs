@@ -62,7 +62,7 @@ export function liveDirection(context, chapter, from, phase) {
   }));
   const rules = [
     "Teach this turn only. Anchor it to the chapter outcome. Do not narrate the lesson plan.",
-    from === 1 ? "In two plain sentences show what we are making and the first visible result. Define each unfamiliar word before testing it." :
+    from === 1 ? "Open with one familiar situation tied to the requested outcome. Actually perform the smallest useful step and show its result before naming the rule. For a contrast, show two versions of the same situation and explain the change. A first task changes one detail and asks for a single action. Define unfamiliar words before testing them." :
       "Advance one decision. On a new example show why the previous approach needs to change. Explain any missing prerequisite before asking for independent work. Skip unrelated mistakes.",
     repeatedMiss && "For a repeated difficulty relevant here, change the representation and offer one small clue. Keep the final decision open.",
     phase === "transfer" && "Test on fresh material before offering support. Include the expected output and constraints in the task. Hide the worked answer. Only mention controls and feedback the learner will actually see.",

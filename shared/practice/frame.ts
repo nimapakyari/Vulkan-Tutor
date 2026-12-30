@@ -11,6 +11,7 @@ import { maxCoachingAnswer } from "../contracts/study.ts";
 import { sceneAppearance } from "./sceneAppearance.ts";
 import { installFrameAudio } from "./frameAudio.ts";
 import { installFrameDictation, insertDictation } from "./frameDictation.ts";
+import { installLearnerActions } from "./frameLearnerAction.ts";
 import { installStepChoices } from "./stepChoices.ts";
 import { installFeedbackMotion } from "./feedbackMotion.ts";
 import { installChartEntrance, installReadingMotion, installEmptyFeedback, installTableMotion, interactionMotionStyle } from "./interactionMotion.ts";
@@ -25,10 +26,11 @@ const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsaf
 export function practiceDocument(source: string, token: string, initialState: unknown, libraries: string[], {
   dark = false, palette = "", latinFont = "", headingFont = "", enhancements = [], embedded = false, writingFeedback = false, audioMuted = false, speechEnabled = true,
   adaptStepChoices = false, motion = true, inlineReview = false, languageTheme = inlineReview, timedLanguagePractice = false, hostExampleCount = false,
-  hostReset = false, hostHint = false, recipeTitle = "", restarting = false, trackCompletion = inlineReview,
+  hostReset = false, hostHint = false, recipeTitle = "", restarting = false, trackCompletion = inlineReview, trackLearnerActions = false,
 }: { dark?: boolean; palette?: string; latinFont?: string; headingFont?: string; enhancements?: string[]; embedded?: boolean; writingFeedback?: boolean;
   audioMuted?: boolean; speechEnabled?: boolean; adaptStepChoices?: boolean; motion?: boolean; inlineReview?: boolean; languageTheme?: boolean;
-  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; hostHint?: boolean; recipeTitle?: string; restarting?: boolean; trackCompletion?: boolean } = {}) {
+  timedLanguagePractice?: boolean; hostExampleCount?: boolean; hostReset?: boolean; hostHint?: boolean; recipeTitle?: string; restarting?: boolean;
+  trackCompletion?: boolean; trackLearnerActions?: boolean } = {}) {
   const state = JSON.stringify(initialState).replaceAll("<", "\\u003c");
   const actionLabel = JSON.stringify(inlineReview ? focusedReviewLabel : reviewLabel);
   return [
@@ -54,7 +56,6 @@ export function practiceDocument(source: string, token: string, initialState: un
     'html:root,html body,[data-any-activity-root]{background:transparent!important}',
     'html:root,html body{height:auto!important;min-height:0!important;scroll-behavior:auto!important}',
     'html:root[data-any-embedded]{overflow-y:hidden!important}',
-    'html[data-any-embedded] :is(#scene-worked-feedback,#scene-code-feedback),html[data-any-embedded]:not([data-language-practice]) #register-feedback{display:none!important}',
     '[data-any-activity-root]{box-shadow:none!important;border-color:transparent!important;padding:0!important}',
     'button,input,select,textarea{font:inherit} button{cursor:pointer} button:disabled{cursor:default}',
     ':where(button,input,textarea,select,[role=button]){transition:background-color var(--press-duration) ease,border-color var(--press-duration) ease}',
@@ -81,6 +82,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     'parent.postMessage({app:"any-practice",token:' + JSON.stringify(token) + '},"*",[port2]);',
     'const send = (kind, data) => post({kind,data});const now=performance.now.bind(performance);',
     'const dictation=(' + installFrameDictation.toString() + ')(send,' + insertDictation.toString() + ');',
+    trackLearnerActions ? '(' + installLearnerActions.toString() + ')(send,dictation);' : '',
     'port1.addEventListener("message",({data:m})=>{',
     'if(m.kind==="dictation-enabled")dictation.enable(m.enabled===true);',
     'if(m.kind==="dictation-start")dictation.start(m.target);',

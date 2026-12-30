@@ -88,16 +88,46 @@ function connect({ command, cwd }) {
 }
 
 const warmConnections = new Map();
+const idleMs = 60_000;
+
+// Share only the transport, never a thread. Model discovery can warm the
+// process while the course builder or live classroom is opening.
+function acquire(options) {
+  const shared = options.reuse ?? process.env.ANY_CODEX_REUSE !== "0";
+  if (!shared) {
+    const client = connect(options);
+    return { client, shared, release: () => client.close() };
+  }
+  const { cwd } = options;
+  let slot = warmConnections.get(cwd);
+  if (!slot || slot.client.closed) {
+    slot = { client: connect(options), users: 0 };
+    warmConnections.set(cwd, slot);
+  }
+  slot.users++;
+  clearTimeout(slot.idle);
+  return {
+    client: slot.client, shared,
+    release() {
+      if (--slot.users || warmConnections.get(cwd) !== slot) return;
+      slot.idle = setTimeout(() => {
+        if (warmConnections.get(cwd) === slot) void closeCodex(cwd);
+      }, idleMs);
+      slot.idle.unref();
+    },
+  };
+}
 
 export function closeCodex(cwd) {
-  const client = warmConnections.get(cwd);
+  const slot = warmConnections.get(cwd);
   warmConnections.delete(cwd);
-  return client?.close();
+  clearTimeout(slot?.idle);
+  return slot?.client.close();
 }
 
 export async function discoverCodex(options) {
   const signal = AbortSignal.timeout(7000);
-  const client = connect(options);
+  const { client, release } = acquire(options);
   try {
     await client.initialized;
     const models = [];
@@ -109,19 +139,14 @@ export async function discoverCodex(options) {
     } while (cursor);
     return models;
   } finally {
-    await client.close();
+    await release();
   }
 }
 
 export async function runCodex(prompt, onUpdate, options) {
   const { signal } = options;
   signal?.throwIfAborted();
-  const shared = process.env.ANY_CODEX_REUSE === "1";
-  let client = shared ? warmConnections.get(options.cwd) : undefined;
-  if (!client || client.closed) {
-    client = connect(options);
-    if (shared) warmConnections.set(options.cwd, client);
-  }
+  const { client, shared, release } = acquire(options);
   const serviceTier = options.speed === "fast" ? "priority" : options.speed === "standard" ? "default" : undefined;
   let threadId;
   let turnId;
@@ -195,15 +220,15 @@ export async function runCodex(prompt, onUpdate, options) {
     });
   } finally {
     if (mediaDirectory) await rm(mediaDirectory, { recursive: true, force: true }).catch(() => {});
-    if (!shared) await client.close();
-    else if (threadId && !client.closed) {
+    if (shared && threadId && !client.closed) {
       void (async () => {
         if (!turnFinished && turnStart) {
           turnId ??= (await turnStart.catch(() => null))?.turn?.id;
           if (turnId) await client.request("turn/interrupt", { threadId, turnId }, AbortSignal.timeout(1000)).catch(() => {});
         }
         await client.request("thread/unsubscribe", { threadId }, AbortSignal.timeout(1000)).catch(() => {});
-      })();
+      })().finally(release);
     }
+    else await release();
   }
 }

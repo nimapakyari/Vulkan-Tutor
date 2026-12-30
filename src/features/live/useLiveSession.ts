@@ -14,7 +14,7 @@ type Call = { id: string; abort: AbortController };
 export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (text: string | null) => void) {
   const [session, setSession] = useState<LiveSession>();
   const [fresh,setFresh] = useState<string>();
-  const pausedRequest = useRef<Pick<LiveRequest,"message"|"mode"|"spoken"> | undefined>(undefined);
+  const pausedRequest = useRef<Pick<LiveRequest,"message"|"mode"|"spoken"|"fromLesson"|"noteId"|"savedItemId"|"activity"> | undefined>(undefined);
   const [reply, setReply] = useState("");
   const [status, setStatus] = useState<"idle"|"saving"|"thinking"|"paused"|"offline"|"conflict">("idle");
   const [error, setError] = useState("");
@@ -95,11 +95,11 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       if (!call.current) void flush().catch(fail);
     },450);
   }
-  async function send(message: string, mode: LiveRequest["mode"]="ask", spoken=false, replay?: LiveRequest, noteId?: string) {
+  async function send(message: string, mode: LiveRequest["mode"]="ask", spoken=false, replay?: LiveRequest, context: Pick<LiveRequest,"fromLesson"|"noteId"|"savedItemId"|"activity"> = {}) {
     if (!message.trim() || !current.current || (!replay && (status === "offline" || status === "conflict"))) return;
     interrupt(false);
     const active = {id:replay?.id ?? crypto.randomUUID(),abort:new AbortController()};
-    pausedRequest.current = {message,mode,spoken};
+    pausedRequest.current = {message,mode,spoken,...context};
     call.current = active;
     setRetry(undefined); setError(""); setStatus("thinking");
     if (spoken) setSpokenText(message);
@@ -109,17 +109,22 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       if (call.current !== active) return;
       const s = current.current;
       const { provider, model: selection, speed, effort } = model;
-      input = replay ?? {id:active.id,message,mode,spoken,noteId,revision:s.revision,
+      input = replay ?? {id:active.id,message,mode,spoken,...context,revision:s.revision,preview:true,
         model:{provider,model:selection,speed,effort}};
       const res = await apiRequest(path(s)+"/turns",post(input,active.abort.signal));
       let seq = 0;
+      let complete = "";
       for await (const event of streamEvents<LiveEvent>(res)) {
         if (call.current !== active) return;
         if (event.turnId !== input.id || event.sessionId !== s.id || event.seq <= seq) continue;
         if (event.seq !== ++seq || event.boardRevision !== input.revision) throw new Error("Connection changed. Reload your work.");
         if (event.kind === "error") throw new Error(event.payload);
-        if (event.kind === "phrase") {
-          setReply(text => [text,event.payload].filter(Boolean).join(" "));
+        if (event.kind === "preview") {
+          if (event.payload.startsWith(complete)) setReply(event.payload);
+        } else if (event.kind === "phrase") {
+          complete = [complete,event.payload].filter(Boolean).join(" ");
+          const finalText = complete;
+          setReply(text => text.startsWith(finalText) ? text : finalText);
           speech(event.payload);
         } else {
           call.current = null;
@@ -138,14 +143,14 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       setRetry(input); fail(reason);
     }
   }
-  async function back(count:number|"root"|"code"=1) {
+  async function back(count:number|"root"|"code"=1, targetBoardId?:string) {
     interrupt(false);
     pausedRequest.current = undefined;
     try {
       await flush();
       const s = current.current;
-      if (s && (s.depth || s.prompt)) {
-        const previous = await json<LiveSession>(path(s)+"/back",post({revision:s.revision,count}));
+      if (s && (targetBoardId || s.depth || s.prompt)) {
+        const previous = await json<LiveSession>(path(s)+"/back",post({revision:s.revision,count,targetBoardId}));
         replace({...previous,...pending.current});
       }
     } catch(reason) { fail(reason); }
@@ -155,7 +160,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
     setWaiting(true); setError("");
     try {
       const s = await json<LiveSession>(id ? sessions+"/"+id : sessions,id ? undefined : post({
-        id:initialId.current,goal,courseId:entry.courseId,lessonId:entry.lessonId,board:entry.board,
+        id:initialId.current,goal,courseId:entry.courseId,lessonId:entry.lessonId,board:entry.board,resumeLesson:entry.resumeLesson,
       }));
       if (!mounted.current) return;
       setStatus("idle"); setRetry(undefined); setFresh(undefined); pausedRequest.current = undefined;
@@ -170,7 +175,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
         pending.current = {};
         cache(s);
         replace(s);
-        if (!id && (!s.turns.length || (mode === "ask" && goal !== s.goal))) void send(goal,mode);
+        if (!entry.resumeLesson && !id && (!s.turns.length || (mode === "ask" && goal !== s.goal))) void send(goal,mode);
       }
     } catch(reason) { fail(reason); }
     finally { setWaiting(false); }
@@ -189,16 +194,21 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       window.removeEventListener("offline",disconnected);
       window.removeEventListener("pagehide",leave);
       leave();
+      // A lesson can change while its inline reply is being edited.
+      if (current.current && Object.keys(pending.current).length) void flush().catch(() => { /* The cached draft remains recoverable. */ });
     };
   },[]);
   return { session, fresh, status, error, waiting, reply, spokenText, setSpokenText, setError, open, send, edit, interrupt, back, flush, replace,
     async askNote(id:string,mode:"meaning"|"fix") {
       const note = current.current?.notes.find(n=>n.id===id);
-      if (note) await send(mode==="fix" ? note.sentence : note.quote,mode,false,undefined,id);
+      if (note) await send(mode==="fix" ? note.sentence : note.quote,mode,false,undefined,{noteId:id});
     },
     resume() {
       const interrupted = pausedRequest.current;
-      if (interrupted) void send(interrupted.message,interrupted.mode,interrupted.spoken);
+      if (interrupted) {
+        const {message,mode,spoken,...context} = interrupted;
+        void send(message,mode,spoken,undefined,context);
+      }
       else if (session && !session.prompt) void send(session.goal,entry.start ?? "practice");
       else { setStatus("idle"); if (session?.prompt) speech(session.prompt); }
     },

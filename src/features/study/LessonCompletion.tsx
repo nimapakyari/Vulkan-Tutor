@@ -106,7 +106,7 @@ export function LessonCompletion({ completed, count, done, motion, teachingLangu
         aria-label={fa ? "بازگردانی وضعیت تکمیل درس" : "Mark lesson incomplete"} title={fa ? "بازگردانی وضعیت تکمیل درس" : "Mark lesson incomplete"}
         disabled={pending} onClick={() => void act("undo")}><CheckCheck size={17} />{fa ? "تکمیل شد" : "Completed"}</button>}
       <div className="completion-switch">
-        <button type="button" ref={next} className="lesson-completion-button" data-ready-pulse={pulse || undefined}
+        <button type="button" ref={next} data-lesson-advance="" className="lesson-completion-button" data-ready-pulse={pulse || undefined}
           inert={confirm} aria-hidden={confirm || undefined} onAnimationEnd={event => {
             if (event.target === event.currentTarget && !event.nativeEvent.pseudoElement) setPulse(false);
           }} disabled={pending || disabled} aria-label={label} aria-describedby={progressId}

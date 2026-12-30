@@ -3,7 +3,7 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   defaultVoiceSettings, isLoopbackVoiceHost, isSupertonic, selectedVoice, speechSegmentsSchema,
-  supertonicVoices, voiceLanguageSchema, voiceSettingsSchema,
+  supertonicEnglishRate, supertonicVoices, voiceLanguageSchema, voiceSettingsSchema,
 } from "../../shared/contracts/voice.ts";
 import { hasLocalVoice, speech } from "../voice.mjs";
 import { InputError, readBody, responseSignal, sendJson } from "./transport.mjs";
@@ -27,7 +27,8 @@ function liveServices(config) {
     canListen: local(transcription),
     canSpeak: playback.provider === "automatic" ? hasLocalVoice :
       local(playback) && (!playback.languages || playback.languages.includes("en")),
-    playbackVoice: selectedVoice(config), playbackSpeed: 1, playbackTone: "soft",
+    playbackVoice: selectedVoice(config), playbackSpeed: isSupertonic(playback) ? supertonicEnglishRate : 1,
+    playbackTone: "soft",
   };
 }
 

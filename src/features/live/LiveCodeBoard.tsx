@@ -177,9 +177,16 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
         if (!editor.current) onChange({ ...board, draft, run:undefined, selection:undefined });
       }}
       onExecute={runnable ? run : undefined} />
-    {children}
     {!runnable && <p className="lb-caption">{compiler && capabilities.isPending ? "Checking compiler…" :
-      "Edit " + board.language + " here and ask for review. Local execution is unavailable."}</p>}
+      "Local execution is unavailable. Edit your " + board.language + " code for review."}</p>}
+    <div className="lb-row lb-run-actions">
+      {runnable && <button type="button" className="lb-control lb-play" disabled={!running && !source.trim()}
+        onClick={running ? stop : run} title={running ? "Stop run" : "Run code (⌘/Ctrl + Enter)"}>
+        {running ? <><Square size={14} aria-hidden />Stop</> : <><Play size={15} aria-hidden />Run</>}
+      </button>}
+      <CheckBoard disabled={!source.trim() || running || disabled} label="Review my code"
+        onClick={() => onAction(board.run ? "Check my code and explain the latest run." : "Review my code for this task.")} />
+    </div>
     <div role="status" className="lb-output">
       {running ? "Running…" : error ? <span className="lb-error">{error}</span> : board.run &&
         <><strong className={board.run.status === "ok" ? "" : "lb-error"}>{statusText[board.run.status]}</strong>
@@ -197,13 +204,6 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
         }}>Apply changes</button>
       </div>
     </div>}
-    <div className="lb-row">
-      {runnable && <button type="button" className="lb-control" disabled={!running && !source.trim()}
-        onClick={running ? stop : run} title={running ? "Stop run" : "Run code (⌘/Ctrl + Enter)"}>
-        {running ? <><Square size={14} aria-hidden />Stop</> : <><Play size={15} aria-hidden />Run</>}
-      </button>}
-      <CheckBoard disabled={!source.trim() || running || disabled} label="Review my code"
-        onClick={() => onAction(board.run ? "Check my code and explain the latest run." : "Review my code for this task.")} />
-    </div>
+    {children}
   </div>;
 }

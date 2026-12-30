@@ -218,13 +218,6 @@
   --interaction-outline: color-mix(in srgb, var(--language-line) 32%, var(--language-card));
 }
 
-.dialog.tutor-panel {
-  --tutor-control-line:var(--soft-line);
-  --paper:light-dark(#faf9f6,#222225);
-  --stage:light-dark(#f0eee9,#29292d);
-  --activity-control:var(--stage);
-}
-
 .icon-tooltip {
   position: fixed; inset: auto; margin: 0; z-index: 100; pointer-events: none;
   padding: var(--space-1) var(--space-2); max-inline-size: min(16rem, calc(100vw - 12px));

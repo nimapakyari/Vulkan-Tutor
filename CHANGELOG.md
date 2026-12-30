@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1 (local preview)
+
+- Start a live question or practice goal from one field. Follow the first words while the teacher finishes speaking and prepares the board.
+- Ask, speak and practise inside the lesson. Reopen earlier discussions in the session notebook and return to unfinished work without a new model call.
+- Open **Course map** for milestones, progress, sources and side exercises. The reading view keeps the plan and counters out of the way.
+- Ask about the last practice action, such as a test run or a diagram change. The activity sends a short description with your question. Editing alone makes no tutor request.
+- Begin with a worked example. Answer direct tasks by selecting text, arranging items, editing data or recording a simulation.
+- See microphone and speaker levels. Teacher playback starts muted, defaults to a slower male voice and leaves room for natural pauses. Music fades under speech.
+- Let Codex answer on low reasoning while it plans courses on high where supported. Reuse the local process across isolated turns.
+
 ## 0.9.0 (local preview)
 
 - Start a live tutoring session on the dashboard or from a lesson. Ask in English, interrupt speech and resume a saved board.

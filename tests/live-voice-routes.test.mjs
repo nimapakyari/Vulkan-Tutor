@@ -44,7 +44,7 @@ test("a settings change cannot redirect a live turn to a remote service", async 
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const capabilities = JSON.parse((await call("/api/voice/live")).data);
-  expect(capabilities).toEqual({canListen: true, canSpeak: true, playbackSpeed: 1, playbackTone: "soft", playbackVoice: "female"});
+  expect(capabilities).toEqual({canListen: true, canSpeak: true, playbackSpeed: 1, playbackTone: "soft", playbackVoice: "male"});
   await save({
     playback: { ...settings.playback, endpoint: "https://voice.example.org/speak" },
     transcription: { ...settings.transcription, endpoint: "https://localhost.example.org/listen" },
@@ -89,13 +89,13 @@ test("a one-click voice change applies to the next live and course requests with
       const saved = await call("/api/voice/settings", JSON.stringify({ playbackVoice }));
       expect(JSON.parse(saved.data)).toEqual({ ...legacy, playbackVoice });
       expect(JSON.parse((await call("/api/voice/live")).data)).toEqual({
-        canListen: true, canSpeak: true, playbackSpeed: 1, playbackTone: "soft", playbackVoice,
+        canListen: true, canSpeak: true, playbackSpeed: 0.9, playbackTone: "soft", playbackVoice,
       });
       for (const path of ["/api/voice/live/speak", "/api/speak"]) {
         expect((await call(path, '{"text":"Good morning."}')).status).toBe(200);
       }
     }
-    expect(voices).toEqual(["F3", "M5", "M5", "F3", "F3"]);
+    expect(voices).toEqual(["M5", "M5", "M5", "F3", "F3"]);
     await expect(call("/api/voice/settings", '{"playbackVoice":"unknown"}')).rejects.toThrow();
     expect(JSON.parse((await call("/api/voice/settings")).data)).toEqual({ ...legacy, playbackVoice: "female" });
   } finally { vi.unstubAllEnvs(); }
@@ -113,10 +113,10 @@ test("legacy male Supertonic profiles resolve to the warm voice without rewritin
 test("automatic macOS speech receives the same default and explicit speakers as Live", async () => {
   await save({ ...settings, playback: { provider: "automatic" } });
   await call("/api/speak", '{"text":"First."}');
-  expect(speech).toHaveBeenLastCalledWith("First.", "en-US", expect.anything(), "female");
-  await call("/api/voice/settings", '{"playbackVoice":"male"}');
+  expect(speech).toHaveBeenLastCalledWith("First.", "en-US", expect.anything(), "male");
+  await call("/api/voice/settings", '{"playbackVoice":"female"}');
   await call("/api/voice/live/speak", '{"text":"Next."}');
-  expect(speech).toHaveBeenLastCalledWith("Next.", "en-US", expect.anything(), "male");
+  expect(speech).toHaveBeenLastCalledWith("Next.", "en-US", expect.anything(), "female");
 });
 
 test("a speaker choice cannot replace a custom service's own voice ID", async () => {

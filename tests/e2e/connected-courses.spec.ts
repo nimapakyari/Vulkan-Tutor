@@ -1,3 +1,4 @@
+import { mockLiveLesson } from "./liveLessonFixture";
 import { clickActivity } from "./activity-pointer";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
@@ -72,7 +73,8 @@ test("continues across subjects, links cards in the flat library and keeps the c
   expect((await read(request, course.id)).course.parentCourseId).toBeNull();
 });
 
-test("opens a chapter overview before its first lesson and groups the lesson menu", async ({ page }) => {
+test("opens the first lesson directly, shows details on demand and groups the lesson menu", async ({ page }) => {
+  const sessions = await mockLiveLesson(page);
   const id = "chapter-example";
   const course = { id, title: "Light and lenses", latestLessonId: "second", resumeLessonId: "first", lessonCount: 2, goal: "", updated: 1 };
   const lessons = [
@@ -96,12 +98,12 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await page.route(/\/api\/course-builds(?:\?.*)?$/, route => route.fulfill({ json: { build: null, courses: [course] } }));
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/?course=" + id);
-  const opening = page.getByRole("region", { name: "Chapter overview" });
-  await expect(opening.getByRole("heading", { name: "Light", exact: true })).toBeVisible();
-  await expect(opening).toContainText("Follow a ray through a model.");
-  await expect(page.getByRole("heading", { name: "Trace the ray" })).toHaveCount(0);
-  await opening.getByRole("button", { name: "Start chapter" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Trace the ray" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Trace the ray" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Chapter overview" })).toHaveCount(0);
+  await page.getByRole("button", {name:"Course map"}).click();
+  const map = page.locator(".lv-roadmap");
+  await expect(map).toContainText("Follow a ray through a model.");
+  await map.getByRole("button",{name:"Close dialog"}).click();
   await page.getByRole("button", { name: "Choose lesson" }).click();
   const menu = page.getByRole("menu", { name: "Choose lesson" });
   await expect(menu.getByRole("menuitem", { name: /^Light/ })).toHaveAttribute("aria-expanded", "true");
@@ -113,10 +115,8 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await page.getByRole("button", { name: "Choose lesson" }).click();
   await expect(lenses).toHaveAttribute("aria-expanded", "true");
   await menu.getByRole("menuitem", { name: /Focus an image/ }).click();
-  await expect(opening.getByRole("heading", { name: "Lenses" })).toBeVisible();
-  await expect(opening).toContainText("Focus detail at different distances.");
+  await expect(page.getByRole("heading",{name:"Focus an image"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await opening.getByRole("button", { name: "Start chapter" }).click();
   const scopedQuiz = page.waitForRequest(request => request.url().includes("/quiz?"));
   await page.getByRole("button", { name: "Chapter practice" }).click();
   const quiz = page.getByRole("dialog", { name: "Chapter practice" });
@@ -126,12 +126,9 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   expect(new URL((await scopedQuiz).url()).searchParams.get("lessonNumbers")).toBe("2");
   await page.keyboard.press("Escape");
   await expect(quiz).toBeHidden();
-  await page.getByRole("button", { name: "Ask Vulkan" }).click();
-  const tutor = page.getByRole("dialog", { name: /^Ask Vulkan/ });
-  const question = tutor.getByRole("textbox", { name: "Ask about this lesson" });
+  const tutor = page.getByRole("region", { name: "Live teacher" });
+  const question = tutor.getByRole("textbox", { name: "Ask Vulkan" });
   await question.fill("How does this affect the image?");
-  await tutor.getByRole("button", { name: "Close dialog" }).click();
-  await expect(tutor).toBeHidden();
 
   const formula = page.locator("#lesson-pane p").filter({ hasText: /to focus the light/ }).first();
   await formula.scrollIntoViewIfNeeded();
@@ -165,17 +162,18 @@ test("opens a chapter overview before its first lesson and groups the lesson men
   await expect(question).toHaveValue("How does this affect the image?");
   const removeContext = tutor.getByRole("button", { name: "Remove saved context" });
   await expect(removeContext).toBeInViewport({ ratio: 1 });
-  await page.route("**/api/lesson-question", async route => {
+  await page.route("**/api/live/sessions/*/turns", async route => {
     const data = route.request().postDataJSON();
-    expect(data).toEqual({ lessonId: "second", question: "How does this affect the image?", savedItemId: "saved-2" });
-    await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({ type: "done", turn: {
-      id: "saved-turn", question: data.question, answer: "The table gives the focal length as 2. \\(\\frac{1}{3\\,\\mathrm{m}} + \\frac{1}{6\\,\\mathrm{m}} = \\frac{1}{2\\,\\mathrm{m}}\\).",
-      created: 1, savedHeading: "Focus an image",
-    } }) + "\n" });
+    expect(data).toMatchObject({ message:"How does this affect the image?",savedItemId:"saved-2",fromLesson:true });
+    const session = sessions.get("second")!;
+    expect(session.lessonId).toBe("second");
+    await route.fulfill({ contentType:"application/x-ndjson", body:JSON.stringify({
+      kind:"ready", sessionId:session.id, turnId:data.id, seq:1, boardRevision:data.revision,
+      payload:{...session,draft:"",prompt:"The table gives the focal length as two.",revision:data.revision+1}
+    })+"\n" });
   });
-  await tutor.getByRole("button", { name: "Send lesson question" }).click();
-  await expect(tutor.getByText("The table gives the focal length as 2.", { exact: false })).toBeVisible();
-  await expect(tutor.locator(".tutor-answer .katex")).toBeVisible();
+  await tutor.getByRole("button", { name: "Send question" }).click();
+  await expect(tutor.locator(".lv-speech")).toContainText("The table gives the focal length as two.");
   await expect(removeContext).toBeInViewport({ ratio: 1 });
   await removeContext.click();
   await expect(removeContext).toHaveCount(0);
@@ -325,6 +323,7 @@ test("keeps the guitar TAB and note controls clear of the tutor launcher", async
     prompt: "Tap one note on each of the four different strings.", tempo: 82, beats: 4,
     measures: [[1, 2, 5, 6].map((string) => ({ string, fret: 0, duration: "quarter" }))],
   });
+  await mockLiveLesson(page);
   const course = { id, title: "Guitar notation", goal: "Read TAB.", lessonCount: 1, latestLessonId: id, resumeLessonId: id,
     resumeTitle: "Staff and TAB", updated: 1, completedLessonCount: 0, resumeLessonNumber: 1, nextStep: null };
   const lesson = { id, courseId: id, title: "Staff and TAB", body: "Follow the notes on their corresponding strings.\n\n<!-- any:practice -->",
@@ -341,7 +340,7 @@ test("keeps the guitar TAB and note controls clear of the tutor launcher", async
     await page.setViewportSize(viewport);
     await lowest.scrollIntoViewIfNeeded();
     await expect(lowest).toBeInViewport();
-    const dock = (await page.getByRole("button", { name:"Ask Vulkan" }).boundingBox())!;
+    const dock = (await page.getByRole("region", { name:"Live teacher" }).boundingBox())!;
     const note = (await lowest.boundingBox())!;
     expect(note.x + note.width <= dock.x || note.y + note.height <= dock.y || note.y >= dock.y + dock.height).toBe(true);
     const fits = await frame.locator(".guitar-score-bar svg").evaluate((node) => {

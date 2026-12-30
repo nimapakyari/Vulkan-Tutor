@@ -1,6 +1,5 @@
 import type { TaskResult } from "../../shared/practice/taskEvidence";
 import { workspaceStorage } from "./workspaceStorage";
-import { useLessonConversation } from "../features/study/useLessonConversation";
 import { useLessonPractice } from "../features/practice/useLessonPractice";
 import { useQueryClient } from "@tanstack/react-query";
 import type { CourseOptions, CourseOutline } from "../../shared/contracts/course";
@@ -447,20 +446,17 @@ export function useWorkspace() {
     return true;
   }
 
-  const conversation = useLessonConversation(savedSlot.lesson?.courseId ?? "", addTurn, applyMemory);
   async function reviewTask(lesson: Lesson, prompt: string, draft: string, output: string) {
-    return conversation.review(lesson.courseId, draft, async () => {
-      const { turn } = await json<{ turn: LessonQuestion }>("/api/lesson-question", post({
-        lessonId: lesson.id, question: "Review my answer", exercise: { intent: "review", prompt, draft, output },
-      }));
-      addTurn(lesson, turn);
-      return turn.answer;
-    });
+    const { turn } = await json<{ turn: LessonQuestion }>("/api/lesson-question", post({
+      lessonId: lesson.id, question: "Review my answer", exercise: { intent: "review", prompt, draft, output },
+    }));
+    addTurn(lesson, turn);
+    return turn.answer;
   }
   const practice = useLessonPractice(savedSlot.lesson, studying, updateLesson);
 
   return {
-    ...conversation, ...practice, reviewTask, addTurn, courses: listedCourses, selectedKey, slot, studying, localVoice, initializing, libraryError, createCourse, ask, openCourse, enterCourse,
+    ...practice, reviewTask, addTurn, courses: listedCourses, selectedKey, slot, studying, localVoice, initializing, libraryError, createCourse, ask, openCourse, enterCourse,
     retryLibrary: () => {
       if (initializing) return;
       setInitializing(true);

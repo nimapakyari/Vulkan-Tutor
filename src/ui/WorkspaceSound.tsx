@@ -1,10 +1,11 @@
 import { workspaceStorage } from "../app/workspaceStorage";
-import { createContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { AmbientScore, type Soundscape } from "./ambientScore";
 import { showAnswerSpark } from "../../shared/practice/answerFeedback";
 import type { StudyCue } from "../../shared/ui/studyCue";
 
+export const ConversationAudio = createContext<(active: boolean) => void>(() => {});
 export const OutputMuted = createContext(false);
 export const AnswerFeedback = createContext<(correct: boolean, trigger?: HTMLElement) => void>(() => {});
 
@@ -17,6 +18,12 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
   });
   const score = useRef<AmbientScore | null>(null);
 
+  const quiet = useRef(false);
+  const setConversation = useCallback((active: boolean) => {
+    quiet.current = active;
+    score.current?.setConversation(active);
+  }, []);
+
   function startScore() {
     if (score.current) return;
     const AudioEngine = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -25,6 +32,7 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
     try {
       context = new AudioEngine();
       score.current = new AmbientScore(mode, context);
+      score.current.setConversation(quiet.current);
       score.current.setMode(mode, followPage);
     } catch { void context?.close().catch(() => {}); }
   }
@@ -66,7 +74,7 @@ export function useWorkspaceSound(mode: Soundscape, followPage: boolean) {
     score.current?.playCue(cue);
   }
 
-  return { enabled, toggle, transition: () => cue("next"), feedback: (correct: boolean, trigger?: HTMLElement) => {
+  return { enabled, toggle, setConversation, transition: () => cue("next"), feedback: (correct: boolean, trigger?: HTMLElement) => {
     cue(correct ? "correct" : "incorrect");
     if (correct && document.documentElement.dataset.workspaceMotion !== "reduced" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       showAnswerSpark(trigger);

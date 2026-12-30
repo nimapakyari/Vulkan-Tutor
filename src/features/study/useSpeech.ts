@@ -3,7 +3,8 @@ import { offlinePreview } from "../../app/offlinePreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoiceSettings } from "./voiceSettings";
 import { groupSpeech, speechChunks, type SpokenText } from "./narrationText";
-import { selectedVoice, type PlaybackVoice, type VoiceTone } from "../../../shared/contracts/voice";
+import { isSupertonic, selectedVoice, supertonicEnglishRate, type PlaybackVoice, type VoiceTone } from "../../../shared/contracts/voice";
+import { englishPhrases } from "../live/liveSpeech";
 
 type Playback = { id?: string; phase: "loading" | "playing" | "error" };
 type Delivery = { speed: number; tone: VoiceTone; speaker: PlaybackVoice };
@@ -35,10 +36,15 @@ function browserSpeak({ text, language }: SpokenText, delivery: Delivery, signal
     const names = delivery.speaker === "male"
       ? /\b(daniel|alex|aaron|fred|guy|david|mark|ryan|tom|oliver|male)\b/i
       : /\b(samantha|ava|allison|jenny|zira|aria|karen|moira|female|google us english)\b/i;
-    const preferred = base === "en" && (exact.find(voice=>names.test(voice.name)) ?? candidates.find(voice=>names.test(voice.name)));
+    const preferred = base === "en" && candidates
+      .filter(voice => names.test(voice.name))
+      .map(voice => ({ voice, score: Number(exact.includes(voice)) +
+        (/premium|natural|enhanced|neural/i.test(voice.name) ? 4 : 0) +
+        (/daniel|samantha/i.test(voice.name) ? 1 : 0) - (/\bfred\b/i.test(voice.name) ? 3 : 0) }))
+      .sort((a, b) => b.score - a.score)[0]?.voice;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language;
-    utterance.rate = delivery.speed;
+    utterance.rate = base === "en" ? .94 : 1;
     utterance.pitch = 1;
     utterance.voice = preferred || exact[0] || candidates[0] || null;
     utterance.onstart = playing;
@@ -106,8 +112,8 @@ export function useSpeech(localVoice: boolean, muted = false, split?: (part: Spo
         const element = new Audio();
         const filter = soft.context.createBiquadFilter();
         filter.type = "highshelf";
-        filter.frequency.value = 2600;
-        filter.gain.value = -4;
+        filter.frequency.value = 3500;
+        filter.gain.value = -1.5;
         soft.context.createMediaElementSource(element).connect(filter).connect(soft.context.destination);
         soft.element = element;
         return element;
@@ -179,8 +185,11 @@ export function useSpeech(localVoice: boolean, muted = false, split?: (part: Spo
           (voice.provider === "http" && ((voice.englishOnly && !english) ||
             (voice.languages && !voice.languages.includes(base))));
       }
-      const queue = voice.provider === "http" && voice.format === "segments"
+      const groups: (SpokenText & { segments?: SpokenText[] })[] = voice.provider === "http" && voice.format === "segments"
         ? groupSpeech(chunks, chunk => !useBrowser(chunk)) : chunks;
+      const supertonic = isSupertonic(voice);
+      const queue = supertonic ? groups.flatMap(chunk => !chunk.segments && /^en\b/.test(chunk.language)
+        ? englishPhrases(chunk.text, chunk.language) : [chunk]) : groups;
       // Prepare at most one upcoming phrase while the current voice plays.
       const prepare = (chunk?: SpokenText) => chunk && !useBrowser(chunk)
         ? synthesize(chunk, signal).then(blob => ({ blob }), (error: unknown) => ({ error })) : undefined;
@@ -192,7 +201,9 @@ export function useSpeech(localVoice: boolean, muted = false, split?: (part: Spo
         if (audio) {
           try {
             if ("error" in audio) throw audio.error;
-            await playAudio(audio.blob, delivery, signal, playing);
+            const paced = supertonic && /^en\b/.test(chunk.language)
+              ? { ...delivery, speed: supertonicEnglishRate } : delivery;
+            await playAudio(audio.blob, paced, signal, playing);
             continue;
           } catch (reason) {
             if (provider === "http" || signal.aborted) throw reason;

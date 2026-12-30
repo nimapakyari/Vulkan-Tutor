@@ -52,7 +52,7 @@ export function parseLiveCommand(text: string): LiveCommand | undefined {
   // parentheses and operators intact so code and quoted examples stay data.
   const sentence = input.replace(/[,.!?…:—–]+/g, " ").replace(/\b(?:um+|uh+|erm+)\b/g, " ").replace(/\s+/g, " ").trim()
     .replace(courtesy, "").replace(/(?: (?:please|thanks|thank you|right now|now|for me))+$/, "");
-  const request = sentence.replace(requestFrame, "").replace(courtesy, "").replace(/^mind going /, "go ")
+  const request = sentence.replace(/^(?:i (?:get it|understand)|got it|that makes sense)(?: now)? (?:so )?(?=(?:let's |lets |let us )?(?:continue|keep going|move on|next lesson|go on)\b)/, "").replace(requestFrame, "").replace(courtesy, "").replace(/^mind going /, "go ")
     .replace(/^just (?=go |return |take |bring |get |make |give |show |pause|wait)/, "");
   const command = navigation(request);
   if (command) return command;
@@ -65,8 +65,8 @@ export function parseLiveCommand(text: string): LiveCommand | undefined {
       /^(?:build|create|make|plan) a course (?:from|out of|based on) (?:this|this session|this conversation|this chat)$/.test(request)) {
     return { kind: /^(?:can|could) i /.test(sentence) ? "ask" : "plan" };
   }
-  if (/^(?:continue|keep going|go on|move on|carry on|advance)$/.test(request) ||
-      /^(?:(?:move on to|go to|continue to|give me|show me) the )?next(?: (?:one|step|question|task|exercise|lesson|challenge))?$/.test(request)) {
+  if (/^(?:continue(?: (?:the |our |my )?(?:course|lesson))?|keep going|go on|move on|carry on|advance)$/.test(request) ||
+      /^(?:(?:move (?:on )?to|go to|continue to|give me|show me) (?:the )?)?next(?: (?:one|step|question|task|exercise|lesson|challenge))?$/.test(request)) {
     return { kind: "advance" };
   }
 
@@ -85,7 +85,7 @@ export function parseLiveCommand(text: string): LiveCommand | undefined {
       /^what (?:do i|should i) (?:need to )?(?:know|learn|understand) (?:first|before (?:this|that))$/.test(request)) return { kind: "aside" };
   const practice = request.split(/ (?:on|about|with|for|using|in) /, 1)[0];
   if (/^(?:practi[cs]e(?: this| that| it| writing| speaking| reading| listening| coding)?|(?:quiz|test|challenge) me)$/.test(practice) ||
-      /^(?:(?:give|set|show) (?:me|us)|try|do|get|have|i want|i need|i'd like) (?:a|an|another|one)(?: short| quick| practice| new)? (?:task|exercise|challenge|problem|question)$/.test(practice)) {
+      /^(?:(?:give|set|show) (?:me|us)|try|do|get|have|i want|i need|i'd like) (?:a|an|another|one more|one)(?: short| quick| practice| new)? (?:task|exercise|challenge|problem|question|quiz)$/.test(practice)) {
     return { kind: "practice" };
   }
   if (/^(?:check|review|grade|evaluate|correct) (?:this|that|my (?:answer|work|solution|code|response|writing|sentence))$/.test(request) ||

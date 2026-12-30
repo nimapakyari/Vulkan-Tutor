@@ -25,6 +25,7 @@ export class AmbientScore {
   private nextAt = 0;
   private chordIndex = 0;
   private audible = false;
+  private quiet = false;
 
   constructor(mode: Soundscape, private context: AudioContext) {
     this.mode = mode;
@@ -66,12 +67,20 @@ export class AmbientScore {
 
   playCue(cue: StudyCue) { playStudyCue(this.context, cue); }
 
+  // Make room for spoken words without stopping or restarting the score.
+  setConversation(active: boolean) {
+    this.quiet = active;
+    if (this.audible) this.level.gain.setTargetAtTime(this.volume(), this.context.currentTime, active ? .06 : .4);
+  }
+
+  private volume() { return this.quiet ? ambientLevel * .2 : ambientLevel; }
+
   setAudible(audible: boolean) {
     if (audible === this.audible && (!audible || this.context.state === "running")) return;
     this.audible = audible;
     clearTimeout(this.sleepTimer);
     const { context } = this;
-    this.level.gain.setTargetAtTime(audible ? ambientLevel : 0, context.currentTime, audible ? .9 : .014);
+    this.level.gain.setTargetAtTime(audible ? this.volume() : 0, context.currentTime, audible ? .9 : .014);
     if (!audible) {
       clearInterval(this.timer);
       this.timer = undefined;

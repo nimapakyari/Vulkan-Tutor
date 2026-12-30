@@ -7,6 +7,8 @@ export type VoiceTone = typeof voiceTones[number];
 export const playbackVoices = ["female", "male"] as const;
 export type PlaybackVoice = typeof playbackVoices[number];
 export const supertonicVoices = { female: "F3", male: "M5" } as const;
+// Applied with native pitch preservation. Other providers control their own tempo.
+export const supertonicEnglishRate = 0.9;
 export const isLoopbackVoiceHost = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 const endpoint = z.string().trim().max(512).refine((value) => {
@@ -55,9 +57,10 @@ export type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
 export const isSupertonic = (playback: VoiceSettings["playback"]) => playback.provider === "http"
   && playback.format !== "text" && /^(?:supertone\/)?supertonic[- _]?3$/i.test(playback.model ?? "");
 
-export function selectedVoice({ playbackVoice, playback }: VoiceSettings): PlaybackVoice {
-  if (playbackVoice) return playbackVoice;
-  return playback.provider === "http" && /^(?:M[1-5]|male)$/i.test(playback.voice ?? "") ? "male" : "female";
+export function selectedVoice({ playbackVoice }: VoiceSettings): PlaybackVoice {
+  // Old installations stored the service's default F5 ID even when no
+  // teacher was chosen. Only a deliberate voice preference overrides this.
+  return playbackVoice ?? "male";
 }
 
 export const defaultVoiceSettings: VoiceSettings = {

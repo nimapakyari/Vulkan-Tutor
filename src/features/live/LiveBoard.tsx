@@ -1,9 +1,10 @@
 import { DictatedField } from "../study/DictatedField";
-import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Highlighter, X } from "lucide-react";
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, PencilLine, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { LiveBoardData } from "../../../shared/contracts/liveBoard";
-import { InteractionCard, InteractionHeader } from "../practice/InteractionCard";
+import { InteractionCard } from "../practice/InteractionCard";
+import { boardAttempt, boardCopy, directAction } from "./liveBoardWork";
 import { DataBoard, DiagramBoard, SequenceBoard } from "./LiveObjects";
 import { PhysicsBoard, SceneBoard } from "./LiveSimulation";
 import "./liveBoard.css";
@@ -44,24 +45,26 @@ function TextWithMarks({ text, focus, evidence }: {
 
 function Passage({ board, onChange, focus }: BoardProps<"reading">) {
   const article = useRef<HTMLParagraphElement>(null);
-  const [picked, setPicked] = useState<[number,number]>();
-  const sentences = Array.from(board.text.matchAll(/[^.!?\n]+[.!?]*/g)).filter(([text]) => text.trim());
+  const sentences = useMemo(() => {
+    const parts = Intl.Segmenter ? Array.from(new Intl.Segmenter("en", {granularity:"sentence"}).segment(board.text)) :
+      Array.from(board.text.matchAll(/[^.!?\n]+[.!?]*/g), match => ({segment:match[0],index:match.index}));
+    return parts.filter(({segment}) => segment.trim());
+  }, [board.text]);
   function capture() {
     const node = article.current;
     const selection = window.getSelection();
-    if (!node || !selection?.rangeCount || selection.isCollapsed) return setPicked(undefined);
+    if (!node || !selection?.rangeCount || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
-    if (!node.contains(range.commonAncestorContainer)) return setPicked(undefined);
+    if (!node.contains(range.commonAncestorContainer)) return;
     const before = range.cloneRange();
     before.selectNodeContents(node);
     before.setEnd(range.startContainer, range.startOffset);
     const start = before.toString().length;
     const value = range.toString();
-    setPicked(value.trim() ? [start + value.length - value.trimStart().length, start + value.trimEnd().length] : undefined);
+    if (value.trim()) onChange({ ...board, evidence:[start + value.length - value.trimStart().length, start + value.trimEnd().length] });
   }
   function mark(evidence?: [number, number]) {
     onChange({ ...board, evidence });
-    setPicked(undefined);
     window.getSelection()?.removeAllRanges();
   }
   return <div className="lb-stack">
@@ -69,28 +72,25 @@ function Passage({ board, onChange, focus }: BoardProps<"reading">) {
       <TextWithMarks text={board.text} focus={focus} evidence={board.evidence} />
     </p>
     <div className="lb-row lb-evidence">
-      {picked ? <button type="button" className="lb-control" onClick={() => mark(picked)}>
-        <Highlighter size={16} aria-hidden />Use selection</button>
-        : <label className="lb-choice">
-          <Highlighter size={15} aria-hidden />{board.evidence ? "Change evidence" : "Select evidence"}
+      <label className="lb-choice">
+          <Highlighter size={15} aria-hidden />{board.evidence ? "Change selection" : "Select by sentence"}<ChevronDown size={14} aria-hidden />
           <select aria-label="Select a sentence as evidence" value="" onChange={event => {
-          const sentence = sentences[Number(event.target.value)];
-          if (sentence) mark([sentence.index + sentence[0].length - sentence[0].trimStart().length, sentence.index + sentence[0].trimEnd().length]);
+            const sentence = sentences[Number(event.target.value)];
+            if (sentence) mark([sentence.index + sentence.segment.length - sentence.segment.trimStart().length, sentence.index + sentence.segment.trimEnd().length]);
         }}>
-          <option value="" disabled>{board.evidence ? "Change evidence" : "Select evidence"}</option>
-          {sentences.map(([phrase], i) => <option key={i} value={i}>{i+1}. {phrase.trim().slice(0,62)}</option>)}
-        </select></label>}
+          <option value="" disabled>Choose a sentence</option>
+          {sentences.map(({segment}, i) => <option key={i} value={i}>{i+1}. {segment.trim().slice(0,80)}</option>)}
+        </select></label>
       {board.evidence && <button className="lb-control" type="button" aria-label="Clear mark" title="Clear mark"
         onClick={() => mark()}><X size={15} aria-hidden /></button>}
     </div>
   </div>;
 }
 
-function Response({ board, onChange, onAction, disabled, focus, onDictation }: Props & {focus?: string}) {
+function Response({ board, onChange, onAction, disabled, focus, onDictation, editedTable }: Props & {focus?: string; editedTable: boolean}) {
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = board.draft ?? "";
-  const reading = board.kind === "reading";
-  const evidence = reading && board.evidence ? board.text.slice(...board.evidence) : "";
+  const [expanded, setExpanded] = useState(Boolean(draft));
   const writing = board.kind === "writing";
   const wordCount = writing ? draft.match(/\S+/g)?.length ?? 0 : 0;
   const focused = focus && draft.includes(focus) ? focus : undefined;
@@ -107,15 +107,27 @@ function Response({ board, onChange, onAction, disabled, focus, onDictation }: P
       onChange({ ...board, draft: value, selection });
     }
   }
-  const submit = draft.trim() || evidence;
+  const { message } = boardAttempt(board, editedTable);
+  const optional = Boolean(directAction(board));
+  const placeholder = optional ? "Add a note (optional)…" :
+    board.kind === "reading" && board.evidence ? "Explain your choice…" :
+    board.kind === "reading" ? "Write your answer…" :
+    board.kind === "data" ? "What do the values show?" :
+    board.kind === "physics" || board.kind === "scene" ? "What did you notice?" : "Write your answer…";
   function send() {
-    if (submit && !disabled) onAction([draft.trim(), evidence && "My evidence: “" + evidence.slice(0, 900) + "”"].filter(Boolean).join("\n").slice(0, 12000));
+    if (message && !disabled) onAction(message);
   }
+  if (optional && !expanded && !draft) return <div className="lb-row">
+    <button type="button" className="lb-control lb-note" onClick={() => {
+      setExpanded(true);
+      requestAnimationFrame(() => input.current?.focus());
+    }}><PencilLine size={14} aria-hidden />Add explanation</button>
+  </div>;
   return <div className="lb-response" data-writing={writing}>
     {focused && <p className="lb-caption">Look at <mark className="lb-focus">{focused}</mark></p>}
     <DictatedField label="Dictate answer" disabled={disabled} onBusyChange={onDictation}>
       <TextareaAutosize className="lb-writing" ref={input} value={draft} aria-label="Your answer" maxLength={10000}
-      placeholder={reading ? "Explain your choice…" : "Write your answer…"} minRows={writing ? 3 : 1} maxRows={15}
+      placeholder={placeholder} minRows={writing ? 3 : 1} maxRows={15}
       aria-keyshortcuts="Control+Enter Meta+Enter"
       onSelect={event => edit(event.currentTarget)} onChange={event => edit(event.currentTarget)}
       onKeyDown={event => {
@@ -125,10 +137,7 @@ function Response({ board, onChange, onAction, disabled, focus, onDictation }: P
         }
       }} />
     </DictatedField>
-    <div className="lb-row">
-      {wordCount > 0 && <span className="lb-caption">{wordCount} {wordCount === 1 ? "word" : "words"}</span>}
-      <CheckBoard disabled={!submit || disabled} onClick={send} />
-    </div>
+    {wordCount > 0 && <span className="lb-caption">{wordCount} {wordCount === 1 ? "word" : "words"}</span>}
   </div>;
 }
 
@@ -140,13 +149,6 @@ export function CheckBoard({ disabled, onClick, label = "Check answer" }: {
   </button>;
 }
 
-function selectionSummary(board: LiveBoardData) {
-  if (board.kind === "sequence" && board.allowNone && board.selected?.length === 0) return "No items.";
-  if (board.kind === "sequence") return board.selected?.map(i => String(board.items[i])).join(" → ") || "";
-  if (board.kind === "diagram") return board.edges.map(([a,b]) => board.nodes[a] + " → " + board.nodes[b]).join(", ");
-  return "";
-}
-
 function formatValue(value: string | number | boolean | null, board: LiveBoardData) {
   if (board.kind === "code" && /^(python|py)$/i.test(board.language)) {
     if (value === null) return "None";
@@ -155,27 +157,26 @@ function formatValue(value: string | number | boolean | null, board: LiveBoardDa
   return JSON.stringify(value);
 }
 
-function sameCopy(a: string, b: string) {
-  const clean = (s: string) => s.trim().replace(/\s+/g," ").replace(/[.!?]+$/, "");
-  return clean(a) === clean(b);
-}
-
 export function LiveBoard({ board, onChange, onAction, disabled, paused, fresh, onDictation }: Props) {
   const titleId = useId();
+  const [following, setFollowing] = useState(() => board.step !== undefined);
+  const editedTable = board.kind === "data" && !!board.original && board.rows.some(([,value],i) => value !== board.original?.[i]);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const step = board.step ?? 0;
   const cue = board.steps?.[step];
-  const focus = board.focus || cue?.focus;
+  const focus = board.focus || (following ? cue?.focus : undefined);
   const objectProps = { onChange, focus };
-  const summary = selectionSummary(board);
-  const writingCopy = board.kind === "writing" ? board.text : undefined;
-  const titleOnly = sameCopy(board.prompt, board.title);
-  const note = cue && ![board.title, board.prompt, writingCopy].some(copy => copy && sameCopy(copy, cue.note)) && cue.note;
+  const { title, prompt, reference, steps } = boardCopy(board);
+  const summary = board.kind === "code" ? null : boardAttempt(board, editedTable);
+  const note = steps?.[step];
   const stepCount = board.steps?.length ?? 0;
   const changeStep = (i: number) => {
     if (i >= 0 && i < stepCount) onChange({ ...board, step: i, focus: board.steps?.[i].focus });
   };
-  const walkthrough = cue && (stepCount > 1 || note || cue.variables) && <div className="lb-stack">
+  const walkthrough = cue && (stepCount > 1 || note || cue.variables) && <details className="lb-guide" open={following}
+    onToggle={event => setFollowing(event.currentTarget.open)}>
+    <summary className="lb-caption">{cue.variables ? "Trace the example" : stepCount > 1 ? "Show steps" : "Show tip"}</summary>
+    <div className="lb-stack">
     {(stepCount > 1 || note) && <div className="lb-row lb-cue">
       {stepCount > 1 && <div className="lb-row lb-steps" role="group" aria-label="Walkthrough" onKeyDown={event => {
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -198,29 +199,29 @@ export function LiveBoard({ board, onChange, onAction, disabled, paused, fresh, 
       <dl className="lb-trace lb-row" key={step}>{cue.variables.map(([key,value]) =>
         <div key={key}><dt>{key}</dt><dd>{formatValue(value,board)}</dd></div>)}</dl>
     </div>}
-  </div>;
+    </div>
+  </details>;
   return <InteractionCard className="live-board" aria-labelledby={titleId} lang="en" dir="ltr"
     data-paused={paused} data-kind={board.kind}>
-    <div className="lb-heading" data-title-only={titleOnly}>
-      <InteractionHeader title={board.title} titleId={titleId} heading="h3"
-        action={board.kind === "code" && <div ref={setToolbar} />} />
-      {!titleOnly && <p className="lb-prompt"><TextWithMarks text={board.prompt} focus={focus} /></p>}
-    </div>
+    <header className="lb-heading">
+      {title && <span className="lb-context">{title}</span>}
+      <h3 className="lb-prompt" id={titleId}><TextWithMarks text={prompt} focus={focus} /></h3>
+      {summary ? <CheckBoard label={summary.label} disabled={disabled || !summary.message} onClick={() => onAction(summary.message)} /> :
+        <div className="lb-tools" ref={setToolbar} />}
+    </header>
     {board.kind === "code" && <Suspense fallback={<p role="status">Opening editor…</p>}>
       <CodeBoard {...objectProps} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} toolbar={toolbar}
         paused={paused} fresh={fresh}>{walkthrough}</CodeBoard>
     </Suspense>}
     {board.kind === "reading" && <Passage {...objectProps} board={board} />}
-    {writingCopy && !sameCopy(writingCopy, board.prompt) && !sameCopy(writingCopy, board.title) &&
-      <p className="lb-passage"><TextWithMarks text={writingCopy} focus={focus} /></p>}
+    {reference && <p className="lb-passage lb-reference"><TextWithMarks text={reference} focus={focus} /></p>}
     {board.kind === "data" && <DataBoard {...objectProps} board={board} />}
     {board.kind === "sequence" && <SequenceBoard {...objectProps} board={board} />}
     {board.kind === "diagram" && <DiagramBoard {...objectProps} board={board} />}
     {board.kind === "physics" && <PhysicsBoard {...objectProps} board={board} paused={paused || disabled} />}
     {board.kind === "scene" && <SceneBoard {...objectProps} board={board} />}
     {board.kind !== "code" && walkthrough}
-    {board.kind === "sequence" || board.kind === "diagram"
-      ? <CheckBoard disabled={disabled || !summary} onClick={() => onAction(summary)} />
-      : board.kind !== "code" && <Response {...objectProps} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} />}
+    {board.kind !== "sequence" && board.kind !== "diagram" && board.kind !== "code" &&
+      <Response {...objectProps} editedTable={editedTable} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} />}
   </InteractionCard>;
 }

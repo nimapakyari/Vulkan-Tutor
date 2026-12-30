@@ -112,9 +112,7 @@
 @media (max-width: 715px) {
   .completion-skip button { padding-inline: var(--space-2); }
   .lesson-completion {
-    /* The floating assistant stays on the physical right in both writing directions. */
     justify-items: center;
-    padding-right: calc(var(--orb-size) + var(--space-2));
   }
   .completion-actions { justify-content: center; }
   :is(.lesson-completion-button, .completion-keep) { font-size: .91rem; }

@@ -7,7 +7,7 @@ const phrase = z.string().trim().min(1).max(400);
 const revision = z.number().int().nonnegative();
 export const liveStart = z.object({
   id: z.uuid(), goal: z.string().trim().min(1).max(3500), courseId: key.optional(), lessonId: key.optional(),
-  board: liveBoardSchema.optional(),
+  resumeLesson: z.boolean().optional(), board: liveBoardSchema.optional(),
 });
 export const liveNote = z.object({
   id: z.uuid(), quote: z.string().trim().min(1).max(800), source: phrase, sentence: z.string().max(1200),
@@ -20,7 +20,8 @@ export const liveEdit = z.object({
 export const liveRequest = z.object({
   id: z.uuid(), revision, message: z.string().trim().min(1).max(12000), spoken: z.boolean().default(false),
   mode: z.enum(["ask","practice","example","hint","answer","advance","shorter","review","aside","fix","meaning"]), noteId:z.uuid().optional(),
-  model: modelSelectionSchema.partial().optional(),
+  activity: z.object({title:key,action:z.string().trim().min(1).max(240)}).optional(),
+  fromLesson: z.boolean().optional(), savedItemId:key.optional(), preview: z.boolean().optional(), model: modelSelectionSchema.partial().optional(),
 });
 export const liveInstruction = z.object({
   board: liveBoardSchema.nullish(), skill: z.string().trim().min(1).max(100).optional(),
@@ -32,7 +33,7 @@ export const liveInstruction = z.object({
 export type LiveRequest = z.infer<typeof liveRequest>;
 export type LiveEdit = z.infer<typeof liveEdit>;
 export type LiveNote = z.infer<typeof liveNote>;
-export type LiveEntry = { id?: string; goal?: string; courseId?: string; lessonId?: string; board?: LiveBoardData; start?: LiveRequest["mode"]; languagePractice?: boolean };
+export type LiveEntry = { resumeLesson?: boolean; id?: string; goal?: string; courseId?: string; lessonId?: string; board?: LiveBoardData; start?: LiveRequest["mode"]; languagePractice?: boolean };
 export type LiveTurn = {
   id: string; message: string; answer: string; created: number; boardId?: string; skill?: string; finding?: string;
   mistake?: string; stage?: "assisted" | "independent" | "reviewed" | "retry"; sample?: string;
@@ -43,5 +44,5 @@ export type LiveSession = LiveSummary & LiveEdit & {
   points: string[]; mistake?: string; skills: LiveTurn[]; warning?: string;
 };
 export type LiveEvent = { sessionId: string; turnId: string; seq: number; boardRevision: number } & (
-  {kind: "phrase"; payload: string} | {kind: "ready"; payload: LiveSession} | {kind: "error"; payload: string}
+  {kind: "preview"; payload: string} | {kind: "phrase"; payload: string} | {kind: "ready"; payload: LiveSession} | {kind: "error"; payload: string}
 );

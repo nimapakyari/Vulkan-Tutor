@@ -5,12 +5,17 @@ import { teach } from "./tutor.mjs";
 
 const identity = z.object({ id: z.uuid() });
 const version = z.object({ revision: z.number().int().nonnegative() });
+const keyText = z.string().trim().min(1).max(180);
 const stale = response => sendJson(response,409,{ error: "This session changed. Reload it before continuing." });
 
 export async function liveRoutes({ request, response, url, store, registry, conversations, interrupted, shutdownSignal }) {
-  if (!url.pathname.startsWith("/api/live/sessions")) return;
+  if (!url.pathname.startsWith("/api/live/")) return;
   const { method } = request;
   const live = store.live;
+  if (method === "GET" && url.pathname === "/api/live/branches") {
+    const courseId = keyText.parse(url.searchParams.get("courseId"));
+    return sendJson(response,200,live.branches(courseId));
+  }
   const root = "/api/live/sessions";
   function show(entry) {
     return entry ? sendJson(response,200,live.view(entry)) : stale(response);
@@ -19,12 +24,16 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     if (method === "GET") return sendJson(response,200,live.list());
     if (method !== "POST") return;
     const input = liveStart.parse(await readBody(request,96_000));
-    if ((input.courseId && !store.course(input.courseId)) ||
-        (input.lessonId && (!input.courseId || store.read(input.lessonId)?.courseId !== input.courseId))) {
+    if (input.resumeLesson && (!input.courseId || !input.lessonId)) {
+      return sendJson(response,400,{error:"Choose a course and lesson to resume."});
+    }
+    if (input.lessonId ? !input.courseId || !store.lessonPosition(input.courseId,input.lessonId)
+                       : input.courseId && !store.course(input.courseId)) {
       return sendJson(response,404,{error:"Choose a lesson in this course."});
     }
     const entry = live.start(input);
-    if (input.courseId && input.courseId !== entry.courseId) return stale(response);
+    if ((input.courseId && input.courseId !== entry.courseId) ||
+        (input.lessonId && input.lessonId !== entry.lessonId)) return stale(response);
     return show(entry);
   }
   const match = url.pathname.match(/^\/api\/live\/sessions\/([\da-f-]+)(?:\/([a-z]+))?$/i);
@@ -65,16 +74,24 @@ export async function liveRoutes({ request, response, url, store, registry, conv
   }
   if (method !== "POST") return;
   if (action === "back") {
+    const target = keyText.optional().parse(body.targetBoardId);
     const count=z.union([z.literal("code"),z.literal("root"),z.int().min(1).max(100)]).default(1).parse(body.count);
-    const frames=[...state.stack,state];
-    const index=count==="code" ? frames.findLastIndex(frame=>frame.board?.kind==="code") :
+    const {stack,notes,unopened,...active} = state;
+    const frames=[...stack,active];
+    const index=target ? frames.findLastIndex(frame=>frame.board && (frame.boardId ?? id)===target) :
+      count==="code" ? frames.findLastIndex(frame=>frame.board?.kind==="code") :
       count==="root" ? Math.max(0,frames.findLastIndex(frame=>!frame.branch && frame.board)) :
-      Math.max(0,state.stack.length-count);
-    if (index<0) return sendJson(response,400,{error:"This session has no code board yet."});
+      Math.max(0,stack.length-count);
+    const previous=index<0 ? live.parked(id,target) : frames[index];
+    if (!previous && !target) return sendJson(response,400,{error:"This session has no code board yet."});
+    if (!previous) return sendJson(response,404,{error:"This board is no longer available in this lesson."});
+    if (target && index===stack.length) return show(entry);
     current()?.abort.abort();
-    const previous=frames[index];
-    const prompt=typeof count==="string" || index===state.stack.length ? previous.anchor || previous.prompt : previous.prompt;
-    return show(live.save(entry,{...state,...previous,prompt,warning:undefined,stack:state.stack.slice(0,index)}));
+    const prompt=!target && (typeof count==="string" || index===stack.length) ? previous.anchor || previous.prompt : previous.prompt;
+    // A parked board opens as a detour from the active question. Keep edits
+    // and notes, but never leak a clue or code suggestion from another board.
+    return show(live.save(entry,{...previous,prompt,notes,unopened,
+      stack:index<0 ? frames.slice(-16) : stack.slice(0,index)}));
   }
   if (action === "course") {
     // Conversion uses the session ID as the durable /learn request key.
@@ -83,6 +100,13 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     return show(live.save({...entry,courseId:id},state));
   }
   if (action !== "turns") return;
+  if (input.savedItemId) {
+    const saved = entry.lessonId && store.saved.get(entry.courseId,input.savedItemId);
+    if (!saved || saved.lessonId !== entry.lessonId) {
+      return sendJson(response,404,{error:"That saved item is unavailable. Remove it to continue."});
+    }
+    input.savedMaterial = {heading:saved.heading || saved.lessonTitle, excerpt:saved.excerpt.slice(0,2400)};
+  }
   if (interrupted.get(key+input.id) > Date.now()) return sendJson(response,409,{error:"That reply was stopped."});
   if (current() && !current().abort.signal.aborted) return sendJson(response,409,{error:"A reply is already in progress."});
   const abort = new AbortController();
@@ -96,14 +120,15 @@ export async function liveRoutes({ request, response, url, store, registry, conv
   }
   try {
     const build = entry.courseId && store.builds.latest(entry.courseId);
-    const settings = input.model?.provider ? input.model : build?.options;
-    let selection = registry.selectionFor(settings,build?.provider);
-    if (!settings?.effort && selection?.provider === "codex") {
-      // Prefer a short live turn when supported, respecting explicit model settings.
-      try { selection = registry.selectionFor({...selection,effort:"low"}); } catch { /* Keep this model's supported default. */ }
-    }
+    // A linked course's saved planner effort should not slow down speech.
+    // Keep an explicit provider, including local endpoints. The registry checks
+    // the live reasoning setting against Codex's actual model catalog.
+    const settings = input.model?.provider ? input.model :
+      build?.provider === "codex" ? { provider: "codex", speed: build.options.speed } : build?.options;
+    const selection = registry.selectionFor(settings,build?.provider);
     const generate = (prompt,update) => registry.generate(selection,"live",prompt,update,{signal,maxOutputTokens:1700});
-    const change = await teach(store,{...live.view(entry),state},input,generate,text => event("phrase",text),signal);
+    const change = await teach(store,{...live.view(entry),state},input,generate,text => event("phrase",text),signal,
+      input.preview ? text => event("preview",text) : undefined);
     signal.throwIfAborted();
     if (current() === turn) {
       const updated = live.save(entry,change.state,change.turn);

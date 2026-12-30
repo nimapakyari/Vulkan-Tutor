@@ -91,5 +91,5 @@ export function createCapture(context: AudioContext, events: CaptureEvents) {
     }
   }
 
-  return { start, finish: detector.flush, stop: () => controller.abort(), get active() { return active || pending > 0; } };
+  return { start, get level() { return detector.level; }, finish: detector.flush, stop: () => controller.abort(), get active() { return active || pending > 0; } };
 }
