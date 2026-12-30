@@ -4,8 +4,8 @@
 .course-library .dashboard-launch .dashboard-create.new-course[data-control=secondary]:hover { background:var(--dialog-panel); }
 .dashboard-launch:has(.session-resume) { max-inline-size:min(100%,34rem); }
 .dashboard-launch .session-resume { order:3; display:flex; align-items:center; flex-basis:100%; min-inline-size:0; margin-block-start:4px; }
-.session-resume button:first-child { border:0; padding-inline:10px; border-radius:12px; display:grid; grid-template-columns:minmax(0,auto) 22px; gap:3px 9px; text-align:start; min-width:0; background:none; padding:9px 12px; color:var(--ink); align-items:center; font-weight:650; }
-.session-resume button:first-child:hover { background:color-mix(in srgb,var(--dialog-panel) 72%,transparent); }
+.session-resume button:first-child:not(.icon-button) { border:0; padding-inline:10px; border-radius:12px; display:grid; grid-template-columns:minmax(0,auto) 22px; gap:3px 9px; text-align:start; min-width:0; background:none; padding:9px 12px; color:var(--ink); align-items:center; font-weight:650; }
+.session-resume button:first-child:not(.icon-button):hover { background:color-mix(in srgb,var(--dialog-panel) 72%,transparent); }
 .session-resume :is(span,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .session-resume small { grid-column:1/-1; font-weight:500; font-size:.9rem; color:var(--muted); }
 .session-resume button:hover span,.session-log button:hover strong { color:var(--primary); }
@@ -14,3 +14,10 @@
 .session-log :is(span,time) { font-size:.88rem; color:var(--muted); }
 .session-resume .icon-button { flex:none; }
 .course-library[data-empty] :is(.dashboard-launch,.session-resume) { justify-content:center; }
+
+.session-resume .icon-button:only-child { width:auto; inline-size:auto; gap:8px; padding-inline:12px; color:var(--muted); }
+.session-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.session-row > :first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.session-row button:hover { color:var(--primary); }
+.session-row button[title] { background:none; color:var(--muted); }
+.session-row button[title]:hover { color:var(--ink); }

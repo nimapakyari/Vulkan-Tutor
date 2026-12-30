@@ -6,9 +6,9 @@ export const voiceTones = ["natural", "soft"] as const;
 export type VoiceTone = typeof voiceTones[number];
 export const playbackVoices = ["female", "male"] as const;
 export type PlaybackVoice = typeof playbackVoices[number];
-export const supertonicVoices = { female: "F3", male: "M5" } as const;
+export const supertonicVoices = { female: "F5", male: "M5" } as const;
 // Applied with native pitch preservation. Other providers control their own tempo.
-export const supertonicEnglishRate = 0.9;
+export const supertonicEnglishRate = 1;
 export const isLoopbackVoiceHost = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 const endpoint = z.string().trim().max(512).refine((value) => {

@@ -33,7 +33,7 @@ Use **New course → Advanced → Lesson delivery** to choose one step at a time
 
 English is the language of live tutoring in this preview. Use **Settings → Voice services** and configure [compatible HTTP endpoints](../README.md#voice-services) on loopback. Run your transcription and speech services separately. An available local macOS voice can also provide playback. Models are separate from the installer.
 
-The default teacher voice is male. You can switch under **Teacher voice**. A change applies to the next playback and persists across launches. Supertonic 3 uses F3 and M5. Automatic playback on macOS depends on the voices installed on the Mac. Other providers may expose their own voice IDs under **Advanced voice services**. The app manages pacing. You can mute the tutor without turning off other sounds.
+The default teacher voice is male. You can switch under **Teacher voice**. A change applies to the next playback and persists across launches. Supertonic 3 uses F5 and M5 at normal speed. Automatic playback on macOS depends on the voices installed on the Mac. Other providers may expose their own voice IDs under **Advanced voice services**. The app manages pacing. You can mute the tutor without turning off other sounds.
 
 With the microphone on, try “Wait”, “Say that again”, “Give me a different example”, “Can we go back two steps?” or “Resume”. You can type the same requests. You can edit your answer while asking about it. Use the exercise’s own submission control to have a written answer checked. Up to three short synthesized phrases stay in memory for quick replay. Switching the speaker or closing the session clears them.
 

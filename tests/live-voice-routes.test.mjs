@@ -89,13 +89,13 @@ test("a one-click voice change applies to the next live and course requests with
       const saved = await call("/api/voice/settings", JSON.stringify({ playbackVoice }));
       expect(JSON.parse(saved.data)).toEqual({ ...legacy, playbackVoice });
       expect(JSON.parse((await call("/api/voice/live")).data)).toEqual({
-        canListen: true, canSpeak: true, playbackSpeed: 0.9, playbackTone: "soft", playbackVoice,
+        canListen: true, canSpeak: true, playbackSpeed: 1, playbackTone: "soft", playbackVoice,
       });
       for (const path of ["/api/voice/live/speak", "/api/speak"]) {
         expect((await call(path, '{"text":"Good morning."}')).status).toBe(200);
       }
     }
-    expect(voices).toEqual(["M5", "M5", "M5", "F3", "F3"]);
+    expect(voices).toEqual(["M5", "M5", "M5", "F5", "F5"]);
     await expect(call("/api/voice/settings", '{"playbackVoice":"unknown"}')).rejects.toThrow();
     expect(JSON.parse((await call("/api/voice/settings")).data)).toEqual({ ...legacy, playbackVoice: "female" });
   } finally { vi.unstubAllEnvs(); }

@@ -246,7 +246,7 @@ export function createLiveRepository(db) {
         return entry;
       } catch (error) { db.exec("ROLLBACK"); throw error; }
     },
-    list: () => db.prepare(`SELECT id,course_id AS courseId,lesson_id AS lessonId,goal,updated,
+    list: () => db.prepare(`SELECT id,course_id AS courseId,lesson_id AS lessonId,goal,revision,updated,
       json_extract(state,'$.next') AS next,json_extract(state,'$.board.title') AS title
       FROM live_sessions WHERE json_extract(state,'$.unopened') IS NOT 1
         OR json_array_length(state,'$.notes')>0 OR trim(json_extract(state,'$.draft'))<>''

@@ -41,7 +41,7 @@ export type LiveTurn = {
   id: string; message: string; answer: string; created: number; boardId?: string; skill?: string; finding?: string;
   mistake?: string; stage?: "assisted" | "independent" | "reviewed" | "retry"; sample?: string;
 };
-export type LiveSummary = { id: string; goal: string; courseId?: string; lessonId?: string; updated: number; next: string; title?: string };
+export type LiveSummary = { id: string; revision: number; goal: string; courseId?: string; lessonId?: string; updated: number; next: string; title?: string };
 export type LiveSession = LiveSummary & LiveEdit & {
   sources?: LiveSource[];
   exercises?: { id: string; title: string }[];
