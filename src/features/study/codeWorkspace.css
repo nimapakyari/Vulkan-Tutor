@@ -18,19 +18,27 @@
   transition:background-color var(--press-duration) var(--ease-out), color var(--press-duration) var(--ease-out);
 }
 .lesson-task .code-workspace-tools .code-icon { display:grid; place-items:center; inline-size:32px; min-block-size:32px; padding:0; }
-.lesson-task .code-workspace-tools .code-icon:is(:hover,[aria-pressed=true],[aria-expanded=true]):enabled, .code-workspace-actions button:hover:enabled { color:var(--ink); background:var(--accent); }
-.code-workspace button:disabled { opacity:.48; cursor:default; }
+.lesson-task .code-workspace-tools .code-icon:hover:enabled, .code-workspace-actions button:hover:enabled { color:var(--ink); background:var(--stage); }
+.lesson-task .code-workspace-tools .code-icon:is([aria-pressed=true],[aria-expanded=true]):enabled {
+  color:var(--interaction-accent); background:var(--interaction-selection); border-color:currentColor;
+}
+.lesson-task .code-workspace-tools .code-icon:disabled, .code-workspace button:disabled { color:var(--disabled-ink); cursor:default; }
 .lesson-task .code-workspace-tools .code-icon:focus-visible, .code-workspace-actions button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .code-workspace-actions { justify-content:flex-end; gap:var(--space-2); border-block-start:1px solid var(--activity-line); padding:var(--space-2) var(--space-3); }
 .code-workspace-actions button { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-1); }
-.code-workspace .code-workspace-actions .code-run-primary { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+.code-workspace .code-workspace-actions .code-run-primary:enabled { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+.code-workspace-actions .code-run-primary:focus-visible { outline-color:var(--on-primary); outline-offset:-4px; }
+.code-workspace-actions .code-run-primary:disabled { background:var(--disabled-fill); }
 .code-workspace .code-workspace-actions .code-run-primary:hover:enabled { background:var(--primary-hover); color:var(--on-primary); }
 .code-workspace .cm-panels { background:var(--stage); color:var(--ink); border-color:var(--activity-line); }
 .code-workspace .cm-panel.cm-search { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1);
   min-inline-size:0; max-inline-size:100%; padding:var(--space-2) calc(var(--control-size) + var(--space-2)) var(--space-2) var(--space-2);
   animation:code-search-in var(--disclosure-duration) var(--ease-out) both; }
 .code-workspace .cm-search :is(input,button,label) { margin:0; }
-.code-workspace .cm-search :is(.cm-textfield,.cm-button) { min-block-size:32px; border:1px solid var(--activity-line); background:var(--paper); color:var(--ink); border-radius:var(--radius-control); }
+.code-workspace .cm-search :is(.cm-textfield,.cm-button) { min-block-size:32px; border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:var(--radius-control); }
+.code-workspace .cm-search input { accent-color:var(--primary); }
+.code-workspace .cm-search .cm-button:hover:enabled { color:var(--on-accent); background:var(--accent); }
+.code-workspace .cm-search :is(input,button):focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 .code-workspace .cm-search .cm-textfield { flex:1 1 10rem; min-inline-size:0; max-inline-size:100%; box-sizing:border-box; }
 .code-workspace .cm-search .cm-button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
 .code-workspace .cm-search > br { display:block; flex:0 0 100%; block-size:0; }
@@ -48,8 +56,17 @@
   @keyframes code-search-expand { from { block-size:0; padding-block:0; opacity:0; } to { block-size:auto; opacity:1; } }
 }
 .code-workspace .cm-tooltip { border:1px solid var(--activity-line); border-radius:var(--radius-control); background:var(--paper); color:var(--ink); }
-.code-workspace .cm-tooltip-autocomplete > ul > li[aria-selected] { background:var(--accent); color:var(--ink); }
-.code-workspace .cm-matchingBracket { background:var(--accent); color:var(--ink); }
+.code-workspace .cm-tooltip-autocomplete > ul > li[aria-selected=true] { background:var(--accent); color:var(--on-accent); box-shadow:inset 3px 0 var(--primary); }
+.code-workspace .cm-editor .cm-content .cm-matchingBracket { background:var(--accent); color:var(--ink); }
+/* CodeMirror's stock search fills do not follow the in-app appearance switch. */
+.code-workspace .cm-editor .cm-content :is(.cm-searchMatch,.cm-selectionMatch) {
+  background:var(--notice-fill); color:var(--notice-ink);
+}
+.code-workspace .cm-editor .cm-content .cm-searchMatch-selected {
+  background:var(--primary); color:var(--on-primary); outline:1px solid var(--primary);
+}
+.code-workspace .cm-content :is(.cm-searchMatch,.cm-selectionMatch) span { color:inherit; }
+.code-workspace .cm-content .cm-searchMatch .cm-selectionMatch { background:transparent; color:inherit; }
 .code-result-controls button { border:1px solid var(--activity-line); background:transparent; color:var(--muted); border-radius:var(--radius-control); padding:var(--space-1) var(--space-2); }
 .code-result-controls button[aria-pressed=true] { border-color:var(--focus); color:var(--ink); background:var(--accent); }
 .lesson-task .code-result-panel:not([hidden]) { animation:code-result-in var(--disclosure-duration) var(--ease-out) both; }
@@ -85,14 +102,15 @@
   font-size:var(--interaction-label-size);
   cursor:default;
 }
-.code-option[data-highlighted] { background:var(--accent); outline:none; }
+.code-option[data-highlighted] { background:var(--accent); color:var(--on-accent); }
+.code-option:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .code-option[data-disabled] { color:var(--disabled-ink); }
 .code-option svg { flex:none; }
 .code-option span { margin-inline-start:auto; }
 
 /* Keep toolbar and execution controls outside the editable rows. */
 .lesson-task .lesson-code-editor.code-workspace {
-  border: 1px solid var(--interaction-outline);
+  border: 1px solid var(--interaction-border);
   background: var(--interaction-field);
   border-radius: var(--interaction-radius);
   box-shadow: none;
@@ -110,7 +128,7 @@
   background: color-mix(in srgb, var(--interaction-selection) 36%, transparent);
   border-block-start: 0;
 }
-.lesson-task .code-workspace .code-workspace-actions .code-run-secondary {
+.lesson-task .code-workspace .code-workspace-actions .code-run-secondary:enabled {
   border-color: transparent;
   color: var(--interaction-accent);
 }

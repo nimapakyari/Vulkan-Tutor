@@ -109,7 +109,7 @@ export const recipeStyle = `
   .recipe .chart-zero { stroke:var(--lab-muted); stroke-width:1.5; fill:none }
   .recipe .chart-band { fill:var(--lab-active); opacity:0; pointer-events:none }
   .recipe .chart-group[data-chart-active] .chart-band { opacity:.12 }
-  .recipe .chart-group:has(.chart-band):not([data-chart-active]) :is(.scene-fill,.scene-path) { opacity:.72 }
+  .recipe .chart-group:has(.chart-band):not([data-chart-active]) :is(.scene-fill,.scene-path) { opacity:.9 }
   .recipe .scene-chart-bars .chart-group rect.scene-compare { fill:url(#chart-stripes) }
   .recipe .chart-stripe { stroke:var(--lab-paper); stroke-width:1; opacity:.55; fill:none }
   .recipe .chart-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--space-1) var(--space-3); color:var(--lab-muted) }
@@ -137,11 +137,12 @@ export const recipeStyle = `
   }
   .recipe .chart-reading { font-size:var(--interaction-label-size,.875rem) }
   .recipe .chart-value { display:inline-flex; flex-wrap:wrap; align-items:baseline; gap:.32rem }
-  .recipe .chart-value::before { content:""; inline-size:.43rem; block-size:.43rem; border-radius:99px; background:#aed1ff; align-self:center }
-  .recipe .chart-value[data-series="1"]::before { background:#efc18c }
-  .recipe .chart-unit { color:#c2d2de }
-  .recipe .chart-gap { display:inline-flex; gap:.28rem; flex-wrap:wrap; border-inline-start:1px solid #627686; padding-inline-start:.66rem }
-  .recipe .chart-gap strong { color:#b8ead7; margin-inline-start:.18rem }
+  .recipe .chart-value::before { content:""; inline-size:.5rem; block-size:.5rem; border-radius:50%; background:var(--canvas-blue); align-self:center }
+  .recipe .chart-value[data-series="1"]::before { background:var(--canvas-copper); border-radius:1px }
+  .recipe .chart-value[data-series="2"]::before { background:var(--canvas-teal); border-radius:1px; rotate:45deg }
+  .recipe .chart-unit { color:var(--lab-muted) }
+  .recipe .chart-gap { display:inline-flex; gap:.28rem; flex-wrap:wrap; border-inline-start:1px solid var(--line); padding-inline-start:.66rem }
+  .recipe .chart-gap strong { color:var(--on-accent); margin-inline-start:.18rem }
   .recipe .chart-spoken { position:absolute; inline-size:1px; block-size:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
   .recipe > [data-any-figure] .scene-orbit-time {
     display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-1) var(--space-3);
@@ -150,7 +151,7 @@ export const recipeStyle = `
   .recipe .scene-orbit-time strong { color:var(--lab-ink); font-variant-numeric:tabular-nums }
   .recipe .scene-orbit-reference::before {
     content:""; display:inline-block; vertical-align:middle; inline-size:1rem;
-    border-block-start:2px dashed #607495; margin-inline-end:.3rem;
+    border-block-start:2px dashed var(--lab-muted); margin-inline-end:.3rem;
   }
   .recipe .scene-dialogue { display:grid; gap:var(--interaction-row-gap,var(--space-3)); justify-items:start; min-block-size:8rem; align-content:center }
   .recipe .scene-dialogue p { margin:0 }

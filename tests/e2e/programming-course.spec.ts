@@ -57,7 +57,8 @@ test("finishing the last array lesson opens the chapter ending and offers option
   await expect(ending).toContainText("1 of 16 lessons completed");
   await expect(ending).toHaveClass("study-ending");
   await expect(ending.getByText("Try a larger input.")).toHaveCount(0);
-  await ending.getByRole("button", { name: "Optional chapter assessment" }).click();
+  await expect(ending.getByRole("button", { name: "Back to lesson" })).toHaveCount(0);
+  await ending.getByRole("button", { name: "Optional chapter assignment" }).click();
   const assessmentDialog = page.getByRole("dialog", { name: "Array chapter assessment" });
   await expect(assessmentDialog.getByRole("heading", { name: "Select the first value." })).toBeVisible();
   await assessmentDialog.getByRole("button", { name: "Index 0: 9" }).click();
@@ -68,7 +69,7 @@ test("finishing the last array lesson opens the chapter ending and offers option
     "assessment-draft/" + courseId + "/" + chapterId) ?? "null"), { courseId, chapterId })).toEqual({ 0: 0 });
   await assessmentDialog.getByRole("button", { name: "Retry save" }).click();
   await expect(assessmentDialog).toBeHidden();
-  await ending.getByRole("button", { name: "Finish", exact: true }).click();
+  await ending.getByRole("button", { name: "Back to home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What are you curious about?" })).toBeVisible();
 });
 
@@ -98,7 +99,7 @@ test("finishes a Persian programming chapter and opens its scoped assessment", a
   await page.getByRole("button", { name: "پایان فصل", exact: true }).click();
   const ending = page.getByRole("region", { name: "فصل کامل شد" });
   await expect(ending).toBeVisible();
-  await ending.getByRole("button", { name: "ارزیابی اختیاری فصل" }).click();
+  await ending.getByRole("button", { name: "تمرین اختیاری فصل" }).click();
   const dialog = page.getByRole("dialog", { name: "ارزیابی فصل" });
   await expect(dialog).toHaveAttribute("dir", "rtl");
   await expect(dialog.getByRole("button", { name: "ساخت آزمون" })).toBeVisible();
@@ -107,6 +108,7 @@ test("finishes a Persian programming chapter and opens its scoped assessment", a
   const courseEnding = page.getByRole("region", { name: "دوره کامل شد" });
   await expect(courseEnding).toHaveClass("study-ending");
   await expect(courseEnding).toHaveAttribute("dir", "rtl");
-  await courseEnding.getByRole("button", { name: "بازگشت به درس" }).click();
-  await expect(page.getByRole("heading", { name: lesson.title })).toBeFocused();
+  await expect(courseEnding.getByRole("button", { name: "بازگشت به درس" })).toHaveCount(0);
+  await courseEnding.getByRole("button", { name: "بازگشت به خانه" }).click();
+  await expect(page.getByRole("heading", { name: "What are you curious about?" })).toBeVisible();
 });

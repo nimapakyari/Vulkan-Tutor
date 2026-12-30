@@ -1,16 +1,18 @@
-import { ArrowLeft, ArrowRight, CircleCheck, GitBranch, Layers3 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { ArrowRight, CircleCheck, GitBranch, House, Layers3 } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import type { CourseOutline } from "../../../shared/contracts/course";
 import { DashboardField } from "../courses/DashboardField";
+import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "./BidiText";
+import { ChapterAssessmentAction } from "./ChapterAssessmentAction";
 
-export function StudyEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, onFinish, onCourse,
-  onLesson, extra, chapterTotal, teachingLanguage = "en", finishLabel }: {
+export function StudyEnding({ title, lessons, motion, celebrate, followUps, suggestion, onFollowUp, advance, onHome,
+  onAssignment, buildingNext, chapterTotal, teachingLanguage = "en" }: {
   title: string; lessons: number; motion: boolean; celebrate: boolean;
-  followUps?: CourseOutline["followUps"]; suggestion?: string; extra?: ReactNode; chapterTotal?: number;
+  followUps?: CourseOutline["followUps"]; suggestion?: string; chapterTotal?: number;
   teachingLanguage?: TeachingLanguage; onFollowUp?: (goal?: string) => void;
-  onFinish?: () => void; finishLabel?: string; onCourse: () => void; onLesson: () => void;
+  advance?: { label: string; run: () => void }; onHome: () => void; onAssignment?: () => void; buildingNext?: boolean;
 }) {
   const id = useId();
   const fa = teachingLanguage === "fa";
@@ -57,27 +59,30 @@ export function StudyEnding({ title, lessons, motion, celebrate, followUps, sugg
     <DashboardField motion={motion} working={false} engaged={celebrate && complete} />
     {motion && celebrate && complete && <canvas className="study-ending-confetti" ref={canvas} aria-hidden="true" />}
     <div className="study-ending-content">
-      <span className="study-ending-mark" aria-hidden="true">{complete ? <CircleCheck size={27} /> : <Layers3 size={27} />}</span>
+      <div className="study-ending-progress">
+        <span className="study-ending-mark" aria-hidden="true">{complete ? <CircleCheck size={21} /> : <Layers3 size={21} />}</span>
+        <span>{chapter
+          ? label(format(lessons) + " of " + format(chapterTotal) + " lessons completed", format(lessons) + " از " + format(chapterTotal) + " درس تکمیل شد")
+          : label(format(lessons) + (lessons === 1 ? " lesson completed" : " lessons completed"), format(lessons) + " درس تکمیل شد")}</span>
+      </div>
       <div className="study-ending-summary">
         <h1 id={id} ref={heading} tabIndex={-1}>
           {chapter ? complete ? label("Chapter complete", "فصل کامل شد") :
             label("You’ve reached the end of the chapter", "به پایان فصل رسیدی") : label("Course complete", "دوره کامل شد")}
         </h1>
         <p dir="auto"><BidiText text={title} /></p>
-        <p className="study-ending-count">{chapter
-          ? label(format(lessons) + " of " + format(chapterTotal) + " lessons completed", format(lessons) + " از " + format(chapterTotal) + " درس تکمیل شد")
-          : label(format(lessons) + (lessons === 1 ? " lesson completed" : " lessons completed"), format(lessons) + " درس تکمیل شد")}</p>
       </div>
       <div className="study-ending-actions">
-        {onFinish && <button type="button" className="primary-button" onClick={onFinish}>
-          {finishLabel ?? label("Finish", "پایان")}<ArrowRight className="course-directional-icon" size={17} aria-hidden="true" />
-        </button>}
-        <button type="button" className="subtle-button" onClick={onCourse}>{label("Back to course", "بازگشت به دوره")}</button>
-        <button type="button" className="subtle-button" onClick={onLesson}>
-          <ArrowLeft className="course-directional-icon" size={16} aria-hidden="true" />{label("Back to lesson", "بازگشت به درس")}
+        {advance ? <button type="button" className="primary-button" onClick={advance.run}>
+          {advance.label}<ArrowRight className="course-directional-icon" size={17} aria-hidden="true" />
+        </button> : buildingNext && <span className="study-ending-building" role="status">
+          <LoaderGrid />{label("Preparing the next chapter", "در حال آماده‌سازی فصل بعد")}
+        </span>}
+        {chapter && onAssignment && <ChapterAssessmentAction language={teachingLanguage} onOpen={onAssignment} />}
+        <button type="button" className={advance || buildingNext || onAssignment ? "subtle-button" : "primary-button"} onClick={onHome}>
+          <House size={16} aria-hidden="true" />{label("Back to home", "بازگشت به خانه")}
         </button>
       </div>
-      {extra && <div className="study-ending-actions study-ending-extra">{extra}</div>}
       {(followUps?.length || suggestion || onFollowUp) ? <div className="study-ending-followups">
         <h2>{label("What to learn next", "پیشنهاد برای ادامه")}</h2>
         {followUps?.length ? <ul>{followUps.map(({ title: topic, goal }, index) => {

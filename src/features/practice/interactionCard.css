@@ -91,12 +91,13 @@
   inline-size:17px; block-size:17px; stroke-width:1.8;
 }
 .interaction-header-meta :is(.practice-bookmark[data-saved],.activity-hint[aria-expanded=true]) { color:var(--interaction-accent); }
+.interaction-header-meta .activity-hint[aria-expanded=true] { background:var(--interaction-selection); }
 .interaction-header-meta button[aria-disabled=true] { cursor:default; }
 .interaction-header-meta button:disabled { opacity:.55; cursor:default; }
 .interaction-header-meta button:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 @media (hover:hover) {
-  .interaction-header-meta :is(.practice-bookmark,.activity-reset,.activity-hint):enabled:hover {
-    color:var(--interaction-ink); background:var(--interaction-selection);
+  .interaction-header-meta :is(.practice-bookmark,.activity-reset,.activity-hint):enabled:hover:not([data-saved],[aria-expanded=true],[aria-disabled=true]) {
+    color:var(--interaction-ink); background:var(--stage);
   }
 }
 @media (pointer:coarse) {
@@ -135,8 +136,7 @@
   html:not([data-workspace-motion=reduced]) .activity-reset svg { transition: rotate 260ms var(--ease-spring); }
   html:not([data-workspace-motion=reduced]) .activity-reset:enabled:active svg { rotate: -65deg; transition-duration: 90ms; }
 }
-.activity-answer-stage { min-inline-size:0; transition:opacity var(--press-duration) var(--ease-out); }
-.activity-answer-stage[data-activity-solved] { opacity:.94; }
+.activity-answer-stage { min-inline-size:0; }
 .activity-sequence-footer { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2);
   padding-block-start:var(--space-3);
   animation:activity-next-in var(--disclosure-duration) var(--ease-out) both; }
@@ -144,9 +144,9 @@
 .activity-sequence-footer:dir(rtl) .primary-button svg { scale:-1 1; }
 @keyframes activity-next-in { from { opacity:0; translate:0 4px; } to { opacity:1; translate:none; } }
 @media (prefers-reduced-motion:reduce) {
-  .activity-answer-stage,.activity-sequence-footer { animation:none; transition:none; }
+  .activity-sequence-footer { animation:none; }
 }
-html[data-workspace-motion=reduced] :is(.activity-answer-stage,.activity-sequence-footer) { animation:none; transition:none; }
+html[data-workspace-motion=reduced] .activity-sequence-footer { animation:none; }
 .interaction-card .activity-loading {
   border-color: var(--interaction-outline);
   background: var(--interaction-field);

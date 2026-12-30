@@ -379,11 +379,11 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
     await expect(option).toBeVisible();
     await expect(option).toHaveAccessibleDescription(goal);
   }
-  await expect(ending.getByRole("button", { name: "Finish", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(ending.getByRole("button", { name: "Back to home", exact: true })).toBeInViewport({ ratio: 1 });
   await expect(ending.locator(".study-ending-confetti")).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(ending.getByRole("heading", { name: "What to learn next" })).toBeVisible();
-  await ending.getByRole("button", { name: "Finish", exact: true }).click();
+  await ending.getByRole("button", { name: "Back to home", exact: true }).click();
   const card = page.locator(`[data-course-id="${id}"]`);
   await expect(card).toHaveAttribute("data-completed", "true");
   await card.locator(".course-card-art").click();

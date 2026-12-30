@@ -32,7 +32,7 @@
 @media (hover:hover) and (pointer:fine) {
   .programming-tabs button[aria-selected=false]:hover { color:var(--interaction-ink); background:color-mix(in srgb,var(--interaction-field) 60%,transparent); }
 }
-.programming-tabs button:focus-visible { outline-offset: -2px; }
+.programming-tabs button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .programming-panels[data-switching] { overflow:clip; }
 .programming-tabs[data-motion=off] button,.programming-tabs[data-motion=off] button::after { transition:none; }
 @media (prefers-reduced-motion:reduce) {
@@ -43,7 +43,8 @@
 
 .dialog.programming-assessment {
   inline-size: min(calc(100% - 2 * var(--dialog-inset)), 37rem);
-  background: var(--interaction-field);
+  color: var(--ink);
+  background: var(--dialog-surface);
 }
 .programming-assessment .dialog-header h2 { font-size: clamp(1.15rem, 3.5vw, 1.45rem); }
 .programming-assessment:lang(fa) .dialog-header { direction: rtl; }
@@ -72,12 +73,16 @@
   background: var(--interaction-field);
   padding: .25rem;
 }
-.assessment-cells button { position: relative; display: grid; gap: .16rem; padding: .23rem; min-block-size: var(--interaction-control-size); }
+.assessment-cells button {
+  position: relative; display: grid; gap: .16rem; padding: .23rem; min-block-size: var(--interaction-control-size);
+  color: var(--interaction-ink); border-color: var(--interaction-border);
+}
 .assessment-cells button strong { border: 0; min-block-size: 0; padding: 0; background: transparent; }
-.assessment-cells button:hover { background: var(--accent-hover); }
+.assessment-cells button[aria-pressed=false]:enabled:hover { background: var(--interaction-selection); border-color: var(--interaction-accent); }
 .assessment-cell-index { font-size: .73rem; color: var(--muted); }
 .assessment-cells button[aria-pressed=true] { border-color: var(--interaction-accent); background: var(--primary); color: var(--on-primary); }
 .assessment-cells button[aria-pressed=true] .assessment-cell-index { color: inherit; }
+.assessment-cells button[aria-pressed=true] strong { text-decoration: underline; text-underline-offset: .15em; }
 .assessment-cell-order {
   position: absolute;
   inset-block-start: .2rem;
@@ -105,8 +110,12 @@
   border: 1px solid var(--interaction-outline);
   border-radius: var(--radius-small);
 }
-.assessment-options label:has(input:checked) { border-color: var(--interaction-accent); background: var(--accent); }
-.assessment-options label:hover { background: var(--accent-hover); }
+.assessment-options label:has(input:enabled) { cursor: pointer; }
+.assessment-options label:hover:has(input:enabled:not(:checked)) { background: var(--stage); border-color: var(--line); }
+.assessment-options label:has(input:checked) {
+  color: var(--interaction-ink); border-color: var(--interaction-accent); background: var(--interaction-selection);
+}
+.assessment-options label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .assessment-options input { accent-color: var(--interaction-accent); }
 .assessment-number { display: grid; gap: .35rem; justify-items: start; font-size: .88rem; font-weight: 700; }
 .assessment-number input {
@@ -158,11 +167,13 @@
   gap: var(--interaction-row-gap);
   margin: 0;
   padding: var(--space-2);
-  background: var(--interaction-selection);
+  background: var(--stage);
   border-radius: var(--interaction-radius);
 }
 .assessment-answer-pair dt { color: var(--interaction-muted); font-size: var(--interaction-label-size); }
 .assessment-answer-pair dd { margin: 0; font-weight: 720; }
+.assessment-answer-pair > :first-child dd { color: var(--error-ink); }
+.assessment-answer-pair > :last-child dd { color: var(--success-ink); }
 .assessment-previous { min-inline-size: var(--interaction-control-size); }
 .assessment-error { display: grid; gap: .5rem; justify-items: start; color: var(--error-ink); }
 

@@ -63,7 +63,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
   const focusMode = useRef<"quiz" | "setup" | null>(null);
   const panelTitle = useRef<HTMLDivElement>(null);
   const reported = useRef(new Set<string>());
-  const purpose = chapter?.purpose;
+  const [purpose, setPurpose] = useState(chapter?.purpose);
   const key = purpose ? ["course-quiz", courseId, purpose] : ["course-quiz", courseId];
   const path = "/api/course/" + encodeURIComponent(courseId) + "/quiz";
   const latest = useQuery({
@@ -150,6 +150,7 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
     setSelection(null);
     setOptionsChoice(null);
     setScore(null);
+    setPurpose(chapter?.purpose);
     setShowResult(true);
     onClose();
   }
@@ -237,6 +238,21 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           onSpeak={speak} teachingLanguage={language} onState={activated ? saveScore : undefined} onRepair={() => generate(true)} />
       </Suspense>}
     </div> : <div className="course-quiz quiz-config ui-panel-arrive" key="setup" ref={panelTitle} tabIndex={-1}>
+      {chapter?.purpose && chapter.kind !== "lesson" && <fieldset className="quiz-option" disabled={build.isPending}>
+        <legend>{t("Chapter assignment", "تمرین فصل")}</legend>
+        <div className="quiz-segments">
+          {(["practice", "quiz"] as const).map(value => <label key={value}>
+            <input className="screen-reader-only" type="radio" name="chapter-purpose" checked={purpose === value}
+              onChange={() => {
+                build.reset();
+                setScore(null);
+                setShowResult(false);
+                setPurpose(value);
+              }} />
+            <span>{value === "practice" ? t("Practice", "تمرین") : t("Quiz", "آزمون")}</span>
+          </label>)}
+        </div>
+      </fieldset>}
       <fieldset className="quiz-lesson-range" disabled={build.isPending}>
         <legend>{chapter?.title ?? labels.scope}</legend>
         <LessonPicker available={availableLessons} chosen={lessonNumbers} onChange={chooseLessons} language={language} />

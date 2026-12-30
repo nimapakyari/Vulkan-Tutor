@@ -103,12 +103,8 @@ test("offers six sample courses and tracks an English exercise and lesson locall
     return mark.getBoundingClientRect().top;
   });
   const chapterTop = await markPosition();
-  await page.getByRole("button", { name: "Back to course", exact: true }).click();
-  await expect(page.getByRole("menu")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Back to lesson", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Check when the train leaves" })).toBeVisible();
-  await finishChapter.press("Enter");
+  await expect(studyEnding.getByRole("button", { name: "Back to home", exact: true })).toBeVisible();
+  await expect(studyEnding.getByRole("button", { name: /Back to (lesson|course)/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Next chapter", exact: true }).click();
   const platform = page.frameLocator('iframe[title="Confirm before heading to the platform"]');
   for (const piece of ["Does", "it leave", "from Platform 4"]) await platform.getByRole("button", { name: piece, exact: true }).press("Enter");

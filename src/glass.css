@@ -78,15 +78,11 @@
   transition: background-color var(--press-duration) ease, border-color var(--press-duration) ease;
 }
 .library-shelf .library-course { background: transparent; min-height: 78px; padding-inline-start: 14px; border-radius: inherit; }
-.library-shelf .library-row[data-building] { border-color: var(--accent-line); background: var(--accent); }
 .library-shelf .library-course:disabled { color: var(--ink); cursor: default; }
 .course-row-actions { display: flex; align-items: center; gap: 3px; }
 .library-row .course-retry { width: 42px; height: 42px; }
 .course-locked-icon { color: var(--muted); flex: none; }
 .course-row-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); }
-.course-row-status[data-state="queued"], .course-row-status[data-state="building"] { color: var(--on-accent); }
-.course-row-status[data-state="failed"], .course-row-status[data-state="stopped"] { color: var(--notice-ink); }
-.course-row-status span { color: var(--muted); }
 .course-progress { display: inline-flex; gap: var(--space-1); inline-size: max-content; margin-block-start: 2px; }
 .course-progress i { display: block; width: 12px; height: 3px; border-radius: 4px; background: var(--primary); opacity: .45; }
 .course-progress i:first-child { opacity: 1; }
@@ -164,7 +160,7 @@ button:active:not(:disabled), .dashboard-back:active {
 }
 .composer:focus-within {
   border-color: var(--focus);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-bright) 55%, transparent), 0 0 0 2px color-mix(in srgb, var(--canvas-blue) 13%, transparent), var(--glass-shadow);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-bright) 55%, transparent), 0 0 0 2px var(--focus), var(--glass-shadow);
 }
 .composer textarea { min-width: 0; max-height: none; field-sizing: fixed; align-self: center; }
 .composer textarea::placeholder { color: var(--muted); }
@@ -231,7 +227,13 @@ button:active:not(:disabled), .dashboard-back:active {
   transition: opacity var(--disclosure-duration) var(--ease-out), transform var(--disclosure-duration) var(--ease-spring);
 }
 .dialog[open] { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-.dialog::backdrop { background: color-mix(in srgb, var(--ink) 20%, transparent); opacity: 1; transition: opacity var(--press-duration) var(--ease-out); }
+.dialog::backdrop {
+  /* The scrim should dim the workspace even when the text color is light. */
+  background: color-mix(in srgb, var(--mask-ink) 26%, transparent);
+  opacity: 1;
+  transition: opacity var(--press-duration) var(--ease-out);
+}
+:where(:root[data-dark]) .dialog::backdrop { background: color-mix(in srgb, var(--mask-ink) 52%, transparent); }
 .dialog[data-closing] { opacity: 0; transform: var(--dialog-enter); pointer-events: none; transition-duration:var(--press-duration); transition-timing-function:var(--ease-out); }
 .dialog[data-closing]::backdrop { opacity: 0; }
 .dialog-header .icon-button { background: var(--stage); }

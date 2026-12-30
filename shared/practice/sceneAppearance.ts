@@ -63,12 +63,12 @@ export const sceneAppearance = `
   }
   html[data-any-embedded] .recipe textarea { field-sizing:content; }
   html .recipe :is(.lab-editor,.writing-editor,.writing-drills,.tense-editor,.voice-editor,.worked-editor,.register-draft) textarea {
-    inline-size:min(100%,var(--answer-measure)); color-scheme:light;
+    inline-size:min(100%,var(--answer-measure)); color-scheme:inherit;
   }
   html[data-any-embedded] .recipe :is(.lab-editor,.writing-editor) textarea { inline-size:100%; }
   html .recipe select[data-scene-step-picker] {
     min-block-size:var(--control-size); max-inline-size:100%; min-inline-size:0;
-    border:1px solid var(--soft-line); border-radius:var(--field-radius); color:var(--ink); background-color:var(--activity-control);
+    border:1px solid var(--interaction-border); border-radius:var(--field-radius); color:var(--ink); background-color:var(--activity-control);
   }
   html .recipe [data-scene-step-picker] button { max-inline-size:100%; text-wrap:balance; overflow-wrap:anywhere; }
   html div[data-step-choices] {
@@ -81,15 +81,16 @@ export const sceneAppearance = `
   }
   html [data-step-choices] button[aria-pressed=true] {
     border-color:var(--accent-line); background:var(--accent); color:var(--on-accent);
+    box-shadow:inset 0 -2px var(--primary);
   }
   @media (hover:hover) {
-    html [data-step-choices] button:hover:not(:disabled) {
+    html [data-step-choices] button:hover:not(:disabled,[aria-pressed=true]) {
       background:var(--accent-hover); color:var(--on-accent);
     }
   }
   @media (forced-colors:none) {
     html input[type=range] {
-      appearance:none; color-scheme:light; min-block-size:var(--control-size);
+      appearance:none; color-scheme:inherit; min-block-size:var(--control-size);
       background:transparent; color:var(--slider-thumb);
     }
     html input[type=range]::-webkit-slider-runnable-track {
@@ -121,7 +122,7 @@ export const sceneAppearance = `
     --select-arrow-edge:right;
     background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
     background-position:var(--select-arrow-edge) 1rem center,var(--select-arrow-edge) .7rem center;
-    background-size:5px 5px; background-repeat:no-repeat; color-scheme:light;
+    background-size:5px 5px; background-repeat:no-repeat; color-scheme:inherit;
   }
   html[data-any-embedded] select:dir(rtl):not([multiple]):not([size]) {
     background-position:left .7rem center,left 1rem center;
@@ -194,8 +195,8 @@ export const sceneAppearance = `
 
   html[data-language-theme] {
     --activity-heading-font:var(--font-ui);
-    --primary:var(--interaction-accent); --primary-hover:color-mix(in srgb,var(--primary) 88%,black);
-    --primary-pressed:color-mix(in srgb,var(--primary) 78%,black);
+    --primary:var(--interaction-accent); --primary-hover:color-mix(in srgb,var(--primary) 80%,var(--ink));
+    --primary-pressed:color-mix(in srgb,var(--primary) 60%,var(--ink));
     --accent:var(--interaction-selection); --accent-hover:color-mix(in srgb,var(--interaction-border) 16%,var(--accent));
     --on-accent:var(--interaction-accent); --accent-line:var(--interaction-border);
     --focus:var(--interaction-accent); --line:var(--interaction-border);
@@ -369,7 +370,10 @@ export const sceneAppearance = `
 
   html .recipe .reading-claim-row { background:transparent; border:0; padding:0; gap:var(--space-3); }
   html .recipe :is(.reading-step,.reading-instructions,.reading-witness) { color:var(--muted); }
-  html .recipe .reading-line:hover, html .recipe .reading-line[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+  html .recipe .reading-line:hover { background:var(--stage); color:var(--ink); }
+  html .recipe .reading-line[aria-pressed=true] {
+    background:var(--accent); color:var(--on-accent); box-shadow:inset 0 -2px var(--primary);
+  }
   html .recipe .reading-line[data-evidence-key] { background:var(--success-fill); color:var(--success-ink); box-shadow:inset 0 -2px var(--success-line); }
   html .recipe .reading-line:focus-visible { outline-color:var(--focus); }
   html .recipe .reading-answer { color:var(--success-ink); }
@@ -399,6 +403,7 @@ export const sceneAppearance = `
   html .quiz-run #quiz-progress-fill { background-image:linear-gradient(90deg,var(--primary),var(--accent-line)); }
   html .quiz-run .quiz-choice-bank { gap:var(--space-2) var(--space-3); }
   html .quiz-run :is(button,input) { border:1px solid var(--soft-line); border-radius:13px; color:var(--ink); background:var(--paper); box-shadow:none; }
+  html .quiz-run input { border-color:var(--interaction-border); }
   html .quiz-run .quiz-choice-bank button { min-block-size:var(--control-size); padding:var(--space-2) var(--space-3); }
   html .quiz-run .quiz-choice-bank span { background:var(--stage); color:var(--muted); border-radius:7px; }
   html .quiz-run .quiz-choice-bank button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); border-color:var(--accent-line); }
@@ -413,6 +418,11 @@ export const sceneAppearance = `
   html .quiz-run #quiz-feedback[data-result=correct] { background:var(--success-fill); }
   html .quiz-run #quiz-feedback[data-result=correct] #quiz-outcome, html .quiz-run #quiz-score { color:var(--success-ink); }
   html .quiz-run button.quiz-primary { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+  /* Inset focus must contrast with the button fill, including in saved lessons. */
+  html [data-any-scene] [data-any-controls] [data-any-primary]:focus-visible,
+  html .quiz-run button.quiz-primary:focus-visible {
+    outline:2px solid currentColor; outline-offset:-4px;
+  }
 
   html .recipe[data-scene-kind=color-context] { --contrast-line:var(--line); --contrast-ink:var(--ink); --contrast-muted:var(--muted); }
   html .recipe :is(.context-slider span,.context-proof strong) { color:var(--success-ink); }
@@ -620,11 +630,14 @@ export const sceneAppearance = `
   html .recipe > [data-any-result][data-answer-verdict]:not([data-result-empty],[hidden]) {
     position:relative; padding-inline-start:2rem;
   }
+  html .recipe > [data-answer-verdict=correct] { --verdict-ink:var(--success-ink); }
+  html .recipe > [data-answer-verdict=incorrect] { --verdict-ink:var(--error-ink); }
+  html .recipe > [data-any-result][data-answer-verdict]:not([data-tone]) { color:var(--verdict-ink); }
   html .recipe > [data-answer-verdict]::before {
     position:absolute; inset-inline-start:.45rem; inset-block-start:.45rem;
-    content:"✓"; color:var(--success-ink); font:800 1rem/1.25 var(--font-ui);
+    content:"✓"; color:var(--verdict-ink); font:800 1rem/1.25 var(--font-ui);
   }
-  html .recipe > [data-answer-verdict=incorrect]::before { content:"×"; color:var(--error-ink); }
+  html .recipe > [data-answer-verdict=incorrect]::before { content:"×"; }
   html[data-any-embedded] .recipe #lab-follow-up {
     justify-self:start; max-inline-size:96%; border-radius:4px 15px 15px; background:var(--accent); color:var(--ink);
   }
@@ -722,7 +735,7 @@ export const sceneAppearance = `
   html[data-any-embedded] .recipe #lab-patterns { margin-block-end:.35rem; gap:.4rem; }
   html[data-any-embedded] .recipe .lab-editor textarea[data-mode=retrieve] { padding-block:.55rem; }
   html[data-any-embedded] .recipe :is(.writing-editor,.lab-editor) textarea {
-    border-color:color-mix(in srgb,var(--line) 75%,var(--interaction-field));
+    border-color:var(--interaction-border);
     background:var(--interaction-field); font:450 1rem/1.55 var(--font-ui); box-shadow:none;
   }
   html[data-any-embedded] .recipe :is(.writing-editor,.lab-editor) textarea::placeholder {
@@ -809,7 +822,7 @@ export const sceneAppearance = `
   html .recipe #phrase-sentence #phrase-input:read-only {color:var(--success-ink);border-color:transparent}
   html .recipe #phrase-sentence:has(#phrase-input:read-only) {line-height:1.65}
   html .recipe #phrase-sentence #phrase-input:focus-visible {
-    outline:2px solid transparent; border-bottom:3px solid var(--primary);
+    outline:2px solid var(--focus); outline-offset:1px;
     background:color-mix(in srgb,var(--primary) 9%,transparent); border-radius:.24em .24em 0 0;
   }
   html .recipe [data-any-figure]:has(#phrase-input:read-only) #phrase-instruction {display:none}

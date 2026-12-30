@@ -1,7 +1,7 @@
 .lesson-pane:has(.english-focus) {
   position: relative;
   isolation: isolate;
-  background-color: #f6f5f0;
+  background-color: var(--lesson-surface);
   scroll-padding-block-end: 6rem;
 }
 
@@ -12,7 +12,8 @@
   --english-line: color-mix(in srgb, var(--language-line) 42%, var(--language-card));
   --english-work-edge: var(--english-line);
   --primary: var(--language-ink);
-  --primary-hover: color-mix(in srgb, var(--language-ink) 88%, black);
+  --primary-hover: color-mix(in srgb, var(--language-ink) 80%, var(--ink));
+  --primary-pressed: color-mix(in srgb, var(--language-ink) 65%, var(--ink));
   --accent: var(--language-tint);
   --accent-hover: color-mix(in srgb, var(--language-line) 16%, var(--language-tint));
   --on-accent: var(--language-ink);
@@ -191,8 +192,6 @@
 }
 .english-auto-advance input { flex:none; }
 
-.english-focus-building { color: var(--muted); font-size: .8rem; font-weight: 680; }
-.english-focus-building { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 .english-progress-body { display: grid; gap: var(--space-5); min-inline-size: 0; }
 .english-progress-body h3 { margin: 0; color: var(--ink); font-size: 1.06rem; overflow-wrap: anywhere; }

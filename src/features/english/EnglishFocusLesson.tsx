@@ -1,11 +1,9 @@
-import { Check, ClipboardCheck, RotateCcw } from "lucide-react";
+import { Check } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { workspaceStorage } from "../../app/workspaceStorage";
-import { LoaderGrid } from "../../ui/LoaderGrid";
 import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
-import { StudyEnding } from "../study/StudyEnding";
 import { LessonChecks } from "../study/LessonChecks";
 import { LessonCompletion } from "../study/LessonCompletion";
 import "./englishFocus.css";
@@ -39,15 +37,11 @@ type FocusLessonProps = {
   buildingNext?: boolean;
   next?: () => void;
   nextLabel?: string;
-  onCourse: () => void;
-  onChapterEnd: () => void;
+  onChapterEnd: (complete: boolean) => void;
   arriving?: boolean;
   onComplete: () => Promise<boolean | void> | boolean | void;
   onSkip?: (ids: string[]) => Promise<void> | void;
   onSelectActivity?: (id: string) => void;
-  onPractice?: () => void;
-  onQuiz?: () => void;
-  onCelebrate?: () => Promise<boolean> | boolean;
   autoAdvance?: boolean;
 };
 
@@ -59,7 +53,7 @@ export function EnglishFocusLesson(props: FocusLessonProps) {
 }
 
 function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en", headingRef, motion, introduction, targetActivityId, activities, completed, chapter,
-  buildingNext, next, nextLabel, onCourse, onChapterEnd, arriving, onComplete, onSkip, onSelectActivity, onPractice, onQuiz, onCelebrate, autoAdvance,
+  buildingNext, next, nextLabel, onChapterEnd, arriving, onComplete, onSkip, onSelectActivity, autoAdvance,
   count, complete }: FocusLessonProps & { count: number; complete: number }) {
   const uid = useId();
   const activityKey = `english-active-activity/${lessonId}`;
@@ -69,7 +63,6 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
     catch { return ""; }
   });
   const [confirm, setConfirm] = useState(false);
-  const [end, setEnd] = useState<{ complete: number; celebrate: boolean } | null>(null);
   const [localComplete, setLocalComplete] = useState(false);
   const tabList = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -125,10 +118,10 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
     const prior = previous.current;
     previous.current = { id: activeId, outcome: activeOutcome };
     if (!autoAdvance || !eligible || prior?.id !== activeId || prior.outcome === "correct" || activeOutcome !== "correct" ||
-      confirm || end) return;
+      confirm) return;
     const timer = window.setTimeout(() => autoNext(), 750);
     return () => clearTimeout(timer);
-  }, [activeId, activeOutcome, autoAdvance, confirm, eligible, end]);
+  }, [activeId, activeOutcome, autoAdvance, confirm, eligible]);
 
   function chooseActivity(index: number, focus = false) {
     const activity = activities[index];
@@ -177,31 +170,8 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
       if (!active()) return;
       if (!chapterEnd) return next?.();
       const finished = Math.min(count, progressCount + Number(!isComplete && !skip));
-      onChapterEnd();
-      setEnd({ complete: finished, celebrate: false });
-      if (finished === count && onCelebrate) {
-        const celebrate = await Promise.resolve().then(onCelebrate).catch(() => false);
-        if (celebrate) setEnd(previous => previous && { ...previous, celebrate: true });
-      }
+      onChapterEnd(finished === count);
     }} />;
-  if (end && chapter) return <StudyEnding title={chapter.title} chapterTotal={chapter.count}
-    lessons={end.complete} teachingLanguage={teachingLanguage} motion={motion} celebrate={end.celebrate}
-    onFinish={next} finishLabel={nextLabel ?? (fa ? "فصل بعد" : "Next chapter")} onCourse={onCourse}
-    onLesson={() => {
-      setEnd(null);
-      requestAnimationFrame(() => document.getElementById(uid + "-title")?.focus({ preventScroll: true }));
-    }}
-    extra={onPractice || onQuiz || buildingNext && !next ? <>
-      {onPractice && <button type="button" className="subtle-button" onClick={onPractice}>
-        <RotateCcw size={17} aria-hidden="true" />{fa ? "تمرین فصل" : "Practice chapter"}
-      </button>}
-      {onQuiz && <button type="button" className="subtle-button" onClick={onQuiz}>
-        <ClipboardCheck size={17} aria-hidden="true" />{fa ? "آزمون فصل" : "Chapter quiz"}
-      </button>}
-      {buildingNext && !next && <span className="english-focus-building" role="status"><LoaderGrid />
-        {fa ? "در حال آماده‌سازی فصل بعد" : "Preparing the next chapter"}
-      </span>}
-    </> : undefined} />;
   return <section className="english-focus" dir={direction} data-motion={motion ? "on" : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
       <LessonContent {...introduction} renderFocusedLayout={(reading, exercises) => <div className="english-focus-stage"
         data-has-activities={Boolean(chosen || exercises.length) || undefined}>

@@ -28,8 +28,9 @@
   cursor: pointer;
   padding: 4px var(--space-2);
 }
-.course-prompt-actions button { background: var(--stage); }
-.course-prompt-actions button:disabled { opacity: .55; cursor: default; }
+.course-prompt-actions button { background: var(--dialog-panel); }
+.course-prompt-actions button:disabled { background: var(--disabled-fill); color: var(--disabled-ink); cursor: default; }
+.course-prompt-actions button:disabled small { color: inherit; }
 .course-prompt-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .course-prompt-actions small { font-size: var(--text-caption); }
 .course-prompt-actions .restore-prompt { min-inline-size: 38px; margin-inline-start: auto; }
@@ -95,12 +96,13 @@
 }
 .intake-review { justify-content: space-between; padding-block: var(--space-2); }
 .intake-review svg { flex: none; }
-.intake-choices input { flex: none; margin: 0; inline-size: 17px; block-size: 17px; accent-color: var(--accent); }
+.intake-choices input { flex: none; margin: 0; inline-size: 17px; block-size: 17px; accent-color: var(--primary); }
 .intake-choices label:has(input:checked) {
-  background: color-mix(in srgb, var(--accent) 10%, var(--answer-surface));
-  border-color: var(--accent-line);
-  color: var(--ink);
+  background: var(--accent);
+  border-color: var(--primary);
+  color: var(--on-accent);
 }
+.intake-choices label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .intake-actions {
   display: flex;
   align-items: center;
@@ -129,16 +131,21 @@
 }
 .course-search-control svg { color: var(--on-accent); }
 .course-search-control .settings-switch { margin-inline-start: auto; }
-.course-search:has(:disabled) { opacity: .6; cursor: default; }
+.course-search:has(:disabled), .course-search:has(:disabled) :is(.course-search-control, svg) { color:var(--disabled-ink); cursor:default; }
+.course-search:has(:disabled) .course-search-control { background:var(--disabled-fill); border-color:var(--soft-line); }
 .course-advanced { display:grid; grid-template-rows:1fr; opacity:1; }
 .course-advanced[inert] { grid-template-rows:0fr; opacity:0; }
 .course-advanced-clip { min-block-size:0; overflow:hidden; }
 .course-advanced .course-core-options { padding-block:var(--space-2) 2px; }
 .course-advanced .course-branch-picker { grid-column:1/-1; }
 @media (hover: hover) {
-  :is(.course-advanced-toggle, .course-prompt-actions button:enabled, .intake-back, .intake-skip, .intake-review, .intake-choices label):hover {
-    background: color-mix(in srgb, var(--accent) 12%, var(--answer-surface));
-    color: var(--ink);
+  :is(.course-advanced-toggle, .course-prompt-actions button:enabled, .intake-back, .intake-skip):hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .intake-review:hover, .intake-choices label:not(:has(input:checked)):hover {
+    background: var(--dialog-panel);
+    border-color: var(--accent-line);
   }
 }
 @media (prefers-reduced-motion:no-preference) {
