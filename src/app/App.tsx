@@ -1,4 +1,4 @@
-import { LessonEndTarget, LessonEnd } from "../features/live/LessonFlow";
+import { TeacherSlot, ExerciseSlot, LessonEndTarget, LessonEnd } from "../features/live/LessonFlow";
 import { DictatedField } from "../features/study/DictatedField";
 import { lessonSpeechLanguages } from "../features/study/speechLanguages";
 import { CourseAudio } from "../ui/CourseAudio";
@@ -175,6 +175,7 @@ export function App() {
   const [lessonNotes, setLessonNotes] = useState(false);
   const [noteTarget, setNoteTarget] = useState<HTMLDivElement | null>(null);
   const [stepTarget, setStepTarget] = useState<HTMLDivElement | null>(null);
+  const [exerciseTarget,setExerciseTarget] = useState<HTMLDivElement | null>(null);
   const [endTarget, setEndTarget] = useState<HTMLDivElement | null>(null);
   const [teacherAudio, setTeacherAudio] = useState(()=>workspaceStorage.getItem("live/read-lessons") !== "off");
   const [speakerReady,setSpeakerReady] = useState(false);
@@ -715,6 +716,7 @@ export function App() {
       <div className="main-area">
         <main id="study-main" tabIndex={-1} className="study" data-live-lesson={liveLesson ? "true" : undefined} aria-label="Study workspace">
           <LessonActivity.Provider value={liveLesson ? activity : null}>
+          <TeacherSlot value={liveLesson ? setStepTarget : null}><ExerciseSlot value={liveLesson ? setExerciseTarget : null}>
           <LessonEndTarget value={liveLesson ? endTarget : null}>
           <section id="lesson-pane" className="lesson-pane" lang={teachingLanguage} data-programming-lesson={programmingCourse || undefined}
             aria-label={teachingLanguage === "fa" ? "درس" : "Lesson"} aria-busy={openingLesson || undefined} ref={lessonPane}>
@@ -841,16 +843,16 @@ export function App() {
                     openBuilder();
                   }}>New course</button>}
                 </div>}
-              {liveLesson && <div className="lesson-turn" ref={setStepTarget} />}
+              {liveLesson && <div className="lesson-turn-end" ref={setEndTarget} />}
             </div>
           </section>
-          </LessonEndTarget>
+          </LessonEndTarget></ExerciseSlot></TeacherSlot>
           {liveLesson && course && <Suspense fallback={<div className="lv-reserved"/>}>
             <ConversationAudio.Provider value={sound.setConversation}>
               <LiveClass key={liveLesson.id} options={preferences.course} courses={work.courses}
                 entry={{courseId:course.id,lessonId:liveLesson.id,goal:(liveLesson.objective || liveLesson.title).slice(0,3500),
                   languagePractice:hasEnglishProfile,resumeLesson:true}}
-                dock={{stepTarget, end:setEndTarget, notes:lessonNotes && savedOpen ? noteTarget : null,
+                dock={{stepTarget, exerciseTarget, notes:lessonNotes && savedOpen ? noteTarget : null,
                   audio:teacherAudio, speakerReady:setSpeakerReady, reading:!!voice.playback, covered:showMap || savedOpen || quizOpen || arrayAssessmentOpen,
                   quiz:canCreate ? ()=>{ setQuizChapter({ id:liveLesson.id,title:liveLesson.title,lessonNumbers:[lessonNumber],kind:"lesson",purpose:"quiz" }); setQuizOpen(true); } : undefined,
                   openNotes:()=>notebook(true),closeNotes:()=>setSavedOpen(false),

@@ -5,7 +5,7 @@ import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
 import { LessonChecks } from "../study/LessonChecks";
-import { LessonEnd } from "../live/LessonFlow";
+import { LessonEnd, LessonSlot } from "../live/LessonFlow";
 import { LessonCompletion } from "../study/LessonCompletion";
 import "./englishFocus.css";
 
@@ -179,9 +179,10 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
         <div className="english-focus-intro">
           <h1 id={`${uid}-title`} ref={headingRef} dir={direction} tabIndex={-1}><BidiText text={title} direction={direction} /></h1>
           {reading}
-          {!chosen && exercises.length === 0 && dock}
+          {!chosen && exercises.length === 0 && <><LessonSlot exercise />{dock}</>}
         </div>
         {(chosen || exercises.length > 0) && <div className="english-focus-practice">
+          <LessonSlot exercise />
           {chosen && <InteractionCard variant="language" className="english-focus-work" label={multipleActivities ? "Activities" : "Activity"}>
           {multipleActivities && <div className="english-focus-tabs" role="tablist" aria-label="Lesson activities" ref={tabList}>
               <span className="english-selected-tab" aria-hidden="true" />

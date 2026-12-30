@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3 (local preview)
+
+- The live teacher now uses the lesson’s own reading and practice columns. Ask a question while keeping your current exercise, or try a new task and return to your original draft.
+- Cancel recording without submitting audio. The live controls show a smaller meter and a brief explanation for each teaching tool.
+- Simplify the code toolbar. Keyboard search is still available.
+
 ## 0.9.2 (local preview)
 
 - Continue a live lesson in place. The same page holds the original task, tutor replies, recent boards and one completion action.

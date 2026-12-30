@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import type { useLiveVoice } from "./useLiveVoice";
 
 type Voice = ReturnType<typeof useLiveVoice>;
-const bars = [.36, .59, .87, .65, 1, .7, .82, .46, .32];
+const bars = [.48, .82, 1, .78, .42];
 
 export function LivePresence({ voice, busy, audible }: { voice: Voice; busy: boolean; audible: boolean }) {
   const meter = useRef<HTMLSpanElement>(null);
@@ -20,11 +20,12 @@ export function LivePresence({ voice, busy, audible }: { voice: Voice; busy: boo
     const node = meter.current;
     if (!node || !sample) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0, last = 0;
+    let frame = 0, last = 0, level = 0;
     const tick = (now: number) => {
       if (now - last >= 40) {
         last = now;
-        node.style.setProperty("--voice-level", String(.23 + sample() * .77));
+        level += (Math.min(1, sample()) - level) * .38;
+        node.style.setProperty("--voice-level", String(.25 + level * .75));
       }
       frame = requestAnimationFrame(tick);
     };

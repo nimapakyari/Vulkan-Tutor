@@ -98,7 +98,6 @@ button.lv-launch { background: var(--primary); color: var(--on-primary); padding
   .dialog.live-class:not(.lv-start) .lv-title { font-size:0; }
   .dialog.live-class:not(.lv-start) .lv-title img { display:block; }
 }
-.lv-transcript { border:0; display:block; width:100%; text-align:start; color:var(--muted); background:none; font-size:.9rem; margin-bottom:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media(min-width:821px) {
   .dialog.live-class.lv-talk { inline-size:min(46rem,calc(100% - 40px)); }
   .dialog.live-class.lv-brief { inline-size:min(73rem,calc(100% - 40px)); }

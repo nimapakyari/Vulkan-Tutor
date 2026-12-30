@@ -137,6 +137,6 @@ export function useLiveVoice(options: VoiceOptions) {
   return {
     listening: input !== "off" && input !== "requesting", requesting: input === "requesting",
     capturing: input === "capturing", transcribing: input === "transcribing",
-    speaking, waitingForSpeech, playbackLevel, inputLevel, canSpeak, canListen, error, toggleMic, stop, interrupt, speak, prepare, finishTurn,
+    speaking, waitingForSpeech, playbackLevel, inputLevel, canSpeak, canListen, error, toggleMic, muteMic, stop, interrupt, speak, prepare, finishTurn,
   };
 }

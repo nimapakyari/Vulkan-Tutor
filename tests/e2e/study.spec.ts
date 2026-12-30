@@ -1327,7 +1327,8 @@ test("keeps lesson tools and the map usable during an inline live reply", async 
   }).toBe(true);
   await expect(header.getByRole("button", { name:"Saved" })).toBeVisible();
   await expect(header.getByRole("button", { name:"Reading settings" })).toBeVisible();
-  await page.getByRole("heading", { name: "Work through an example", level: 2 }).click();
+  await expect(page.locator(".lesson-reading")).toBeHidden();
+  await expect(page.locator(".lesson-turn .lv-origin")).toBeVisible();
   await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();
   await page.frameLocator("iframe.activity-frame").locator("body").click();
   await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();

@@ -85,7 +85,7 @@ test("a planned course launches into the lesson and waits for Continue before wr
   await expect(page.locator(".lesson-copy")).toBeVisible({timeout:20000});
   await expect(page.locator("dialog.live-class")).toHaveCount(0);
   await button("More teaching tools").click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Practice","Quiz","New example"]);
+  await expect(page.getByRole("menuitem")).toHaveText([/^Practice.*Try a fresh task/s,/^Quiz.*Check what you know/s,/^New example.*See it another way/s]);
   await page.getByRole("menuitem",{name:"Quiz"}).click();
   await expect(page.getByRole("dialog",{name:"Lesson quiz"})).toBeVisible();
   await page.keyboard.press("Escape");
@@ -94,6 +94,18 @@ test("a planned course launches into the lesson and waits for Continue before wr
   await page.getByRole("menuitem",{name:"Practice"}).click();
   const work=page.locator(".lesson-exchange .lb-writing");
   await work.fill("My comparison");
+  await expect(page.locator(".lesson-reading")).toBeHidden();
+  await expect(page.locator(".lesson-practice-stack iframe:visible, .english-focus-practice iframe:visible")).toHaveCount(0);
+  await page.locator(".lv-origin").click();
+  await expect(page.locator(".lesson-reading")).toBeVisible();
+  await expect(work).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".lesson-reading")).toBeVisible();
+  await expect(page.getByRole("textbox",{name:"Ask Vulkan"})).toBeVisible();
+  await expect(work).toHaveCount(0);
+  await button("Course map").click();
+  await page.locator(".lv-orbit-branch").last().click();
+  await expect(work).toHaveValue("My comparison");
   await expect(page.locator(".lesson-copy")).toBeVisible();
   const ready=async ()=>(await (await request.get("/api/course/"+course.id)).json()).lessons.length;
   expect(await ready()).toBe(1);

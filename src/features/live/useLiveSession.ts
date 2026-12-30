@@ -19,7 +19,6 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
   const [status, setStatus] = useState<"idle"|"saving"|"thinking"|"paused"|"offline"|"conflict">("idle");
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(Boolean(entry.id || entry.goal));
-  const [spokenText, setSpokenText] = useState("");
   const [retry, setRetry] = useState<LiveRequest>();
   const call = useRef<Call | null>(null);
   const current = useRef<LiveSession | undefined>(undefined);
@@ -102,7 +101,6 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
     pausedRequest.current = {message,mode,spoken,...context};
     call.current = active;
     setRetry(undefined); setError(""); setStatus("thinking");
-    if (spoken) setSpokenText(message);
     let input: LiveRequest | undefined;
     try {
       await flush();
@@ -198,7 +196,7 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       if (current.current && Object.keys(pending.current).length) void flush().catch(() => { /* The cached draft remains recoverable. */ });
     };
   },[]);
-  return { session, fresh, status, error, waiting, reply, spokenText, setSpokenText, setError, open, send, edit, interrupt, back, flush, replace,
+  return { session, fresh, status, error, waiting, reply, setError, open, send, edit, interrupt, back, flush, replace,
     async askNote(id:string,mode:"meaning"|"fix") {
       const note = current.current?.notes.find(n=>n.id===id);
       if (note) await send(mode==="fix" ? note.sentence : note.quote,mode,false,undefined,{noteId:id});

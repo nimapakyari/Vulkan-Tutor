@@ -186,10 +186,8 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
   await expect.poll(() => code.locator(".cm-scroller").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await wrap.click();
   await expect(wrap).toHaveAttribute("aria-pressed", "false");
-  const search = async (name = "Find in code") => {
-    await code.getByRole("button", { name: "More editor options" }).click();
-    await page.getByRole("menuitem", { name }).click();
-  };
+  await expect(code.getByRole("button", { name: /More editor options|Dictate into editor|Find in code/ })).toHaveCount(0);
+  const search = () => content.press("ControlOrMeta+f");
   const panel = code.locator(".cm-search");
   await search();
   await expect(panel).toBeVisible();
@@ -207,7 +205,7 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
       horizontalCodeScroll: scroll!.scrollWidth > scroll!.clientWidth };
   });
   expect(fits).toEqual({ noPageOverflow: true, controlsFit: true, horizontalCodeScroll: true });
-  await search("Close search");
+  await panel.locator("input").first().press("Escape");
   await expect(panel).toHaveCount(0);
   await search();
   // The expanding panel can still move a focused search result into view.

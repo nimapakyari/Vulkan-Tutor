@@ -212,7 +212,8 @@ ${referenceImageInstruction(references)}
 ${predecessor ? "Build on the preceding course and recheck a relevant prior difficulty within the new task: " + JSON.stringify(predecessor) : ""}
 Learner context: ${JSON.stringify(compactCourseContext(context))}
 Request: ${question}
-${finalEdit(profile)}`;
+${finalEdit(profile)}
+Teach each page as one live turn. Match the explanation to the visible activity’s objects, notation and labels. Demonstrate one move, then vary just one condition for the learner. Put the task only in the activity. Do not start a second introduction there.`;
 }
 
 export function buildCourseRevisionPrompt(current, path, excerpts, instruction, all, options, compilerLanguages = []) {
@@ -382,7 +383,8 @@ Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2
 ${sourceGuidance}
 ${evidenceGuidance(outline.references ?? [])}Prefer the primary source closest to this decision. Link a supported claim where the learner uses it, using the exact supplied URL. Flag any unresolved conflict and identify invented practice data as illustrative. Leave out a source list when nothing was cited.
 Learner request: ${job.question}
-${finalEdit(profile)}`;
+${finalEdit(profile)}
+Teach each page as one live turn. Match the explanation to the visible activity’s objects, notation and labels. Demonstrate one move, then vary just one condition for the learner. Put the task only in the activity. Do not start a second introduction there.`;
 }
 
 export function courseOutlineAvailabilityIssue(outline) {
