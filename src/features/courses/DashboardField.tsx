@@ -17,7 +17,6 @@ export function DashboardField({ motion, working, engaged, layout }: {
     let visible = false;
     function sync() {
       const displayed = visible && !document.hidden && !highContrast.matches;
-      if (displayed && motion && !reduced.matches) setMounted(true);
       const moving = motion && displayed && !reduced.matches;
       setAnimate(moving);
     }
@@ -33,6 +32,14 @@ export function DashboardField({ motion, working, engaged, layout }: {
       highContrast.removeEventListener("change", sync);
     };
   }, [motion]);
+
+  // Don't start the shader's async texture load during transient navigation.
+  // WebKit can cancel the load on reload before the shader has mounted.
+  useEffect(() => {
+    if (mounted || !animate) return;
+    const timer = window.setTimeout(() => setMounted(true), 250);
+    return () => window.clearTimeout(timer);
+  }, [animate, mounted]);
 
   const phase = !animate ? "still" : working ? "working" : engaged ? "engaged" : "idle";
   return <MotionDiv className="dashboard-field" ref={field} layout={Boolean(layout)} layoutDependency={layout}
