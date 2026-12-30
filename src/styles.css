@@ -181,7 +181,6 @@ article.lesson-copy .lesson-table { inline-size: fit-content; }
   scroll-padding: var(--space-3);
 }
 .dialog-header h2 { font-size: 21px; font-weight: 850; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.dialog .lesson-navigation { padding: var(--space-1) 0 var(--space-3); }
 .dialog .outline-footer { padding: 9px 0 0; }
 .dialog-empty { color: var(--muted); font-size: 14px; line-height: 1.65; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-2); margin-top: var(--space-4); }

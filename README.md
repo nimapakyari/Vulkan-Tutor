@@ -12,7 +12,7 @@ Vulkan turns a learning goal into an editable course plan. Work through examples
 
 The development build includes [live tutoring](docs/live-sessions.md) in English. Start with a question, try a task on the shared board, or ask directly in the **Ask Vulkan** field under a lesson. You can interrupt, ask for a different example and return to an unfinished answer. **Make this a course** turns a session into a longer path.
 
-New courses default to **One step at a time**. Open **Advanced → Lesson delivery** to choose chapter builds or background generation instead. The offline web preview still uses prepared lessons and requires no model. The 0.9 installer is a local build until a public release is published.
+New courses default to **One step at a time**. The first ready lesson opens automatically. Choose **Practice**, **Quiz** or **New example** from the field’s menu. Use **Course map** to jump to lessons or revisit exercises. The **Audio** menu controls teacher narration separately from music. Open **Advanced → Lesson delivery** to choose chapter builds or background generation instead. The offline web preview still uses prepared lessons and requires no model. The 0.9 installer is a local build until a public release is published.
 
 ## Install on macOS
 
@@ -101,13 +101,13 @@ Vulkan plays a quiet ambient score that fades in gradually. Use the speaker butt
 
 [See the full gallery and reusable interaction images](docs/showcase/README.md).
 
-Ask about the current exercise in **Ask Vulkan**. Use **Review my answer** for feedback next to a submitted draft. Select **Session notebook** to revisit earlier questions. Open **Course map** for progress, milestones and practice branches.
+Ask about the current exercise in **Ask Vulkan**. Use **Review my answer** for feedback next to a submitted draft. Select **Saved → This lesson** to revisit earlier questions. Open **Course map** for progress, milestones and practice branches.
 
 The default course opens on the first ready lesson. **Continue** prepares the next step when needed. With chapter delivery, use **Build chapter** when you reach a later chapter. **Add instructions** accepts requests for the current chapter or changes to the remaining course.
 
-Open the lesson picker to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
+Open **Course map** to create a quiz. Use the **+** next to a chapter to add one lesson to that chapter. Quizzes start with all ready lessons selected. Toggle individual numbers to choose any combination. At the end of a chapter you can also open an optional **Chapter practice** quiz. Chapter and course endings keep the next action and return buttons together. Optional chapter practice or follow-up topics appear immediately below the main actions.
 
-Choose **Revise interactive** in the lesson picker and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
+Choose **Revise interactive** in **Course map** and describe what should change. If a lesson has several activities, choose the one to revise. Vulkan checks the replacement before showing it in the original activity slot.
 
 Use **Saved** to open your course notebook. Notes and excerpts are grouped by chapter and lesson. Use **Ask Vulkan** on an entry to discuss it in the original lesson.
 

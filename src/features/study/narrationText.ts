@@ -24,6 +24,11 @@ export function normalizeNarration(text: string, language: string) {
       (_, amount, unit) => amount + " " + byteUnits[unit] + (Number(amount) === 1 ? "" : "s"))
     .replace(/\b(LLM|API|CPU|GPU|URL|SDK|CLI|IDE|PDF|CSV|UI|UX|VM|SSD|DB|IP|OS|HTTP|HTTPS|HTML|CSS|JS|TS|ML|AI|MCP|SQL|JSON|GPT)(s?)\b/g,
       (_, acronym: string, plural: string) => [...acronym].join(" ") + plural)
+    .replace(/\b(TCP|UDP|DNS|RAM|SSH|SSE|JWT|RNN|CNN|NLP|ASR|TTS|OOP|GPU|DOM|AWS|PHP)(s?)\b/g,
+      (_, acronym: string, plural: string) => [...acronym].join(" ") + plural)
+    .replace(/\bNode\.js\b/gi, "Node J S")
+    .replace(/\b(?:NumPy)\b/g, "Num pie")
+    .replace(/\bPyTorch\b/g, "Pie Torch")
     .replace(/\biOS\b/g, "i O S")
     .replace(/\b(\d+(?:\.\d+)?)%(?=\s|[.,?!)]|$)/g, "$1 percent");
 }

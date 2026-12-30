@@ -310,7 +310,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
                   event.preventDefault();
                   event.currentTarget.form?.requestSubmit();
                 }}
-                placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => {
+                placeholder={options.live ? "What should you be able to do by the end?" : "A topic or skill you want to explore"} value={goal} onChange={(event) => {
                   if (rewrite.current) cancelRewrite();
                   setRewriteError("");
                   setGoal(event.target.value);
@@ -342,6 +342,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
           !rewriteError && original !== undefined ? "Prompt updated. Edit it or restore the previous prompt." : ""}</span>
         {rewriteError && <p id={enhancementStatus} className="error-text" role="alert">{rewriteError}</p>}
       </div>
+      {options.live && <p className="course-launch-note">Vulkan plans the full course and opens your first live lesson. Continue when you’re ready for the next one.</p>}
       <CourseOptionsPanel detectedMode={detectedMode} options={options} onChange={setOptions}
         linked={Boolean(parentCourseId)} disabled={Boolean(pending) || enhancing}>
         {parents.length > 0 && <CourseOption label="Continue from" icon={GitBranch} className="course-branch-picker"

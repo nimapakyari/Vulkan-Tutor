@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { liveStart, liveRequest, liveEdit } from "../../../shared/contracts/live.ts";
 import { beginStream, sendJson, readBody, responseSignal } from "../../http/transport.mjs";
+import { liveActivity } from "./activity.mjs";
 import { teach } from "./tutor.mjs";
 
 const identity = z.object({ id: z.uuid() });
@@ -44,6 +45,7 @@ export async function liveRoutes({ request, response, url, store, registry, conv
   const entry = live.read(id);
   if (!entry) return sendJson(response,404,{error:"This session is no longer available."});
   if (!action && method === "GET") return show(entry);
+  if (action === "activity") return liveActivity({request,response,url,entry,registry,store,shutdownSignal});
   if (!["DELETE","PUT","POST"].includes(method)) return;
   const body = await readBody(request,1_400_000);
   if (action === "interrupt" && method === "POST") {
@@ -69,6 +71,7 @@ export async function liveRoutes({ request, response, url, store, registry, conv
   if (method === "PUT" && action === "checkpoint") {
     const { revision, preference, ...edit } = liveEdit.parse(body);
     if (state.board?.kind !== edit.board?.kind) return stale(response);
+    if (state.board?.kind === "activity" && JSON.stringify(state.board.recipe) !== JSON.stringify(edit.board.recipe)) return stale(response);
     current()?.abort.abort();
     return show(live.save(entry,{...state,...edit},undefined,body.updatePreference === true ? preference : undefined));
   }
@@ -87,10 +90,12 @@ export async function liveRoutes({ request, response, url, store, registry, conv
     if (!previous) return sendJson(response,404,{error:"This board is no longer available in this lesson."});
     if (target && index===stack.length) return show(entry);
     current()?.abort.abort();
-    const prompt=!target && (typeof count==="string" || index===stack.length) ? previous.anchor || previous.prompt : previous.prompt;
+    const anchor=!target && (typeof count==="string" || index===stack.length) && previous.anchor;
+    const prompt=anchor || previous.prompt;
+    const sourceTurn=anchor ? previous.anchorSourceTurn : previous.sourceTurn;
     // A parked board opens as a detour from the active question. Keep edits
     // and notes, but never leak a clue or code suggestion from another board.
-    return show(live.save(entry,{...previous,prompt,notes,unopened,
+    return show(live.save(entry,{...previous,prompt,sourceTurn,notes,unopened,
       stack:index<0 ? frames.slice(-16) : stack.slice(0,index)}));
   }
   if (action === "course") {

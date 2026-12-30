@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2 (local preview)
+
+- Continue a live lesson in place. The same page holds the original task, tutor replies, recent boards and one completion action.
+- Navigate with the arrows beside the title or open the full-screen course map for milestones, sources, side exercises and progress.
+- Choose Practice, Quiz or New example from the composer. Lessons can use the registered interactive recipes as well as native live boards.
+- Bring relevant evidence from earlier lessons and retrieved passages into a live turn. Inspect the excerpts supplied to the tutor.
+- Read connected English lessons automatically with local speech. Control teacher and music independently. Allow longer microphone pauses by default.
+
 ## 0.9.1 (local preview)
 
 - Start a live question or practice goal from one field. Follow the first words while the teacher finishes speaking and prepares the board.

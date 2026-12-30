@@ -2,6 +2,7 @@ import { DictatedField } from "../study/DictatedField";
 import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, PencilLine, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
+import type { CourseOptions } from "../../../shared/contracts/course";
 import type { LiveBoardData } from "../../../shared/contracts/liveBoard";
 import { InteractionCard } from "../practice/InteractionCard";
 import { boardAttempt, boardCopy, directAction } from "./liveBoardWork";
@@ -10,7 +11,11 @@ import { PhysicsBoard, SceneBoard } from "./LiveSimulation";
 import "./liveBoard.css";
 
 const CodeBoard = lazy(() => import("./LiveCodeBoard"));
+const LiveActivityBoard = lazy(() => import("./LiveActivityBoard"));
 type Props = {
+  sessionId?: string;
+  boardId?: string;
+  model?: CourseOptions;
   board: LiveBoardData;
   onChange: (next: LiveBoardData) => void;
   onAction: (message: string) => void;
@@ -157,7 +162,14 @@ function formatValue(value: string | number | boolean | null, board: LiveBoardDa
   return JSON.stringify(value);
 }
 
-export function LiveBoard({ board, onChange, onAction, disabled, paused, fresh, onDictation }: Props) {
+export function LiveBoard(props: Props) {
+  if (props.board.kind === "activity") return <Suspense fallback={<p role="status">Opening activity…</p>}>
+    <LiveActivityBoard {...props} key={props.boardId ?? props.sessionId} board={props.board} />
+  </Suspense>;
+  return <NativeBoard {...props} />;
+}
+
+function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDictation }: Props) {
   const titleId = useId();
   const [following, setFollowing] = useState(() => board.step !== undefined);
   const editedTable = board.kind === "data" && !!board.original && board.rows.some(([,value],i) => value !== board.original?.[i]);

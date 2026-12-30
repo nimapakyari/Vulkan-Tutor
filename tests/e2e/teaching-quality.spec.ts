@@ -261,7 +261,11 @@ test("keeps the master sound switch in sync between the library and lesson frame
     await expect.poll(async () => (await ambient()).gain).toBeCloseTo(.16, 2);
   }
   await page.locator(".library-course").filter({ hasText: "Applied practice" }).click();
-  await expect(mute()).toBeVisible();
+  const readingSettings = page.getByRole("button", {name:"Audio",exact:true});
+  const effects = page.getByRole("switch", {name:"Music & effects"});
+  await readingSettings.click();
+  await expect(effects).toHaveAttribute("aria-checked","true");
+  await page.keyboard.press("Escape");
   await expect.poll(muted).toBe(false);
   if (supported) {
     expect((await ambient()).cutoffs).not.toContain(540);
@@ -269,7 +273,9 @@ test("keeps the master sound switch in sync between the library and lesson frame
     await frame.getByRole("button", { name: "Play tone" }).press("Enter");
     await expect.poll(activityGain).toBeCloseTo(.32);
   }
-  await mute().click();
+  await readingSettings.click();
+  await effects.click();
+  await page.keyboard.press("Escape");
   await expect.poll(muted).toBe(true);
   if (supported) {
     await expect.poll(activityGain).toBe(0);

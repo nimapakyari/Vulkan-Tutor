@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sceneRecipeSchema } from "./scene.ts";
 
 const label = (max: number) => z.string().trim().min(1).max(max);
 const index = z.int().min(0).max(23);
@@ -21,6 +22,16 @@ const common = {
 };
 
 export const liveBoardSchema = z.discriminatedUnion("kind", [
+  // Only persist the validated recipe and bounded learner data. The renderer
+  // is compiled from trusted components on demand, never from saved HTML.
+  z.object({
+    ...common, kind: z.literal("activity"),
+    recipe: sceneRecipeSchema.refine(recipe => JSON.stringify(recipe).length <= 16_000),
+    snapshot: z.json().refine(value => JSON.stringify(value).length <= 16_000).optional(),
+    action: label(240).optional(),
+    verdict: z.enum(["correct", "incorrect", "unscored"]).optional(),
+    attempt: z.object({ question: label(500), answer: label(500) }).optional(),
+  }),
   z.object({
     ...common, kind: z.literal("code"), language: label(30), code: z.string().max(20_000),
     suggestion: z.string().max(20_000).refine(code => !!code.trim()).optional(),

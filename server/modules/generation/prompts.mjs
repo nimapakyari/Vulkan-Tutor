@@ -104,7 +104,7 @@ function publicEvidence(references, focus = "") {
     .filter(word => terms.has(word)).length;
   return references.map(({ title, url, excerpt, image, supplied, sections, passages, discovery }) => {
     const matches = passages?.toSorted((a, b) => relevance(b) - relevance(a));
-    const evidence = discovery && matches?.length ?
+    const evidence = !supplied && matches?.length ?
       matches.slice(0, 2).map(p => p.text).join(" ").slice(0, 650) : matches?.length ? excerpt.slice(0, 340) : excerpt;
     return {
       title, url, excerpt: evidence, discovery,

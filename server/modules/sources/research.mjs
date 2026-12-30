@@ -226,25 +226,30 @@ async function readGuide(url, query, signal, fetcher) {
   const document = parse(await boundedText(response));
   const title = plain(named(document, "title") ?? {});
   let topicList = false;
+  let heading = "";
   const visit = (node) => {
-    if (["script", "style", "nav", "header", "footer"].includes(node.nodeName)) return;
+    if (hiddenNode(node) || ["nav", "header", "footer"].includes(node.nodeName)) return;
 
     if (["h2", "h3"].includes(node.nodeName)) {
-      const heading = normalize(plain(node));
+      heading = normalize(plain(node)).slice(0,120);
       topicList = /topics|contents|schedule|outline|curriculum/i.test(heading);
       if (heading.length >= 4 && heading.length <= 110 && headings.length < 12) headings.push(heading);
     }
     if (node.nodeName === "p" || node.nodeName === "li") {
       const text = normalize(plain(node));
       if (topicList && node.nodeName === "li" && text.length >= 4 && text.length <= 220) syllabusTopics.push(text);
-      if (text.length >= 85) pages.push(text);
+      if (text.length >= 60) pages.push({ heading, text:text.slice(0,440) });
     }
     for (const child of node.childNodes ?? []) visit(child);
   };
   visit(named(document, "main") ?? named(document, "article") ?? document);
   const terms = tokens(query);
-  const rank = (paragraph) => [...tokens(paragraph)].filter((word) => terms.has(word)).length;
-  return pickReference(title, url, [...syllabusTopics.slice(0, 7), ...headings.slice(0, 6), ...pages.toSorted((a, b) => rank(b) - rank(a)).slice(0, 2)].join(" · "));
+  const rank = p => [...tokens(p.heading+" "+p.text)].filter(word => terms.has(word)).length;
+  const passages = pages.map(p=>({...p,score:rank(p)})).sort((a,b)=>b.score-a.score)
+    .slice(0,5).map(({heading,text})=>({heading,text}));
+  const ref = pickReference(title,url,[...syllabusTopics.slice(0,7), ...headings.slice(0,6),
+    ...passages.slice(0,2).map(p=>p.text)].join(" · "));
+  return ref && passages.length ? { ...ref, passages } : ref;
 }
 
 async function searchWiki(query, signal, fetcher, host = "en.wikipedia.org", useImage = false) {

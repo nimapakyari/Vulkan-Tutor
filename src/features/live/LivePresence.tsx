@@ -48,12 +48,16 @@ export function LivePresence({ voice, busy, audible }: { voice: Voice; busy: boo
   </span>;
 }
 
-// Keep punctuation and whitespace intact so that saving a selection or
-// asking about part of an example still uses the original text.
+// No generated HTML. Incomplete emphasis stays plain until the delimiter arrives.
 export function TeacherWords({text}: {text:string}) {
-  return <>{text.split(/(“[^”\n]+”|"[^"\n]+")/g).map((part,i) =>
-    i % 2 ? <strong key={i}>{part}</strong> : part.split(/(\s+)/).map((word,j) =>
-      word.trim() ? <span key={i+"-"+j}>{word}</span> : word
-    )
-  )}</>;
+  const segments = text.split(/(\*\*[^*\n]+\*\*|==[^=\n]+==|\x60[^\x60\n]+\x60|“[^”\n]+”|"[^"\n]+"|→)/g);
+  return <>{segments.map((part,i) => {
+    if (!(i % 2)) return part.split(/(\s+)/).map((word,j) =>
+      word.trim() ? <span key={i+"-"+j}>{word}</span> : word);
+    if (part.startsWith("**")) return <strong key={i}>{part.slice(2,-2)}</strong>;
+    if (part.startsWith("==")) return <mark key={i}>{part.slice(2,-2)}</mark>;
+    if (part.startsWith("\x60")) return <code key={i}>{part.slice(1,-1)}</code>;
+    if (part==="→") return <span key={i} className="lv-arrow">→</span>;
+    return <strong key={i}>{part}</strong>;
+  })}</>;
 }

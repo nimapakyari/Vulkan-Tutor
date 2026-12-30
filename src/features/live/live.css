@@ -113,6 +113,8 @@ button.lv-launch { background: var(--primary); color: var(--on-primary); padding
   .live-class .dialog-content .dialog-body { padding: 0; }
   .lv-grid { display:flex; flex-direction:column; height:auto; min-height:100%; }
   .lv-teacher { display:contents; }
+  .lv-grid[data-board=true] .lv-text { flex:none; }
+  .lv-grid[data-board=true] .lv-work { flex:1 0 auto; }
   .lv-split { display:none; }
   .lv-text,.lv-work,.lv-dock { overflow:visible; padding:16px 20px; }
   .lv-dock { order:3; padding-bottom:max(16px,env(safe-area-inset-bottom)); }

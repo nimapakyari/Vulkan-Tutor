@@ -55,7 +55,7 @@ The public Storybook galleries and their fixtures live in [previews/storybook](.
 
 **Build course** queues a server-owned job immediately. **Preview plan** uses a separate cancellable request for reviewing or revising an outline before queuing it. Both build paths use a client-generated request ID so a lost response can be retried safely. A background job finishes its whole outline. With chapter pacing enabled for a multi-chapter course, an explicit chapter action extends the build target to the end of that chapter. One instruction field can supply guidance for the chapter or revise the remaining plan. In a single-chapter course, opening a ready lesson requests the next one. Requested work continues after the browser closes. An explicit pause stops it at its last saved checkpoint.
 
-Course setup records the requested lesson count and whether it is exact or approximate. The selected coverage group determines the scope. Exercise difficulty and explanation depth are separate choices. Chapter ends identify contiguous ranges in the ordered lesson plan. The preview and lesson picker use those ranges. The lesson picker counts progress from stored completion records.
+Course setup records the requested lesson count and whether it is exact or approximate. The selected coverage group determines the scope. Exercise difficulty and explanation depth are separate choices. Chapter ends identify contiguous ranges in the ordered lesson plan. The preview and course map use those ranges. The map counts progress from stored completion records.
 
 A chapter addition generates one lesson and inserts it after that chapter’s last ready lesson. SQLite updates the lesson order and shifts saved quiz selections in the same transaction. New quiz attempts resolve their selections by lesson ID when saving, so an insertion during quiz generation preserves its coverage.
 
@@ -67,7 +67,7 @@ SQLite events are replayable by SSE event ID. A connection refreshes the current
 
 [Theme tokens](../src/theme.css) supply the workspace and every lesson frame with their color roles, glass materials, type, spacing, control sizes, corner radii and motion curves. Edit this stylesheet to change the control scale, spacing, radii, display type and motion across the workspace. Its motion roles group press feedback, disclosures, synchronized workspace panels and ambient effects. The dashboard and tutor launcher read the same brand palette. The browser verifier loads the same stylesheet as the reader. Scene data can still specify meaningful colors for artwork, instruments and measured values.
 
-The desktop tutor uses the full height of its side of the workspace. The sound, saved items and creation controls fade out as the panel opens. The dashboard link and lesson picker remain accessible beside it. On compact screens the conversation opens as a near-full-height modal sheet. The lesson reader and frame host use the same [activity loading component](../src/features/practice/ActivityLoading.tsx) for startup, building and recovery. Its height belongs to the activity slot, and status is announced separately from the busy frame. [Interface rules](../DESIGN.md)
+In connected English lessons, the tutor shares the reading pane and a single completion footer. Live exercises use validated recipes or native boards. The server sends a small subject-specific selection of tool descriptions, checks generated recipes and keeps authoring state separate from learner attempts. The lesson reader and frame host use the same [activity loading component](../src/features/practice/ActivityLoading.tsx) for startup, building and recovery. Its height belongs to the activity slot, and status is announced separately from the busy frame. [Interface rules](../DESIGN.md)
 
 ## Interactive practice
 
@@ -189,7 +189,7 @@ Saved items keep the lesson and content version, the original excerpt and sectio
 
 ## Interface
 
-The interface and display fonts are bundled locally. Styles and tokens define reading surfaces, keyboard focus, motion and the activity palette. Lessons use a single reading column with activities interleaved at their authored Markdown markers. The lesson toolbar contains the lesson picker, saved items, the creation menu and the desktop next-lesson control. A floating bookmark appears above selected text. The keyboard shortcut is Alt+Shift+S. Settings opens beside New course and owns provider and model choices. Course creation exposes web research. Dialogs and menus restore focus when they close.
+The interface and display fonts are bundled locally. Styles and tokens define reading surfaces, keyboard focus, motion and the activity palette. Wide lessons place practice beside the text. Narrow layouts stack the two. The lesson header provides navigation, the course map, saved items, reading settings and audio. A floating bookmark appears above selected text. The keyboard shortcut is Alt+Shift+S. Settings opens beside New course and owns provider and model choices. Course creation exposes web research. Dialogs and menus restore focus when they close.
 
 ## Local data
 

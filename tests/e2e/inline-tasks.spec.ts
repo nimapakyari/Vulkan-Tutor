@@ -50,8 +50,8 @@ test("writes, runs Python, gets contextual feedback and restores a draft on mobi
   });
   await tutor.getByRole("textbox", { name: "Ask Vulkan" }).fill("Why is it four?");
   await tutor.getByRole("button", { name: "Send question" }).click();
-  await expect(tutor.locator(".lv-speech")).toContainText("Which end did you remove?");
-  await tutor.getByRole("button", { name: "Back to lesson" }).click();
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText("Which end did you remove?");
+  await expect(page.locator("[data-lesson-advance]")).toHaveCount(1);
   await expect(lab.locator("pre").last()).toHaveText("4");
   const writing=page.locator("[data-task-kind=write]");
   const answerField = (await writing.getByLabel("Your answer").boundingBox())!;

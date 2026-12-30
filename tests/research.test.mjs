@@ -316,4 +316,9 @@ test("keeps an independent practical source alongside the official IELTS materia
   const result = mergeSubjectReferences({ id: "english", version: 1, track: "ielts-academic" }, incoming);
   expect(result).toHaveLength(4);
   expect(result.map(item => item.url)).toEqual(expect.arrayContaining([guide, practice]));
+  expect(result.find(item=>item.url===guide).passages[0].text).toBe(content);
+  const { buildCourseOpeningPrompt } = await import("../server/modules/generation/prompts.mjs");
+  const prompt = buildCourseOpeningPrompt("IELTS Academic Writing Task 2",{}, {live:true},result);
+  expect(prompt).toContain(guide);
+  expect(prompt).toContain(content);
 });

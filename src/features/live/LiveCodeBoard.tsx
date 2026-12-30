@@ -54,26 +54,39 @@ function showWriting(element: HTMLElement) {
   const total = lines.reduce((sum, line) => sum + (line.textContent?.length ?? 0), 0);
   const period = Math.min(42, 1550 / Math.max(1, total));
   const animations: Animation[] = [];
+  const origin = element.getBoundingClientRect();
+  const pen = document.createElement("i");
+  pen.className = "lb-pen";
+  pen.setAttribute("aria-hidden","true");
+  element.appendChild(pen);
   let delay = 0;
   for (const line of lines) {
     const characters = line.textContent?.length ?? 0;
     if (!characters) continue;
     const range = document.createRange();
     range.selectNodeContents(line);
-    const extent = Math.max(0, line.getBoundingClientRect().right - range.getBoundingClientRect().right);
+    const ink = range.getBoundingClientRect();
+    const extent = Math.max(0, line.getBoundingClientRect().right - ink.right);
     const duration = period * characters;
     animations.push(line.animate([
       { clipPath:"inset(0 100% 0 0)" },
       { clipPath:"inset(0 " + extent + "px 0 0)" },
     ], { delay, duration, easing:"steps(" + Math.min(characters, 45) + ")", fill:"backwards" }));
+    if (ink.height < 30 && ink.width > 0) {
+      const cursor = (x:number) => "translate(" + (x-origin.left) + "px," + (ink.top-origin.top) + "px)";
+      animations.push(pen.animate([{ transform:cursor(ink.left),opacity:1 },{ transform:cursor(ink.right),opacity:1 }],
+        { delay,duration,easing:"steps("+Math.min(characters,45)+")" }));
+    }
     delay += duration;
   }
   function finish() {
     for (const animation of animations) animation.cancel();
+    pen.remove();
     reduced.removeEventListener("change", finish);
     element.removeEventListener("focusin", finish);
     element.removeEventListener("pointerdown", finish);
   }
+  void Promise.allSettled(animations.map(a=>a.finished)).then(finish);
   reduced.addEventListener("change", finish);
   element.addEventListener("focusin", finish);
   element.addEventListener("pointerdown", finish);
@@ -170,7 +183,7 @@ export default function LiveCodeBoard({ board, onChange, onAction, disabled, too
     }
   }
 
-  return <div className="lb-stack" ref={host}>
+  return <div className="lb-stack lb-typing" ref={host}>
     <CodeEditor toolbar={toolbar} onDictation={onDictation} label="Your code" value={source} language={board.language} starter={board.code}
       onChange={draft => {
         // Fall back to the editor API if its view has not attached yet.

@@ -1,4 +1,4 @@
-import { prepareLiveOutline } from "./liveCourse.mjs";
+import { liveHandoff, prepareLiveOutline } from "./liveCourse.mjs";
 import { outlineSchema } from "../../../shared/contracts/course.ts";
 import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
 import { courseLength, courseLengthIssue } from "../../../shared/course/length.ts";
@@ -448,6 +448,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const focusEnd = !live && (focusedEnglish || programmingChapterWriting) && chapter ? chapter.end : through;
         const objectives = outline?.lessons.slice(ready, focusEnd).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
+        if (live && !outline) context.liveHandoff = liveHandoff(store.live,job);
         context.voiceEnabled = await voiceEnabled().catch(() => false);
         context.compilerLanguages = compilerLanguages;
         context.subjectVocabulary = subjectVocabulary(profile, store, objectives || job.question);

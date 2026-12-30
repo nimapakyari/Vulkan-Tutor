@@ -37,7 +37,7 @@ test("continues across subjects, links cards in the flat library and keeps the c
   const parent = page.locator(`[data-course-id="${id}"]`);
   await expect(parent).toHaveAttribute("data-subject", "arts");
   await parent.locator(".course-card-art").click();
-  await expect(page.getByRole("button", { name: "Choose lesson" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Course map" })).toBeVisible();
   await page.getByRole("link", { name: "Back to dashboard" }).click();
   await parent.getByRole("button", { name: /^Actions for / }).press("Enter");
   await page.getByRole("menuitem", { name: "Create a follow-up course" }).press("Enter");
@@ -73,7 +73,7 @@ test("continues across subjects, links cards in the flat library and keeps the c
   expect((await read(request, course.id)).course.parentCourseId).toBeNull();
 });
 
-test("opens the first lesson directly, shows details on demand and groups the lesson menu", async ({ page }) => {
+test("opens the first lesson directly, shows details on demand and navigates a single course map", async ({ page }) => {
   const sessions = await mockLiveLesson(page);
   const id = "chapter-example";
   const course = { id, title: "Light and lenses", latestLessonId: "second", resumeLessonId: "first", lessonCount: 2, goal: "", updated: 1 };
@@ -83,6 +83,7 @@ test("opens the first lesson directly, shows details on demand and groups the le
   ].map(lesson => ({ ...lesson, courseId: id, body: "Use \\(f = 2\\) to focus the light.\n\n| Property | Value |\n| --- | --- |\n| Focal length | \\(f = 2\\) |", question: "Study light and lenses.",
     objective: lesson.chapter.objective, questions: [], activities: [] }));
   const view = (lessonId: string | null) => ({ course, lesson: lessons.find(({ id }) => id === lessonId) ?? lessons[1], lessons,
+    references: [{ title: "Optics reference", url: "https://example.org/optics", excerpt: "Light rays converge at a focus." }],
     build: null, memory: { notes: [], skills: [], profile: [] } });
   await page.route("**/api/bootstrap?*", route => route.fulfill({ json: { view: view(null), courses: [course], voice: false } }));
   await page.route("**/api/course/" + id + "*", route =>
@@ -103,18 +104,20 @@ test("opens the first lesson directly, shows details on demand and groups the le
   await page.getByRole("button", {name:"Course map"}).click();
   const map = page.locator(".lv-roadmap");
   await expect(map).toContainText("Follow a ray through a model.");
-  await map.getByRole("button",{name:"Close dialog"}).click();
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  const menu = page.getByRole("menu", { name: "Choose lesson" });
-  await expect(menu.getByRole("menuitem", { name: /^Light/ })).toHaveAttribute("aria-expanded", "true");
-  const lenses = menu.getByRole("menuitem", { name: /^Lenses/ });
-  await expect(lenses).toHaveAttribute("aria-expanded", "false");
-  await lenses.press("ArrowRight");
-  await expect(lenses).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await expect(lenses).toHaveAttribute("aria-expanded", "true");
-  await menu.getByRole("menuitem", { name: /Focus an image/ }).click();
+  await expect(map).toHaveCSS("width", "320px");
+  await map.getByText("Sources · 1", {exact:true}).click();
+  await expect(map.getByRole("link", {name:"Optics reference"})).toHaveAttribute("href", "https://example.org/optics");
+  await map.getByText("Source excerpt", {exact:true}).click();
+  await expect(map.getByText("Light rays converge at a focus.")).toBeVisible();
+  const light = map.locator(".lv-space-planet").filter({ hasText: "Light" });
+  const lenses = map.locator(".lv-space-planet").filter({ hasText: "Lenses" });
+  await expect(light).toHaveAttribute("aria-current", "step");
+  await light.press("ArrowRight");
+  await expect(lenses).toBeFocused();
+  await lenses.press("Enter");
+  await expect(lenses).toHaveAttribute("aria-pressed", "true");
+  await expect(light).toHaveAttribute("aria-current", "step");
+  await map.locator(".lv-orbit-steps").getByRole("button", { name: /Focus an image/ }).click();
   await expect(page.getByRole("heading",{name:"Focus an image"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const scopedQuiz = page.waitForRequest(request => request.url().includes("/quiz?"));
@@ -173,7 +176,7 @@ test("opens the first lesson directly, shows details on demand and groups the le
     })+"\n" });
   });
   await tutor.getByRole("button", { name: "Send question" }).click();
-  await expect(tutor.locator(".lv-speech")).toContainText("The table gives the focal length as two.");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText("The table gives the focal length as two.");
   await expect(removeContext).toBeInViewport({ ratio: 1 });
   await removeContext.click();
   await expect(removeContext).toHaveCount(0);

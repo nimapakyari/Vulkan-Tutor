@@ -34,12 +34,17 @@ export type LiveRequest = z.infer<typeof liveRequest>;
 export type LiveEdit = z.infer<typeof liveEdit>;
 export type LiveNote = z.infer<typeof liveNote>;
 export type LiveEntry = { resumeLesson?: boolean; id?: string; goal?: string; courseId?: string; lessonId?: string; board?: LiveBoardData; start?: LiveRequest["mode"]; languagePractice?: boolean };
+export type LiveSource = {
+  title: string; url?: string; excerpt: string; sourceId?: string; page?: number; part?: number;
+};
 export type LiveTurn = {
   id: string; message: string; answer: string; created: number; boardId?: string; skill?: string; finding?: string;
   mistake?: string; stage?: "assisted" | "independent" | "reviewed" | "retry"; sample?: string;
 };
 export type LiveSummary = { id: string; goal: string; courseId?: string; lessonId?: string; updated: number; next: string; title?: string };
 export type LiveSession = LiveSummary & LiveEdit & {
+  sources?: LiveSource[];
+  exercises?: { id: string; title: string }[];
   turns: LiveTurn[]; depth: number; boardId?: string; prompt: string; previous?: string; alternative?: string;
   points: string[]; mistake?: string; skills: LiveTurn[]; warning?: string;
 };

@@ -17,7 +17,7 @@ export function LiveEntryButtons({onOpen}: {onOpen:(entry: LiveEntry)=>void}) {
       <AudioLines size={18}/>Live session
     </button>
     {recent && <div className="session-resume">
-      <button type="button" onClick={()=>onOpen({id:recent.id})} title={recent.goal}>
+      <button type="button" onClick={()=>onOpen({id:recent.id,courseId:recent.courseId,lessonId:recent.lessonId})} title={recent.goal}>
         <span>Resume · {recent.title || recent.goal}</span><ArrowUpRight size={17}/>
         <small>{recent.next}</small>
       </button>
@@ -25,7 +25,7 @@ export function LiveEntryButtons({onOpen}: {onOpen:(entry: LiveEntry)=>void}) {
     </div>}
     {error && <button type="button" className="secondary-button" onClick={()=>void refetch()}>Reload sessions</button>}
     {history && <Dialog open title="Live sessions" onClose={()=>setHistory(false)}>
-      <div className="session-log">{data?.map(item=><button key={item.id} onClick={()=>{setHistory(false);onOpen({id:item.id});}}>
+      <div className="session-log">{data?.map(item=><button key={item.id} onClick={()=>{setHistory(false);onOpen({id:item.id,courseId:item.courseId,lessonId:item.lessonId});}}>
         <strong>{item.title || item.goal}</strong>{item.title && <span>{item.goal}</span>}{item.next && <span>{item.next}</span>}
         <time>{new Date(item.updated).toLocaleDateString("en",{ month:"short",day:"numeric"})}</time>
       </button>)}</div>

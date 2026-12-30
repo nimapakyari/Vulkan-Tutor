@@ -47,6 +47,10 @@ it.each(["english", "programming", "general"])("releases one %s lesson per delib
     const post = (path, body) => fetch(origin + path, { method: "POST", body: JSON.stringify(body),
       headers: { origin, "Content-Type": "application/json" } });
     const request = { requestId: id, question: "Compare two sets of booking records", options };
+    const free = store.live.start({id,goal:request.question});
+    store.live.save(free,{...free.state,draft:"unsent learner text",next:"Check cancelled tickets"},
+      {id:randomUUID(),created:Date.now(),skill:"Count bookings",stage:"retry",mistake:"Dropped duplicate tickets",
+        message:"private prior answer",answer:"Check your count."});
     const path = "/api/course-builds/" + id;
     expect((await post("/api/learn", request)).status).toBe(202);
     await vi.waitFor(() => expect(store.builds.get(id)).toMatchObject({ state: "waiting", ready: 1, targetReady: 1 }));
@@ -67,6 +71,10 @@ it.each(["english", "programming", "general"])("releases one %s lesson per delib
     }
     expect(registry.generate).toHaveBeenCalledTimes(4);
     expect(registry.generate.mock.calls[0][2]).toContain("Live course.");
+    expect(registry.generate.mock.calls[0][2]).toContain("Dropped duplicate tickets");
+    expect(registry.generate.mock.calls[0][2]).toContain("Check cancelled tickets");
+    expect(registry.generate.mock.calls[0][2]).not.toMatch(/unsent learner text|private prior answer/);
+    expect(store.builds.get(id).question).toBe(request.question);
     expect(registry.generate.mock.calls[1][2]).toContain("Wrong date");
     expect(registry.generate.mock.calls[1][2]).toContain("Write only lessons 2");
   } finally {

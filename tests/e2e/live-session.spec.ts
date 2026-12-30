@@ -70,7 +70,8 @@ test("an interrupted reply cannot replace a later edit, and reconnect waits for 
   await expect(answer).toHaveValue("The figure rose by fifteen units.");
 });
 
-test("a new live course can prepare its next lesson without closing the board", async ({page,request})=>{
+test("a planned course launches into the lesson and waits for Continue before writing the next", async ({page,request})=>{
+  test.setTimeout(60_000);
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
   await page.goto("/");
   await page.getByRole("button",{name:/^(New course|Create your first course)$/}).click();
@@ -81,22 +82,28 @@ test("a new live course can prepare its next lesson without closing the board", 
   const accepted=page.waitForResponse(r=>r.url().endsWith("/api/learn"));
   await button("Build course").click();
   const {course}=await (await accepted).json();
-  const work=page.locator(".lb-writing");
-  await work.fill("My comparison");
-  await expect(button("Open course")).toBeEnabled({timeout:15_000});
+  await expect(page.locator(".lesson-copy")).toBeVisible({timeout:20000});
+  await expect(page.locator("dialog.live-class")).toHaveCount(0);
   await button("More teaching tools").click();
-  const next=page.getByRole("menuitem",{name:"Prepare next lesson"});
-  await expect(next).toBeVisible({timeout:15_000});
+  await expect(page.getByRole("menuitem")).toHaveText(["Practice","Quiz","New example"]);
+  await page.getByRole("menuitem",{name:"Quiz"}).click();
+  await expect(page.getByRole("dialog",{name:"Lesson quiz"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await button("More teaching tools").click();
+  await page.getByRole("menuitem",{name:"Practice"}).click();
+  const work=page.locator(".lesson-exchange .lb-writing");
+  await work.fill("My comparison");
+  await expect(page.locator(".lesson-copy")).toBeVisible();
   const ready=async ()=>(await (await request.get("/api/course/"+course.id)).json()).lessons.length;
   expect(await ready()).toBe(1);
-  await next.click();
-  await expect.poll(ready,{timeout:12_000}).toBe(2);
+  await expect(page.locator("[data-lesson-advance]")).toHaveCount(1);
+  await button("Continue").click();
+  if (await button("Skip").isVisible()) await button("Skip").click();
+  await expect.poll(ready,{timeout:15000}).toBe(2);
+  await expect(page.locator(".lesson-picker-caption")).toHaveText("Writing an overview",{timeout:15000});
+  await button("Previous lesson").click();
   await expect(work).toHaveValue("My comparison");
-  const chat=page.getByRole("textbox",{name:"Ask Vulkan"});
-  await chat.fill("Okay, now can we go back to the course please?");
-  await chat.press("Enter");
-  await expect(page.locator("dialog.live-class")).toHaveCount(0);
-  await expect(page.locator(".lesson-copy")).toBeVisible();
 });
 
 test("linked lessons keep the live teacher, milestones and saved work in place", async ({page})=>{
@@ -122,19 +129,24 @@ test("linked lessons keep the live teacher, milestones and saved work in place",
   await expect(page.locator(".lv-space-planet").first()).toBeFocused();
   await page.getByRole("button",{name:"Close dialog"}).click();
   await expect(page.locator(".lv-roadmap")).toHaveCount(0);
-  await button("Reopen live reply").click();
+  await expect(button("Reopen live reply")).toHaveCount(0);
+  await expect(button("Back to lesson")).toHaveCount(0);
+  await expect(page.locator(".lesson-turn-end [data-lesson-advance]")).toHaveCount(1);
   await expect(page.locator(".lb-writing")).toHaveValue("My original comparison.");
-  await button("Back to lesson").click();
+  await prompt.fill("Back to the course");
+  await prompt.press("Enter");
   await expect(page.locator(".lesson-copy")).toBeVisible();
   await prompt.fill("What does the first number mean?");
   await prompt.press("Enter");
-  await expect(teacher.locator(".lv-speech")).toContainText("tickets");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText("tickets");
   await expect(teacher).toHaveAttribute("data-view","reply");
   await expect(page.locator(".lesson-copy")).toBeVisible();
-  await button("Session notebook").click();
-  await expect(teacher.locator(".live-notebook")).toBeVisible();
+  await button("Saved").click();
+  await button("This lesson").click();
+  await expect(page.locator(".course-notes .live-notebook")).toBeVisible();
   await expect(teacher).not.toContainText("Forget session");
-  await button("Back to session").click();
+  await button("Close dialog").click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await prompt.fill("Back to the course.");
   await prompt.press("Enter");
   await expect(teacher).toHaveAttribute("data-view","dock");
@@ -142,7 +154,7 @@ test("linked lessons keep the live teacher, milestones and saved work in place",
   const map = page.locator(".lv-roadmap");
   await expect(map.locator(".lv-orbit-status")).toContainText("0%");
   await map.locator(".lv-orbit-branch").first().click();
-  await expect(teacher.locator(".lb-writing")).toHaveValue("My original comparison.");
+  await expect(page.locator(".lesson-exchange .lb-writing")).toHaveValue("My original comparison.");
   await prompt.fill("I get it now, let's continue.");
   await prompt.press("Enter");
   await expect(teacher).toHaveAttribute("data-view","dock");

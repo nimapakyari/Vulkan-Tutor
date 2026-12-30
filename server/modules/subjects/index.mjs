@@ -101,7 +101,11 @@ export function mergeSubjectReferences(profile, incoming = [], previous = [], fo
   const required = subjectReferences(profile, focus);
   if (!required.length) return mergeCourseReferences(incoming, previous);
   if (profile?.id === "programming") return mergeCourseReferences(incoming, [...previous, ...required]);
-  return mergeCourseReferences([...required.slice(0, 2), ...incoming, ...previous, ...required.slice(2)]);
+  // Keep the preferred official links, but never let a static catalogue
+  // description replace the retrieved passages from the very same URL.
+  const official = required.slice(0, 2).map(ref =>
+    incoming.find(item=>item.url===ref.url) ?? previous.find(item=>item.url===ref.url) ?? ref);
+  return mergeCourseReferences([...official, ...incoming, ...previous, ...required.slice(2)]);
 }
 
 export function subjectVocabulary(profile, store, query) {

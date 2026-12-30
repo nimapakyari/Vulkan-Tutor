@@ -83,7 +83,8 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await expect.poll(() => played.slice(2).map(chunk => chunk.language)).toEqual(["en-US", "en-GB", "en-US"]);
   expect(played[4].text).toContain("H T T P version 2");
   await expect(page.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
-  await page.getByRole("button",{name:"Session notebook"}).click();
+  await page.getByRole("banner").getByRole("button",{name:"Saved",exact:true}).click();
+  await page.getByRole("button",{name:"This lesson",exact:true}).click();
   const tutor = page.locator(".live-notebook");
   await tutor.getByText("Earlier questions").click();
   await tutor.getByRole("button", { name: "Read reply aloud" }).click();

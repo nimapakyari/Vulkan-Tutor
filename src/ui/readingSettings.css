@@ -37,3 +37,16 @@ html[data-reading-tone] .lesson-pane:has(.english-focus)::before {display:none}
 .program-progress label { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--space-2); font-size:.93rem; }
 .program-progress label small { margin-inline-start:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
 .program-progress progress { flex:1 0 100%; min-inline-size:0; height:6px; accent-color:var(--primary); }
+.reading-settings.course-audio { --panel-width:min(15.5rem,100dvw - 24px); padding:6px; }
+.reading-settings.course-audio button {
+  width:100%; min-height:44px; padding:0 12px; display:flex; gap:9px; color:var(--ink);
+  background:transparent; font:inherit;
+}
+.reading-settings.course-audio button:enabled:hover { background:var(--dialog-panel); color:var(--ink); }
+.course-audio button span { margin-inline-start:auto; display:block; padding:3px; border-radius:20px; background:var(--muted); width:34px; }
+.course-audio button span:before { content:""; display:block; width:14px; height:14px; background:var(--lesson-surface); border-radius:50%; }
+.course-audio [aria-checked=true] span { background:var(--primary); }
+.course-audio [aria-checked=true] span:before { transform:translateX(14px); background:var(--on-primary); }
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-workspace-motion=reduced]) .course-audio button span:before {transition:transform 150ms var(--ease-out)}
+}

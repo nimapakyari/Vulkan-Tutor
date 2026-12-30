@@ -29,6 +29,8 @@ export function spokenPhrases(raw: string) {
     .replace(/!?(?:\[([^\]]+)\])\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/`([^`\n]+)`/g, (_, expression: string) => readExpression(expression))
+    .replace(/→/g," becomes ").replace(/⇒/g," implies ").replace(/≠/g," is not equal to ")
+    .replace(/==([^=\n]+)==/g,"$1")
     .replace(/[`*]|^#{1,6}\s+/gm, "");
   return englishPhrases(normalizeNarration(clean, "en-US"));
 }

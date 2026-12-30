@@ -101,26 +101,27 @@ test("builds in the background, survives reload, and keeps lesson questions in t
   await expect(row.locator(".library-course")).toBeEnabled({ timeout: 20_000 });
   await row.locator(".library-course").click();
   await expect(page.getByRole("heading", { name: "Comparing figures", exact: true })).toBeVisible();
-  const lessonPicker = page.getByRole("button", { name: "Choose lesson" });
-  const steps = page.getByRole("menu", { name: "Choose lesson" }).getByRole("group").getByRole("menuitem");
+  const lessonPicker = page.getByRole("button", { name: "Course map" });
+  const steps = page.locator(".lv-orbit-steps > li > button:first-child");
   await lessonPicker.click();
   await expect(steps).toHaveCount(2);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu", { name: "Choose lesson" })).toBeHidden();
+  await expect(page.locator(".lv-roadmap")).toBeHidden();
   await page.getByRole("button", { name: "Continue", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeVisible();
   await lessonPicker.click();
-  await page.getByRole("menuitem", { name: /Comparing figures/ }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: /Comparing figures/ }).click();
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Mark lesson incomplete" })).toBeVisible();
   await lessonPicker.click();
-  await expect(page.getByRole("menu").getByText("1 of 2 completed")).toBeVisible();
+  await expect(page.locator(".lv-roadmap").getByText("1 done · 1 left")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Ask Vulkan" }).fill("What does a difference measure?");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.locator(".lv-speech")).toContainText("Sales rose by six tickets");
-  await page.getByRole("button", { name:"Back to lesson" }).click();
+  await expect(page.getByRole("button", { name:"Back to lesson" })).toHaveCount(0);
   await lessonPicker.click();
   await expect(steps).toHaveCount(2);
   await page.keyboard.press("Escape");
@@ -160,11 +161,11 @@ test("checks answers, offers a new example, and asks before updating the course"
   await expect(hint).toBeFocused();
   expect(Math.abs((await check.boundingBox())!.y - position!.y)).toBeLessThan(2);
   await page.setViewportSize({ width: 390, height: 810 });
-  await page.getByRole("button", { name: "Choose lesson", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Save practice" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Rebuild in English" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Course map", exact: true }).click();
+  await expect(page.locator(".lv-roadmap").getByRole("button", { name: "Save practice" })).toHaveCount(0);
+  await expect(page.locator(".lv-roadmap").getByRole("button", { name: "Rebuild in English" })).toHaveCount(0);
   const previousActivity = (await (await request.get("/api/course/" + id)).json()).lesson.activities[0].id;
-  await page.getByRole("menuitem", { name: "Revise interactive" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Revise interactive" }).click();
   const revise = page.getByRole("dialog", { name: "Revise interactive" });
   await revise.getByRole("textbox", { name: "What should change?" }).fill("Use a clearer comparison with a different example.");
   await revise.getByRole("button", { name: "Rebuild interactive" }).click();
@@ -173,8 +174,8 @@ test("checks answers, offers a new example, and asks before updating the course"
     return (await response.json()).lesson.activities[0]?.id;
   }).not.toBe(previousActivity);
   await expect(page.getByRole("button", { name: "Course memory" })).toHaveCount(0);
-  await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Add lesson/ }).last().click();
+  await page.getByRole("banner").getByRole("button", { name: "Course map", exact: true }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: /^Add lesson/ }).last().click();
   await page.getByRole("button", { name: "Suggest a course change" }).click();
   await expect(page.getByRole("button", { name: "Apply proposal" })).toBeVisible();
   const unchanged = await (await request.get("/api/course/" + id)).json();
@@ -197,18 +198,20 @@ test("keeps the live tutor in the lesson on mobile and reopens the conversation 
   await page.keyboard.press("Escape");
   await input.fill(question);
   await input.press("Enter");
-  await expect(panel.locator(".lv-speech")).toContainText(answer);
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText(answer);
   await expect(page.getByRole("region", {name:"Lesson",exact:true})).toBeVisible();
   await input.press("Escape");
   await expect(input).toBeFocused();
-  await expect(panel.locator(".lv-speech")).toBeHidden();
+  await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();
   await page.reload();
-  await panel.getByRole("button", {name:"Reopen live reply"}).click();
-  await expect(panel.locator(".lv-speech")).toContainText(answer);
-  await panel.getByRole("button", {name:"Session notebook"}).click();
-  await panel.getByText("Recent conversation").click();
-  await expect(panel.locator(".ln-turn")).toContainText(question);
-  await expect(panel.locator(".ln-turn")).toContainText(answer);
+  await expect(panel.getByRole("button", {name:"Reopen live reply"})).toHaveCount(0);
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText(answer);
+  await page.getByRole("banner").getByRole("button",{name:"Saved",exact:true}).click();
+  await page.getByRole("button",{name:"This lesson",exact:true}).click();
+  const notes = page.locator(".course-notes");
+  await notes.getByText("Recent conversation").click();
+  await expect(notes.locator(".ln-turn")).toContainText(question);
+  await expect(notes.locator(".ln-turn")).toContainText(answer);
 });
 
 test("keeps dark live controls, formulas and earlier rich replies readable in the notebook", async ({ request, page }) => {
@@ -242,7 +245,7 @@ test("keeps dark live controls, formulas and earlier rich replies readable in th
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await box.focus();
   await expect(box).toBeFocused();
-  const contrast = () => panel.evaluate(node => {
+  const contrast = (target = panel) => target.evaluate(node => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -288,26 +291,28 @@ test("keeps dark live controls, formulas and earlier rich replies readable in th
   await box.fill("How can I compare these values?");
   await box.press("Enter");
   await expect(panel.getByRole("status")).toContainText("Preparing reply");
-  await expect(panel.locator(".lv-speech")).toHaveAttribute("aria-busy","true");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toHaveAttribute("aria-busy","true");
   response.resolve();
-  await expect(panel.locator(".lv-speech")).toContainText("Sales rose by six tickets");
-  await expect(panel.locator(".lv-speech")).toHaveAttribute("aria-busy","false");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText("Sales rose by six tickets");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toHaveAttribute("aria-busy","false");
   const audit = await new AxeBuilder({ page }).include(".lv-inline").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(audit.violations.map(({ id }) => id)).toEqual([]);
-  await panel.getByRole("button", { name:"Session notebook" }).click();
-  await panel.getByText("Earlier questions").click();
-  await expect(panel.getByLabel("Tutor answer")).toBeVisible();
-  await expect(panel.getByRole("heading", { name: "Compare the values" })).toBeVisible();
-  await expect(panel.locator(".tutor-answer .katex-display")).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Read the source" })).toBeVisible();
-  const reply = await contrast();
+  await page.getByRole("banner").getByRole("button",{name:"Saved",exact:true}).click();
+  await page.getByRole("button",{name:"This lesson",exact:true}).click();
+  const notes = page.locator(".course-notes");
+  await notes.getByText("Earlier questions").click();
+  await expect(notes.getByLabel("Tutor answer")).toBeVisible();
+  await expect(notes.getByRole("heading", { name: "Compare the values" })).toBeVisible();
+  await expect(notes.locator(".tutor-answer .katex-display")).toBeVisible();
+  await expect(notes.getByRole("link", { name: "Read the source" })).toBeVisible();
+  const reply = await contrast(notes);
   expect(reply.text.length).toBeGreaterThanOrEqual(6);
   for (const { label, ratio } of reply.text) expect.soft(ratio, label).toBeGreaterThanOrEqual(4.5);
   await page.setViewportSize({ width: 320, height: 760 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(panel.locator(".live-notebook")).toHaveCSS("animation-name", "none");
-  expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
-  await panel.getByRole("button", { name: "Back to session" }).click();
+  await expect(notes.locator(".live-notebook")).toHaveCSS("animation-name", "none");
+  expect(await notes.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Close dialog" }).click();
   await box.press("Escape");
   await expect(box).toBeFocused();
 });
@@ -315,9 +320,9 @@ test("keeps dark live controls, formulas and earlier rich replies readable in th
 test("builds and restores a quiz for individually selected lessons", async ({ request, page }) => {
   const { id, view } = await createCourse(request, "Chart change calculations", "standard");
   await page.goto("/?course=" + id);
-  const create = page.getByRole("button", { name: "Choose lesson", exact: true });
+  const create = page.getByRole("button", { name: "Course map", exact: true });
   await create.click();
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Course quiz" });
   const picks = dialog.getByRole("group", { name: "Lessons covered" });
   const count = view.lessons.length;
@@ -341,8 +346,8 @@ test("builds and restores a quiz for individually selected lessons", async ({ re
 test("checks sequenced steps, matched pairs and several correct answers inside the quiz", async ({ request, page }) => {
   const { id } = await createCourse(request, "Chart change calculations");
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name: "Choose lesson", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.getByRole("button", { name: "Course map", exact: true }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Course quiz" });
   await dialog.getByLabel("Exact question count").fill("5");
   await dialog.getByRole("button", { name: "Build quiz" }).click();
@@ -382,15 +387,15 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 610 });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(ordered[1].title) }).click();
+  await page.getByRole("button", { name: "Course map" }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: new RegExp(ordered[1].title) }).click();
   await page.getByRole("button", { name: "Finish chapter" }).click();
   const partial = page.getByRole("region", { name: "You’ve reached the end of the chapter" });
   await expect(partial).toContainText("1 of 2 lessons completed");
   await expect(partial.getByRole("button", { name: "Finish course" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(ordered[0].title) }).click();
+  await page.getByRole("button", { name: "Course map" }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: new RegExp(ordered[0].title) }).click();
   await page.getByRole("button", { name: "Finish course" }).click();
   const ending = page.getByRole("region", { name: "Course complete" });
   await expect(ending.getByRole("heading", { name: "Course complete" })).toBeFocused();
@@ -534,11 +539,11 @@ test("keeps lesson navigation ahead of an older generation refresh", async ({ re
   await page.goto("/?course=" + id);
   await refreshing;
   const next = page.waitForRequest((req) => lessonRequest(new URL(req.url())));
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
+  await page.getByRole("button", { name: "Course map" }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: /Writing an overview/ }).click();
   await next;
   feed.resolve();
-  await expect(page.locator(".lesson-course-name")).toHaveText("Chart course updated");
+  await expect(page.locator(".lesson-picker-course")).toHaveText("Chart course updated");
   view.resolve();
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeVisible();
 });
@@ -551,9 +556,9 @@ test("explores lesson material and persists a separate course quiz", async ({ re
   const slider = lessonActivity.getByRole("slider", { name: "Explore the increase" });
   await slider.press("ArrowRight");
   await expect(lessonActivity.getByText("12 + 19 = 31")).toBeVisible();
-  const openQuiz = page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true });
+  const openQuiz = page.getByRole("banner").getByRole("button", { name: "Course map", exact: true });
   await openQuiz.press("Enter");
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Course quiz" });
   await expect(dialog.getByRole("spinbutton", { name: "Exact question count" })).toHaveValue("8");
   await expect(dialog.getByRole("radio", { name: "Challenge", exact: true })).toBeChecked();
@@ -579,7 +584,7 @@ test("explores lesson material and persists a separate course quiz", async ({ re
   expect(after.lesson.activities[0].id).toBe(view.lesson.activities[0].id);
   await page.reload();
   await openQuiz.click();
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   await expect(dialog.getByText("Lesson 2", { exact: true })).toBeVisible();
   await expect(dialog.frameLocator("iframe").getByRole("button", { name: "Check answer" })).toBeVisible();
   await dialog.getByRole("button", { name: "Quiz setup" }).click();
@@ -592,8 +597,8 @@ test("adds units to numeric practice and keeps open responses available for revi
   const { id } = await createCourse(request, "Chart change calculations");
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/?course=" + id);
-  await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).press("Enter");
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Course map", exact: true }).press("Enter");
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Course quiz" });
   const quiz = dialog.frameLocator("iframe");
   const type = dialog.getByLabel("Answer format");
@@ -662,10 +667,10 @@ test("fits a narrow viewport and restores keyboard focus", async ({ request, pag
   await page.goto("/?course=" + id);
   await expect(page.getByText("rose by 20", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await page.getByRole("button", { name: "Course map" }).click();
+  await expect(page.locator(".lv-roadmap")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Choose lesson" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Course map" })).toBeFocused();
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }))).toEqual([]);
 });
@@ -778,36 +783,44 @@ test("keeps the top bar and a long Saved dialog usable on a compact screen", asy
   await expect(startChapter.or(page.getByRole("button", { name: "Continue", exact: true })).first()).toBeVisible();
   if (await startChapter.isVisible()) await startChapter.click();
   const banner = page.getByRole("banner");
-  const actions = banner.getByRole("button", { name: "Choose lesson" });
+  const actions = banner.getByRole("button", { name: "Course map" });
   await expect(actions).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await actions.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: /^Add lesson/ }).last().press("Enter");
+  await page.locator(".lv-roadmap").getByRole("button", { name: /^Add lesson/ }).last().press("Enter");
   await expect(page.getByRole("textbox", { name: "What should this lesson cover?" })).toBeFocused();
   await expectBottomSheet(page.getByRole("dialog", { name: "Add lesson" }));
   await page.keyboard.press("Escape");
   await expect(actions).toBeFocused();
   const composer = page.getByRole("textbox", { name: "Ask Vulkan" });
   const nextLesson = page.getByRole("button", { name: "Continue", exact: true });
-  const picker = banner.getByRole("button", { name: "Choose lesson" });
+  const picker = banner.getByRole("button", { name: "Course map" });
   await expect(composer).toBeInViewport({ratio:1});
   await expect(banner.getByRole("button", { name: "Next lesson" })).toHaveCount(0);
   expect((await nextLesson.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(picker).toHaveAccessibleDescription(/Lesson 1 .*Comparing figures/);
-  await expect(picker.locator(".lesson-picker-number")).toHaveCount(0);
+  await expect(banner.locator(".lesson-picker-number")).toHaveCount(0);
   await expect(banner.getByRole("button", {name:"Course map"})).toBeInViewport({ratio:1});
-  await expect(picker.locator(".lesson-picker-caption")).toBeVisible();
+  await expect(banner.locator(".lesson-picker-caption")).toBeVisible();
   await nextLesson.press("Enter");
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeFocused();
   await picker.click();
-  await expect(page.getByRole("menuitem", { name: "Browse courses" })).toBeVisible();
-  const collapsedChapters = page.getByRole("menu").locator('.lesson-picker-chapter-toggle[aria-expanded="false"]');
-  while (await collapsedChapters.count()) await collapsedChapters.first().click();
-  await expect(page.getByRole("menu").locator(".lesson-picker-row")).toHaveCount(9);
+  const map = page.locator(".lv-roadmap");
+  await expect(map).toBeVisible();
+  const chapters = map.getByRole("group", { name: "Chapter milestones" }).locator(".lv-space-planet");
+  const steps = map.locator(".lv-orbit-steps > li");
+  let total = 0;
+  if (await chapters.count()) {
+    for (const chapter of await chapters.all()) {
+      await chapter.click();
+      total += await steps.count();
+    }
+  } else total = await steps.count();
+  expect(total).toBe(9);
   await page.keyboard.press("Escape");
   await actions.click();
-  await page.getByRole("menuitem", { name: "Create quiz" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Create quiz" }).click();
   const quiz = page.getByRole("dialog", { name: "Course quiz" });
   await expectBottomSheet(quiz);
   await expect(quiz.locator(".dialog-footer").getByRole("button", { name: "Build quiz" })).toBeInViewport();
@@ -866,13 +879,13 @@ test("puts lesson navigation in the header and keeps the question dock inside th
   const dockBounds = await dock.boundingBox();
   expect(dockBounds!.x).toBeGreaterThanOrEqual(bounds!.x);
   expect(dockBounds!.x + dockBounds!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width + 1);
-  const picker = page.getByRole("button", { name: "Choose lesson" });
+  const picker = page.getByRole("button", { name: "Course map" });
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("complementary", { name: "Lesson sidebar" })).toHaveCount(0);
   await expect(page.getByRole("banner").getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   await picker.press("Enter");
-  const second = page.getByRole("menuitem", { name: /Writing an overview/ });
-  await expect(second.getByText("02", { exact: true })).toBeVisible();
+  const second = page.locator(".lv-orbit-steps").getByRole("button", { name: /Writing an overview/ });
+  await expect(second.getByText("2", { exact: true })).toBeVisible();
   await expect(second.getByText("Writing an overview", { exact: true })).toBeVisible();
   await second.press("Enter");
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeFocused();
@@ -880,6 +893,10 @@ test("puts lesson navigation in the header and keeps the question dock inside th
   await expect(second).toHaveAttribute("aria-current", "step");
   await page.keyboard.press("Escape");
   await expect(picker).toBeFocused();
+  await page.getByRole("button", { name: "Previous lesson", exact: true }).click();
+  await expect(reading.getByRole("heading", { name: "Comparing figures" })).toBeVisible();
+  await page.getByRole("button", { name: "Next lesson", exact: true }).click();
+  await expect(reading.getByRole("heading", { name: "Writing an overview" })).toBeFocused();
   await page.reload();
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("link", { name: "Back to dashboard" }).click();
@@ -889,19 +906,19 @@ test("puts lesson navigation in the header and keeps the question dock inside th
   await expect(page.getByRole("heading", { name: "Writing an overview", exact: true })).toBeFocused();
 });
 
-test("shows a pending extension as the last lesson menu entry", async ({ request, page }) => {
+test("shows a pending extension as a course map status", async ({ request, page }) => {
   const { id, view } = await createCourse(request, "Teach me chart short practice");
   const submit = Promise.withResolvers<void>();
   await page.route("**/api/learn", async (route) => { await submit.promise; await route.continue(); });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name: "Choose lesson" }).click();
-  await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
+  await page.getByRole("button", { name: "Course map" }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: /Writing an overview/ }).click();
   const footer = page.locator(".lesson-completion");
   await expect(footer.getByText("Preparing the next lesson")).toHaveCount(0);
   await expect(footer.getByRole("button", { name: "Finish chapter" })).toBeVisible();
   const banner = page.getByRole("banner");
-  await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Add lesson/ }).last().click();
+  await page.getByRole("banner").getByRole("button", { name: "Course map", exact: true }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: /^Add lesson/ }).last().click();
   const dialog = page.getByRole("dialog", { name: "Add lesson" });
   await dialog.getByRole("textbox").fill("Practise a fresh chart overview");
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
@@ -911,12 +928,12 @@ test("shows a pending extension as the last lesson menu entry", async ({ request
   await expect(footer.getByRole("status")).toHaveText("Preparing the next lesson");
   await footer.getByRole("button", { name: "Finish chapter" }).click();
   await expect(page.getByRole("region", { name: "You’ve reached the end of the chapter" })).toContainText("1 of 2 lessons completed");
-  await banner.getByRole("button", { name: "Choose lesson" }).click();
-  await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
+  await banner.getByRole("button", { name: "Course map" }).click();
+  await page.locator(".lv-orbit-steps").getByRole("button", { name: /Writing an overview/ }).click();
   await expect(footer.getByRole("button", { name: "Mark lesson incomplete" })).toBeVisible();
   await expect(footer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
-  await banner.getByRole("button", { name: "Choose lesson" }).click();
-  await expect(page.getByRole("menu").getByRole("status")).toHaveText("Extra lessons queued");
+  await banner.getByRole("button", { name: "Course map" }).click();
+  await expect(page.locator(".lv-roadmap").getByRole("status")).toHaveText("Extra lessons queued");
   await page.keyboard.press("Escape");
   submit.resolve();
   expect((await (await accepted).json()).course.id).toBe(id);
@@ -943,13 +960,13 @@ test("keeps extra lessons queued after reload until the approved path finishes",
   await expect.poll(async () => (await read()).course.buildState).toBe("waiting");
 
   const extension = "Add practice comparing seasonal train visits";
-  await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Add lesson/ }).last().click();
+  await page.getByRole("banner").getByRole("button", { name: "Course map", exact: true }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: /^Add lesson/ }).last().click();
   const dialog = page.getByRole("dialog", { name: "Add lesson" });
   await dialog.getByRole("textbox").fill(extension);
   await dialog.getByRole("button", { name: "Add lesson", exact: true }).click();
   const queued = page.getByText("Extra lessons queued", { exact: true });
-  const picker = page.getByRole("button", { name: "Choose lesson" });
+  const picker = page.getByRole("button", { name: "Course map" });
   await picker.click();
   await expect(queued).toBeVisible();
   await page.reload();
@@ -963,7 +980,7 @@ test("keeps extra lessons queued after reload until the approved path finishes",
   await expect.poll(async () => (await read()).course.lessonCount).toBeGreaterThan(outline.lessons.length);
 });
 
-test("keeps build actions in the lesson menu at mobile and desktop widths", async ({ request, page }) => {
+test("keeps build actions in the full-screen map at mobile and desktop widths", async ({ request, page }) => {
   const question = "Teach IELTS chart writing";
   const options = { size: "standard", language: "en" };
   const { outline } = await (await request.post("/api/course-plans", { headers, data: { question, options } })).json();
@@ -976,9 +993,9 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
   await expect.poll(async () => (await read()).course.buildSettled).toBe(2);
   await expect.poll(async () => (await read()).course.buildState).toBe("waiting");
   const header = page.getByRole("banner");
-  const picker = header.getByRole("button", { name: "Choose lesson" });
-  const build = page.getByRole("menuitem", { name: "Build all lessons" });
-  const pause = page.getByRole("menuitem", { name: "Pause build" });
+  const picker = header.getByRole("button", { name: "Course map" });
+  const build = page.locator(".lv-roadmap").getByRole("button", { name: "Build all lessons" });
+  const pause = page.locator(".lv-roadmap").getByRole("button", { name: "Pause build" });
   for (const width of [1440, 960, 715, 390, 320]) {
     await page.setViewportSize({ width, height: 740 });
     // Sample both boxes in the same frame once responsive layout settles.
@@ -989,16 +1006,15 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
     })).toBeLessThanOrEqual(1);
     await picker.click();
     await expect(build).toBeVisible();
-    const menu = page.getByRole("menu", { name: "Choose lesson" });
+    const menu = page.locator(".lv-roadmap");
     await expect(menu).toBeVisible();
     const bounds = await menu.evaluate((node) => {
       const { left, right, width } = node.getBoundingClientRect();
       return { left, right, width, overflow: node.scrollWidth - node.clientWidth };
     });
     expect(bounds.overflow).toBeLessThanOrEqual(1);
-    expect(bounds.left).toBeGreaterThanOrEqual(10);
-    expect(bounds.right).toBeLessThanOrEqual(width - 10);
-    if (width === 1440) expect(bounds.width).toBeGreaterThan(530);
+    expect(Math.abs(bounds.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.right - width)).toBeLessThanOrEqual(1);
     if (width !== 320) {
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
@@ -1010,7 +1026,10 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
   await build.press("Enter");
   expect((await (await accepted).json()).build.finishInBackground).toBe(1);
   await picker.click();
-  await expect(page.getByRole("menu", { name: "Choose lesson" }).getByRole("group").getByRole("menuitem").last())
+  await expect(page.locator(".lv-orbit-steps")).toBeVisible();
+  const chapters = page.getByRole("group", { name: "Chapter milestones" }).locator(".lv-space-planet");
+  if (await chapters.count()) await chapters.last().click();
+  await expect(page.locator(".lv-orbit-steps > li > button:first-child").last())
     .toContainText(outline.lessons.at(-1).title);
   await pause.click();
   await expect.poll(async () => (await read()).build.state).toBe("stopped");
@@ -1019,7 +1038,7 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
   expect(checkpoint).toBeLessThan(outline.lessons.length);
   await picker.click();
   await expect(build).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Resume build" }).click();
+  await page.locator(".lv-roadmap").getByRole("button", { name: "Resume build" }).click();
   await picker.click();
   await expect(pause).toBeVisible();
   await page.keyboard.press("Escape");
@@ -1274,7 +1293,7 @@ test("keeps appearance settings after reload and quiets the dashboard animation"
   await expect(page.getByRole("button", { name: "New course", exact: true })).toBeVisible();
 });
 
-test("keeps lesson tools and the picker usable during an inline live reply", async ({ request, page }) => {
+test("keeps lesson tools and the map usable during an inline live reply", async ({ request, page }) => {
   const { id } = await createCourse(request, "Chart landmarks");
   await page.setViewportSize({ width: 1640, height: 820 });
   await page.goto("/?course=" + id);
@@ -1286,10 +1305,12 @@ test("keeps lesson tools and the picker usable during an inline live reply", asy
     return { left, right };
   }));
   const next = page.getByRole("button", { name:"Continue",exact:true });
-  const picker = header.getByRole("button", { name:"Choose lesson" });
+  const picker = header.getByRole("button", { name:"Course map" });
   await expect(next).toBeVisible();
   expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-  await expect(header.getByRole("button", { name:"Next lesson" })).toHaveCount(0);
+  await expect(header.getByRole("button", { name:"Previous lesson" })).toBeDisabled();
+  await expect(header.getByRole("button", { name:"Next lesson" })).toBeEnabled();
+  await expect(header.getByRole("button", { name:"Choose lesson" })).toHaveCount(0);
   const iconControls = header.locator('[data-control="glass"]:visible');
   await expect(iconControls).toHaveCount(5);
   await expect(header.getByRole("button", {name:"Course map"})).toBeVisible();
@@ -1297,7 +1318,7 @@ test("keeps lesson tools and the picker usable during an inline live reply", asy
   const closed = await track();
   await input.fill("How can I compare the totals?");
   await input.press("Enter");
-  await expect(panel.locator(".lv-speech")).toContainText("Sales rose by six tickets");
+  await expect(page.locator(".lesson-exchange .lv-speech")).toContainText("Sales rose by six tickets");
   await expect.poll(track).toEqual(closed);
   const reading = page.getByRole("region", {name:"Lesson",exact:true});
   await expect.poll(async () => {
@@ -1305,17 +1326,18 @@ test("keeps lesson tools and the picker usable during an inline live reply", asy
     return Boolean(lesson && tutor && lesson.y + lesson.height <= tutor.y + 1);
   }).toBe(true);
   await expect(header.getByRole("button", { name:"Saved" })).toBeVisible();
-  await expect(header.getByRole("button", { name:/Mute/ })).toBeVisible();
+  await expect(header.getByRole("button", { name:"Reading settings" })).toBeVisible();
   await page.getByRole("heading", { name: "Work through an example", level: 2 }).click();
-  await expect(panel.locator(".lv-speech")).toBeVisible();
+  await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();
   await page.frameLocator("iframe.activity-frame").locator("body").click();
-  await expect(panel.locator(".lv-speech")).toBeVisible();
+  await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();
   await picker.click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.locator(".lv-roadmap")).toBeVisible();
   await expect(page.locator(".picker-next-slot")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(panel.locator(".lv-speech")).toBeVisible();
-  await panel.getByRole("button", {name:"Back to lesson"}).click();
+  await expect(page.locator(".lesson-exchange .lv-speech")).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await input.focus();
   await expect(input).toBeFocused();
   await expect(next).toBeVisible();
   await expect(header.getByRole("button", {name:"Saved"})).toBeVisible();

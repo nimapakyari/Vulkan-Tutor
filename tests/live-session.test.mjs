@@ -150,6 +150,57 @@ it("streams a first example before speech without narrating the board or duplica
 const exercise = title => "Compare the figures.\n"+JSON.stringify({skill:"Comparison",clue:"Check the sign.",
   board:{kind:"writing",title,prompt:"How did sales change?",draft:"leaked solution",selection:[0,1]}});
 
+it("recalls a specific earlier error across lessons without leaking submissions or unrelated courses",async()=>{
+  const {store,first,turn,generate}=await studio(openingLesson);
+  store.saveLesson({...openingLesson,id:"second",title:"Later"});
+  store.saveLesson({...openingLesson,id:"different",courseId:"different"});
+  for (const [lessonId,courseId] of [["second",first.courseId],["different","different"],[undefined,undefined]]) {
+    const entry=store.live.start({id:randomUUID(),goal:"Practice",courseId,lessonId});
+    const mistake=courseId===first.courseId?"Confuses amount with change":"Not part of this course";
+    store.live.save(entry,entry.state,{id:randomUUID(),created:Date.now(),skill:"Comparison",stage:"retry",mistake,
+      message:"secret response",answer:"secret feedback",sample:"secret submission"});
+  }
+  await turn("ask","Try comparing totals.\n{}");
+  expect(generate.mock.calls.at(-1)[2]).toContain("Confuses amount with change");
+  expect(generate.mock.calls.at(-1)[2]).not.toMatch(/secret|Not part of this course/);
+  expect(store.live.history("Comparison",first)).toHaveLength(1);
+});
+
+it("retrieves a skill beyond the last 16 turns, then removes that memory with the session",async()=>{
+  const {store,first,turn,generate,post,read}=await studio();
+  for (let i=0;i<100;i++) {
+    const entry=store.live.read(first.id);
+    store.live.save(entry,entry.state,{id:randomUUID(),created:Date.now(),message:"Help",answer:"Try it",
+      skill:i===0?"Past participles":"Other skill "+i,finding:i===0?"Checks irregular forms":"A new observation"});
+  }
+  expect((await read()).turns).toHaveLength(16);
+  const {saved}=await turn("ask","Use a fresh sentence.\n{}",{message:"Can we revisit participles?"});
+  expect(generate.mock.calls.at(-1)[2]).toContain("Checks irregular forms");
+  expect((await post("",{revision:saved.revision},"DELETE")).ok).toBe(true);
+  expect(store.live.recall(first,"participles")).toEqual([]);
+});
+
+it("ties only actual supplied passages to their reply, including a return to a parked board",async()=>{
+  const {store,first,turn,generate,post}=await studio(openingLesson);
+  const text="Compare fractions using a common denominator.";
+  vi.spyOn(store.builds,"references").mockReturnValue([
+    {title:"Fractions",url:"https://math.example/fractions",passages:[{heading:"Fractions",text}]},
+    {title:"Fractions",url:"http://unsafe.example",passages:[{heading:"Fractions",text}]},
+    {title:"Fractions",url:"https://catalog.example",excerpt:"Unverified catalogue snippet"},
+  ]);
+  store.sources.add(first.courseId,"Workbook","pdf",["Fractions and denominators are related."]);
+  const {saved:a}=await turn("practice",exercise("First"),{message:"Compare two fractions."});
+  expect(a.sources).toHaveLength(2);
+  expect(a.sources).toContainEqual({title:"Fractions",url:"https://math.example/fractions",excerpt:text});
+  expect(a.sources).toContainEqual(expect.objectContaining({title:"Workbook",page:1,part:1}));
+  expect(generate.mock.calls.at(-1)[2]).toContain(JSON.stringify(a.sources));
+  expect(a.turns[0].sources).toBeUndefined();
+  const {saved:b}=await turn("hint");
+  expect(b.sources).toBeUndefined();
+  const restored=await (await post("/back",{revision:b.revision,count:"root"})).json();
+  expect(restored.sources).toEqual(a.sources);
+});
+
 it("answers from the visible lesson without grading or losing a hidden board", async () => {
   const {post, turn, generate} = await studio(openingLesson);
   const {saved:base}=await turn("practice",exercise("Hidden exercise"));
@@ -188,6 +239,8 @@ it("reopens active, nested and parked boards by ID without losing drafts or chan
   expect(await jump(other.boardId)).toEqual(saved);
   const restored = await jump(base.boardId);
   expect(restored).toMatchObject({goal:first.goal,lessonId:first.lessonId,board:base.board,draft:"",notes});
+  expect(restored.exercises.map(e=>e.id)).toEqual([base.boardId,side.boardId,other.boardId]);
+  expect(restored.exercises).toEqual(saved.exercises);
   expect(await list()).toEqual([labels[2],labels[0],labels[1]]);
   const fromArchive = await jump(other.boardId);
   expect(fromArchive).toMatchObject({board:edit.board,draft:edit.draft,prompt:edit.prompt,scroll:51,notes});
@@ -288,7 +341,7 @@ it("checks a new attempt once, distinguishes hints and delayed transfer and neve
     const end=(await turn("answer",hit)).saved;
     expect(end.skills[0].stage).toBe("assisted");
     expect((await post("",{revision:end.revision},"DELETE")).ok).toBe(true);
-    expect(store.live.history("Comparison")).toHaveLength(0);
+    expect(store.live.history("Comparison",end)).toHaveLength(0);
   } finally { now.mockRestore(); }
 });
 

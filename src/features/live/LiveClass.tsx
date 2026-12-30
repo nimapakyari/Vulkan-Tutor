@@ -1,9 +1,12 @@
+import { createPortal } from "react-dom";
+import { LiveSources } from "./LiveSources";
+import { readNarration } from "../study/Narration";
 import { useLatestAction } from "./lessonActivity";
 import { LiveNotebook, stages } from "./LiveNotebook";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { parseLiveCommand } from "../../../shared/contracts/liveCommands";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { AlignLeft, ChevronDown, PanelsTopLeft, Target, Ellipsis, CornerUpLeft, ArrowLeft, ArrowRight, ArrowUp, Bookmark, BookOpen, Map as CourseMapIcon, Check, CircleHelp, GitBranch, Lightbulb, ListTree, Mic, Pause, Play, RotateCcw, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ListChecks, Target, Ellipsis, ArrowLeft, ArrowRight, ArrowUp, Bookmark, BookOpen, Map as CourseMapIcon, Check, GitBranch, Lightbulb, ListTree, Mic, Pause, Play, RotateCcw, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import TextareaAutosize from "react-textarea-autosize";
 import type { Course } from "../../types";
 import { courseLocked } from "../courses/buildRequests";
@@ -21,6 +24,16 @@ import "./lessonStudio.css";
 
 type LessonDock = {
   history?:ReactNode;
+  stepTarget: HTMLDivElement | null;
+  end: (node:HTMLDivElement | null)=>void;
+  notes: HTMLDivElement | null;
+  openNotes: ()=>void;
+  closeNotes: ()=>void;
+  audio:boolean;
+  speakerReady:(ready:boolean)=>void;
+  reading:boolean;
+  covered:boolean;
+  quiz?:()=>void;
   request?: { lessonId:string; text:string } | { lessonId:string; boardId:string } | { lessonId:string; savedItemId:string; heading:string };
   advance:()=>void;
   consumed:()=>void;
@@ -29,7 +42,6 @@ type LessonDock = {
 };
 type Props = {
   dock?: LessonDock; entry: LiveEntry; options: CourseOptions; courses: Course[]; onClose?: () => void;
-  onPrepare:(course:string,build:string,lesson:string)=>Promise<void>;
   onPlan?: (goal: string,id: string) => Promise<string | undefined>; onCourse?: (id:string,lessonId?:string,map?:boolean) => void;
 };
 function Tool({label,children,run,active,disabled}: {
@@ -38,23 +50,22 @@ function Tool({label,children,run,active,disabled}: {
   return <button type="button" className="lv-tool" aria-label={label} aria-pressed={active} title={label} disabled={disabled} onClick={run}>{children}</button>;
 }
 
-export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,onCourse,courses}: Props) {
+export default function LiveClass({dock,entry,options,onClose,onPlan,onCourse,courses}: Props) {
   const [goal,setGoal] = useState("");
-  const [audio,setAudio] = useState(false);
+  const [freeAudio,setFreeAudio] = useState(false);
+  const audio = dock?.audio ?? freeAudio;
   const [book,setBook] = useState(false);
   const [attached,setAttached] = useState<{id:string;heading:string}>();
-  const [expanded,setExpanded] = useState(!dock);
+  const [expanded,setExpanded] = useState<boolean>();
   const [lessonReply,setLessonReply] = useState(false);
   const [deleting,setDeleting] = useState(false);
   const replayed = useRef<LessonDock["request"]>(undefined);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [building,setBuilding] = useState(false);
-  const [preparing,setPreparing] = useState(false);
   const [closed,setClosed] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [quote,setQuote] = useState("");
   const [width,setWidth] = useState(39);
-  const [language,setLanguage] = useState(!!entry.languagePractice || /ielts|english|speaking|pronunciation|language/i.test(entry.goal ?? ""));
   const goalField = useRef<HTMLTextAreaElement>(null);
   const setConversation = useContext(ConversationAudio);
   const grid = useRef<HTMLDivElement>(null);
@@ -63,15 +74,26 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
   const studio = useLiveSession(entry,options,text => talk.current(text));
   const {session:s,reply,edit,status,error} = studio;
   const latest = useLatestAction();
-  const cue = !attached && !expanded && latest;
+  const previousCue = useRef(latest);
+  const turnVisible = !dock || (expanded ?? Boolean(s?.prompt || s?.board));
+  // A fresh action in the planned exercise shifts the next question back to it.
+  useEffect(() => {
+    if (latest && latest !== previousCue.current && !studio.waiting && status !== "thinking") {
+      setLessonReply(true);
+      setAttached(undefined);
+    }
+    previousCue.current = latest;
+  }, [latest,status,studio.waiting]);
+  const cue = !attached && !turnVisible && latest;
   const needsClue = cue && /incorrect$|failed$|error$/.test(cue.action);
   const askLabel = needsClue ? "Ask about the last attempt…" :
     cue && /· correct$/.test(cue.action) ? "Ask why it works or try a variation…" :
-    cue ? "Ask about this step…" : dock ? "Ask about this lesson or request an example…" : "Ask about this step…";
+    cue ? "Ask about this step…" : "Ask Vulkan…";
   const send: typeof studio.send = (text,mode="ask",spoken) => {
-    const fromLesson = !!dock && (!expanded || lessonReply);
+    const fromLesson = !!dock && mode !== "answer" && (!turnVisible || lessonReply || !s?.board);
     if (dock) setLessonReply(fromLesson && !["example","practice","aside","advance","review"].includes(mode));
     setExpanded(true);
+    if (dock) dock.onVoice();
     return studio.send(text,mode,spoken,undefined,{fromLesson,savedItemId:fromLesson ? attached?.id : undefined,activity:fromLesson && !attached ? latest : undefined});
   };
   useEffect(() => {
@@ -98,8 +120,8 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
       void studio.send(request.text,"ask",false,undefined,{fromLesson:true});
     }
   },[s?.lessonId,dock?.request]);
-  const inLesson = !!dock && !expanded && !book;
-  const showBoard = !!s?.board && expanded && !lessonReply;
+  const inLesson = !!dock && !turnVisible && !book;
+  const showBoard = !!s?.board && turnVisible && !lessonReply;
   const linked = courses.find(course=>course.id===s?.courseId);
   const courseReady = linked && !courseLocked(linked);
   const last = s?.turns.findLast(t=>t.boardId===s.boardId);
@@ -107,7 +129,7 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
   const busy = status === "thinking";
   const paused = status === "paused";
   const voice = useLiveVoice({
-    active: !closed && !disconnected && !book && !dictating && !deleting,
+    active: !dock?.covered && !closed && !disconnected && !book && !dictating && !deleting,
     onSpeechStart: wasSpeaking => { if (busy || wasSpeaking) studio.interrupt(); },
     onTranscript: text => {
       if (s) respond(text,true);
@@ -123,8 +145,40 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
         requestAnimationFrame(() => field.setSelectionRange(cursor,cursor));
       }
     },
-    languagePractice: !s || language,
+    languagePractice: true,
   });
+  useEffect(() => {
+    dock?.speakerReady(voice.canSpeak);
+  },[dock?.speakerReady,voice.canSpeak]);
+  useLayoutEffect(() => {
+    if (s?.boardId && s.boardId===studio.fresh) setLessonReply(false);
+  },[s?.boardId,studio.fresh]);
+  const readOnce = useRef(false);
+  useEffect(() => {
+    if (!audio || dock?.reading) {
+      voice.interrupt();
+      readOnce.current = !!dock?.reading;
+      return;
+    }
+    const pane = dock?.stepTarget?.closest(".lesson-pane");
+    if (!pane || !voice.canSpeak || readOnce.current || !s?.id) return;
+    if (busy || voice.listening || dock?.request || document.hidden) { readOnce.current=true; return; }
+    // Read only the published narrative, never prompts, input fields or solutions.
+    const read = () => {
+      const blocks = readNarration(pane.querySelector(".lesson-reading"));
+      if (!blocks.length) return false;
+      readOnce.current = true;
+      for (const {text,language} of blocks) {
+        if (/^en\b/i.test(language)) voice.speak(/[.!?…]$/.test(text) ? text : text+".");
+      }
+      return true;
+    };
+    if (read()) return;
+    const observer = new MutationObserver(()=>{ if(read()) observer.disconnect(); });
+    observer.observe(pane,{childList:true,subtree:true,attributes:true,attributeFilter:["data-narration-text"]});
+    const timer = setTimeout(()=>observer.disconnect(),5000);
+    return ()=>{ observer.disconnect(); clearTimeout(timer); };
+  },[audio,dock?.reading,dock?.stepTarget,voice.canSpeak,voice.speak,s?.id,busy,voice.listening]);
   const voiceActive = voice.listening || voice.speaking || voice.waitingForSpeech;
   useEffect(() => {
     setConversation(voiceActive);
@@ -142,7 +196,29 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
   useLayoutEffect(() => {
     if (s && stage.current) stage.current.scrollTop = s.scroll;
     setQuote("");
-  },[s?.id,s?.boardId,book,expanded]);
+    const current = stage.current?.querySelector<HTMLElement>(".lv-exercises [aria-current=true]");
+    if (current && current.parentElement) current.parentElement.scrollLeft = current.offsetLeft - current.parentElement.offsetLeft;
+  },[s?.id,s?.boardId,book,turnVisible]);
+  // Scroll within the existing reading pane once per question, never on a
+  // token or while typing. The original task stays mounted above this step.
+  const turnId = s?.turns.at(-1)?.id;
+  useLayoutEffect(() => {
+    if (!expanded || !turnVisible || !dock?.stepTarget || !s || dock.notes) return;
+    if (!busy && !s.prompt && !s.board) return;
+    const target = dock.stepTarget;
+    const frame = requestAnimationFrame(() => {
+      const pane = target.closest(".lesson-pane");
+      if (!pane || !target.getClientRects().length) return;
+      const bounds = target.getBoundingClientRect();
+      const view = pane.getBoundingClientRect();
+      if (bounds.top < view.top || bounds.bottom > view.bottom) {
+        const delta = Math.min(bounds.top - view.top - 18, bounds.bottom - view.bottom + 76);
+        const reduced = document.documentElement.dataset.workspaceMotion==="reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        pane.scrollBy({top:delta,behavior:reduced ? "instant" : "smooth"});
+      }
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[expanded,turnVisible,turnId,busy,dock?.stepTarget,dock?.notes,s?.boardId]);
   function returnToLesson() {
     if (busy) studio.interrupt(false);
     voice.interrupt();
@@ -159,15 +235,6 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
       setClosed(true);
       if (enter && s?.courseId) onCourse?.(s.courseId,lessonId ?? s.lessonId,map);
     } catch (reason) { studio.setError((reason as Error).message); }
-  }
-  async function prepareStep() {
-    if (!linked?.buildId || !linked.latestLessonId || preparing) return;
-    setPreparing(true);
-    try {
-      await studio.flush();
-      await onPrepare(linked.id,linked.buildId,linked.latestLessonId);
-    } catch (reason) { studio.setError((reason as Error).message); }
-    finally { setPreparing(false); }
   }
   async function plan() {
     if (!onPlan || building || !s || s.courseId) return;
@@ -187,13 +254,12 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
     if (!s || !quote) return;
     if (busy) studio.interrupt();
     edit({ notes: [{ id:crypto.randomUUID(),quote,source:(s.board?.title ?? s.goal).slice(0,400),sentence:"" },...s.notes] });
-    setQuote(""); setBook(true);
+    setQuote(""); if (dock) dock.openNotes(); else setBook(true);
   }
   function selection() {
     const range = window.getSelection();
     setQuote(range?.anchorNode && grid.current?.contains(range.anchorNode) ? range.toString().trim().slice(0,800) : "");
   }
-  const canPrepare = !!linked?.buildLive && linked.buildState==="waiting" && linked.latestLessonId && (!s?.lessonId || s.lessonId===linked.latestLessonId);
   function respond(raw:string,spoken:boolean) {
     if (!s || disconnected) return;
     const message = raw.trim();
@@ -204,7 +270,13 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
     if (dock && intent === "advance" && !/\bnext (?:exercise|task|question|challenge|one)\b/i.test(message)) {
       if (!spoken) edit({draft:""});
       returnToLesson();
-      if (!expanded || /\bnext lesson\b/i.test(message)) requestAnimationFrame(dock.advance);
+      if (!turnVisible || (last?.stage && last.stage !== "retry") || /\bnext lesson\b/i.test(message)) requestAnimationFrame(dock.advance);
+      return;
+    }
+    if (dock?.quiz && /^(?:please )?(?:give me |start |take |open )?(?:a |the )?(?:short |lesson )?quiz(?: me)?[.!]?$/i.test(message)) {
+      if (!spoken) edit({draft:""});
+      voice.interrupt();
+      dock.quiz();
       return;
     }
     if (intent==="replay" && s.prompt && audio && voice.canSpeak) {
@@ -220,7 +292,7 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
       if (intent==="pause") return studio.interrupt();
       if (intent==="resume") return studio.resume();
       if (intent==="plan") {
-        if (dock) { returnToLesson(); return dock.onMap(); }
+        if (dock) return dock.onMap();
         if (!s.courseId) return void plan();
         if (courseReady) return void close(false,true);
         return;
@@ -241,21 +313,20 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
     const topic = goal.trim();
     if (!topic || studio.waiting || voice.requesting || voice.transcribing || voice.capturing) return;
     if (audio) voice.prepare();
-    if (/ielts|english|speaking|pronunciation|language/i.test(topic)) setLanguage(true);
     const mode = parseLiveCommand(topic)?.kind === "ask" ? "ask" : "practice";
     void studio.open(topic, mode);
   }
   const more = s && !book && !deleting && (
     <Menu.Root modal={false}>
               <Menu.Trigger type="button" className="lv-tool" aria-label="More teaching tools" title="More teaching tools"><Ellipsis/></Menu.Trigger>
-              <Menu.Content align="end" sideOffset={4} className="lv-actions" onEscapeKeyDown={event=>event.stopPropagation()}>
-                {inLesson && <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Show this another way.","example")}><GitBranch/>New example</Menu.Item>}
-                <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Say it more simply.","shorter")}><AlignLeft/>Simplify</Menu.Item>
-                <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Explain the prerequisite first.","aside")}><CircleHelp/>Step back</Menu.Item>
-                {s.depth>0 && <Menu.Item disabled={disconnected} onSelect={()=>{ setExpanded(true); setLessonReply(false); void studio.back("root"); }}><CornerUpLeft/>Original exercise</Menu.Item>}
-                <Menu.CheckboxItem checked={language} onCheckedChange={setLanguage}><Mic/>Longer speaking pauses{language && <Check/>}</Menu.CheckboxItem>
+              <Menu.Content align={dock ? "start":"end"} sideOffset={4} className="lv-actions" onEscapeKeyDown={event=>event.stopPropagation()}>
+                <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Let’s practise this lesson.","practice")}><Target/>Practice</Menu.Item>
+                <Menu.Item disabled={busy || disconnected || (!!dock && !dock.quiz)} onSelect={()=>{
+                  if (dock) { voice.stop(); dock.quiz?.(); }
+                  else void send("Give me a short quiz on this topic with several questions, one at a time.","practice");
+                }}><ListChecks/>Quiz</Menu.Item>
+                {(dock || !turnVisible || !s.prompt) && <Menu.Item disabled={busy || disconnected} onSelect={()=>void send("Show this another way.","example")}><GitBranch/>New example</Menu.Item>}
                 {!dock && <Menu.Item disabled={busy || disconnected} onSelect={()=>setDeleting(true)}><Trash2/>Delete session…</Menu.Item>}
-                {canPrepare && <Menu.Item disabled={busy || disconnected || preparing} onSelect={()=>void prepareStep()}><ArrowRight/>Prepare next lesson</Menu.Item>}
               </Menu.Content>
             </Menu.Root>
   );
@@ -265,11 +336,11 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
     {s && !book && !dock && (s.courseId ?
       <Tool label={entry.lessonId ? "Back to course" : "Open course"} run={()=>void close(false,true)} disabled={!courseReady}><ListTree/></Tool> :
       <Tool label="Make this a course" run={()=>void plan()} disabled={building || busy || disconnected}><ListTree/></Tool>)}
-    {s && !book && <Tool label="Session notebook" run={() => { if (busy) studio.interrupt(); setBook(true); }}><BookOpen /></Tool>}
-    {voice.canSpeak && <Tool label={audio ? "Mute teacher" : "Hear teacher"} active={audio} run={() => {
+    {s && !book && !dock && <Tool label="Session notebook" run={() => { if (busy) studio.interrupt(); setBook(true); }}><BookOpen /></Tool>}
+    {!dock && voice.canSpeak && <Tool label={audio ? "Mute teacher" : "Hear teacher"} active={audio} run={() => {
       if (audio) voice.interrupt();
-      else { dock?.onVoice(); void voice.prepare(); if (expanded && s?.prompt && !busy) voice.speak(s.prompt); }
-      setAudio(!audio);
+      else { void voice.prepare(); if (turnVisible && s?.prompt && !busy) voice.speak(s.prompt); }
+      setFreeAudio(!audio);
     }}>{audio ? <Volume2/> : <VolumeX/>}</Tool>}
     {more}
   </div>;
@@ -279,7 +350,7 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
     <span>{error || voice.error || s?.warning}</span>
     {error && <button type="button" onClick={() => void studio.reconnect()}>{status==="conflict" ? "Reload saved version" : "Try again"}</button>}
   </div>;
-  const content = !s ? <div className="lv-entry">
+  const entryView = !s ? <div className="lv-entry">
       {dock && error ? null : dock || (studio.waiting && (entry.goal || entry.id)) ? <span className="lv-dots" aria-hidden><i/><i/><i/></span> :
         <form className="lv-compose" onSubmit={event => {event.preventDefault();begin();}}>
           <TextareaAutosize id="live-goal" ref={goalField} aria-label="What do you want to work on?" minRows={2} maxRows={7}
@@ -298,30 +369,9 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
           </div>
         </form>}
       {problem}
-    </div> : book ? <LiveNotebook studio={studio} session={s} history={dock?.history} onClose={()=>{ setBook(false); setLessonReply(false); setExpanded(true); }} problem={problem}/> :
-    <div className="lv-grid" data-board={showBoard} ref={grid} onPointerUp={selection} onKeyUp={selection}
-      style={{"--teacher-width":width+"%"} as CSSProperties}>
-      <section className="lv-teacher" aria-label="Tutor">
-        {expanded && <div className="lv-text">
-          {dock && <button className="lv-fold" type="button" onClick={returnToLesson}><ChevronDown size={16}/>Back to lesson</button>}
-          {s.courseId && !courseReady && <p className="lv-stage" role="status">{linked?.buildState==="failed" ? "Course needs attention" : "Preparing course…"}</p>}
-          {building && <p className="lv-stage" role="status">Planning your course…</p>}
-          {!dock && !s.board && <p className="lv-goal" title={s.goal}>{s.goal}</p>}
-          {last?.stage && !busy && last.answer===s.prompt && <p className="lv-stage" data-stage={last.stage}>
-            {last.stage==="retry" ? <RotateCcw/> : <Check/>} {stages[last.stage]}</p>}
-          <div className="lv-speech" aria-live="polite" aria-atomic="true" aria-busy={busy}>
-            {busy && !s.prompt && !reply ? <span className="lv-dots" aria-hidden><i/><i/><i/></span> :
-              <TeacherWords key={s.boardId} text={reply || s.prompt || (paused ? "Ready when you are." : error ? "" : "Ask about this step.")}/>}
-          </div>
-          {(reply || s.prompt) && <div className="lv-ways" role="group" aria-label="Teaching tools">
-            {showBoard && s.depth>0 && <Tool label="Previous board" disabled={disconnected} run={()=>void studio.back()}><ArrowLeft/></Tool>}
-            <Tool disabled={busy || disconnected} run={()=>void send("Show this another way.","example")} label="New example"><GitBranch/></Tool>
-            {showBoard && <Tool disabled={busy || disconnected} run={()=>void send("Give me one clue.","hint")} label="Hint"><Lightbulb/></Tool>}
-
-          </div>}
-        </div>}
-        <div className="lv-dock">
-          {expanded && quote && <div className="lv-ways" onPointerDown={e=>e.preventDefault()}>
+    </div> : null;
+  const input = s && <div className="lv-dock">
+          {turnVisible && quote && <div className="lv-ways" onPointerDown={e=>e.preventDefault()}>
             <button disabled={busy || disconnected} onClick={()=>{ void send("What does this mean here? “"+quote+"”");setQuote(""); }}>Explain selection</button>
             {voice.canSpeak && <Tool label="Pronounce" run={()=>voice.speak(quote)}><Volume2/></Tool>}
             <Tool label="Save selection" run={saveQuote} disabled={s.notes.length>=200}><Bookmark/></Tool>
@@ -339,7 +389,6 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
             respond(s.draft,false);
           }}>
             {dock && <div className="lv-inline-tools">
-              {inLesson && s.prompt && <Tool label="Reopen live reply" run={()=>{ setLessonReply(false); setExpanded(true); }}><PanelsTopLeft/></Tool>}
               {controls}
             </div>}
             <TextareaAutosize ref={composer} minRows={1} maxRows={5} maxLength={8000} aria-label="Ask Vulkan" placeholder={voice.listening ? "Speak or type…" : askLabel}
@@ -349,21 +398,44 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
             <div className="lv-row">{microphone}
               {!reply && busy && s.prompt && <span className="lv-dots" aria-hidden><i/><i/><i/></span>}
               {voice.capturing ? <button type="button" className="lv-main" onClick={voice.finishTurn}>Done</button> :
-                busy || voice.speaking || voice.waitingForSpeech ? <Tool label="Pause reply" run={()=>studio.interrupt()}><Pause/></Tool> :
+                busy || voice.speaking || voice.waitingForSpeech ? <Tool label="Pause reply" run={()=>busy ? studio.interrupt() : voice.interrupt()}><Pause/></Tool> :
                 s.draft.trim() ? <button className="lv-main" aria-label="Send question" type="submit" disabled={disconnected}><ArrowUp/></button> :
                 inLesson && needsClue ? <Tool label="Hint for this attempt" disabled={disconnected || voice.transcribing}
                   run={()=>void send("Give me a clue for my last attempt.","hint")}><Lightbulb className="lv-clue"/></Tool> :
-                inLesson ? <Tool label="Practise this lesson" disabled={disconnected || voice.transcribing} run={()=>void send("Let’s practise this lesson.","practice")}><Target/></Tool> :
+                dock ? null :
                 <button type="button" className={showBoard && !paused && (!last?.stage || last.stage==="retry") ? "lv-link" : "lv-main"} disabled={disconnected || voice.transcribing} onClick={()=>{
                   if (paused) { studio.resume(); return; }
                   void send(showBoard ? "Give me the next task." : "Let’s practise this.",showBoard ? "advance" : "practice");
                 }}>{paused ? <><Play/>Resume</> : showBoard ? <>Next <ArrowRight/></> : <>Let’s practise <ArrowRight/></>}</button>}
             </div>
           </form>
-        </div>
+        </div>;
+  const work = s && (turnVisible || !dock) && <div className="lv-grid" data-board={showBoard} ref={grid} onPointerUp={selection} onKeyUp={selection}
+      style={{"--teacher-width":width+"%"} as CSSProperties}>
+      <section className="lv-teacher" aria-label="Tutor">
+        {turnVisible && <div className="lv-text">
+          {dock && last?.message && !busy && /\?$/.test(last.message) && last.message !== s.goal && <p className="lv-question" dir="auto">{last.message}</p>}
+          {s.courseId && !courseReady && <p className="lv-stage" role="status">{linked?.buildState==="failed" ? "Course needs attention" : "Preparing course…"}</p>}
+          {building && <p className="lv-stage" role="status">Planning your course…</p>}
+          {!dock && !s.board && <p className="lv-goal" title={s.goal}>{s.goal}</p>}
+          {last?.stage && !busy && last.answer===s.prompt && <p className="lv-stage" data-stage={last.stage}>
+            {last.stage==="retry" ? <RotateCcw/> : <Check/>} {stages[last.stage]}</p>}
+          <div className="lv-speech" aria-live="polite" aria-atomic="true" aria-busy={busy}>
+            {busy && !s.prompt && !reply ? <span className="lv-dots" aria-hidden><i/><i/><i/></span> :
+              <TeacherWords key={s.boardId} text={reply || s.prompt || (paused ? "Ready when you are." : error ? "" : "Ask about this step.")}/>}
+          </div>
+          {!busy && <LiveSources key={last?.id} items={s.sources} courseId={s.courseId}/>}
+          {(reply || s.prompt) && <div className="lv-ways" role="group" aria-label="Teaching tools">
+            {showBoard && (!dock || !s.exercises || s.exercises.length<2) && s.depth>0 && <Tool label="Previous board" disabled={disconnected} run={()=>void studio.back()}><ArrowLeft/></Tool>}
+            {!dock && <Tool disabled={busy || disconnected} run={()=>void send("Show this another way.","example")} label="New example"><GitBranch/></Tool>}
+            {showBoard && <Tool disabled={busy || disconnected} run={()=>void send("Give me one clue.","hint")} label="Hint"><Lightbulb/></Tool>}
+
+          </div>}
+        </div>}
+        {!dock && input}
       </section>
       {showBoard && s.board && <>
-        <div className="lv-split" role="separator" aria-label="Tutor width" aria-controls="live-work" tabIndex={0}
+        {!dock && <div className="lv-split" role="separator" aria-label="Tutor width" aria-controls="live-work" tabIndex={0}
           aria-orientation="vertical" aria-valuemin={30} aria-valuemax={65} aria-valuenow={width}
           onKeyDown={e=>{
             const value = ({ArrowLeft:width-3,ArrowRight:width+3,Home:30,End:65,Enter:width===30 ? 39 : 30} as Record<string,number>)[e.key];
@@ -373,26 +445,37 @@ export default function LiveClass({dock,entry,options,onClose,onPlan,onPrepare,o
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
             const bounds=grid.current!.getBoundingClientRect();
             split((e.clientX-bounds.left)*100/bounds.width);
-          }} />
+          }} />}
         <section className="lv-work" id="live-work" ref={stage} aria-label="Your work" onScroll={e=>{
           if (Math.abs(e.currentTarget.scrollTop-s.scroll)>1 && !busy) edit({scroll:e.currentTarget.scrollTop});
         }}>
-          <LiveBoard onDictation={setDictating} fresh={!!s.boardId && studio.fresh===s.boardId} key={s.boardId ?? s.id} board={s.board} onChange={board=>edit({board})} paused={paused || disconnected}
+          {s.exercises && s.exercises.length>1 && <nav className="lv-exercises" aria-label="Recent exercises">
+            {s.exercises.map(({id,title},index)=><button type="button" key={id}
+              title={title} aria-label={"Exercise "+(index+1)+": "+title} aria-current={s.boardId===id}
+              disabled={busy || disconnected} onClick={()=>{ if(id!==s.boardId) void studio.back(1,id); }}>
+              {index+1} · {title}
+            </button>)}
+          </nav>}
+          <LiveBoard sessionId={s.id} boardId={s.boardId} model={options} onDictation={setDictating} fresh={!!s.boardId && studio.fresh===s.boardId} key={s.boardId ?? s.id} board={s.board} onChange={board=>edit({board})} paused={paused || disconnected}
             disabled={busy || disconnected} onAction={message=>void send(message,"answer")}/>
         </section>
       </>}
     </div>;
+  const notes = s && <LiveNotebook studio={studio} session={s} history={dock?.history}
+    onClose={()=>{ dock?.closeNotes(); setBook(false); setLessonReply(false); setExpanded(true); }} problem={problem}/>;
+  const content = !s ? entryView : book ? notes : work;
   const back = <Tool label="Back to session" run={()=>setBook(false)}><ArrowLeft/></Tool>;
-  if (dock) return <section className="live-class lv-inline" aria-label="Live teacher" lang="en"
-    data-view={book ? "notes" : !expanded ? "dock" : showBoard ? "board" : "reply"}
-    onKeyDown={event=>{
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (book) setBook(false);
-      else if (expanded) returnToLesson();
-    }}>
-    {book && <div className="lv-note-heading">{back}Study notes</div>}
-    {content}
-  </section>;
+  if (dock) return <>
+    {dock.notes && createPortal(s ? notes : entryView,dock.notes)}
+    {dock.stepTarget && work && createPortal(<>
+      <section className="live-class lesson-exchange" lang="en" aria-label="Live exchange">{work}</section>
+      <div className="lesson-turn-end" ref={dock.end}/>
+    </>,dock.stepTarget)}
+    <section className="live-class lv-inline" aria-label="Live teacher" lang="en"
+      data-view={!turnVisible ? "dock" : showBoard ? "board" : "reply"}>
+      {s ? input : entryView}
+    </section>
+  </>;
   return <Dialog className={"live-class " + (deleting ? "lv-start" : book ? "lv-notes" : !s ? "lv-start" :
       !s.board ? "lv-talk" : ["sequence","writing"].includes(s.board.kind) ? "lv-brief" : "lv-lab")} lang="en" open={!closed} onAfterClose={onClose}
     title={book ? <span className="lv-title">{back}Study notes</span> : <span className="lv-title" title={s?.goal}><img src="/vulkan-mark.png" width="29" height="29" alt="" />Live session</span>}

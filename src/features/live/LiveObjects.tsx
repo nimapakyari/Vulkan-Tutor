@@ -41,13 +41,28 @@ export function DataBoard({ board, onChange, focus }: BoardProps<"data">) {
 export function SequenceBoard({ board, onChange, focus }: BoardProps<"sequence">) {
   const selected = board.selected ?? [];
   const order = board.mode === "order";
+  const tray = useRef<HTMLParagraphElement>(null);
+  const picked = useRef<{index:number;box:DOMRect} | null>(null);
+  useLayoutEffect(()=>{
+    const from = picked.current;
+    picked.current = null;
+    const destination = tray.current?.lastElementChild;
+    if (!from || !destination || selected.at(-1)!==from.index || !destination.animate ||
+        document.documentElement.dataset.workspaceMotion==="reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = destination.getBoundingClientRect();
+    const dx = from.box.left + from.box.width/2 - to.left - to.width/2;
+    const dy = from.box.top + from.box.height/2 - to.top - to.height/2;
+    destination.animate([{transform:"translate("+dx+"px,"+dy+"px)",opacity:.75},
+      {transform:"translate("+(dx*.3)+"px,"+(dy*.25-10)+"px)",offset:.55},
+      {transform:"translate(0,0)",opacity:1}], {duration:255,easing:"cubic-bezier(.2,.7,.25,1)"});
+  },[board.selected]);
   function pick(index: number) {
     const next = selected.includes(index) ? selected.filter(i => i !== index) : board.single && !order ? [index] : [...selected,index];
     onChange({ ...board, selected: next.length ? next : undefined });
   }
   return <div className="lb-stack">
     {order && <div className="lb-row lb-tray">
-      <p className="lb-order" role="status">{selected.length
+      <p ref={tray} className="lb-order" role="status">{selected.length
         ? selected.map(index => <span key={index}>{board.items[index]}</span>)
         : "Choose what comes first"}</p>
       {selected.length > 0 && <button type="button" className="lb-control" aria-label="Undo last choice" title="Undo last choice"
@@ -56,7 +71,10 @@ export function SequenceBoard({ board, onChange, focus }: BoardProps<"sequence">
     <div className="lb-row" role="group" aria-label={order ? "Choose items in order" : "Choose items"}>
       {board.items.map((item, index) => {
         const pos = selected.indexOf(index);
-        return <button type="button" className="lb-piece lb-token" key={index} aria-pressed={pos !== -1} onClick={() => pick(index)}>
+        return <button type="button" className="lb-piece lb-token" key={index} aria-pressed={pos !== -1} onClick={e=>{
+          if (order && pos===-1) picked.current={index,box:e.currentTarget.getBoundingClientRect()};
+          pick(index);
+        }}>
           <span className="lb-slot" data-order={order} data-single={board.single && !order}>{pos !== -1 && (order ? <small>{pos+1}</small> : <Check size={15} aria-hidden />)}</span>
           <span className={focus === String(item) ? "lb-focus" : ""}>{item}</span>
         </button>;

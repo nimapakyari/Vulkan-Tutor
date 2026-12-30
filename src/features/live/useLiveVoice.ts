@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { isLoopbackVoiceHost } from "../../../shared/contracts/voice";
 import { json } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
-import { OutputMuted } from "../../ui/WorkspaceSound";
 import { createCapture } from "./liveCapture";
 import { createSpeaker, type SpeechClip, type VoiceCapabilities } from "./liveSpeech";
 
@@ -18,7 +17,6 @@ type InputState = "off" | "requesting" | "listening" | "capturing" | "transcribi
 
 export function useLiveVoice(options: VoiceOptions) {
   const { active } = options;
-  const muted = useContext(OutputMuted);
   const local = !offlinePreview && typeof window !== "undefined" && isLoopbackVoiceHost(window.location.hostname)
     && typeof AudioContext === "function";
   const { data: services } = useQuery({
@@ -28,7 +26,7 @@ export function useLiveVoice(options: VoiceOptions) {
   });
   const canListen = Boolean(active && local && services?.canListen && typeof AudioWorkletNode === "function"
     && navigator.mediaDevices?.getUserMedia);
-  const canSpeak = Boolean(active && local && services?.canSpeak && !muted);
+  const canSpeak = Boolean(active && local && services?.canSpeak);
   const events = useRef(options);
   useLayoutEffect(() => { events.current = options; });
   const audio = useRef<AudioContext | null>(null);

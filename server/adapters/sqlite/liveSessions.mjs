@@ -36,8 +36,62 @@ export function createLiveRepository(db) {
       PRIMARY KEY(session,id)
     );
     CREATE INDEX IF NOT EXISTS live_skill ON live_evidence(skill,created);
+    CREATE INDEX IF NOT EXISTS live_turns_by_session ON live_turns(session,created DESC);
     CREATE TABLE IF NOT EXISTS live_preference (id INTEGER PRIMARY KEY CHECK(id=1), note TEXT NOT NULL);
   `);
+  // An index of teaching cues, not another transcript. One pointer per skill
+  // and session keeps recall fast even after thousands of messages. An
+  // observation never replaces an assessed attempt. Deletion cascades.
+  const indexTurn = `INSERT INTO live_cues(session,skill,id,created,assessed)
+    SELECT session,lower(json_extract(payload,'$.skill')),id,created,
+      json_extract(payload,'$.stage') IS NOT NULL
+    FROM live_turns WHERE json_extract(payload,'$.skill') IS NOT NULL
+      AND (json_extract(payload,'$.stage') IS NOT NULL OR json_extract(payload,'$.finding') IS NOT NULL)`;
+  const updateCue = `ON CONFLICT(session,skill) DO UPDATE SET
+    id=excluded.id,created=excluded.created,assessed=excluded.assessed
+    WHERE excluded.assessed>=live_cues.assessed`;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='live_cues'").get()) {
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS live_cues (
+        session TEXT NOT NULL, skill TEXT NOT NULL, id TEXT NOT NULL, created INTEGER NOT NULL, assessed INTEGER NOT NULL,
+        FOREIGN KEY(session,id) REFERENCES live_turns(session,id) ON DELETE CASCADE,
+        PRIMARY KEY(session,skill)
+      );
+      CREATE INDEX IF NOT EXISTS live_cues_by_turn ON live_cues(session,id);
+      ${indexTurn} ORDER BY rowid ${updateCue};
+      COMMIT;`);
+  }
+  const cue = db.prepare(`${indexTurn} AND session=? AND id=? ${updateCue}`);
+  const cues = db.prepare(`WITH candidates AS (
+    SELECT c.skill,c.session,c.id,c.created,c.rowid AS seq,
+      (SELECT count(*) FROM json_each(?) WHERE instr(c.skill,value)>0) AS relevance
+    FROM live_cues c WHERE c.session IN (SELECT id FROM live_sessions WHERE course_id=? UNION ALL SELECT ?)
+    ORDER BY relevance DESC,c.created DESC,c.rowid DESC LIMIT 40
+  ) SELECT c.skill,c.session,c.id,l.title,c.relevance,
+    json_extract(t.payload,'$.stage') AS stage,
+    substr(coalesce(json_extract(t.payload,'$.mistake'), json_extract(t.payload,'$.finding')),1,155) AS point
+    FROM candidates c JOIN live_sessions s ON c.session=s.id
+    JOIN live_turns t ON c.session=t.session AND c.id=t.id
+    LEFT JOIN lessons l ON l.course_id=s.course_id AND l.id=s.lesson_id
+    ORDER BY c.created DESC, c.seq DESC`);
+  function recall(session, focus, skip = [], limit = 3, question = "") {
+    const words = new Set(focus.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
+    const terms = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu))].slice(0,10);
+    const seen = new Set();
+    const items = [];
+    for (const row of cues.all(JSON.stringify(terms),session.courseId ?? null, session.id)) {
+      if (seen.has(row.skill)) continue;
+      seen.add(row.skill);
+      if (row.session === session.id && skip.includes(row.id)) continue;
+      const overlap = new Set(row.skill.match(/[\p{L}\p{N}]{3,}/gu)?.filter(w=>words.has(w))).size;
+      const score = row.relevance * 16 + Math.min(overlap,3) * 3 + Number(row.stage === "retry") + Number(row.session !== session.id);
+      items.push({score, value:{
+        skill:row.skill.slice(0,100), stage:row.stage ?? "seen", point:row.point ?? undefined,
+        lesson:row.session === session.id ? undefined : row.title?.slice(0,80),
+      }});
+    }
+    return items.sort((a,b)=>b.score-a.score).slice(0,limit).map(item=>item.value);
+  }
   const row = db.prepare("SELECT id,course_id AS courseId,lesson_id AS lessonId,goal,revision,updated,state FROM live_sessions WHERE id=?");
   const exact = db.prepare(`SELECT id FROM live_sessions WHERE course_id=? AND lesson_id=?
     ORDER BY updated DESC,rowid DESC LIMIT 1`);
@@ -49,7 +103,21 @@ export function createLiveRepository(db) {
     AND ?=(SELECT id FROM lessons WHERE course_id=? ORDER BY coalesce(sort_position,rowid) LIMIT 1)
     RETURNING id`);
   const preference = () => db.prepare("SELECT note FROM live_preference WHERE id=1").get()?.note ?? "";
-  const recent = db.prepare("SELECT payload FROM live_turns WHERE session=? ORDER BY rowid DESC LIMIT 16");
+  const recent = db.prepare(`SELECT json_remove(payload,'$.sources') AS payload FROM live_turns
+    WHERE session=? ORDER BY created DESC,rowid DESC LIMIT 16`);
+  const recentTopics = db.prepare(`SELECT json_extract(payload,'$.skill') AS skill FROM live_turns
+    WHERE session=? ORDER BY created DESC,rowid DESC LIMIT 16`);
+  const assessed = db.prepare(`SELECT json_remove(t.payload,'$.sources') AS payload FROM live_cues c
+    JOIN live_turns t ON c.session=t.session AND c.id=t.id
+    WHERE c.session=? AND c.assessed=1 ORDER BY t.rowid DESC LIMIT 60`);
+  const sourceFor = db.prepare("SELECT json_extract(payload,'$.sources') AS sources FROM live_turns WHERE session=? AND id=?");
+  // Board IDs are the immutable creating turn IDs. Never renumber a board
+  // merely because a learner restored it or moved it off the active stack.
+  const exerciseOrder = db.prepare(`WITH titles AS (
+    SELECT key AS id, value AS title FROM json_each(?)
+    UNION ALL SELECT id, json_extract(frame,'$.board.title') FROM live_parked_boards WHERE session=?
+  ) SELECT a.id, a.title FROM titles a LEFT JOIN live_turns t ON t.session=? AND t.id=a.id
+    WHERE a.title IS NOT NULL ORDER BY t.rowid DESC LIMIT 8`);
   const write = db.prepare("UPDATE live_sessions SET revision=revision+1,state=?,updated=?,course_id=? WHERE id=? AND revision=?");
   const insert = db.prepare("INSERT INTO live_turns VALUES(?,?,?,?)");
   const evidence = db.prepare("INSERT INTO live_evidence VALUES(?,?,?,?,?)");
@@ -109,15 +177,23 @@ export function createLiveRepository(db) {
   }
   function view(entry) {
     const { state, ...info } = entry;
-    const { stack, assisted, unopened, ...work } = state;
-    const skills = db.prepare(`SELECT payload FROM live_turns WHERE session=? AND id IN
-      (SELECT id FROM live_evidence WHERE session=? AND rowid IN
-       (SELECT max(rowid) FROM live_evidence WHERE session=? GROUP BY skill)) ORDER BY rowid DESC LIMIT 60`)
-      .all(info.id,info.id,info.id).map(r => JSON.parse(r.payload));
+    const { stack, assisted, unopened, sourceTurn, anchorSourceTurn, ...work } = state;
+    const skills = assessed.all(info.id).map(r => JSON.parse(r.payload));
+    const sources = sourceTurn && sourceFor.get(info.id,sourceTurn)?.sources;
+    const titles = Object.fromEntries([work,...stack].filter(f=>f.board?.title).map(f=>[f.boardId ?? info.id,f.board.title]));
+    const exercises = exerciseOrder.all(JSON.stringify(titles),info.id,info.id).reverse();
+    if (work.board && !exercises.some(item=>item.id===(work.boardId ?? info.id))) {
+      exercises.unshift({id:work.boardId ?? info.id,title:work.board.title});
+    }
     return { ...info, ...work, preference: preference(), depth: stack.length, previous: stack.at(-1)?.board?.title || stack.at(-1)?.next,
+      ...(sources && { sources:JSON.parse(sources) }), ...(exercises.length && { exercises }),
       turns: recent.all(entry.id).reverse().map(r => JSON.parse(r.payload)), skills };
   }
   function save(entry, state, turn, pref) {
+    if (turn) {
+      state = { ...state, sourceTurn: turn.sources?.length ? turn.id : undefined };
+      if (state.anchor === state.prompt) state.anchorSourceTurn = state.sourceTurn;
+    }
     // Keep "return to the original exercise" working after a long detour.
     // The displaced intermediate example is parked in the same transaction.
     if (state.branch && state.stack.length===16 && !state.stack.some(f=>f.board && !f.branch)) {
@@ -136,6 +212,7 @@ export function createLiveRepository(db) {
       if (turn) {
         insert.run(entry.id,turn.id,turn.created,JSON.stringify(turn));
         if (turn.stage) evidence.run(entry.id,turn.id,turn.skill.toLowerCase(),turn.created,turn.stage);
+        if (turn.stage || turn.finding) cue.run(entry.id,turn.id);
       }
       if (pref !== undefined) db.prepare("INSERT OR REPLACE INTO live_preference VALUES(1,?)").run(pref);
       db.exec("COMMIT");
@@ -143,7 +220,8 @@ export function createLiveRepository(db) {
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
   return {
-    read, view, save, branches, parked,
+    read, view, save, branches, parked, recall, preference,
+    topics: id => [...new Set(recentTopics.all(id).map(r=>r.skill?.trim().toLowerCase()).filter(skill=>skill && skill!=="practice"))],
     start({ id, goal, courseId, lessonId, board, resumeLesson }) {
       // Another tab can open the same lesson before the first POST returns.
       // Resolve and create under one lock. Never replace a learner's session.
@@ -176,9 +254,10 @@ export function createLiveRepository(db) {
     has: (id,turnId) => Boolean(db.prepare("SELECT 1 FROM live_turns WHERE session=? AND id=?").get(id,turnId)),
     forget: (id,revision) => db.prepare("DELETE FROM live_sessions WHERE id=? AND revision=?").run(id,revision).changes,
     // Transfer only aggregate signals for an exact matching skill. Never transfer submissions.
-    history: skill => db.prepare(`SELECT e.stage,e.created,json_extract(t.payload,'$.boardId') AS boardId
+    history: (skill, session) => db.prepare(`SELECT e.stage,e.created,json_extract(t.payload,'$.boardId') AS boardId
       FROM live_evidence e JOIN live_turns t ON t.session=e.session AND t.id=e.id
-      WHERE e.skill=? ORDER BY e.created DESC LIMIT 4`).all(skill.toLowerCase()),
+      WHERE e.skill=? AND e.session IN (SELECT id FROM live_sessions WHERE course_id=? UNION ALL SELECT ?)
+      ORDER BY e.created DESC LIMIT 4`).all(skill.toLowerCase(), session?.courseId ?? null, session?.id ?? null),
     context: courseId => db.prepare(`SELECT json_extract(t.payload,'$.skill') AS skill,e.stage,
       json_extract(t.payload,'$.mistake') AS mistake FROM live_sessions s JOIN live_evidence e ON e.session=s.id
       JOIN live_turns t ON t.session=s.id AND t.id=e.id WHERE s.course_id=? ORDER BY e.created DESC LIMIT 4`).all(courseId),

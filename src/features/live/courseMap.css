@@ -1,7 +1,32 @@
-.dialog.lv-roadmap.lv-orbit { inline-size:min(54rem,calc(100% - 24px)); }
-.lv-orbit .dialog-header { gap:8px; border:0; padding-block:14px 6px; }
+/* Let the orbit fill the viewport, while keeping the reading column bounded. */
+.dialog.lv-roadmap.lv-orbit {
+  --dialog-enter:translate3d(0,8px,0);
+  --orbit-inset:max(var(--dialog-inset), calc(50% - 36rem));
+  inline-size:100%; max-inline-size:none; block-size:100dvh; max-block-size:100dvh;
+  border:none; border-radius:0; margin:0; inset:0;
+}
+.lv-roadmap h3 { font-size:1.35rem; color:var(--ink); letter-spacing:-.02em; margin:4px 0; }
+.lv-roadmap p { margin:6px 0 12px; }
+.lv-roadmap summary { color:var(--primary); font-weight:650; cursor:pointer; padding-block:5px; }
+.lv-roadmap details button { border:0; display:flex; text-align:start; gap:12px; border-radius:12px; padding:12px; width:100%; color:var(--body-ink); font-weight:600; background:none; }
+.lv-roadmap details button:is(:hover:not(:disabled),[aria-current=step]) { background:var(--accent); color:var(--on-accent); }
+.lv-roadmap small { display:block; font-size:.88rem; font-weight:500; color:var(--muted); }
+.lv-roadmap a { color:var(--primary); }
+.lv-orbit .dialog-content { block-size:100%; }
+:root[data-dark] .lv-orbit .dialog-content {
+  background:linear-gradient(to bottom,#141628 0,#171a2a min(45dvh,480px),transparent max(80dvh,540px));
+}
+:root[data-dark] .lv-space-map {
+  background:radial-gradient(ellipse 75% 55% at 75% 67%,#6458c438,transparent),
+    radial-gradient(ellipse 60% 65% at 24% 40%,#4579b53d,transparent);
+}
+.lv-space-map > .lv-space-sky { mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent); }
+.lv-orbit .dialog-content .dialog-header, .lv-orbit .lv-orbit-status { padding-inline:var(--orbit-inset); }
+.lv-orbit .dialog-header h2 { min-width:0; overflow-wrap:anywhere; }
+.lv-orbit .dialog-header button { flex:none; }
+.lv-orbit .dialog-header { gap:8px; border:0; padding-block:calc(14px + env(safe-area-inset-top)) 6px; }
 .lv-orbit .dialog-header h2 { margin-inline-end:auto; font-size:1.13rem; font-weight:710; letter-spacing:-.02em; }
-.lv-orbit .dialog-body { padding:0; font-size:.94rem; line-height:1.5; }
+.lv-orbit .dialog-body { color:var(--body-ink); padding:0; font-size:.94rem; line-height:1.5; }
 .lv-orbit button { border:none; background:none; color:inherit; font:inherit; font-weight:620; }
 .lv-orbit button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .lv-orbit .dialog-header .lv-orbit-progress {
@@ -23,12 +48,14 @@
 .lv-orbit-status progress::-webkit-progress-value { background:var(--primary); border-radius:6px; }
 .lv-orbit-status progress::-moz-progress-bar { background:var(--primary); border-radius:6px; }
 .lv-space-map {
-  position:relative; isolation:isolate; color:#f3f5ff; background:
+  position:relative; isolation:isolate; z-index:1; color:#f3f5ff; background:
+    radial-gradient(ellipse 52% 13% at 75% 95%,#bb91ff15,transparent),
+    radial-gradient(ellipse 45% 45% at 25% 60%,#77f1ff10,transparent),
     radial-gradient(65% 125% at 75% 113%,#4840727a,transparent),
     radial-gradient(55% 135% at 16% -16%,#3854787d,transparent),#121422;
 }
 .lv-space-scroll { overflow-x:auto; scrollbar-width:thin; scrollbar-color:#646788 transparent; }
-.lv-space-route { position:relative; height:200px; margin-inline:auto; container-type:inline-size; }
+.lv-space-route { position:relative; height:clamp(258px,35dvh,410px); margin-inline:auto; container-type:inline-size; }
 .lv-space-sky { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .lv-space-stop {
   --halo:#a6abe0; --horizon:#50547b; --day:#ccd2f5;
@@ -46,10 +73,12 @@
 .lv-space-globe {
   position:relative; width:var(--planet); height:var(--planet); margin-block:calc((66px - var(--planet)) / 2);
   display:grid; place-items:center; border-radius:50%; font-weight:800;
+  transform-style:preserve-3d;
   border:1px solid color-mix(in srgb,var(--halo) 60%,transparent); color:#121424;
   text-shadow:0 1px 5px var(--day);
   background:
     radial-gradient(ellipse at 29% 15%,#ffffffa6,transparent 30%),
+    repeating-radial-gradient(ellipse 180% 80% at 68% -45%, transparent 13%, #ffffff29 14%, #2f1e4c1a 17%, transparent 21%),
     radial-gradient(circle at 35% 29%,var(--day) 0%,var(--halo) 44%,var(--horizon) 67%,#151328 83%);
   box-shadow:0 0 24px color-mix(in srgb,var(--halo) 25%,transparent), inset -2px -1px 3px #aaaaff44;
 }
@@ -66,7 +95,7 @@
 }
 .lv-space-planet[aria-pressed=true] .lv-space-label { color:#fff; background:#393a56; }
 .lv-orbit .lv-space-moon {
-  position:absolute; top:-44px; left:20px; color:#eeeaff; border-radius:18px; min-width:38px;
+  position:absolute; top:-53px; left:22px; color:#eeeaff; border-radius:18px; min-width:38px;
   min-height:30px; background:#363055; font-size:.73rem; outline-color:#fff;
   display:flex; align-items:center; justify-content:center; gap:4px; padding:4px 8px;
 }
@@ -100,9 +129,37 @@
 }
 .lv-space-tooltip .lv-space-skills { -webkit-line-clamp:2; }
 .lv-orbit-steps li:focus-visible { outline:2px solid var(--focus); border-radius:14px; }
-.lv-orbit-content { padding:18px var(--dialog-inset) var(--dialog-inset); }
+.lv-orbit-content {
+  display:grid; align-items:start; gap:clamp(20px,4vw,60px);
+  padding:clamp(20px,3vw,40px) var(--orbit-inset) calc(36px + env(safe-area-inset-bottom));
+}
+@media (min-width:780px) {
+  .lv-orbit-content { grid-template-columns:minmax(0,1fr) minmax(0,1.9fr); }
+}
+.lv-orbit-guide,.lv-orbit-chapter { min-width:0; }
+.lv-orbit .lv-orbit-locate {
+  text-align:start; display:flex; align-items:start; gap:10px; color:var(--primary);
+  padding:6px; font-size:.84rem; margin-inline-start:-6px; border-radius:10px;
+}
+.lv-orbit-locate svg { flex:none; }
+.lv-orbit-locate strong { display:block; font-size:1rem; line-height:1.36; font-weight:680; color:var(--ink); margin-block:3px 8px; }
+.lv-orbit .lv-orbit-action {
+  display:inline-flex; align-items:center; gap:5px; font-size:.85rem; min-block-size:38px; padding:6px 10px;
+  color:var(--primary); background:var(--dialog-panel); border-radius:12px; margin:2px;
+}
+.lv-orbit :is(.lv-orbit-action,.lv-orbit-locate):hover:not(:disabled) { background:var(--accent); color:var(--on-accent); }
+.lv-orbit-chapter-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.lv-orbit-chapter-heading small { font-variant-numeric:tabular-nums; }
+.lv-orbit-guide details { margin-block-start:12px; }
+.lv-orbit-guide ul { display:grid; gap:10px; padding-inline:0; list-style:none; }
+.lv-orbit-revise { margin-inline-start:50px; font-size:.86rem; }
+.lv-orbit .lv-orbit-steps small { display:block; }
+.lv-orbit .lv-orbit-steps button:hover:not(:disabled) small { color:inherit; }
+.lv-orbit-guide p { font-size:.93rem; line-height:1.62; }
+.lv-orbit .lv-space-globe::before, .lv-orbit .lv-space-globe::after { pointer-events:none; }
 .lv-orbit-content p.lv-orbit-goal { margin:0 0 20px; }
-.lv-orbit-chapter > small { font-size:.81rem; }
+.lv-orbit-content p.lv-orbit-check {margin-block-end:15px;}
+
 .lv-orbit-content .lv-orbit-check { display:flex; align-items:start; gap:7px; }
 .lv-orbit-check svg { flex:none; margin-top:3px; color:var(--primary); }
 .lv-orbit-steps { list-style:none; margin:15px 0 6px; padding:0; display:grid; gap:4px; }
@@ -121,15 +178,26 @@
   background:var(--dialog-field); border:1px solid var(--soft-line); color:var(--body-ink); border-radius:50%;
 }
 .lv-orbit-steps button[aria-current] .lv-orbit-dot { background:var(--primary); color:var(--on-primary); }
-.lv-orbit-steps .lv-orbit-branch { width:calc(100% - 28px); margin-inline-start:28px; color:var(--primary); font-size:.86rem; }
-.lv-orbit-branch svg:first-child { margin:auto; }
+.lv-orbit-steps .lv-orbit-secondary { width:calc(100% - 28px); margin-inline-start:28px; color:var(--primary); font-size:.86rem; }
+.lv-orbit-secondary svg:first-child { margin:auto; }
 @media (max-width:520px) {
   .lv-orbit-progress span { display:none; }
   .lv-orbit-steps button { gap:8px; padding-inline:6px; }
 }
 @media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe {
+    animation:lv-orbit-float 5.2s ease-in-out infinite;
+  }
+  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe::before,
+  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe::after {
+    animation:lv-orbit-spin 9s linear infinite;
+  }
+  html:not([data-workspace-motion=reduced]) .lv-space-route { animation:lv-orbit-reveal .42s var(--ease-out); }
   html:not([data-workspace-motion=reduced]) .lv-space-globe { transition:transform .26s var(--ease-spring); }
   html:not([data-workspace-motion=reduced]) .lv-space-planet:is(:hover,:focus-visible) .lv-space-globe { transform:scale(1.11); }
   html:not([data-workspace-motion=reduced]) :is(.lv-orbit-chapter,.lv-space-tooltip) { animation:lv-orbit-arrive .19s var(--ease-out); }
 }
 @keyframes lv-orbit-arrive { from { opacity:.55; transform:translateY(4px); } }
+@keyframes lv-orbit-float { 50% { translate:0 -4px; } }
+@keyframes lv-orbit-spin { 50% { transform:rotate(-9deg) rotateX(27deg); } }
+@keyframes lv-orbit-reveal { from { opacity:.25; transform:perspective(680px) translateZ(-40px); } }

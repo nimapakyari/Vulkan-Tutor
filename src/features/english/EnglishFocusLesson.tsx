@@ -5,6 +5,7 @@ import { BidiText } from "../study/BidiText";
 import { LessonContent } from "../study/LessonContent";
 import { InteractionCard } from "../practice/InteractionCard";
 import { LessonChecks } from "../study/LessonChecks";
+import { LessonEnd } from "../live/LessonFlow";
 import { LessonCompletion } from "../study/LessonCompletion";
 import "./englishFocus.css";
 
@@ -150,7 +151,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
 
   const label = chapterEnd ? (fa ? "پایان فصل" : "Finish chapter") : next || buildingNext ? nextLabel ?? (fa ? "ادامه" : "Continue") :
     isComplete ? (fa ? "درس کامل شد" : "Lesson complete") : (fa ? "تکمیل درس" : "Mark lesson complete");
-  const dock = <LessonCompletion completed={isComplete} count={count} done={progressCount} motion={motion}
+  const dock = <LessonEnd><LessonCompletion completed={isComplete} count={count} done={progressCount} motion={motion}
     teachingLanguage={teachingLanguage} buildingNext={buildingNext && !next} disabled={!chapterEnd && isComplete && !next}
     label={label} remaining={unfinished.length} onConfirm={setConfirm} onPractice={() => {
       const index = activities.findIndex(item => unfinished.includes(item.id));
@@ -171,7 +172,7 @@ function LessonStep({ lessonId, title, direction = "ltr", teachingLanguage = "en
       if (!chapterEnd) return next?.();
       const finished = Math.min(count, progressCount + Number(!isComplete && !skip));
       onChapterEnd(finished === count);
-    }} />;
+    }} /></LessonEnd>;
   return <section className="english-focus" dir={direction} data-motion={motion ? "on" : "off"} data-arrival={arriving || undefined} aria-labelledby={uid + "-title"}>
       <LessonContent {...introduction} renderFocusedLayout={(reading, exercises) => <div className="english-focus-stage"
         data-has-activities={Boolean(chosen || exercises.length) || undefined}>

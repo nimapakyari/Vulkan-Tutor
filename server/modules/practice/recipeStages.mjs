@@ -430,11 +430,17 @@ function mountQuiz({ question, choices, correct }) {
   const output = document.getElementById("scene-result");
   output.textContent = "";
   const controls = choices.map((_, index) => document.getElementById("scene-choice-" + index));
+  function show(index, passed) {
+    controls.forEach((option, i) => option.setAttribute("aria-pressed", String(i === index)));
+    output.textContent = (passed ? "✓ " : "↺ ") + choices[index].feedback;
+  }
+  // Restore feedback without recording a second attempt or replaying sounds.
+  const selected = window.any.initialState?.selected;
+  if (Number.isInteger(selected) && choices[selected]) show(selected, selected === correct);
   controls.forEach((control, index) => control.addEventListener("click", () => {
-    controls.forEach((option) => option.setAttribute("aria-pressed", String(control === option)));
-    const choice = choices[index];
-    const grade = window.any.check({ question, answer: choice.label, expected: choices[correct].label });
-    output.textContent = (grade.correct ? "✓ " : "↺ ") + choice.feedback;
+    const grade = window.any.check({ question, answer: choices[index].label, expected: choices[correct].label });
+    show(index, grade.correct);
+    window.any.saveState({ selected:index });
   }));
 }
 
