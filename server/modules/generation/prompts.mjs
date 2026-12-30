@@ -410,12 +410,12 @@ export function readCourseLessonBlocks(text) {
         trailers.set(previousKind, trailers.get(previousKind) + "\n" + line);
       }
     }
-    const sceneLine = trailers.get("scene");
-    const single = sceneLine ? inspectSceneRecipeLine(sceneLine) : {};
-    const { recipes: scenes, issues, drafts } = inspectNumberedSceneRecipes(lines.slice(privateStart).join("\n"));
-    const { recipe, issue, draft } = single;
     const body = lines.slice(0, privateStart).join("\n").trimEnd().slice(0, 20_000);
     if (body.length < 12 || /^:::/m.test(body)) continue;
+    const sceneLine = trailers.get("scene");
+    const single = sceneLine ? inspectSceneRecipeLine(sceneLine, undefined, body) : {};
+    const { recipes: scenes, issues, drafts } = inspectNumberedSceneRecipes(lines.slice(privateStart).join("\n"), undefined, body);
+    const { recipe, issue, draft } = single;
     if (!lessons.has(Number(number))) lessons.set(Number(number), { body, recipe, ...(issue && { recipeIssue: issue }),
       ...(draft && { sceneDraft: draft }), ...(scenes.size && { scenes }),
       ...(issues.size && { sceneIssues: issues }), ...(drafts.size && { sceneDrafts: drafts }) });

@@ -209,6 +209,10 @@ const style = `
   .recipe .writing-evidence,.recipe .writing-workbench { min-inline-size:0; }
   .recipe .writing-evidence .scene-svg { display:block; max-inline-size:440px; margin-inline:auto; }
   .recipe .writing-evidence .scene-axis { font-size:14px; }
+  .recipe .writing-reference { min-inline-size:0; color:var(--ink); }
+  .recipe .writing-reference summary { color:var(--primary); cursor:pointer; font-weight:650; }
+  .recipe .writing-reference pre { max-inline-size:100%; overflow:auto; white-space:pre; margin:.6rem 0 0;
+    background:var(--stage); color:var(--ink); border-radius:var(--radius-control); padding:.75rem; font: .85rem/1.5 monospace; }
   .recipe[data-scene-kind=writing] > [data-any-figure] .chart-legend { margin:0; }
   .recipe .writing-editor textarea { min-block-size:4.5rem; font-size:1rem; text-align:start; }
   .recipe .writing-tip { display:block; color:var(--lab-muted); font-size:.82rem; }
@@ -269,7 +273,7 @@ const style = `
 
 const rightToLeft = /^(?:ar|ckb|dv|fa|he|ps|sd|ug|ur|yi)(?:-|$)/i;
 
-export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, drills = [], joinDrills }) {
+export function writing({ lang, exampleLang, format, prompt, reveal, example, tip, checks = [], reason, graph, illustration, diagramText, drills = [], joinDrills }) {
 
   const task1 = format === "task1";
   const paragraph = format === "paragraph";
@@ -280,6 +284,9 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
   const language = 'lang="' + html(exampleLang ?? lang) + '" dir="' + (exampleLang ? (rightToLeft.test(exampleLang) ? "rtl" : "ltr") : "auto") + '"';
   const visual = graph ? chartVisual(graph, false, { tableLabel: labels.data, locale: "en" }).graphic :
     illustration ? svg(illustration.description, diagramLayers([illustration])) : "";
+  const reference = diagramText ? '<details class="writing-reference"><summary>' +
+    (lang === "fa" ? "نمایش اطلاعات سؤال" : "View task source") + '</summary><pre dir="ltr" tabindex="0">' +
+    html(diagramText) + '</pre></details>' : "";
   const checklist = checks.length ? '<details class="writing-checklist" id="writing-checklist"><summary>' + labels.checks + '</summary>' +
     checks.map((check) => '<label><input type="checkbox"><span>' + html(check) + '</span></label>').join("") + '</details>' : "";
   const sampleCheck = format ? { target: "writing-sample-label", expected: labels.sample } : { target: "writing-sample", expected: example };
@@ -301,7 +308,7 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
     </div></div></details>` : "";
   return {
     style,
-    figure: (visual ? '<div class="writing-evidence">' + visual + '</div>' : "") +
+    figure: (visual ? '<div class="writing-evidence">' + visual + '</div>' : reference) +
       '<div class="writing-workbench" data-writing-layout="in-context">' + drillsMarkup + '<div data-any-object class="scene-editor writing-editor"><label for="scene-draft">' + html(prompt) + '</label>' +
       '<span class="writing-tip" id="writing-tip">' + html(tip) + '</span>' +
       '<textarea id="scene-draft" rows="' + (task1 ? 6 : paragraph ? 4 : 2) + '" maxlength="' + (task1 ? 2800 : 1200) +

@@ -215,8 +215,8 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
           const draftBefore = original;
           const repaired = await generateWithModel("repair", buildSceneRecipeRepair({ ...lesson, ...revisionContext }, reason, draftBefore,
             { instructions, previousMarkup, fullContract: recover, targetLanguage }), budget);
-          const inspected = /^\s*:::scene\b/m.test(repaired) ? inspectSceneRecipeLine(repaired, draftBefore) :
-            inspectSceneRecipeLine(":::scene " + repaired, draftBefore);
+          const inspected = /^\s*:::scene\b/m.test(repaired) ? inspectSceneRecipeLine(repaired, draftBefore, lesson.body) :
+            inspectSceneRecipeLine(":::scene " + repaired, draftBefore, lesson.body);
           const replacement = inspected.recipe;
           try {
             if (!replacement && inspected.issue) throw new Error(inspected.issue);
@@ -273,7 +273,7 @@ export function createPracticeBuilder({ store, registry, validator, practices, r
             }, 450);
             const raw = await generateWithModel("repair", buildSceneBatchRepair({ ...lesson, ...revisionContext }, slots, instructions, targetLanguage),
               Math.min(10_000, repairTokens));
-            const { recipes: replacements, issues } = inspectNumberedSceneRecipes(raw, originals);
+            const { recipes: replacements, issues } = inspectNumberedSceneRecipes(raw, originals, lesson.body);
             const remaining = await Promise.all(pending.map(({ number }) =>
               issues.has(number) ? { number, reason: issues.get(number) } : place(number - 1, replacements.get(number))));
             if (sceneIndex !== undefined && remaining.some(Boolean)) throw new Error("The selected scene could not be updated.");

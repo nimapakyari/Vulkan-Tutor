@@ -200,6 +200,11 @@ export function requiresLiteralEdit(source: string, accepted: string[]) {
 }
 const phraseDeck = { ...common, exampleLang: languageTagSchema.default("en") };
 const differentCues = (lines: string[]) => new Set(lines.map(words)).size === lines.length;
+// A labelled plain-text plan or table can be the source for an Academic report.
+export function isWritingDiagram(value: string) {
+  const rows = value.split("\n").filter(row => /[\p{L}\p{N}]/u.test(row) && /[|│┃→↓↑←]|->/u.test(row));
+  return value.length <= 4800 && new Set(rows.map(row => row.trim())).size >= 2;
+}
 const stateValue = text(18).regex(/^[^\r\n]+$/u);
 const stateVector = z.array(stateValue).min(2).max(5);
 
@@ -536,11 +541,13 @@ export const sceneRecipeSchema = z.discriminatedUnion("kind", [
     drills: z.array(z.object({ pattern: text(52), task: text(116), sample: text(165), reason: text(122) })).min(2).max(3).optional(),
     joinDrills: z.boolean().optional(),
     graph: chartEvidenceSchema.optional(), illustration: z.object({ description: text(120), objects }).optional(),
-  }).refine(({ graph, illustration }) => !graph || !illustration, "Give the writing exercise a single visual reference.")
+    diagramText: z.string().max(4800).refine(isWritingDiagram).optional(),
+  }).refine(({ graph, illustration, diagramText }) => [graph, illustration, diagramText].filter(Boolean).length <= 1,
+      "Give the writing exercise a single visual reference.")
     .refine(({ joinDrills, format, drills }) => !joinDrills || (format === "paragraph" && Boolean(drills)),
       "Only join connected sentence drills into a paragraph.")
-    .refine(({ format, example, exampleLang, graph, illustration }) => format === "task1" ?
-      Boolean(graph || illustration) && (!exampleLang || /^en(?:-|$)/iu.test(exampleLang)) && words(example).split(" ").length >= 150 :
+    .refine(({ format, example, exampleLang, graph, illustration, diagramText }) => format === "task1" ?
+      Boolean(graph || illustration || diagramText) && (!exampleLang || /^en(?:-|$)/iu.test(exampleLang)) && words(example).split(" ").length >= 150 :
       example.length <= (format === "paragraph" ? 650 : 220),
       "Use a visual and a 150-word Task 1 model, a paragraph up to 650 characters, or a sentence up to 220."),
   z.object({
