@@ -26,7 +26,7 @@ const actions = [
   [/\b(?:neurons?|tokens?|attention|embedding|retriev\w*|decision tree|register|bits?)\b/iu, "computing-workbench"],
   [/\b(?:sliding window|contiguous|two pointers)\b/iu, "window-lab"],
   [/\b(?:recurs\w*|call stack|stack frames?)\b/iu, "stack-lab", "code-trace"],
-  [/\b(?:binary search|search interval)\b/iu, "binary-search"],
+  [/\b(?:binary search|search interval|search (?:a )?sorted)\b/iu, "binary-search"],
   [/\b(?:sorting|sort|swap elements)\b/iu, "algorithm-sort"],
   [/\b(?:queue|fifo|lifo|drain|stack operations?)\b/iu, "buffer-trace"],
   [/\b(?:event order|state change|update state|state transition|reducer|swiftui)\b/iu, "transition-lab"],

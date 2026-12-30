@@ -536,6 +536,7 @@
   border:1px solid var(--interaction-border); border-radius:var(--interaction-radius);
 }
 .lesson-task .lesson-task-prompt { font-size:var(--interaction-body-size); line-height:1.5; }
+.lesson-task[data-task-kind=write] textarea { max-inline-size:min(100%, 48ch); }
 .lesson-task textarea { field-sizing:content; max-block-size:18rem; }
 .lesson-number-task, .lesson-choice-task { display:grid; gap:var(--space-3); justify-items:start; }
 .lesson-number-entry { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
@@ -650,7 +651,7 @@
 
 .course-directional-icon:dir(rtl) { transform: scaleX(-1); }
 
-.lesson-task .code-trial summary + label { margin-block-start: var(--space-2); }
+.lesson-task .code-trial summary + .dictated-field > label { margin-block-start: var(--space-2); }
 .lesson-task .code-trial > button { margin-block-start: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-workspace-motion=reduced]) .lesson-choice-options label {

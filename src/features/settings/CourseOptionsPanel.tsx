@@ -68,6 +68,12 @@ export function CourseOptionsPanel({ options, onChange, disabled = false, detect
       <div className="course-advanced-clip">
         <div className="option-fields course-core-options">
           {children}
+          <CourseOption label="Lesson delivery" icon={Layers2} disabled={disabled} value={options.buildAll ? "all" : options.live ? "live" : "chapter"}
+            onChange={event => onChange({...options, live:event.target.value==="live",buildAll:event.target.value==="all"})}>
+            <option value="live">One step at a time</option>
+            <option value="chapter">By chapter</option>
+            <option value="all">All at once</option>
+          </CourseOption>
           <CourseOption label="Course mode" icon={Layers2} disabled={disabled} value={options.subjectMode ?? "auto"}
             onChange={(event) => onChange({ ...options, subjectMode: event.currentTarget.value as CourseOptions["subjectMode"] })}>
             <option value="auto">{detectedMode ? "Automatic · " + detectedMode : "Automatic"}</option>

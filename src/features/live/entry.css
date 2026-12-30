@@ -1,0 +1,29 @@
+.course-library .dashboard-launch .dashboard-create.new-course[data-control=secondary] {
+  background:color-mix(in srgb,var(--dialog-panel) 86%,transparent); color:var(--ink); border:1px solid var(--soft-line);
+}
+.course-library .dashboard-launch .dashboard-create.new-course[data-control=secondary]:hover { background:var(--dialog-panel); }
+.dashboard-launch:has(.session-resume) { max-inline-size:min(100%,34rem); }
+.dashboard-launch .session-resume { order:3; display:flex; align-items:center; flex-basis:100%; min-inline-size:0; margin-block-start:4px; }
+.session-resume button:first-child { border:0; padding-inline:10px; border-radius:12px; display:grid; grid-template-columns:minmax(0,auto) 22px; gap:3px 9px; text-align:start; min-width:0; background:none; padding:9px 12px; color:var(--ink); align-items:center; font-weight:650; }
+.session-resume button:first-child:hover { background:color-mix(in srgb,var(--dialog-panel) 72%,transparent); }
+.session-resume :is(span,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.session-resume small { grid-column:1/-1; font-weight:500; font-size:.9rem; color:var(--muted); }
+.session-resume button:hover span,.session-log button:hover strong { color:var(--primary); }
+.session-log { display:grid; gap:10px; }
+.session-log button { border:0; display:grid; text-align:start; gap:5px; padding:14px; color:var(--ink); background:var(--dialog-panel); border-radius:16px; overflow-wrap:anywhere; }
+.session-log :is(span,time) { font-size:.88rem; color:var(--muted); }
+.session-resume .icon-button { flex:none; }
+.dialog.lv-roadmap { inline-size:min(53rem,calc(100% - 32px)); }
+.lv-roadmap .dialog-body { color:var(--body-ink); line-height:1.58; }
+.lv-roadmap section { padding-block:22px; border-top:1px solid var(--soft-line); }
+.lv-roadmap h3 { font-size:1.35rem; color:var(--ink); letter-spacing:-.02em; margin:4px 0; }
+.lv-roadmap p { margin:6px 0 12px; }
+.lv-roadmap summary { color:var(--primary); font-weight:650; cursor:pointer; padding-block:5px; }
+.lv-roadmap details button { border:0; display:flex; text-align:start; gap:12px; border-radius:12px; padding:12px; width:100%; color:var(--body-ink); font-weight:600; background:none; }
+.lv-roadmap details button:is(:hover:not(:disabled),[aria-current=step]) { background:var(--accent); color:var(--on-accent); }
+.lv-roadmap details button svg { width:16px; height:16px; flex:none; margin-block-start:4px; }
+.lv-roadmap small { display:block; font-size:.88rem; font-weight:500; color:var(--muted); }
+.lv-roadmap ul { display:grid; gap:10px; padding-inline-start:16px; }
+.lv-roadmap a { color:var(--primary); }
+.tutor-panel .lv-course { display:inline-flex; gap:6px; align-items:center; min-height:36px; border:0; color:var(--primary); font-size:.9rem; font-weight:650; background:none; }
+.course-library[data-empty] :is(.dashboard-launch,.session-resume) { justify-content:center; }

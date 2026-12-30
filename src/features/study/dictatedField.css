@@ -1,0 +1,23 @@
+.dictated-field { display:contents; }
+.dictated-field:has(> .dictation-control) {
+  position:relative;
+  display:grid;
+  min-inline-size:0;
+}
+.dictated-field > .dictation-control {
+  position:absolute;
+  inset-block-end:5px;
+  inset-inline-end:6px;
+  z-index:1;
+}
+.dictated-field.dictated-field:has(> .dictation-control) :is(textarea,input) {
+  padding-inline-end: 48px;
+}
+.dictated-field > label:has(textarea) { min-inline-size:0; }
+.dictated-field textarea { box-sizing:border-box; }
+.dictated-field:has(> .dictation-control) :is(textarea,input) { inline-size:100%; }
+.live-class .dictated-field:has(> .dictation-control) .lb-writing { min-block-size:42px; }
+.dictated-field.dictated-field:has(> .dictation-control[data-status=recording]) :is(textarea,input) {
+  padding-inline-end:80px;
+}
+.study-cue-line > span.dictation-control { flex:none; }

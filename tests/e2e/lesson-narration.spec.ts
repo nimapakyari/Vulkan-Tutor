@@ -63,7 +63,7 @@ test("reads existing and authored lesson blocks, sections, and tutor answers thr
   await expect(paragraphs.first()).toHaveCSS("opacity", "0");
   await paragraphs.first().press("Enter");
   await expect.poll(() => played[0]).toEqual({ text: "At ninety-fifth percentile, expect 2.5 milliseconds.", language: "en-US" });
-  await expect(page.locator("html")).toHaveAttribute("data-last-playback-speed", "1.08");
+  await expect(page.locator("html")).toHaveAttribute("data-last-playback-speed", "1");
   if (browserName === "chromium") await expect(page.locator("html")).toHaveAttribute("data-last-playback-tone", "soft");
   await expect(section.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
   await expect(paragraphs.last()).toHaveCSS("opacity", "0");

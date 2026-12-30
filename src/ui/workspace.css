@@ -522,14 +522,15 @@ html[data-workspace-motion=reduced] .library-row[data-enterable]:active { scale:
 .voice-fields label input { inline-size: 100%; }
 .voice-fields label span { font-size:.72rem; color:var(--muted); font-weight:500; }
 .voice-fields :is(.voice-endpoint,.voice-token) { grid-column:1 / -1; }
-.voice-speed { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 var(--space-2); }
-.voice-speed-value { font-variant-numeric:tabular-nums; color:var(--primary); }
-.voice-settings .voice-speed input { grid-column:1 / -1; inline-size:100%; margin:0; padding:0;
-  background:transparent; border:0; accent-color:var(--interaction-accent); }
-.voice-tone legend { padding:0; font-size:.84rem; font-weight:740; color:var(--ink); }
-.voice-tone > div { display:flex; flex-wrap:wrap; gap:0 var(--space-3); }
-.voice-tone label { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-size); }
-.voice-settings .voice-tone input { min-block-size:0; margin:0; padding:0; accent-color:var(--interaction-accent); }
+.voice-settings .teacher-voice { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.teacher-voice > span { font-size:.9rem; font-weight:650; color:var(--ink); }
+.teacher-voice > div { display:flex; padding:3px; border-radius:14px; background:var(--stage); }
+.teacher-voice button {
+  min-height:34px; min-width:74px; padding:6px 12px; border:0; border-radius:11px; color:var(--body-ink); background:transparent;
+  font-size:.86rem; font-weight:620; transition:background var(--press-duration) ease;
+}
+.teacher-voice button[aria-pressed=true] { color:var(--ink); background:var(--paper); box-shadow:0 1px 5px #0001; }
+.teacher-voice button:focus-visible { outline:2px solid var(--focus); }
 .voice-advanced { border-block-start:1px solid var(--divider); }
 .voice-advanced summary { cursor:pointer; align-content:center; min-block-size:var(--control-size); color:var(--muted); font-size:.84rem; }
 .voice-advanced-fields { display:grid; gap:var(--space-2); }
@@ -1013,8 +1014,7 @@ html[data-workspace-motion=reduced] :is(.lesson-inner,.workspace-controls,.tutor
 
 
 .tutor-mic { align-self:end; flex:none; }
-.tutor-mic[aria-pressed=true] { color:var(--on-accent); background:var(--accent); }
-.tutor-voice-status { color:var(--muted); font-size:.84rem; margin:0 var(--space-2) var(--space-1); }
+
 
 .lesson-pane:has(.study-ending) ~ .composer-dock .tutor-launch { display: none; }
 

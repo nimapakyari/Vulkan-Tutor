@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 (local preview)
+
+- Start a live tutoring session on the dashboard or from a lesson. Ask in English, interrupt speech and resume a saved board.
+- Practise on eight board types with editable code, marked reading, writing, linked data, sequences, directed diagrams, simulations and spatial models.
+- Open the course map to inspect projects and sources. Generate the next lesson on request, using recent attempts and corrections.
+- Save selections and revised sentences. Session notebooks distinguish retries, supported work, independent attempts and delayed review.
+- Speak or type a request to change examples or return to an earlier exercise. Switch the teacher’s voice in Settings. The app manages tone and pace.
+- Dictate a prompt, revision, answer, search or note into the active field. Review the text before sending it. Embedded activities never have microphone access.
+- Existing workspaces get a local SQLite snapshot before the first live migration. See [live sessions](docs/live-sessions.md) for limits, privacy and setup.
+
 ## 0.6.3
 
 - Open the lesson tutor from the two-line **Ask Vulkan** button.

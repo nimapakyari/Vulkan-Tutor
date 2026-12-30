@@ -9,10 +9,11 @@ import type { LessonChapter } from "../../../shared/practice/courseChapters";
 import { coursePath, type LessonRow, type PathEvidence, type PlannedStep } from "./coursePath";
 import { CoursePathSummary } from "./CoursePathSummary";
 
-export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuildStatus, courseTitle, goal, evidence, buildActions, notice, triggerRef,
+export function LessonPicker({ lessons, upcoming, lessonId, chapterId, onMap, nextBuildStatus, courseTitle, goal, evidence, buildActions, notice, triggerRef,
   open, setOpen, onNext, nextLabel, onOpen, onCourses, onQuiz, onAdd, chapterPractice, onProgress, languageTheme, teachingLanguage = "en",
   activityRevisions = [], revisionBusy, atEnd }: {
   lessons: LessonSummary[]; upcoming: PlannedStep[]; lessonId?: string; chapterId?: string;
+  onMap?: () => void;
   goal?: string; evidence?: PathEvidence; atEnd?: boolean;
   nextBuildStatus?: string; courseTitle: string;
   buildActions: { label: string; run: () => Promise<string | undefined> }[];
@@ -96,7 +97,10 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
         {rows.length > 1 && <span className="lesson-path-total"> / {format.format(rows.length)}</span>}</span>}
       <span className="lesson-picker-titles">
       <span className="lesson-picker-caption" dir="auto"><BidiText text={current?.title ?? label("Lessons", "درس‌ها")} /></span>
-      <span className="lesson-picker-course lesson-course-name" dir="auto"><BidiText text={courseTitle} /></span>
+      <span className="lesson-picker-course lesson-course-name" dir="auto" data-map={onMap ? "" : undefined}
+        title={onMap ? "Full course map" : undefined}
+        onPointerDown={onMap ? event=>{event.preventDefault();event.stopPropagation();} : undefined}
+        onClick={onMap ? event=>{event.stopPropagation();onMap();} : undefined}><BidiText text={courseTitle} /></span>
       </span>
       <ChevronDown className="lesson-picker-chevron" size={17} aria-hidden="true" />
       {current && <span className="screen-reader-only" id={descriptionId}>{label("Lesson", "درس")} {format.format(current.number)} · {current.title} · {completedSummary(completed, rows.length)}</span>}
@@ -118,6 +122,8 @@ export function LessonPicker({ lessons, upcoming, lessonId, chapterId, nextBuild
             <CoursePathSummary title={courseTitle} goal={goal} rows={rows} current={current} chapterId={chapterId}
               completed={completed} summary={completedSummary(completed, rows.length)} evidence={evidence}
               onChoose={choose} format={format} label={label} />
+            {onMap && <Dropdown.Item className="lesson-build-action lesson-picker-add" onSelect={() => { actionAfterClose.current = onMap; }}>
+              <Library size={17}/>Full course map<ChevronRight size={16}/></Dropdown.Item>}
             {onQuiz && <Dropdown.Item className="lesson-build-action lesson-picker-quiz" onSelect={() => { actionAfterClose.current = onQuiz; }}>
               <ClipboardList size={17} aria-hidden="true" /><span>{label("Create quiz", "ساخت آزمون")}</span><ChevronRight className="course-directional-icon" size={16} aria-hidden="true" />
             </Dropdown.Item>}

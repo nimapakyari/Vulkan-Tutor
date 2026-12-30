@@ -2,6 +2,8 @@ import { animatePanelHeight } from "./panelMotion";
 import type { TeachingLanguage } from "../../../shared/course/teachingLanguage";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { QueryClientContext } from "@tanstack/react-query";
 import latinFont from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?inline";
 import headingFont from "@fontsource-variable/rethink-sans/files/rethink-sans-latin-wght-normal.woff2?inline";
 import { installActivityContrast } from "./activityContrast";
@@ -20,6 +22,7 @@ import palette from "../../theme.css?raw";
 import type { Activity, Attempt, CoachingRequest, CoachingResult } from "../../types";
 import { OutputMuted } from "../../ui/WorkspaceSound";
 import { NarrationPlayer } from "../study/Narration";
+import { DictationButton, useDictationAvailable } from "../study/Dictation";
 
 const maxStateLength = 16_000;
 
@@ -33,12 +36,11 @@ function parseState(key: string) {
 export type HeaderHint = { expanded?: boolean; activate: () => void };
 export type ActivityRepairStatus = { pending: boolean; error?: string };
 
-export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
-  onComplete, onLocalVerdict, onLocalReset, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
-  sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: {
+type SandboxProps = {
   activity: Activity; activityId: string; learningGoal?: string; onAnswer: (attempt: Attempt) => void;
   onSpeak: (text: string, language?: string) => void; onCoach: (request: CoachingRequest, signal?: AbortSignal) => Promise<CoachingResult>; embedded?: boolean;
   onHint?: (hint?: HeaderHint) => void;
+  dictationSlot?: HTMLElement | null;
   onRepair?: (error: string) => void;
   repairStatus?: ActivityRepairStatus;
   onState?: (state: unknown) => void;
@@ -56,16 +58,40 @@ export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, 
   sequenceSolved?: boolean;
   restarting?: boolean;
   teachingLanguage?: TeachingLanguage;
-}) {
+};
+
+// Standalone galleries render practice without a connected app or voice settings.
+export function Sandbox(props: SandboxProps) {
+  const connected = useContext(QueryClientContext);
+  return connected ? <ConnectedSandbox {...props} /> : <PracticeFrame {...props} />;
+}
+
+function ConnectedSandbox(props: SandboxProps) {
+  const dictationAvailable = useDictationAvailable();
+  return <PracticeFrame {...props} dictationAvailable={dictationAvailable} />;
+}
+
+function PracticeFrame({ onHint, dictationSlot, dictationAvailable = false, activity, activityId, learningGoal, onAnswer, onSpeak, onCoach, onRepair, onState, onStateChange,
+  onComplete, onLocalVerdict, onLocalReset, initialState, initialStateUpdatedAt, inlineReview = false, languageTheme, timedLanguagePractice, repairStatus, embedded = false,
+  sequenceSolved = false, restarting = false, motion = true, teachingLanguage = "en", fillViewport = false }: SandboxProps & { dictationAvailable?: boolean }) {
   const persian = teachingLanguage === "fa";
   const ref = useRef<HTMLIFrameElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const focusAfterRetry = useRef(false);
   const [restoredState] = useState(() => ({ value: initialState, updatedAt: initialStateUpdatedAt ?? 0 }));
   const muted = useContext(OutputMuted);
-  const speechEnabled = useContext(NarrationPlayer)?.narrationEnabled ?? true;
+  const narration = useContext(NarrationPlayer);
+  const speechEnabled = narration?.narrationEnabled ?? true;
   const mutedRef = useRef(muted);
   const framePort = useRef<MessagePort | null>(null);
+  const canDictate = dictationAvailable && !sequenceSolved && !repairStatus?.pending;
+  const dictationEnabled = useRef(canDictate);
+  const [field, setField] = useState<{ port: MessagePort; target: number; token?: string }>();
+  const [tooLong, setTooLong] = useState(false);
+  useLayoutEffect(() => {
+    dictationEnabled.current = canDictate;
+    framePort.current?.postMessage({kind:"dictation-enabled", enabled:canDictate});
+  }, [canDictate]);
   const dark = useDarkMode();
   useLayoutEffect(() => { framePort.current?.postMessage({ kind: "theme", dark }); }, [dark]);
   const solvedRef = useRef(sequenceSolved);
@@ -267,6 +293,11 @@ export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, 
           window.clearTimeout(measurementTimer);
           setMeasuredHtml(html);
         }
+      } else if (message.kind === "dictation-target" && port && Number.isSafeInteger(message.data)) {
+        setField(message.data > 0 || message.data === -1 ? {port, token, target:message.data} : undefined);
+        setTooLong(false);
+      } else if (message.kind === "dictation-overflow") {
+        setTooLong(true);
       } else if (message.kind === "hint-state" && builtInScene && embedded) {
         handlers.current.onHint?.(message.data ? {
           expanded: typeof message.data.expanded === "boolean" ? message.data.expanded : undefined,
@@ -350,6 +381,7 @@ export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, 
       port.onmessage = receive;
       syncTone();
       framePort.current = port;
+      if (dictationEnabled.current) port.postMessage({kind:"dictation-enabled", enabled:true});
       port.postMessage({ kind: "theme", dark: darkMode() });
       port.postMessage({ kind: "audio", muted: mutedRef.current });
       port.postMessage({ kind: "sequence", solved: solvedRef.current });
@@ -411,12 +443,30 @@ export function Sandbox({ onHint, activity, activityId, learningGoal, onAnswer, 
     <InteractionActions>{retryButton}</InteractionActions>
   </div>;
 
+  // Only a host button starts capture. Frame messages can report a target, never
+  // request microphone access. Remount to cancel audio if the target changes.
+  const mic = canDictate && ready && field && field.token === token &&
+    <DictationButton key={token + "/" + field.target} disabled={field.target < 0}
+      label={field.target < 0 ? "Choose a field to dictate" : "Dictate answer"}
+      onStart={() => {
+        setTooLong(false);
+        narration?.stop();
+        field.port.postMessage({kind:"dictation-start", target:field.target});
+      }}
+      onTranscript={text => {
+        if (field.port !== framePort.current) return;
+        const focus = document.activeElement === document.body || Boolean(document.activeElement?.closest(".dictation-control"));
+        field.port.postMessage({kind:"dictation-text", target:field.target, text, focus});
+      }} />;
   return <>
     {repairStatus?.pending && <ActivityLoading label={persian ? "در حال ساخت دوبارهٔ تمرین…" : "Rebuilding this activity…"} compact />}
     {fallback && !repairStatus?.pending && <div className="artifact-error">
       <span role="status">{repairStatus?.error || (persian ? "برای ادامه از تمرین خواندنی استفاده کن." : "Use this reading practice to keep going.")}</span>
       {(activeAssets?.error || onRepair) && <InteractionActions>{activeAssets?.error ? retryButton : repairButton(error)}</InteractionActions>}
     </div>}
+    {mic && (dictationSlot ? createPortal(mic, dictationSlot) :
+      <div className="activity-dictation-slot">{mic}</div>)}
+    {mic && tooLong && <div role="alert" className="artifact-error">That text won’t fit. Try a shorter phrase.</div>}
     <div className="activity-view">
       {!ready && !repairStatus?.pending && <ActivityLoading label={persian ? (waitingForTools ? "در حال بارگیری ابزارها…" : "در حال باز کردن تمرین…") :
         (waitingForTools ? "Loading activity tools…" : "Opening activity…")} />}

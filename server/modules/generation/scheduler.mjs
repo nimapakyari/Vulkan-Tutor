@@ -1,13 +1,20 @@
-const priority = { question: 0, coach: 0, "course-plan": 0, practice: 1, repair: 1, quiz: 1, course: 2, review: 2, "question-practice": 3 };
+const priority = { live: -1, question: 0, coach: 0, "course-plan": 0, practice: 1, repair: 1, quiz: 1, course: 2, review: 2, "question-practice": 3 };
 const practiceTasks = new Set(["practice", "repair", "quiz", "review", "question-practice"]);
-const limits = { question: 1, coach: 1, plan: 1, course: 2, practice: 2 };
+const limits = { live: 1, question: 1, coach: 1, plan: 1, course: 2, practice: 2 };
+const backgroundTasks = new Set(["course", "course-plan", "practice", "repair", "review", "question-practice"]);
+
+function enqueue(group, item) {
+  item.signal?.addEventListener("abort", item.cancel, { once: true });
+  group.queue.push(item);
+  group.queue.sort((a, b) => (priority[a.task] ?? 1) - (priority[b.task] ?? 1));
+}
 
 export function createScheduler() {
   const groups = new Map();
   return function schedule(connection, task, signal, run) {
     if (signal?.aborted) return Promise.reject(signal.reason);
     const id = connection.id;
-    const group = groups.get(id) ?? { running: 0, lanes: { question: 0, coach: 0, plan: 0, course: 0, practice: 0 }, queue: [] };
+    const group = groups.get(id) ?? { running: 0, lanes: Object.fromEntries(Object.keys(limits).map(key => [key, 0])), queue: [] };
     groups.set(id, group);
 
     function drain() {
@@ -21,10 +28,20 @@ export function createScheduler() {
       group.running++;
       group.lanes[lane]++;
       item.signal?.removeEventListener("abort", item.cancel);
+      // Local models have a single slot. Only interrupt restartable background
+      // calls. A user cancellation or original deadline always wins on retry.
+      const interrupt = connection.local && backgroundTasks.has(item.task) ? new AbortController() : null;
+      if (interrupt) group.interrupt = interrupt;
+      const active = !interrupt ? item.signal : !item.signal ? interrupt.signal :
+        AbortSignal.any([item.signal, interrupt.signal]);
       Promise.resolve().then(() => {
-        item.signal?.throwIfAborted();
-        return item.run();
-      }).then(item.resolve, item.reject).finally(() => {
+        active?.throwIfAborted();
+        return item.run(active);
+      }).then(item.resolve, error => {
+        if (interrupt?.signal.aborted && !item.signal?.aborted) enqueue(group, item);
+        else item.reject(item.signal?.aborted ? item.signal.reason : error);
+      }).finally(() => {
+        if (interrupt) group.interrupt = null;
         group.running--;
         group.lanes[lane]--;
         drain();
@@ -39,9 +56,8 @@ export function createScheduler() {
         group.queue = group.queue.filter((entry) => entry !== item);
         reject(signal.reason);
       };
-      signal?.addEventListener("abort", item.cancel, { once: true });
-      group.queue.push(item);
-      group.queue.sort((a, b) => (priority[a.task] ?? 1) - (priority[b.task] ?? 1));
+      enqueue(group, item);
+      if (task === "live") group.interrupt?.abort();
       drain();
     });
   };

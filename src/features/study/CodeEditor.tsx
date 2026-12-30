@@ -1,3 +1,4 @@
+import { DictationButton } from "./Dictation";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ActivityReset } from "../practice/InteractionCard";
@@ -44,8 +45,9 @@ async function languageExtension(language: string): Promise<Extension> {
 const languageLabels: Record<string, string> = { sql: "SQL", sqlite: "SQLite", python: "Python", py: "Python", javascript: "JavaScript", js: "JavaScript",
   typescript: "TypeScript", ts: "TypeScript", rust: "Rust", rs: "Rust", go: "Go", golang: "Go" };
 
-export default function CodeEditor({ toolbar, label, language, value, starter, onChange, onExecute, actions, locale = "en" }: {
+export default function CodeEditor({ toolbar, label, language, value, starter, onChange, onExecute, onDictation, actions, locale = "en" }: {
   toolbar: HTMLElement | null; label: string; language: string; value: string; starter: string; onChange: (value: string) => void;
+  onDictation?: (active: boolean) => void;
   onExecute?: () => void; actions?: ReactNode; locale?: "en" | "fa";
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -141,6 +143,14 @@ export default function CodeEditor({ toolbar, label, language, value, starter, o
     {toolbar && createPortal(
       <div className="lesson-code-bar code-workspace-tools" role="group" aria-labelledby={toolbarLabel}>
         <span className="screen-reader-only" id={toolbarLabel}>{translate("Editor tools", "ابزارهای ویرایشگر")} {languageLabel}</span>
+        {searchOpen ? <DictationButton key="search" label="Dictate search" onBusyChange={onDictation}
+          target={() => editor.current?.dom.querySelector<HTMLInputElement>('.cm-search input[name="search"]') ?? null}/>
+          : <DictationButton key="editor" label="Dictate into editor" onBusyChange={onDictation} onTranscript={text => {
+            const view = editor.current;
+            if (!view || view.state.readOnly) return;
+            view.dispatch(view.state.replaceSelection(text), { userEvent: "input" });
+            view.focus();
+          }}/>}
         <button type="button" className="code-icon" aria-label={copyLabel} title={copyLabel}
           disabled={!value} onClick={() => void copy()}><Copy size={16} aria-hidden="true" /></button>
         <button type="button" className="code-icon" aria-label={wrapLabel} title={wrapLabel}

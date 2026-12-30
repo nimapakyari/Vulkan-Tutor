@@ -1,3 +1,5 @@
+import { LiveEntryButtons } from "../live/LiveEntryButtons";
+import type { LiveEntry } from "../../../shared/contracts/live";
 import { ThemeButton } from "../../ui/WorkspaceTheme";
 import { offlinePreview, releaseDownloads } from "../../app/offlinePreview";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
@@ -27,6 +29,7 @@ const previewSubjects: Partial<Record<CourseSubject, string>> = {
 };
 
 type Actions = {
+  onLive?: (entry: LiveEntry) => void;
   onOpen: (id: string) => void;
   onNew: (parent?: string) => void;
   onPrepareNew?: () => void;
@@ -121,7 +124,8 @@ export function CourseLibrary({ courses, drafts, loading, error, motion, holdEmp
             </p>
           </div>}
           <Motion.div className="dashboard-launch" layout={position} layoutDependency={layout}>
-            {!offlinePreview && <button className="primary-button new-course dashboard-create" data-control="primary" type="button"
+            {!offlinePreview && actions.onLive && <LiveEntryButtons onOpen={actions.onLive} />}
+            {!offlinePreview && <button className="secondary-button new-course dashboard-create" data-control={actions.onLive && !offlinePreview ? "secondary" : "primary"} type="button"
               disabled={loading || Boolean(error)} aria-haspopup="dialog"
               onFocus={actions.onPrepareNew} onPointerEnter={actions.onPrepareNew}
               onClick={(event) => openFromButton(event, () => actions.onNew())}><Plus aria-hidden="true" />New course</button>}
@@ -233,7 +237,7 @@ function LibraryCard({ node, parent, onJump, onOpen, onNew, onRevise, onOpenPlan
             aria-label={`${resumeAction} for ${node.title}`} onClick={() => void apply(onRetry)}>
             {course.buildState === "failed" ? <RotateCcw size={16} /> : <Play size={16} />}
           </button>}
-          {course && (building || (waiting && !emptyAfterLeaving && !course.buildChapterMode)) && <button type="button" className="icon-button" title="Stop build"
+          {course && (building || (waiting && !emptyAfterLeaving && !course.buildChapterMode && !course.buildLive)) && <button type="button" className="icon-button" title="Stop build"
             aria-label={`Stop build for ${node.title}`} disabled={pending || !course.buildId || course.buildMessage === "Saving your request"}
             onClick={() => void apply(onStop)}><Pause size={16} /></button>}
           <Dropdown.Root>

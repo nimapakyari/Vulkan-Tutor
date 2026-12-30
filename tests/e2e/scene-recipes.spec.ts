@@ -9,6 +9,8 @@ async function planAndOpen(page: Page, question: string, course: RegExp) {
   await dialog.getByLabel("Course length").selectOption("custom");
   await dialog.getByLabel("Lesson count").selectOption("1");
   await dialog.getByLabel("Count preference").selectOption("exact");
+  await dialog.locator(".course-advanced-toggle").click();
+  await dialog.getByLabel("Lesson delivery").selectOption("chapter");
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
   await dialog.getByRole("button", { name: "Build course" }).click();
@@ -227,7 +229,10 @@ test("keeps the chart next to a full Task 1 report and preserves the first draft
   await expect(scene.locator("#writing-first")).toHaveText(first);
 });
 
-test("opens a full Task 2 draft after the position and support turns", async ({ page }) => {
+for (const theme of ["light", "dark"]) test("opens a full Task 2 draft after the position and support turns in " + theme + " mode", async ({ page }) => {
+  await page.addInitScript(mode => {
+    if (window === window.top) localStorage.setItem("vulkan.theme", mode);
+  }, theme);
   const scene = await planAndOpen(page, "Train IELTS Task 2 on whether public transport should be free.", /^IELTS Task 2 Argument/);
   const next = scene.getByRole("button", { name: "Next turn" });
   await expect(scene.locator("#lab-target")).toHaveText("Position");
@@ -244,7 +249,7 @@ test("opens a full Task 2 draft after the position and support turns", async ({ 
   const sample = scene.getByRole("button", { name: "Sample", exact: true });
   const review = scene.getByRole("button", { name: "Review answer" });
   await page.setViewportSize({ width: 320, height: 800 });
-  await expect(scene.getByRole("textbox")).toHaveCSS("color-scheme", "light");
+  await expect(scene.getByRole("textbox")).toHaveCSS("color-scheme", theme);
   const fieldColor = await scene.getByRole("textbox").evaluate((field) => {
     const swatch = document.createElement("span");
     swatch.style.color = "var(--interaction-field)";

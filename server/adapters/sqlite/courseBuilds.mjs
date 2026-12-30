@@ -95,7 +95,7 @@ export function createCourseBuildStore(db) {
     if (job?.paced && !job.finishInBackground && ["queued", "building"].includes(job.state)) {
       if (job.state === "queued" && job.ready >= job.targetReady && job.practiceReady >= job.ready) {
         return { ...job, state: "waiting", message: job.options.chapterSteps && job.outline?.chapters?.length > 1 ?
-          "Ready to build the next chapter" : "Open the latest lesson to continue" };
+          "Ready to build the next chapter" : job.options.live ? "Continue when you’re ready" : "Open the latest lesson to continue" };
       }
     }
     return job;
@@ -155,6 +155,9 @@ export function createCourseBuildStore(db) {
           const brief = question.replace(/\s+/g, " ").trim();
           const title = brief.length > 74 ? brief.slice(0, 73).trimEnd() + "…" : brief;
           insertCourse.run(courseId, outline?.title ?? title, Date.now(), parentCourseId);
+        }
+        if (options.live) {
+          options = { ...options, buildAll: false, chapterSteps: false, openAfterChapter: false };
         }
         const paced = !options.revision && (Boolean(outline) || typeof options.buildAll === "boolean");
         const background = paced && options.buildAll === true;

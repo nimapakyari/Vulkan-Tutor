@@ -85,3 +85,13 @@ test("the review sees composed curves and cannot downgrade them to an unrelated 
   expect(await alignPractice(missing, { objective }, () => { throw new Error("The composer should repair the missing recipe."); },
     new AbortController().signal)).toBe(missing);
 });
+
+test("retains the response length and removes empty scene slots when using a writing fallback", async () => {
+  const objective = "Write a 3–5-sentence paragraph with one claim and two facts.";
+  const transfer = "Use the school timetable to explain shorter queues.";
+  const result = await alignPractice({ question: "English", body: "First, compare the two schedules.\n\n<!-- any:practice -->" },
+    { objective, learning: { transfer } }, vi.fn(), signal);
+  expect(result.body).toContain("task-write\n" + objective + " " + transfer);
+  expect(result.body).not.toContain("any:practice");
+  expect(await alignPractice(result, { objective }, vi.fn(), signal)).toBe(result);
+});

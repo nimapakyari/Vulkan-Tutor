@@ -1,3 +1,4 @@
+import { DictatedField } from "../study/DictatedField";
 import { ArrowLeft, ArrowRight, Clock3, Code2, GitBranch, Languages, ListTree, SlidersHorizontal, Sparkles, Square, Undo2 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
@@ -42,8 +43,9 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   const buildTip = useId();
   const lessonAccordion = useId();
   const [goal, setGoal] = useState(draft?.question ?? initialGoal ?? "");
+  const [dictating, setDictating] = useState(false);
   const hasGoal = Boolean(goal.trim());
-  const [options, setOptions] = useState<CourseOptions>(draft?.options ?? defaults ?? {});
+  const [options, setOptions] = useState<CourseOptions>(draft?.options ?? { ...defaults, live: !defaults?.buildAll && defaults?.live !== false });
   const [promptAction, setPromptAction] = useState<"enhance" | "intake">();
   const [intake, setIntake] = useState<IntakeQuestion[]>();
   const enhancing = promptAction !== undefined;
@@ -108,7 +110,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   }
 
   async function assist(action: "enhance" | "intake") {
-    if (rewrite.current || pending || !hasGoal) return;
+    if (rewrite.current || dictating || pending || !hasGoal) return;
     const field = goalField.current;
     const body = field?.closest(".dialog-body");
     if (field && body && field.clientHeight <= body.clientHeight) field.scrollIntoView({ block: "nearest" });
@@ -149,7 +151,7 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   }
 
   async function draftPlan(refinement?: PlanRefinement) {
-    if (!hasGoal || pending || enhancing) return;
+    if (!hasGoal || dictating || pending || enhancing) return;
     if (!refinement) setEditingSetup(false);
     if (!await onPreview(goal, options, refinement)) return;
     if (!refinement?.lessonIndices) setExcluded([]);
@@ -175,16 +177,16 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
   </div> : <div className="dialog-actions course-start-actions">
     {pending === "plan" ? <button type="button" className="secondary-button" onClick={close}>Continue in background</button> :
       <span className="course-action">
-        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || enhancing || !hasGoal}
+        <button type="button" className="secondary-button" aria-describedby={planTip} disabled={Boolean(pending) || dictating || enhancing || !hasGoal}
           onClick={() => void draftPlan()}><ListTree size={16} /> Preview plan</button>
         <span role="tooltip" id={planTip}>Review and edit the lesson outline before building.</span>
       </span>}
     <span className="course-action">
-      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || enhancing || !hasGoal}>
+      <button type="submit" form={setupFormId} className="primary-button" aria-describedby={buildTip} disabled={Boolean(pending) || dictating || enhancing || !hasGoal}>
         {pending ? <><LoaderGrid />{pending === "build" ? "Queuing…" : "Planning…"}</> : <>Build course <ArrowRight size={16} /></>}
       </button>
       <span role="tooltip" id={buildTip}>{options.buildAll ? "Start writing all lessons in the background." :
-        "Plan the course so you can start each chapter when you’re ready."}</span>
+        options.live ? "Plan the path and prepare one step at a time." : "Start each chapter when you’re ready."}</span>
     </span>
   </div>;
 
@@ -280,53 +282,57 @@ export function NewCourseDialog({ open, draft, defaults, parents, parentCourseId
       </div>
       <form className="study-form course-plan-revision" onSubmit={(event) => {
         event.preventDefault();
-        if (!instruction.trim() || !canRefine) return;
+        if (dictating || !instruction.trim() || !canRefine) return;
         void draftPlan({ instruction: instruction.trim(), lessonIndices: wholePlanSelected ? undefined : selected });
       }}>
-        <label>What would you like to change?
-          <textarea dir="auto" rows={2} maxLength={1800} disabled={Boolean(pending)}
-            placeholder="Include a lesson on common mistakes" value={instruction} onChange={(event) => setInstruction(event.target.value)} />
-        </label>
-        <button type="submit" className="secondary-button" disabled={!instruction.trim() || !canRefine || Boolean(pending)}>
+        <DictatedField label="Dictate plan changes" disabled={Boolean(pending)} onBusyChange={setDictating}>
+          <label>What would you like to change?
+            <textarea dir="auto" rows={2} maxLength={1800} disabled={Boolean(pending)}
+              placeholder="Include a lesson on common mistakes" value={instruction} onChange={(event) => setInstruction(event.target.value)} />
+          </label>
+        </DictatedField>
+        <button type="submit" className="secondary-button" disabled={dictating || !instruction.trim() || !canRefine || Boolean(pending)}>
           {pending === "revision" ? "Revising…" : wholePlanSelected ? "Revise plan" : "Revise selected lessons"}
         </button>
       </form>
       {pending === "revision" && <p className="screen-reader-only" role="status">Revising your learning path</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </div> : <form id={setupFormId} className="study-form new-course-form ui-panel-arrive"
-      onSubmit={(event) => { event.preventDefault(); if (hasGoal && !pending && !enhancing) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
+      onSubmit={(event) => { event.preventDefault(); if (hasGoal && !dictating && !pending && !enhancing) void onDirect(goal, options).then((ok) => { if (ok) onClose(); }); }}>
       <div className="course-builder-input">
         <div className="course-prompt-editor" data-revised={Boolean(original && !enhancing && !rewriteError) || undefined}>
-          <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
-            <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={6} maxLength={3500}
-              aria-describedby={rewriteError ? enhancementStatus : undefined} data-initial-focus disabled={Boolean(pending)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }}
-              placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => {
-                if (rewrite.current) cancelRewrite();
-                setRewriteError("");
-                setGoal(event.target.value);
-              }} />
-          </label>
+          <DictatedField label="Dictate course prompt" disabled={Boolean(pending) || enhancing} onBusyChange={setDictating}>
+            <label className="prompt-field" htmlFor={goalId}><span className="screen-reader-only">What would you like to learn?</span>
+              <TextareaAutosize id={goalId} name="goal" ref={goalField} dir="auto" minRows={2} maxRows={6} maxLength={3500}
+                aria-describedby={rewriteError ? enhancementStatus : undefined} data-initial-focus disabled={Boolean(pending)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }}
+                placeholder="A topic or skill you want to explore" value={goal} onChange={(event) => {
+                  if (rewrite.current) cancelRewrite();
+                  setRewriteError("");
+                  setGoal(event.target.value);
+                }} />
+            </label>
+          </DictatedField>
         </div>
         <div className="course-prompt-tools" inert={hideTools} aria-hidden={hideTools}>
           <div className="course-prompt-actions" role="group" aria-label="Refine your prompt">
             {(hasGoal || hideTools) && <>
-              <button type="button" disabled={Boolean(pending) || tailoring}
+              <button type="button" disabled={dictating || Boolean(pending) || tailoring}
                 onClick={enhancing ? cancelRewrite : () => assist("enhance")}>
                 {promptAction === "enhance" ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel enhancement</>
                   : <><Sparkles size={16} aria-hidden="true" /> Enhance prompt</>}
               </button>
-              <button type="button" disabled={Boolean(pending) || promptAction === "enhance"}
+              <button type="button" disabled={dictating || Boolean(pending) || promptAction === "enhance"}
                 onClick={tailoring ? cancelRewrite : () => assist("intake")}>
                 {tailoring ? <><Square size={13} fill="currentColor" aria-hidden="true" /> Cancel questions</>
                   : <><SlidersHorizontal size={16} aria-hidden="true" /> Tailor my course <small>5 questions</small></>}
               </button>
             </>}
-            {original !== undefined && !enhancing && <button type="button" disabled={Boolean(pending)}
+            {original !== undefined && !enhancing && <button type="button" disabled={dictating || Boolean(pending)}
               className="restore-prompt" onClick={undoEnhancement} aria-label="Restore previous prompt" title="Restore previous prompt">
               <Undo2 size={16} aria-hidden="true" />
             </button>}

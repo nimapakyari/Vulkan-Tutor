@@ -1,5 +1,5 @@
 import { scenePlanSchema } from "../../../shared/contracts/course.ts";
-import { singleSceneAnchor } from "../../../shared/practice/slots.ts";
+import { lessonPracticeParts, singleSceneAnchor } from "../../../shared/practice/slots.ts";
 import { lessonTaskParts, runnableLessonLanguage } from "../../../shared/practice/lessonTasks.ts";
 import { sceneRecipeSelection } from "../practice/recipePrompt.mjs";
 import { checkTeachingScene } from "../practice/artifact.mjs";
@@ -33,9 +33,14 @@ export async function alignPractice(lesson, planned, review, signal) {
   if (plan?.chart || plan?.kind === "flashcards" || plan?.kind === "media") return lesson;
   const tasks = lessonTaskParts(lesson.body);
   if (planned.learning?.runnableExercise && tasks.some(task => runnableLessonLanguage(task) === planned.learning.runnableExercise && task.cases?.length)) return lesson;
-  if (/^(?:write|draft|translate)\b/i.test(objective) && !plan && !tasks.some(t => t.kind === "write")) {
-    const prompt = planned.learning?.transfer || lesson.practiceBrief || objective;
-    return { ...lesson, body: lesson.body.trimEnd() + "\n\n```task-write\n" + prompt + "\n```" };
+  if (/^(?:write|draft|translate)\b/i.test(objective) && !plan && !tasks.some(t => t.kind)) {
+    // Keep the output requirement when the transfer cue only names the new
+    // example. A standalone writing task owns its editor, not a scene slot.
+    const cue = planned.learning?.transfer || lesson.practiceBrief || objective;
+    const quantity = /\b\d+(?:\s*[-–]\s*\d+)?[ -](?:sentence|word|paragraph)s?\b/i;
+    const prompt = quantity.test(objective) && !quantity.test(cue) ? objective + " " + cue : cue;
+    const body = lessonPracticeParts(lesson.body).flatMap(part => "body" in part ? [part.body.trim()] : []).join("\n\n");
+    return { ...lesson, body: body + "\n\n```task-write\n" + prompt + "\n```" };
   }
   if (verbal.test(objective) && (!manual.test(objective.split(/\b(?:how|why|that)\b/i)[0]))) return lesson;
   const behavior = plan?.behavior ?? requirements.find(([pattern]) => pattern.test(objective))?.[1];

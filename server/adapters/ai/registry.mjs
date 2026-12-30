@@ -128,7 +128,7 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
   async function generate(selection, task, prompt, onUpdate, { signal, maxOutputTokens, image }) {
     const connection = connections.get(selection.provider);
     if (!connection?.available) throw new Error("Reconnect this course’s model provider.");
-    return schedule(connection, task, signal, async () => {
+    return schedule(connection, task, signal, async (signal) => {
       const started = performance.now();
       let first;
       let report;
@@ -140,6 +140,7 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
           }
         };
         const update = (text) => {
+          if (signal?.aborted) return;
           checkSize(text);
           if (text.trim()) first ??= Math.round(performance.now() - started);
           onUpdate(text);
@@ -148,6 +149,7 @@ export function createProviderRegistry({ cwd, usage, env = process.env, adapters
         const options = { ...selection, signal, maxOutputTokens, image, cwd, command: connection.command,
           onUsage: (value) => { report = value; } };
         const result = connection.run ? await connection.run(prompt, update, options) : await runSdk(connection, prompt, update, options);
+        signal?.throwIfAborted();
         checkSize(result);
         succeeded = true;
         return result;

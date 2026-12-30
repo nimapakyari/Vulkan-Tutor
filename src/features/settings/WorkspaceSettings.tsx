@@ -89,9 +89,9 @@ export function WorkspaceSettings({ settings, onChange }: { settings: Settings; 
     </section>
     <section className="settings-group" aria-labelledby="generation-heading">
       <h3 id="generation-heading">New courses</h3>
-      <SettingsRow icon={Layers3} label="Build all lessons" detail="Finish new courses in the background. Turn off to start later chapters yourself.">
+      <SettingsRow icon={Layers3} label="Build all lessons" detail="Finish new courses in the background. Turn off to prepare one step at a time.">
         <input className="settings-switch" type="checkbox" role="switch" aria-label="Build all lessons" checked={course.buildAll === true}
-          onChange={(event) => updateEngine({ buildAll: event.target.checked })} />
+          onChange={(event) => updateEngine({ buildAll: event.target.checked, live: !event.target.checked })} />
       </SettingsRow>
     </section>
     <section className="settings-group" aria-labelledby="appearance-heading">

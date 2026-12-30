@@ -13,6 +13,16 @@ flowchart LR
 
 The server is a Node process on loopback. The frontend is React and Vite. Shared Zod contracts describe build inputs, plans, saved items, attempts and generation events. There is one local SQLite database per environment.
 
+## Live tutoring
+
+The live module uses the same model registry and course worker as a normal lesson. The scheduler gives live calls priority. A single-slot local model may suspend a restartable background call. A hosted model has a separate live lane. The planner stores a roadmap, and a deliberate advance from the latest lesson releases one more step. A reload or a heartbeat cannot generate a paid step.
+
+The session API in `server/modules/live` accepts validated turns and emits ordered NDJSON phrases followed by a committed snapshot. A turn ID scopes retries to one session. An optimistic revision protects each checkpoint. The SQLite repository stores learner edits separately from generated instructions, retains a bounded return stack, and commits each turn and its evidence together. Generated boards are data validated against `shared/contracts/liveBoard.ts`. Only a learner action can run editable code.
+
+See [live sessions](live-sessions.md) for device storage, voice service boundaries and rollback.
+
+## Engine builds
+
 Run the four build commands independently. The three Node builds write importable modules to `node_modules/.cache/vulkan-engines/` by default. `npm run build` builds the browser activity libraries and the connected UI. The running server uses the same source entry points as the Node builds.
 
 | Build command | Entry point | Responsibilities |

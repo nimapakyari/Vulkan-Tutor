@@ -1,4 +1,5 @@
-
+import { DictationButton } from "../study/Dictation";
+import { DictatedField } from "../study/DictatedField";
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, Bookmark, FileText, MessageCircle, Pencil, Search, Trash2, X, Zap } from "lucide-react";
@@ -56,8 +57,10 @@ function SaveFields({ note, onSave, onCancel, pending, error }: {
     const fields = new FormData(event.currentTarget);
     onSave({ note: String(fields.get("note") ?? "").trim() });
   }}>
-    {noteOpen && <label className="notebook-note-input"><span>{labels.note} <small className="field-optional">{labels.optional}</small></span>
-      <textarea ref={noteField} name="note" dir="auto" maxLength={4000} defaultValue={note} rows={2} /></label>}
+    {noteOpen && <DictatedField label="Dictate saved note">
+      <label className="notebook-note-input"><span>{labels.note} <small className="field-optional">{labels.optional}</small></span>
+        <textarea ref={noteField} name="note" dir="auto" maxLength={4000} defaultValue={note} rows={2} /></label>
+    </DictatedField>}
     {error && <p className="error-text" role="alert">{error.message}</p>}
     <div className="dialog-actions notebook-save-actions">
       {!noteOpen && <button type="button" className="subtle-button" onClick={() => {
@@ -182,6 +185,7 @@ export function SavedPanel({ courseId, lessons, onOpenLesson, onOpenEnglishSourc
               setTerm("");
             }
           }} />
+        <DictationButton target={search} label="Dictate search" />
         {term && <button type="button" className="icon-button" aria-label={labels.clear} onClick={() => {
           setTerm(""); search.current?.focus({ preventScroll: true });
         }}><X size={15} /></button>}

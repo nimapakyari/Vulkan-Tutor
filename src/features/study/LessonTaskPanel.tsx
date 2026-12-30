@@ -1,3 +1,4 @@
+import { DictatedField } from "./DictatedField";
 import { animatePanelHeight } from "../practice/panelMotion";
 import { taskIdFor, type RecordTask, type TaskResult } from "../../../shared/practice/taskEvidence";
 import { useTaskCheck } from "./LessonChecks";
@@ -304,10 +305,12 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     setCaseResults(previous => previous.length ? [] : previous);
     setError("");
   }
-  const textarea = <label><span className={rewrite || inlineFeedback ? "lesson-rewrite-label" : "scene-accessible-heading"}>{label}</span><textarea
-    aria-describedby={rewrite ? `${promptId} ${sourceId}${rewrite.pattern ? ` ${patternId}` : ""}` : undefined}
-    dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
-    spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>;
+  const textarea = <DictatedField label="Dictate answer" language={studyLanguage} disabled={busy} hide={code || speaking}>
+    <label><span className={rewrite || inlineFeedback ? "lesson-rewrite-label" : "scene-accessible-heading"}>{label}</span><textarea
+      aria-describedby={rewrite ? `${promptId} ${sourceId}${rewrite.pattern ? ` ${patternId}` : ""}` : undefined}
+      dir={code ? "ltr" : "auto"} rows={code ? 5 : 2} maxLength={20000} value={work.draft}
+      spellCheck={!code} onChange={(event) => changeDraft(event.target.value)} /></label>
+  </DictatedField>;
   const runnable = canRun && work.draft.trim() && !running;
   const runLabel = t("Run code", "اجرای کد");
   const codeActions = runtime && <>
@@ -448,17 +451,17 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
     {error && (compiler ? <div className="task-output" role="alert"><pre dir="ltr">{error}</pre></div> : <p role="alert">{error}</p>)}
     {task.cases && canAdapt && <details ref={trial} className="code-trial">
       <summary>{t("Try your own test", "آزمون دلخواه")}</summary>
-      <label>{runtime === "sql" ? t("Query to run after your SQL", "پرس‌وجوی بعد از کد شما") : t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
+      <DictatedField label="Dictate test" disabled={Boolean(running)}><label>{runtime === "sql" ? t("Query to run after your SQL", "پرس‌وجوی بعد از کد شما") : t("Print a test result", "نتیجهٔ آزمون را چاپ کن")}
         <input dir="ltr" spellCheck={false} autoComplete="off" maxLength={240} disabled={Boolean(running)}
           placeholder={task.cases[0].check} value={work.trial ?? ""} onChange={event => {
             setTrialResult(undefined); setWork({ ...work, trial: event.target.value });
           }} />
-      </label>
-      <label>{runtime === "sql" ? t("Expected row", "ردیف مورد انتظار") : t("Expected last line", "آخرین خط مورد انتظار")}
+      </label></DictatedField>
+      <DictatedField label="Dictate expected output" disabled={Boolean(running)}><label>{runtime === "sql" ? t("Expected row", "ردیف مورد انتظار") : t("Expected last line", "آخرین خط مورد انتظار")}
         <input dir="ltr" maxLength={160} disabled={Boolean(running)} value={work.expected ?? ""} onChange={event => {
           setTrialResult(undefined); setWork({ ...work, expected: event.target.value });
         }} />
-      </label>
+      </label></DictatedField>
       <button type="button" disabled={!runnable || !work.trial?.trim() || !work.expected?.trim()}
         onClick={event => void run("trial", event.currentTarget)}>{t("Run my test", "اجرای آزمون من")}</button>
       <div role="status">{trialResult && <span>{trialResult.passed ? t("Passed", "موفق") : t("Got", "خروجی")} <code dir="auto">{trialResult.actual || t("No output", "بدون خروجی")}</code></span>}</div>

@@ -1,3 +1,4 @@
+import { DictatedField } from "../study/DictatedField";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Minus, Plus } from "lucide-react";
@@ -297,9 +298,11 @@ export function CourseQuiz({ courseId, lessonCount, chapter, subjectModule, lang
           </select>
         </label>}
       </div>
-      <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
-        disabled={build.isPending} placeholder={programming ? t("For example, focus on edge cases and debugging.", "مثلاً روی حالت‌های مرزی و خطایابی تمرکز کن.") : activated ? labels.placeholder :
-          t("For example, ask me to apply the main ideas to a new situation.", "مثلاً ایده‌های اصلی را در موقعیتی تازه از من بپرس.")} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
+      <DictatedField label="Dictate quiz instructions" disabled={build.isPending}>
+        <label className="prompt-field"><span>{labels.note}</span><textarea rows={2} dir="auto" maxLength={600} value={options.instruction ?? ""}
+          disabled={build.isPending} placeholder={programming ? t("For example, focus on edge cases and debugging.", "مثلاً روی حالت‌های مرزی و خطایابی تمرکز کن.") : activated ? labels.placeholder :
+            t("For example, ask me to apply the main ideas to a new situation.", "مثلاً ایده‌های اصلی را در موقعیتی تازه از من بپرس.")} onChange={(event) => setOptionsChoice({ ...options, instruction: event.currentTarget.value })} /></label>
+      </DictatedField>
       {activated && quiz && !build.isPending && <p className="quiz-assessment-note">A new set replaces the saved quiz for these lessons.</p>}
       {checkingSavedQuiz && <ActivityLoading label={labels.open + "…"} compact />}
       {failedSavedQuiz && <div className="dialog-recovery">

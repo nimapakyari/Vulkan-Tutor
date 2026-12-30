@@ -3,10 +3,10 @@ import { offlinePreview } from "../../app/offlinePreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoiceSettings } from "./voiceSettings";
 import { groupSpeech, speechChunks, type SpokenText } from "./narrationText";
-import { playbackSpeedRange, type VoiceTone } from "../../../shared/contracts/voice";
+import { selectedVoice, type PlaybackVoice, type VoiceTone } from "../../../shared/contracts/voice";
 
 type Playback = { id?: string; phase: "loading" | "playing" | "error" };
-type Delivery = { speed: number; tone: VoiceTone };
+type Delivery = { speed: number; tone: VoiceTone; speaker: PlaybackVoice };
 const abortError = () => new DOMException("Playback stopped.", "AbortError");
 
 function waitForSpeech(signal: AbortSignal, start: (done: () => void, fail: (error?: unknown) => void) => void) {
@@ -32,11 +32,14 @@ function browserSpeak({ text, language }: SpokenText, delivery: Delivery, signal
       voice.lang.split("-")[0] === base && (!offlinePreview || voice.localService));
     if (offlinePreview && !candidates.length) { fail(new Error("A local browser voice is unavailable for this language.")); return; }
     const exact = candidates.filter(voice => voice.lang.toLowerCase() === language.toLowerCase());
-    const preferred = base === "en" && exact.find(voice => /samantha|ava|allison|jenny|zira|aria|google us english/i.test(voice.name));
+    const names = delivery.speaker === "male"
+      ? /\b(daniel|alex|aaron|fred|guy|david|mark|ryan|tom|oliver|male)\b/i
+      : /\b(samantha|ava|allison|jenny|zira|aria|karen|moira|female|google us english)\b/i;
+    const preferred = base === "en" && (exact.find(voice=>names.test(voice.name)) ?? candidates.find(voice=>names.test(voice.name)));
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language;
     utterance.rate = delivery.speed;
-    utterance.pitch = delivery.tone === "soft" ? .93 : 1;
+    utterance.pitch = 1;
     utterance.voice = preferred || exact[0] || candidates[0] || null;
     utterance.onstart = playing;
     utterance.onend = done;
@@ -167,7 +170,7 @@ export function useSpeech(localVoice: boolean, muted = false, split?: (part: Spo
       const { playback: voice } = currentSettings;
       const { provider } = voice;
       if (provider === "off") { stop(); return; }
-      const delivery = { speed: currentSettings.playbackSpeed ?? playbackSpeedRange.default, tone: currentSettings.playbackTone ?? "natural" };
+      const delivery: Delivery = { speed: 1, tone:"soft", speaker:selectedVoice(currentSettings) };
       if (delivery.tone === "soft" && (provider === "http" || (provider === "automatic" && localVoice))) prepareSoftAudio();
       function useBrowser(chunk: SpokenText) {
         const base = chunk.language.split("-")[0];

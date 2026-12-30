@@ -39,6 +39,12 @@ test("offers six sample courses and tracks an English exercise and lesson locall
     return { top: Math.round(box.top + document.querySelector(".lesson-pane")!.scrollTop),
       left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) };
   });
+  // Wait for the embedded activity to report its initial height before
+  // measuring the course footer. Its placeholder can be shorter on cold starts.
+  await expect(page.frameLocator('iframe[title="Choose the ticket"]').getByRole("button", {
+    name: "a return ticket", exact: true,
+  })).toBeVisible();
+  await actionRow.scrollIntoViewIfNeeded();
   const resting = await actionBounds();
   await next.click();
   const skipChoice = page.getByRole("group", { name: "Unfinished activities" });
@@ -99,7 +105,7 @@ test("offers six sample courses and tracks an English exercise and lesson locall
   const studyEnding = page.locator(".study-ending");
   await expect(studyEnding.locator(".dashboard-field")).toBeVisible();
   const markPosition = () => studyEnding.locator(".study-ending-mark").evaluate(async mark => {
-    await Promise.allSettled(mark.parentElement!.getAnimations().map(animation => animation.finished));
+    await Promise.allSettled(mark.closest(".study-ending-content")!.getAnimations().map(animation => animation.finished));
     return mark.getBoundingClientRect().top;
   });
   const chapterTop = await markPosition();
@@ -204,6 +210,10 @@ test("runs JavaScript and fits the animated search panel and long code on a narr
   await search("Close search");
   await expect(panel).toHaveCount(0);
   await search();
+  // The expanding panel can still move a focused search result into view.
+  await panel.evaluate(async element => {
+    await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
+  });
   await close.click();
   await expect(panel).toHaveCount(0);
   await code.getByRole("button", { name: "Run test cases" }).click();

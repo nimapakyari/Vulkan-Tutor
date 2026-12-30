@@ -4,6 +4,9 @@ export const voiceLanguageSchema = z.string().regex(/^[a-z]{2,3}(?:-[a-zA-Z0-9]{
 export const playbackSpeedRange = { min: 0.65, default: 1, max: 1.5 } as const;
 export const voiceTones = ["natural", "soft"] as const;
 export type VoiceTone = typeof voiceTones[number];
+export const playbackVoices = ["female", "male"] as const;
+export type PlaybackVoice = typeof playbackVoices[number];
+export const supertonicVoices = { female: "F3", male: "M5" } as const;
 export const isLoopbackVoiceHost = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 const endpoint = z.string().trim().max(512).refine((value) => {
@@ -33,6 +36,7 @@ const speechConnection = {
 };
 
 export const voiceSettingsSchema = z.object({
+  playbackVoice: z.enum(playbackVoices).optional(),
   playbackSpeed: z.number().min(playbackSpeedRange.min).max(playbackSpeedRange.max).default(playbackSpeedRange.default),
   playbackTone: z.enum(voiceTones).default("natural"),
   transcription: z.discriminatedUnion("provider", [
@@ -48,6 +52,14 @@ export const voiceSettingsSchema = z.object({
 });
 
 export type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
+export const isSupertonic = (playback: VoiceSettings["playback"]) => playback.provider === "http"
+  && playback.format !== "text" && /^(?:supertone\/)?supertonic[- _]?3$/i.test(playback.model ?? "");
+
+export function selectedVoice({ playbackVoice, playback }: VoiceSettings): PlaybackVoice {
+  if (playbackVoice) return playbackVoice;
+  return playback.provider === "http" && /^(?:M[1-5]|male)$/i.test(playback.voice ?? "") ? "male" : "female";
+}
+
 export const defaultVoiceSettings: VoiceSettings = {
   playbackSpeed: playbackSpeedRange.default, playbackTone: "natural", transcription: { provider: "off" }, playback: { provider: "off" },
 };

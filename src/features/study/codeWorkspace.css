@@ -30,7 +30,7 @@
 .code-workspace-actions .code-run-primary:focus-visible { outline-color:var(--on-primary); outline-offset:-4px; }
 .code-workspace-actions .code-run-primary:disabled { background:var(--disabled-fill); }
 .code-workspace .code-workspace-actions .code-run-primary:hover:enabled { background:var(--primary-hover); color:var(--on-primary); }
-.code-workspace .cm-panels { background:var(--stage); color:var(--ink); border-color:var(--activity-line); }
+.code-workspace .cm-panels { overflow-anchor:none; background:var(--stage); color:var(--ink); border-color:var(--activity-line); }
 .code-workspace .cm-panel.cm-search { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1);
   min-inline-size:0; max-inline-size:100%; padding:var(--space-2) calc(var(--control-size) + var(--space-2)) var(--space-2) var(--space-2);
   animation:code-search-in var(--disclosure-duration) var(--ease-out) both; }

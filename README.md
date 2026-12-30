@@ -8,6 +8,12 @@ Vulkan turns a learning goal into an editable course plan. Work through examples
 
 ![The Vulkan dashboard in dark mode with six sample courses](docs/showcase/dashboard.png)
 
+## Live sessions in 0.9
+
+The development build includes [live tutoring](docs/live-sessions.md) in English. Start with a question, try a task on the shared board, or open a live session from **Ask Vulkan** in an existing lesson. You can interrupt, ask for a different example and return to an unfinished answer. **Make this a course** turns a session into a longer path.
+
+New courses default to **One step at a time**. Open **Advanced → Lesson delivery** to choose chapter builds or background generation instead. The offline web preview still uses prepared lessons and requires no model. The 0.9 installer is a local build until a public release is published.
+
 ## Install on macOS
 
 Download the disk image from [GitHub Releases](https://github.com/nimapakyari/Vulkan-Tutor/releases/latest). Open it, drag **Vulkan Tutor** into **Applications**, then launch it. Choose the build matching your Mac. The app includes its Node.js runtime and opens in a standalone window. See the [desktop guide](docs/desktop.md) for system requirements, the first-launch steps for the community build, and how to open an existing workspace.
@@ -53,12 +59,13 @@ With **Search the web** on, Vulkan sends short topic queries to public services 
 
 ### Voice services
 
-Narration starts off on a new installation. Open **Settings → Voice services** to choose a voice, change playback speed, or select a Natural or Soft tone. Under **Advanced voice services**, choose text-to-speech and speech recognition independently. Automatic speech uses the local macOS voice for English when available, with browser voices available on other platforms and for other languages. Choose **Custom HTTP service** to use an installed engine, a local adapter you run alongside Vulkan, or an online service. Voice settings are stored in the workspace state directory. Set an optional environment variable such as `ANY_VOICE_TOKEN_MY_SERVICE` on the Vulkan server and enter its name in Settings to use a bearer token. Use an HTTP endpoint on loopback or an HTTPS endpoint.
+Narration starts off on a new installation. Open **Settings → Voice services** to choose the teacher’s voice. Vulkan handles pacing and tone. Under **Advanced voice services**, choose text-to-speech and speech recognition independently. Automatic speech uses the local macOS voice for English when available, with browser voices available on other platforms and for other languages. Choose **Custom HTTP service** to use an installed engine, a local adapter you run alongside Vulkan, or an online service. Voice settings are stored in the workspace state directory. Set an optional environment variable such as `ANY_VOICE_TOKEN_MY_SERVICE` on the Vulkan server and enter its name in Settings to use a bearer token. Use an HTTP endpoint on loopback or an HTTPS endpoint.
 
 - **Speech JSON** posts `input`, plus `model` and `voice` when supplied. **Plain text** posts UTF-8 text. Both send `Accept-Language` and expect playable audio with an audio content type.
 - **Multilingual JSON** is for speech services that can return a single audio clip for a mixed-language sentence. It uses Speech JSON and adds an ordered `segments` array of `{text, language}` pairs when a phrase changes language. The service should trim silence at joins and preserve natural punctuation. For providers that accept only one language per request, keep **Speech JSON**.
-- **Playback speed** applies to browser voices and returned audio. For an English-only engine, enable **Use this service for English only** so other languages use browser voices. If the custom speech service is unavailable, Vulkan reports the connection error. The reading controls stay hidden while narration is off.
+- **Teacher voice** switches between **Female** and **Male** where supported. Supertonic 3 uses F3 and M5. Other services can keep their own identifiers. For an English-only engine, enable **Use this service for English only** so other languages use browser voices. If the custom speech service is unavailable, Vulkan reports the connection error. The reading controls stay hidden while narration is off.
 - **Multipart transcription** posts `file`, `language`, and an optional `model`. **Raw audio** posts the browser's recording with its audio content type and optional `X-Voice-Model` header. Both send `Accept-Language` and accept JSON with a `text` property or a plain-text transcript. Your adapter can convert the recording to your engine's preferred format.
+- With ASR configured, use the microphone in **New course**, a revision, a written exercise or a note. Finish to insert text at the cursor. Escape discards the recording. Only the hands-free conversation sends a finished turn automatically.
 - In a speaking exercise, select **Transcribe recording** after recording. In **Ask Vulkan**, the microphone inserts a transcript into the editable question. Vulkan sends the audio or text only when you use the corresponding voice action.
 
 ### Optional Rust and Go execution

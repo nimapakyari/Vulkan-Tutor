@@ -1,3 +1,4 @@
+import { prepareLiveOutline } from "./liveCourse.mjs";
 import { outlineSchema } from "../../../shared/contracts/course.ts";
 import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
 import { courseLength, courseLengthIssue } from "../../../shared/course/length.ts";
@@ -145,7 +146,8 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
 
   async function expandChapter(job, outline, chapter, ready, selection, abortSignal, compilerLanguages) {
     const indices = [];
-    for (let index = chapter.start; index < chapter.end; index++) {
+    const end = job.options.live ? ready + 1 : chapter.end;
+    for (let index = ready; index < end; index++) {
       if (outline.lessons[index].deferred) indices.push(index);
     }
     const topic = [chapter.title, chapter.objective, job.question].join(" ");
@@ -153,11 +155,12 @@ export function startCourseWorker(store, registry, preparePractice, codeRunner, 
     // Widget labels can differ from lesson titles. Join only persisted lessons
     // by id, without loading their bodies or passing database ids to the model.
     const attempts = ready > 0 ? store.records.evidence(job.courseId) : [];
-    if (attempts.length && chapter.start >= 2 && outline.subjectModule?.id !== "english") {
+    if (attempts.length && ready >= 2 && outline.subjectModule?.id !== "english") {
       const titles = new Map(store.courseOutline(job.courseId).lessons.filter(row => row.id).map(row => [row.id, row.title]));
       for (const attempt of attempts) attempt.lessonTitle = titles.get(attempt.lessonId);
     }
-    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence, attempts);
+    const liveEvidence = job.options.live ? store.context(job.courseId, topic).liveEvidence : undefined;
+    const prompt = buildChapterPlanPrompt(outline, chapter, indices, chapterDirections(job, chapter), compilerLanguages, job.options, job.question, evidence, attempts, liveEvidence);
     store.builds.progress(job, owner, "Planning " + chapter.title);
     for (let attempt = 0; attempt < 2; attempt++) {
       const request = attempt ? prompt + "\nThe previous plan was incomplete. Keep the listed titles and return a full lesson object for each one." : prompt;
@@ -300,6 +303,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     let planIssue;
     let firstPractice;
     const paced = Boolean(job.paced);
+    const live = Boolean(job.options.live);
     try {
       if (job.options.referenceChapter === arrayChapterVersion) {
         await publishReferenceChapter(job, abort.signal);
@@ -322,14 +326,19 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
       const subjectOptions = courseSubjectOptions(job.question, job.options, persistedProfile, persistedLanguage);
       if (outline && !outline.language) outline = { ...outline, language: subjectOptions.language };
       const profile = subjectOptions.subjectModule;
-      const compilerLanguages = await codeRunner?.languagesFor(`${job.question} ${currentCourse?.title ?? ""}`) ?? [];
+      const research = {};
+      // Compiler discovery and reading public sources are independent. Wait for
+      // both before planning so a supplied source is never treated as optional.
+      const [compilerLanguages, researched] = await Promise.all([
+        codeRunner?.languagesFor(`${job.question} ${currentCourse?.title ?? ""}`) ?? [],
+        !outline && selection.provider !== "demo" ? researchCourse(job.question, {
+          signal: abort.signal, metrics: research, programming: profile?.id === "programming", discover: job.options?.research !== false,
+        }) : [],
+      ]);
       abort.signal.throwIfAborted();
       const focusedEnglish = focusedEnglishStudy(profile);
       const programmingChapterWriting = profile?.id === "programming" && selection.provider !== "demo" && !targetChapter;
       const legacyFirstPractice = Boolean(!focusedEnglish && !programmingChapterWriting && !paced && preparePractice && job.id === job.courseId);
-      const research = {};
-      const researched = !outline && selection.provider !== "demo" ?
-        await researchCourse(job.question, { signal: abort.signal, metrics: research, programming: profile?.id === "programming", discover: job.options?.research !== false }) : [];
       const openingReferences = mergeSubjectReferences(profile, researched, [], openingRequest);
       function prepareFirstLesson() {
         if (!legacyFirstPractice || firstPractice) return;
@@ -385,11 +394,11 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         await settleLesson(lastId && store.read(lastId));
       }
       const { min, max } = courseLength(subjectOptions);
-      // One requested page can use the same combined plan + body turn as the
-      // general engine. An incomplete body falls back to the saved plan below.
-      const singlePage = !outline && !targetChapter && selection.provider !== "demo" && min === 1 && max === 1 &&
-        (focusedEnglish || programmingChapterWriting);
-      if (!outline && !singlePage && (job.options.chapterSteps || focusedEnglish || programmingChapterWriting)) {
+      // Live courses combine a compact roadmap and just the opening page in
+      // one call. An incomplete body falls back to the saved plan below.
+      const combinedOpening = !outline && !targetChapter && selection.provider !== "demo" &&
+        (live || (min === 1 && max === 1 && (focusedEnglish || programmingChapterWriting)));
+      if (!outline && !combinedOpening && (job.options.chapterSteps || focusedEnglish || programmingChapterWriting)) {
         const context = store.context(job.courseId, job.question);
         const prompt = buildCoursePlanPrompt(openingRequest, { ...context, course: null, compilerLanguages,
           subjectVocabulary: subjectVocabulary(profile, store, job.question) }, subjectOptions,
@@ -414,7 +423,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           if (planIssue || (!plan.chapters && (job.options.chapterSteps || focusedEnglish))) continue;
           const candidate = { ...applySubjectProfile(plan, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
-          if (store.builds.plan(job, owner, candidate)) outline = candidate;
+          const mapped = live ? prepareLiveOutline(candidate) : candidate;
+          if (store.builds.plan(job, owner, mapped)) outline = mapped;
         }
         if (!outline) throw new Error("The course plan was incomplete.");
       }
@@ -435,8 +445,8 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         const through = outline ? Math.min(ready + (!paced || batch ? 2 : 1), limit, target) : 1;
         const previousId = targetChapter?.afterLessonId ?? store.course(job.courseId)?.latestLessonId;
         const previous = previousId ? store.read(previousId) : null;
-        const objectives = outline?.lessons.slice(ready, (focusedEnglish || programmingChapterWriting) && chapter ? chapter.end : through)
-          .map(step => step.objective).join(" ");
+        const focusEnd = !live && (focusedEnglish || programmingChapterWriting) && chapter ? chapter.end : through;
+        const objectives = outline?.lessons.slice(ready, focusEnd).map(step => step.objective).join(" ");
         const context = store.context(job.courseId, objectives || job.question, job.previousId, job.previousActivity);
         context.voiceEnabled = await voiceEnabled().catch(() => false);
         context.compilerLanguages = compilerLanguages;
@@ -549,14 +559,18 @@ Lesson: ${JSON.stringify(planned)}`;
         let lastPreview = "";
         let latestText = "";
         let generationError;
+        let acceptedOpening;
         function readOutline(raw, final = false) {
           if (outline) return;
           const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true, courseOptions: subjectOptions });
-          const plan = parsed && { ...applySubjectProfile(parsed, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
+          const candidate = parsed && { ...applySubjectProfile(parsed, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
+          const plan = live && candidate ? prepareLiveOutline(candidate) : candidate;
           const issue = plan && courseLengthIssue(plan.lessons.length, subjectOptions);
-          if (plan && !issue && store.builds.plan(job, owner, plan)) outline = plan;
-          else if (final && issue) planIssue = issue;
+          if (plan && !issue && store.builds.plan(job, owner, plan)) {
+            outline = plan;
+            acceptedOpening = raw.split(/^:::lesson[ \t]+1[ \t]*$/m, 1)[0].trim();
+          } else if (final && issue) planIssue = issue;
         }
         function preview(text) {
           latestText = text;
@@ -588,15 +602,18 @@ Lesson: ${JSON.stringify(planned)}`;
         if (callbackError) throw callbackError;
         if (abort.signal.aborted) return;
         readOutline(raw, true);
+        // A preempted local writer can restart with a different plan. The
+        // published map wins. Write the opening against that saved map.
+        if (acceptedOpening && !raw.trimStart().startsWith(acceptedOpening)) continue;
         if (outline) {
           const blocks = readCourseLessonBlocks(raw);
           while (ready < through && validBlock(outline.lessons[ready], blocks.get(ready + 1))) {
             const block = blocks.get(ready + 1);
-            if (singlePage && !beforeOutline) {
+            if (combinedOpening && !beforeOutline) {
               const issue = focusedEnglish ? languagePageIssue(block) : exerciseIssue(block);
               if (issue) break; // Re-enter the normal chapter author with this approved plan.
             }
-            await publishLesson(block, singlePage);
+            await publishLesson(block, combinedOpening && (focusedEnglish || programmingChapterWriting));
             if (abort.signal.aborted) return;
           }
         }

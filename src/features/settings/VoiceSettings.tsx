@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { playbackSpeedRange, voiceSettingsSchema, type VoiceSettings } from "../../../shared/contracts/voice";
+import { isSupertonic, playbackVoices, selectedVoice, voiceSettingsSchema, type VoiceSettings, type PlaybackVoice } from "../../../shared/contracts/voice";
 import { json, post } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
 import { LoaderGrid } from "../../ui/LoaderGrid";
@@ -85,40 +85,41 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
       const updated = await json<VoiceSettings>("/api/voice/settings", post(parsed.data));
       await client.cancelQueries({ queryKey: voiceSettingsKey });
       client.setQueryData(voiceSettingsKey, updated);
+      void client.invalidateQueries({queryKey:["voice-settings","live"]});
       setDraft(undefined);
       setConfirmed(true);
     } catch (reason) { setError((reason as Error).message); }
     finally { setSubmitting(false); }
   }
-  const { playback, playbackSpeed, playbackTone = "natural", transcription } = draft;
-  const speedLabel = (playbackSpeed ?? playbackSpeedRange.default).toFixed(2);
+  const { playback, transcription } = draft;
+  const speaker = selectedVoice(draft);
+  const presetVoices = isSupertonic(playback) || (playback.provider === "http" && playback.format !== "text" &&
+    playbackVoices.every(name => playback.voices?.some(value => value.toLowerCase() === name)));
+  async function switchVoice(playbackVoice: PlaybackVoice) {
+    if (submitting || playbackVoice===speaker) return;
+    setSubmitting(true);
+    setError("");
+    setConfirmed(false);
+    try {
+      await client.cancelQueries({queryKey:voiceSettingsKey});
+      const updated=await json<VoiceSettings>("/api/voice/settings",post({playbackVoice}));
+      client.setQueryData(voiceSettingsKey,updated);
+      setDraft(previous=>previous ? {...previous,playbackVoice} : undefined);
+      await client.invalidateQueries({queryKey:["voice-settings","live"]});
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setSubmitting(false); }
+  }
   return <section className="settings-group" aria-labelledby="voice-heading">
     <h3 id="voice-heading">Voice services</h3>
     <form className="voice-settings" onSubmit={save} aria-busy={submitting || undefined} onInvalid={event => {
       if (advanced.current?.contains(event.target as HTMLElement)) advanced.current.open = true;
     }}>
-      <label className="voice-speed">
-        <span>Playback speed</span><span className="voice-speed-value" aria-hidden="true">{speedLabel}×</span>
-        <input type="range" min={playbackSpeedRange.min} max={playbackSpeedRange.max} step={0.01} disabled={submitting}
-          value={playbackSpeed ?? playbackSpeedRange.default} aria-valuetext={`${speedLabel} times normal`}
-          onChange={event => edit({ ...draft, playbackSpeed: event.target.valueAsNumber })} />
-      </label>
-      <fieldset className="voice-tone" disabled={submitting}>
-        <legend>Voice tone</legend>
-        <div>
-          <label><input type="radio" name="voice-tone" value="natural" checked={playbackTone === "natural"}
-            onChange={() => edit({ ...draft, playbackTone: "natural" })} />Natural</label>
-          <label><input type="radio" name="voice-tone" value="soft" checked={playbackTone === "soft"}
-            onChange={() => edit({ ...draft, playbackTone: "soft" })} />Soft</label>
-        </div>
-      </fieldset>
-      {playback.provider === "http" && playback.voices && playback.format !== "text" &&
-        <label className="voice-provider">Narration voice
-          <select disabled={submitting} value={playback.voice ?? ""}
-            onChange={event => edit({ ...draft, playback: { ...playback, voice: event.target.value } })}>
-            {playback.voices.map(name => <option key={name} value={name}>{playback.model} · {name}</option>)}
-          </select>
-        </label>}
+      {(presetVoices || playback.provider === "browser" || playback.provider === "automatic") && <div className="teacher-voice" role="group" aria-labelledby="teacher-voice">
+        <span id="teacher-voice">Teacher voice</span>
+        <div>{playbackVoices.map(value=>
+          <button key={value} type="button" aria-pressed={speaker===value} disabled={submitting}
+            onClick={()=>void switchVoice(value)}>{value==="female" ? "Female" : "Male"}</button>)}</div>
+      </div>}
       <details className="voice-advanced" ref={advanced}>
         <summary>Advanced voice services</summary>
         <div className="voice-advanced-fields">
@@ -136,7 +137,12 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
                   <option value="json">Speech JSON</option><option value="segments">Multilingual JSON</option><option value="text">Plain text</option>
                 </select>
               </label>
-              <ServiceFields value={playback} model={playback.format !== "text"} voice={playback.format !== "text" && !playback.voices}
+              {!presetVoices && playback.voices && playback.format !== "text" && <label className="voice-provider">Service voice
+                <select value={playback.voice ?? ""} onChange={event=>edit({...draft,playbackVoice:undefined,playback:{...playback,voice:event.target.value}})}>
+                  {playback.voices.map(name=><option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>}
+              <ServiceFields value={playback} model={playback.format !== "text"} voice={!presetVoices && playback.format !== "text" && !playback.voices}
                 onChange={value => {
                   const changedService = value.endpoint !== playback.endpoint || value.model !== playback.model;
                   edit({ ...draft, playback: { ...playback, ...value,

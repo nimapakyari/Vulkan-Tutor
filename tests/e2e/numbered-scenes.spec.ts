@@ -8,6 +8,8 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
   const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByRole("textbox", { name: "What would you like to learn?" }).fill("Teach 20 train travel words in one lesson with one activity per word.");
+  await dialog.locator(".course-advanced-toggle").click();
+  await dialog.getByLabel("Lesson delivery").selectOption("chapter");
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   const plan = dialog.getByRole("list", { name: "Planned lessons" });
   await expect(plan.locator("details")).toHaveCount(1);

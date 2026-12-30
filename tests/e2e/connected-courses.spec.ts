@@ -59,8 +59,8 @@ test("continues across subjects, links cards in the flat library and keeps the c
   await expect(page.locator(".library-shelf")).toHaveCount(1);
   await expect(child).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("searchbox", { name: "Search courses" }).fill("IELTS Writing Lab");
-  await expect(parent).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Search courses" })).toHaveCount(0);
+  await expect(parent).toBeVisible();
   await child.getByRole("button", { name: /^From / }).press("Enter");
   await expect(parent.locator(".library-course")).toBeFocused();
   const duplicate = await request.post("/api/learn", { headers, data: response.request().postDataJSON() });
@@ -192,7 +192,7 @@ test("starts a planned chapter with one instruction field and enters the first r
   let ready = false;
   const course = () => ({ id, title: "Light and lenses", latestLessonId: ready ? lesson.id : null, resumeLessonId: null,
     lessonCount: Number(ready), buildId: id, buildState: state, buildSettled: Number(ready), buildChapterMode: 1, goal: "", updated: 1 });
-  const build = () => ({ id, ready: Number(ready), paced: 1, practiceReady: Number(ready), state, outline: {
+  const build = () => ({ id, ready: Number(ready), paced: 1, practiceReady: Number(ready), options: { chapterSteps: true }, state, outline: {
     title: "Light and lenses", goal: "Explain refraction.", chapters, lessons: [{ title: lesson.title }, { title: "Focus an image" }],
   } });
   const view = () => ({ course: course(), lesson: ready ? lesson : null, lessons: ready ? [lesson] : [],
@@ -208,6 +208,7 @@ test("starts a planned chapter with one instruction field and enters the first r
     state = "building";
     return route.fulfill({ json: { build: build(), courses: [course()] } });
   });
+  await page.route("**/api/lesson/first/completion", route => route.fulfill({ json: { completed: true, completedLessonCount: 1 } }));
   await page.setViewportSize({ width: 390, height: 740 });
   await page.goto("/?course=" + id);
   const overview = page.getByRole("region", { name: "Chapter overview" });
@@ -218,6 +219,7 @@ test("starts a planned chapter with one instruction field and enters the first r
   await overview.getByRole("textbox").fill(instruction);
   await overview.getByRole("button", { name: "Build chapter" }).click();
   await expect(page.getByRole("heading", { name: lesson.title })).toBeFocused();
+  await page.getByRole("button", { name: "Finish chapter" }).click();
   await page.getByRole("button", { name: "Next chapter" }).click();
   await expect(overview.getByRole("heading", { name: "Lenses", exact: true })).toBeVisible();
   await expect(overview.getByRole("button", { name: "Build chapter" })).toBeEnabled();
@@ -256,7 +258,9 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
       .map((part) => Number(part) / 255)
       .map((channel) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
       .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
-    return (luminance(style.backgroundColor) + .05) / (luminance(style.color) + .05);
+    const background = luminance(style.backgroundColor);
+    const foreground = luminance(style.color);
+    return (Math.max(background, foreground) + .05) / (Math.min(background, foreground) + .05);
   });
   expect(resultContrast).toBeGreaterThanOrEqual(4.5);
   expect((await request.post("/api/lesson/" + original.id + "/completion", { headers, data: { completed: true } })).ok()).toBe(true);

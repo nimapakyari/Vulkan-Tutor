@@ -1,3 +1,4 @@
+import { DictatedField } from "../study/DictatedField";
 import { useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { RefreshCw } from "lucide-react";
@@ -56,8 +57,10 @@ export function ActivityRevisionDialog({ title, open, onClose, onSubmit }: {
     }}>
       {title && <p className="revision-subject" dir="auto"><BidiText text={title} /></p>}
       <label htmlFor="activity-revision-prompt">What should change?</label>
-      <textarea id="activity-revision-prompt" data-initial-focus rows={4} dir="auto" maxLength={1200}
-        value={draft} onChange={event => setDraft(event.target.value)} placeholder="Describe what felt unclear or how you’d like it to work." />
+      <DictatedField label="Dictate activity changes">
+        <textarea id="activity-revision-prompt" data-initial-focus rows={4} dir="auto" maxLength={1200}
+          value={draft} onChange={event => setDraft(event.target.value)} placeholder="Describe what felt unclear or how you’d like it to work." />
+      </DictatedField>
     </form>
   </Dialog>;
 }

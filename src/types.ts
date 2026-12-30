@@ -53,6 +53,7 @@ export type Course = {
   buildSettled?: number | null;
   buildOpeningTotal?: number | null;
   buildFinishing?: number | null;
+  buildLive?: number | null;
   buildChapterMode?: number | null;
   buildTotal?: number | null;
   buildKind?: "revision" | null;

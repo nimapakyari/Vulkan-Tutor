@@ -1,3 +1,4 @@
+import { DictatedField } from "../study/DictatedField";
 import { ArrowUpRight, Pencil, Trash2 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { EnglishMemoryEntry, EnglishStudy } from "../../../shared/subjectModules/english/study";
@@ -139,7 +140,9 @@ export function EnglishStudyProgressDialog({ open, onClose, languageName, study,
                   void changeMemory(entry.id, () => onEdit(entry.id, String(fields.get("note") ?? "").trim()),
                     "Couldn’t save your note. Try again.", id + entry.id);
                 }}>
-                  <label>Your note<textarea name="note" dir="auto" rows={2} maxLength={500} defaultValue={entry.note} autoFocus /></label>
+                  <DictatedField label="Dictate your note" disabled={pending}>
+                    <label>Your note<textarea name="note" dir="auto" rows={2} maxLength={500} defaultValue={entry.note} autoFocus /></label>
+                  </DictatedField>
                   <div className="dialog-actions">
                     <button className="subtle-button" type="button" disabled={pending} onClick={() => cancelNote(entry.id)}>Cancel</button>
                     <button className="primary-button" type="submit" disabled={pending}>Save note</button>

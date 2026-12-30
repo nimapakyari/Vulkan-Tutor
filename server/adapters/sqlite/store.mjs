@@ -1,3 +1,4 @@
+import { backupForLive, createLiveRepository } from "./liveSessions.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { migrateCourses, migrateCurriculum } from "./legacyMigrations.mjs";
 import { createCourseBuildStore, initializeCourseBuilds, pacedBuildWaiting, stagedChapterBuild } from "./courseBuilds.mjs";
@@ -50,6 +51,7 @@ function summarizePractice(attempts) {
 
 export function createStore(path) {
   const db = new DatabaseSync(path);
+  try { backupForLive(db, path); } catch (error) { db.close(); throw error; }
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -79,6 +81,7 @@ export function createStore(path) {
   migrateCurriculum(db);
   initializeCourseBuilds(db);
   migrateStudyFeatures(db);
+  const live = createLiveRepository(db);
   const builds = createCourseBuildStore(db);
   const saved = createSavedRepository(db);
   const sources = createSourceRepository(db);
@@ -109,7 +112,7 @@ export function createStore(path) {
     "CASE WHEN b.id=c.id AND json_extract(b.options,'$.openAfterChapter')=1 THEN coalesce(" +
     "json_extract(nullif(b.outline,''),'$.chapters[0].lessonCount'),json_extract(nullif(b.outline,''),'$.chapters[0].through')," +
     "json_array_length(nullif(b.outline,''),'$.lessons'),1) END AS buildOpeningTotal, " +
-    "b.finish_in_background AS buildFinishing, " +
+    "json_extract(b.options,'$.live') AS buildLive, b.finish_in_background AS buildFinishing, " +
     `CASE WHEN NOT b.finish_in_background AND ${stagedChapterBuild} THEN 1 END AS buildChapterMode, ` +
     "CASE WHEN json_type(b.options,'$.revision')='array' THEN 'revision' END AS buildKind, " +
     "CASE WHEN b.outline<>'' THEN json_array_length(b.outline,'$.lessons') END AS buildTotal";
@@ -253,7 +256,7 @@ export function createStore(path) {
         ({ id, skill, question: prompt, answer, expected, correct: Boolean(correct), help, misconception }));
     return {
       course: courseAt(courseId) ?? null,
-      continuation, dialogue,
+      continuation, dialogue, liveEvidence: live.context(courseId),
       explicitNotes: selectNotes.all(courseId).sort((a,b) => relevance(b.note) - relevance(a.note)).slice(0, 12).map(({ kind, note }) => ({ kind, note })),
       learnerProfile: profile,
       skillStages: ranked.map(({ skill, stage, attempts, lastPractice }) => ({ skill, stage, attempts, lastPractice })),
@@ -419,7 +422,7 @@ export function createStore(path) {
         question.slice(0, limit / 2) + "\n[…]\n" + question.slice(-limit / 2);
       return { question: excerpt, answer: answer.slice(0, 1200), exercise: exercise?.slice(0, 300), savedHeading: savedHeading ?? undefined };
     }),
-    builds, saved, sources, records, programmingAssessments, englishStudy: {
+    live, builds, saved, sources, records, programmingAssessments, englishStudy: {
       ...englishStudy,
       quiz: (...args) => focusedQuizScope(englishStudy.quiz(...args)),
       totals(language) {

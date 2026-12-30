@@ -97,7 +97,7 @@ export async function verifyEnglishReadingKeys(lesson, registry, selection, sign
 export async function authorEnglishChapter({ job, owner, outline, chapter, ready, directions, selection, signal,
   store, registry, buildPrompt, readBlocks }) {
   const first = ready + 1;
-  const last = chapter.end;
+  const last = job.options?.live ? first : chapter.end;
   const version = chapterDigest(outline, chapter, directions);
   const strict = selection.provider !== "demo";
   const checkpoint = store.englishStudy.draft(job.id, chapter.start, version);

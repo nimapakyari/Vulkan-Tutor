@@ -1,3 +1,4 @@
+import { liveMap, liveDirection } from "./liveCourse.mjs";
 import { earlierDecisions, explanationOnly, learningPath, lessonSequence, practiceGuidance } from "./learningPath.mjs";
 import { caseLimits } from "../../../shared/practice/lessonTasks.ts";
 import { chapterRefinementSchema, courseSubjects, maxChapterLessons, maxCourseChapters } from "../../../shared/contracts/course.ts";
@@ -160,7 +161,7 @@ Subject teaching method: ${subjectGuidance("plan", profile, context?.subjectVoca
 ${selected?.length ? `Return exactly ${selected.length} replacement ${selected.length === 1 ? "lesson" : "lessons"}. ${courseLanguageFor(profile, language)}` : coursePlanningPreferences(options)}
 ${outlineFormat()}
 ${learningPath(profile)}
-${selected?.length ? "" : chapterFormat + "\n" + courseFollowUps}
+${selected?.length ? "" : (options.live ? liveMap : chapterFormat) + "\n" + courseFollowUps}
 ${activityPlanning(profile, question)}
 ${concretePlanning}
 ${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages) : ""}
@@ -182,11 +183,12 @@ export function buildCourseOpeningPrompt(question, context, options = {}, refere
   options = courseSubjectOptions(question, { ...options, language }, context?.course ? context.course.subjectModule ?? null : undefined);
   const profile = options.subjectModule;
   const subject = subjectDefinition(profile?.id)?.subject ?? inferCourseSubject(question, context?.course?.goal, context?.course?.subject);
+  const tools = firstPageTools(subject, question, profile);
   const single = options.lessonCount === 1 && options.lessonCountMode !== "approximate";
   return `${vulkanTutorVoiceFor(language)}
 
 Plan the course and write only its first lesson.
-${single ? "Write one self-contained page. Plan and teach a single useful decision. Choose only from the detailed schemas below. Supply complete practice data for the chosen action." : [progression, pathStructure(profile), courseSceneChoices(subject, question, profile)].join("\n")}
+${single ? "Write one self-contained page. Plan and teach a single useful decision. Choose only from the detailed schemas below. Supply complete practice data for the chosen action." : [progression, pathStructure(profile), options.live ? "" : courseSceneChoices(subject, question, profile)].join("\n")}
 ${subjectPath}
 Subject planning method: ${subjectGuidance("plan", profile) || pedagogy("plan", question, context?.course?.goal, context?.course?.subject)}
 Lesson teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", question, context?.course?.goal, context?.course?.subject)}
@@ -197,11 +199,11 @@ ${lessonOpening(profile)}${context?.voiceEnabled ? "\n" + spokenLesson(profile, 
 ${subjectLessonLayout(profile)}
 ${codeGuidance(subject, false, /\bsql(?:ite)?\b/i.test(question))}${lessonLayout}
 ${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages, true) : ""}
-${sceneRecipeDirections(firstPageTools(subject, question, profile), { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
+${sceneRecipeDirections(tools, { focus: question, language, targetLanguage: profile?.id === "english" ? profile.targetLanguage ?? "en" : undefined })}
 
-${single ? "" : "Use the detailed schemas above for built-ins in lesson 1. The entire planning menu remains available for later lessons."}
+${options.live ? liveDirection(context, null, 1) + " When an activity helps, prefer a supported built-in with its complete :::scene in this response. First-page choices: " + JSON.stringify(tools) + ". Use a general scene if the actual manipulation cannot be expressed with these tools. A single inline task is also fine." : single ? "" : "Use the detailed schemas above for built-ins in lesson 1. The entire planning menu remains available for later lessons."}
 ${outlineFormat()}
-${single ? "Include chapters:[{title,objective,lessonCount:1}] and one lesson in lessons. " + activityPlanning(profile, question) : [learningPath(profile), chapterFormat, courseFollowUps, activityPlanning(profile, question), depthAndPrerequisites].join(" ")} After the full plan, write only lesson 1. ${blockFormat}
+${single && !options.live ? "Include chapters:[{title,objective,lessonCount:1}] and one lesson in lessons. " + activityPlanning(profile, question) : [learningPath(profile), options.live ? liveMap : chapterFormat, courseFollowUps, activityPlanning(profile, question), depthAndPrerequisites].join(" ")} After the full plan, write only lesson 1. ${blockFormat}
 
 ${sourceGuidance}
 ${planningEvidence(references)}
@@ -269,12 +271,13 @@ export function chapterDirections(job, chapter) {
     chapter.number >= from + Number(scope === "later")).map(({ text }) => text);
 }
 
-export function buildChapterPlanPrompt(outline, chapter, indices, directions = [], compilerLanguages = [], options = {}, question = "", evidence = [], attempts = []) {
+export function buildChapterPlanPrompt(outline, chapter, indices, directions = [], compilerLanguages = [], options = {}, question = "", evidence = [], attempts = [], liveEvidence = []) {
   const objective = chapter.objective;
   const profile = activeSubjectProfile(outline.subjectModule);
+  const prior = options.live ? indices[0] : chapter.start;
   const recall = profile?.id === "english"
-    ? "Earlier planned language, not proof of mastery. Reuse relevant forms with recallFrom and new cues: " + JSON.stringify(recallCandidates(outline.lessons, chapter.start))
-    : chapter.start >= 2 ? "Possible earlier skills for recallFrom, only if the new objective uses them: " + JSON.stringify(earlierDecisions(outline.lessons, chapter.start, attempts)) : "";
+    ? "Earlier planned language, not proof of mastery. Reuse relevant forms with recallFrom and new cues: " + JSON.stringify(recallCandidates(outline.lessons, prior))
+    : prior >= 2 ? "Possible earlier skills for recallFrom, only if the new objective uses them: " + JSON.stringify(earlierDecisions(outline.lessons, prior, attempts)) : "";
   const focus = [chapter.title, objective, ...indices.map(index => outline.lessons[index].title), ...directions].join(" ");
   const surrounding = courseChapters(outline).filter(({ number }) => Math.abs(number - chapter.number) === 1)
     .map(({ title, objective }) => ({ title, objective }));
@@ -288,11 +291,12 @@ Return one :::plan JSON object with the course title, chapter objective as goal,
 Keep any given titles. Give unnamed positions specific lesson titles. Do not write lesson bodies or plans for other chapters.
 ${progression}
 ${lessonTeachingPreferences(options)}
-Previous two lessons (build on these outcomes and avoid duplicating the same action): ${JSON.stringify(outline.lessons.slice(Math.max(0, chapter.start - 2), chapter.start).map(({ title, objective, scenePlan }) => ({ title, objective, action: scenePlan?.action, tools: scenePlan?.kinds ?? scenePlan?.kind })))}
+Previous two lessons (build on these outcomes and avoid duplicating the same action): ${JSON.stringify(outline.lessons.slice(Math.max(0, prior - 2), prior).map(({ title, objective, scenePlan }) => ({ title, objective, action: scenePlan?.action, tools: scenePlan?.kinds ?? scenePlan?.kind })))}
 Explain one skill per lesson. Sequence prerequisites inside this chapter and let learners practice in a new situation. Use global lesson numbers for prerequisites and recallFrom.
 ${subjectGuidance("plan", profile, evidence)}
 ${recall}
 ${practiceGuidance(attempts)}
+${options.live ? liveDirection({ recentEvidence: attempts, liveEvidence }, outline.chapters?.[chapter.number - 1], prior + 1) : ""}
 ${outlineFormat()}
 ${learningPath(profile)}
 ${courseSceneChoices(outline.subject, focus, profile)}
@@ -373,6 +377,7 @@ Public reference excerpts: ${JSON.stringify(publicEvidence(outline.references ??
 ${referenceImageInstruction(outline.references ?? [])}
 ${predecessor ? `Predecessor course: ${JSON.stringify(predecessor)}\n` : ""}
 ${onlyExplanation ? "" : practiceGuidance(context?.recentEvidence)}
+${job.options?.live ? liveDirection(context, chapter && outline.chapters?.[chapter.number - 1], from, lessons[0]?.learning?.phase) : ""}
 Learner evidence: ${JSON.stringify({ profile: learner.learnerProfile?.slice(0, 2), attempts: learner.recentEvidence?.slice(0, 3), notes: learner.notes?.slice(0, 2) })}
 ${sourceGuidance}
 ${evidenceGuidance(outline.references ?? [])}Prefer the primary source closest to this decision. Link a supported claim where the learner uses it, using the exact supplied URL. Flag any unresolved conflict and identify invented practice data as illustrative. Leave out a source list when nothing was cited.

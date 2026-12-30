@@ -1,3 +1,4 @@
+import { DictatedField } from "./DictatedField";
 import { ArrowRight, ChevronUp, Pencil } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { LessonChapter } from "../../../shared/practice/courseChapters";
@@ -34,17 +35,19 @@ export function ChapterOpening({ chapter, total, motion, onStart, onBuild, build
         finally { setSubmitting(false); }
       }}>
         <div className="chapter-instructions" id={instructionsId} hidden={!customizing}>
-          <label className="prompt-field"><span>Instructions <small className="field-optional">Optional</small></span>
-            <textarea ref={field} rows={2} placeholder="What would you like to change or practise more?" dir="auto"
-              maxLength={1800} value={instruction} disabled={busy} onChange={event => setInstruction(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === "Escape" && !event.nativeEvent.isComposing && !busy) {
-                  event.preventDefault();
-                  setCustomizing(false);
-                  disclosure.current?.focus({ preventScroll: true });
-                }
-              }} />
-          </label>
+          <DictatedField label="Dictate chapter instructions" disabled={busy || !customizing}>
+            <label className="prompt-field"><span>Instructions <small className="field-optional">Optional</small></span>
+              <textarea ref={field} rows={2} placeholder="What would you like to change or practise more?" dir="auto"
+                maxLength={1800} value={instruction} disabled={busy} onChange={event => setInstruction(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Escape" && !event.nativeEvent.isComposing && !busy) {
+                    event.preventDefault();
+                    setCustomizing(false);
+                    disclosure.current?.focus({ preventScroll: true });
+                  }
+                }} />
+            </label>
+          </DictatedField>
         </div>
         <div className="chapter-actions">
           <button type="submit" className="primary-button" disabled={busy}>

@@ -23,6 +23,9 @@ export const teachingStage = `
   [data-any-scene] > [data-any-controls] {
     display:flex; flex-wrap:wrap; align-items:center; gap:var(--scene-control-row-gap) var(--scene-control-gap); min-inline-size:0;
   }
+  [data-any-scene] > [data-any-controls] > label {
+    color:var(--ink); background:var(--paper); border-radius:var(--radius-control);
+  }
   [data-any-scene] > [data-any-controls] :is(button,[role=button],select) {
     border-radius:var(--interaction-radius,var(--radius-control)); min-block-size:var(--interaction-control-size,var(--control-size));
     min-inline-size:0; max-inline-size:100%; box-shadow:none; overflow-wrap:anywhere;

@@ -1,3 +1,4 @@
+import { DictatedField } from "../study/DictatedField";
 import { revisionDraftKey as draftKey } from "./useCoursePlans";
 import { workspaceStorage } from "../../app/workspaceStorage";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -138,10 +139,12 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
       </ol>
       <p className="revision-note">You can keep studying while the changes are prepared. Your progress and saved notes stay in place.</p>
     </div> : <form id={formId} className="revision-form ui-panel-arrive" onSubmit={(event) => { event.preventDefault(); void preview(); }}>
-      <label className="prompt-field"><span>What would you like to change?</span>
-        <textarea ref={prompt} dir="auto" rows={3} value={instruction} onChange={(event) => setInstruction(event.target.value)}
-          disabled={Boolean(pending)} data-initial-focus maxLength={1800} placeholder="Add a worked example, then give me a harder case to try." />
-      </label>
+      <DictatedField label="Dictate course changes" disabled={Boolean(pending)}>
+        <label className="prompt-field"><span>What would you like to change?</span>
+          <textarea ref={prompt} dir="auto" rows={3} value={instruction} onChange={(event) => setInstruction(event.target.value)}
+            disabled={Boolean(pending)} data-initial-focus maxLength={1800} placeholder="Add a worked example, then give me a harder case to try." />
+        </label>
+      </DictatedField>
       {!query.data && query.isPending ? <p className="inline-status" role="status"><LoaderGrid /> Loading lessons</p> :
         !query.data && query.isError ? <div className="dialog-recovery">
           <p className="error-text" role="alert">Couldn’t load the lessons to revise.</p>

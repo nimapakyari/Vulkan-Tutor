@@ -45,9 +45,10 @@ function LessonTarget({ target }: { target?: string | null }) {
   return null;
 }
 
-export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onEnglishSave, onEnglishEncounter,
+export function LessonContent({ lessonId, title, body, direction, target, onSave, onQuickSave, onExplain, onEnglishSave, onEnglishEncounter,
   onTaskResult, onReview, practice, openingPractice, references, renderFocusedLayout, teachingLanguage, studyLanguage, completion, heading }: {
   lessonId: string; title: string; body: string; direction: ReadingDirection; heading?: ReactNode; target?: string | null; onSave?: (item: SaveItemInput) => void;
+  onExplain?: (text: string) => void;
   onQuickSave?: (item: SaveItemInput) => Promise<boolean>; practice?: readonly ReactNode[];
   onEnglishSave?: (item: EnglishNotebookSave) => Promise<boolean>;
   onEnglishEncounter?: (event: EnglishNotebookEncounter) => void;
@@ -263,7 +264,7 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
       {completion && <div data-lesson-completion>{completion}</div>}
     </div>}
     {onSave && <SelectionBookmark key={`bookmark:${lessonId}`} article={article} lessonId={lessonId} studyLanguage={studyLanguage} onSave={onSave}
-      onQuickSave={onQuickSave} onEnglishSave={onEnglishSave} />}
+      onQuickSave={onQuickSave} onExplain={onExplain} onEnglishSave={onEnglishSave} />}
   </article>;
   return <LessonReferences value={references?.map(({ url }) => url) ?? []}>
     <NarrationLanguage value={locale}>{renderFocusedLayout ? renderFocusedLayout(articleNode, supplemental) : articleNode}</NarrationLanguage>

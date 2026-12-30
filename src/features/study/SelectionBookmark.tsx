@@ -1,9 +1,10 @@
-import { Bookmark, Ellipsis, Eraser, Highlighter, Sigma, Table2, Underline } from "lucide-react";
+import { X, MessageCircleQuestion, Bookmark, Ellipsis, Eraser, Highlighter, Sigma, Table2, Underline } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { SaveItemInput } from "../../../shared/contracts/study";
 import { inferEnglishNotebookKind, type EnglishNotebookSave } from "../../../shared/contracts/englishNotebook";
 
+import { json, post } from "../../app/apiClient";
 import { languageForSelection } from "./speechLanguages";
 import { NarrationButton } from "./Narration";
 import { markOffsets, markStyles, useReadingMarks } from "./readingMarks";
@@ -79,12 +80,14 @@ function readSelection(article: HTMLElement, studyLanguage?: string): BookmarkPo
     structured: structured?.markdown && structured.markdown.length <= 8000 ? structured : undefined };
 }
 
-export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, onQuickSave, onEnglishSave }: {
+export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, onQuickSave, onExplain, onEnglishSave }: {
   article: RefObject<HTMLElement | null>; lessonId: string; studyLanguage?: string; onSave: (input: SaveItemInput) => void;
+  onExplain?: (text:string)=>void;
   onQuickSave?: (input: SaveItemInput) => void;
   onEnglishSave?: (input: EnglishNotebookSave) => Promise<boolean>;
 }) {
   const [position, setPosition] = useState<BookmarkPosition | null>(null);
+  const [explain, setExplain] = useState<BookmarkPosition>();
   const marks = useReadingMarks(article, lessonId);
   function saveSelection(selected: BookmarkPosition, quickly = false, english = false) {
     const block = document.getElementById(lessonId + "-" + selected.blockId);
@@ -131,6 +134,8 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
     };
   }, [article, lessonId, studyLanguage]);
 
+  if (explain && onExplain) return <SelectionMeaning selection={explain} lessonId={lessonId}
+    dismiss={()=>setExplain(undefined)} onExplain={onExplain} onSave={()=>{saveSelection(explain,!!onQuickSave);setExplain(undefined);}}/>;
   if (!position) return marks.failed ? <small role="alert">Marks are available for this session only.</small> : null;
   const notebook = Boolean(onEnglishSave && !position.structured && position.text.length <= 280 &&
     !/\n\s*\n/.test(position.text) && /\p{L}/u.test(position.text));
@@ -157,6 +162,8 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
       <button type="button" className="icon-button" title="Erase marks" aria-label="Erase marks"
         onClick={() => mark()}><Eraser size={17} /></button>
     </>}
+    {onExplain && <button type="button" className="icon-button" aria-label="Explain selection" title="Explain selection"
+      onClick={()=>{setExplain(position); window.getSelection()?.removeAllRanges();setPosition(null);}}><MessageCircleQuestion size={17}/></button>}
     <NarrationButton label="Read selection" className="icon-button"
       content={() => [{ text: position.text, language: position.language, resolved: position.resolved }]} />
     {onQuickSave && !notebook && <button type="button" className="icon-button" title="Quick save selection" aria-label="Quick save selection"
@@ -170,4 +177,40 @@ export function SelectionBookmark({ article, lessonId, studyLanguage, onSave, on
       aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+S" title="Save with options"
       onClick={() => saveSelection(position)}><Ellipsis size={19} /></button>
   </div>, document.body);
+}
+
+function SelectionMeaning({selection,lessonId,dismiss,onExplain,onSave}:{
+  selection:BookmarkPosition;lessonId:string;dismiss:()=>void;onExplain:(text:string)=>void;onSave:()=>void;
+}) {
+  const [answer,setAnswer] = useState("");
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>{
+    const cancel=new AbortController();
+    const start=setTimeout(()=>{
+      const question="In one short English sentence, explain this selection in context. Use plain text. "+JSON.stringify(selection.text.slice(0,1550));
+      void json<{turn:{answer:string}}>("/api/lesson-question",post({lessonId,question},cancel.signal))
+        .then(result=>setAnswer(result.turn.answer)).catch(()=>{if (!cancel.signal.aborted) setFailed(true);});
+    },0);
+    const escape=(e:KeyboardEvent)=>{ if(e.key==="Escape") dismiss(); };
+    const outside=(e:Event)=>{ if(e.target instanceof Element && !e.target.closest(".selection-meaning")) dismiss(); };
+    document.addEventListener("keydown",escape);
+    document.addEventListener("pointerdown",outside);
+    return ()=>{
+      cancel.abort();
+      clearTimeout(start);
+      document.removeEventListener("keydown",escape);
+      document.removeEventListener("pointerdown",outside);
+    };
+  },[lessonId,selection]);
+  return createPortal(<aside className="selection-meaning" aria-label="Meaning in context" lang="en" dir="ltr"
+    style={{left:Math.max(12,Math.min(selection.left-170,innerWidth-352)),top:Math.max(8,Math.min(selection.top,innerHeight-235))}}>
+    <strong>{selection.text}</strong>
+    <p role="status">{answer || (failed ? "Couldn’t explain this selection." : "Reading the surrounding text…")}</p>
+    <div>
+      <button type="button" onClick={()=>{dismiss();onExplain(selection.text);}}>Discuss live</button>
+      <NarrationButton label="Read selection" className="icon-button" content={()=>[{text:selection.text,language:selection.language,resolved:selection.resolved}]}/>
+      <button className="icon-button" type="button" aria-label="Save selection" onClick={onSave}><Bookmark size={17}/></button>
+      <button className="icon-button" type="button" aria-label="Close explanation" onClick={dismiss}><X size={17}/></button>
+    </div>
+  </aside>,document.body);
 }

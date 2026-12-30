@@ -61,7 +61,7 @@ export function useWorkspace() {
     status: currentCourse?.buildMessage ?? "" };
   const lessonId = savedSlot.lesson?.id ?? "";
   const activeStudyBuild = studying && (busy || waiting) && currentCourse?.buildSettled != null && !currentCourse.buildChapterMode &&
-    !currentCourse.buildFinishing ? currentCourse.buildId : null;
+    !currentCourse.buildLive && !currentCourse.buildFinishing ? currentCourse.buildId : null;
   useBuildActivity(activeStudyBuild, lessonId);
 
   function patch(key: string, change: Partial<Slot> | ((current: Slot) => Partial<Slot>)) {
@@ -474,6 +474,15 @@ export function useWorkspace() {
     },
     memory: slot.data?.memory ?? emptyMemory,
     retryBuild: (id?: string) => buildAction("retry", id),
+    async continueLive(id: string, job: string, lessonId: string) {
+      const result = await apiRequest("/api/course-builds/"+encodeURIComponent(job)+"/activity",post({ lessonId, intent:"continue" }));
+      if (!result.ok) throw new Error("Couldn’t prepare the next step. Try again.");
+      const state = await json<{courses:Course[]; build:CourseBuild}>("/api/course-builds?course="+encodeURIComponent(id));
+      feedRevision.current++;
+      setCourses(state.courses.filter(course=>!deletedCourses.current.has(course.id)));
+      patch(id,{build:state.build,error:""});
+      if (id === currentCourse?.id && state.build.ready > (currentCourse.buildReady ?? 0)) await loadCourse(id,lessonId);
+    },
     finishBuild: () => buildAction("finish"),
     startChapter,
     updateDraft: (draft: string) => patch(selectedKey, { draft }),

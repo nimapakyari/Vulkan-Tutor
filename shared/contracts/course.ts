@@ -29,6 +29,7 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   language: teachingLanguageSchema.optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
+  live: z.boolean().optional(),
   subjectMode: z.enum(["auto", "general", "english", "programming"]).optional(),
   subjectModule: subjectModuleSchema.optional(),
 });
@@ -152,6 +153,12 @@ const chapterSchema = z.object({
   title: z.string().trim().min(1).max(95),
   objective: z.string().trim().min(1).max(320),
   lessonCount: z.number().int().min(1).max(maxChapterLessons),
+  project: z.string().trim().min(1).max(180).optional().catch(undefined),
+  checkpoint: z.string().trim().min(1).max(220).optional().catch(undefined),
+  sources: z.array(z.object({
+    index: z.number().int().min(0).max(3),
+    reason: z.string().trim().min(1).max(160),
+  })).max(2).optional().catch(undefined),
 });
 export const courseChaptersSchema = z.array(chapterSchema).min(1).max(maxCourseChapters);
 const followUpsSchema = z.array(z.object({

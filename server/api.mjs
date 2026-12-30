@@ -6,6 +6,7 @@ import { startCourseWorker } from "./modules/generation/engine.mjs";
 import { InputError, sendJson } from "./http/transport.mjs";
 import { courseRoutes } from "./modules/courses/routes.mjs";
 import { generationRoutes } from "./modules/generation/routes.mjs";
+import { liveRoutes } from "./modules/live/routes.mjs";
 import { learnerRoutes } from "./modules/learner/routes.mjs";
 import { proposalRoutes } from "./modules/learner/proposals.mjs";
 import { practiceRoutes } from "./modules/practice/routes.mjs";
@@ -21,7 +22,7 @@ import { createVoiceRoutes, readVoiceSettings } from "./http/voiceRoutes.mjs";
 import { scenePhoto } from "./modules/sources/research.mjs";
 
 const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
-const routes = [courseRoutes, generationRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes,
+const routes = [courseRoutes, generationRoutes, liveRoutes, learnerRoutes, questionPracticeRoutes, practiceRoutes, savedRoutes, sourceRoutes, proposalRoutes,
   englishStudyRoutes, programmingAssessmentRoutes, codeRunnerRoutes];
 
 function inside(directory, location) {
@@ -58,6 +59,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
   const courseWorker = startCourseWorker(store, registry, preparePractice, codeRunner, async () =>
     (await readVoiceSettings(data)).playback.provider !== "off");
   const conversations = new Map();
+  const interrupted = new Map();
   const pending = new Set();
   const shutdown = new AbortController();
   let closing;
@@ -101,7 +103,7 @@ export function createApi({ directory, stateDir = process.env.ANY_STATE_DIR, pro
   async function routeRequest(request, response) {
     try {
       const url = new URL(request.url, "http://localhost");
-      const context = { request, response, url, store, registry, courseWorker, coaching, practices, validator, preparePractice, conversations, findActivity, cancelStudy, codeRunner,
+      const context = { request, response, url, store, registry, courseWorker, coaching, practices, validator, preparePractice, conversations, interrupted, findActivity, cancelStudy, codeRunner,
         shutdownSignal: shutdown.signal };
       for (const route of apiRoutes) {
         if (await route(context)) return;

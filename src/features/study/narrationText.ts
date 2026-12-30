@@ -22,7 +22,10 @@ export function normalizeNarration(text: string, language: string) {
     .replace(/\bp99\b/gi, "ninety-ninth percentile")
     .replace(/\b(\d+(?:\.\d+)?)\s?(ms|GB|MB|KB)\b/g,
       (_, amount, unit) => amount + " " + byteUnits[unit] + (Number(amount) === 1 ? "" : "s"))
-    .replace(/\b(AI|LLM|MCP|API|CPU|GPU|SQL|JSON)\b/g, acronym => [...acronym].join(" "));
+    .replace(/\b(LLM|API|CPU|GPU|URL|SDK|CLI|IDE|PDF|CSV|UI|UX|VM|SSD|DB|IP|OS|HTTP|HTTPS|HTML|CSS|JS|TS|ML|AI|MCP|SQL|JSON|GPT)(s?)\b/g,
+      (_, acronym: string, plural: string) => [...acronym].join(" ") + plural)
+    .replace(/\biOS\b/g, "i O S")
+    .replace(/\b(\d+(?:\.\d+)?)%(?=\s|[.,?!)]|$)/g, "$1 percent");
 }
 
 function markdownText(node: RootContent): string {

@@ -29,7 +29,9 @@ test("queues a direct course and finishes its lessons after the browser tab clos
   await dialog.getByLabel("What would you like to learn?").fill("Teach IELTS chart writing");
   await dialog.getByLabel("Course length").selectOption("short");
   const direct = dialog.getByRole("button", { name: "Build course" });
-  await direct.focus();
+  await dialog.getByRole("button", { name: "Preview plan" }).press("Tab");
+  await expect(direct).toBeFocused();
+  await expect(direct).toHaveAccessibleDescription("Start writing all lessons in the background.");
   await expect(dialog.getByRole("tooltip")).toContainText("Start writing");
   const queued = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
   await direct.press("Enter");
@@ -232,10 +234,10 @@ test("keeps dark tutor controls, formulas, and rich replies readable in the resp
   await page.getByRole("button", { name: "Ask Vulkan" }).press("Enter");
   const panel = page.getByRole("dialog", { name: /^Ask Vulkan/ });
   const box = panel.getByRole("textbox", { name: "Ask about this lesson" });
-  const suggest = panel.getByRole("button", { name: "Can you show me another example?" });
+  const suggest = panel.getByRole("button", { name: "Show me a worked example." });
   await expect(panel.locator(".tutor-lesson-context")).toHaveText(`Lesson 1 · ${view.lesson?.title}`);
   await expect(panel).toHaveCSS("color-scheme", "dark");
-  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await expect(box).toBeFocused();
   await expect(suggest).toBeVisible();
   const contrast = () => panel.evaluate(node => {
@@ -366,7 +368,10 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
   await page.goto("/?course=" + id);
   await page.getByRole("button", { name: "Choose lesson" }).click();
   await page.getByRole("menuitem", { name: new RegExp(ordered[1].title) }).click();
-  await page.getByRole("button", { name: "Mark lesson complete" }).click();
+  await page.getByRole("button", { name: "Finish chapter" }).click();
+  const partial = page.getByRole("region", { name: "You’ve reached the end of the chapter" });
+  await expect(partial).toContainText("1 of 2 lessons completed");
+  await expect(partial.getByRole("button", { name: "Finish course" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
   await page.getByRole("button", { name: "Choose lesson" }).click();
   await page.getByRole("menuitem", { name: new RegExp(ordered[0].title) }).click();
@@ -388,6 +393,8 @@ test("celebrates only when the last unfinished lesson is done and returns to a c
   await expect(card).toHaveAttribute("data-completed", "true");
   await card.locator(".course-card-art").click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Finish chapter" }).click();
+  await expect(page.getByRole("heading", { name: "Chapter complete" })).toBeVisible();
   await page.getByRole("button", { name: "Finish course" }).click();
   const second = view.followUps[1];
   await ending.getByRole("button", { name: second.title, exact: true }).press("Enter");
@@ -417,7 +424,7 @@ test("opens course completion after the final build settles", async ({ page }) =
     return route.fulfill({ json: { completed, completedLessonCount: 1 } });
   });
   await page.goto("/?course=" + id);
-  await page.getByRole("button", { name: "Mark lesson complete" }).press("Enter");
+  await page.getByRole("button", { name: "Finish course" }).press("Enter");
   await expect(page.getByRole("button", { name: "Mark lesson incomplete" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Course complete" })).toHaveCount(0);
   built = true;
@@ -492,14 +499,15 @@ test("keeps lesson navigation ahead of an older generation refresh", async ({ re
       } : course),
     } });
   });
-  await page.route((url) => url.pathname === "/api/course/" + id && url.searchParams.has("lesson"), async (route) => {
+  const lessonRequest = (url: URL) => url.pathname === "/api/course/" + id && url.searchParams.has("lesson");
+  await page.route(lessonRequest, async (route) => {
     await view.promise;
     await route.continue();
   });
   const refreshing = page.waitForRequest("**/api/course-builds?course=" + id);
   await page.goto("/?course=" + id);
   await refreshing;
-  const next = page.waitForRequest((req) => req.url().includes("/api/course/" + id + "?lesson="));
+  const next = page.waitForRequest((req) => lessonRequest(new URL(req.url())));
   await page.getByRole("button", { name: "Choose lesson" }).click();
   await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
   await next;
@@ -604,6 +612,8 @@ test("keeps a one-lesson text-only plan focused and leaves practice optional", a
   await page.getByRole("button", { name: /^(New course|Create your first course)$/ }).click();
   const dialog = page.getByRole("dialog", { name: /^(What would you like to learn\?|Course plan)$/ });
   await dialog.getByLabel("What would you like to learn?").fill("Teach me ten English words for a trip");
+  await dialog.locator(".course-advanced-toggle").click();
+  await dialog.getByLabel("Lesson delivery").selectOption("chapter");
   await dialog.getByRole("button", { name: "Preview plan" }).click();
   await expect(dialog.getByRole("list", { name: "Planned lessons" }).locator("details")).toHaveCount(1);
   const accepted = page.waitForResponse((response) => response.url().endsWith("/api/learn") && response.status() === 202);
@@ -631,7 +641,7 @@ test("fits a narrow viewport and restores keyboard focus", async ({ request, pag
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Choose lesson" })).toBeFocused();
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-  expect(violations.map((violation) => ({ id: violation.id, nodes: violation.nodes.map((node) => node.target) }))).toEqual([]);
+  expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }))).toEqual([]);
 });
 test("keeps the reading surface clear and saves a selection through a floating bookmark", async ({ request, page }) => {
   const { id } = await createCourse(request, "Chart references");
@@ -862,7 +872,7 @@ test("shows a pending extension as the last lesson menu entry", async ({ request
   await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
   const footer = page.locator(".lesson-completion");
   await expect(footer.getByText("Preparing the next lesson")).toHaveCount(0);
-  await expect(footer.getByRole("button", { name: "Mark lesson complete" })).toBeVisible();
+  await expect(footer.getByRole("button", { name: "Finish chapter" })).toBeVisible();
   const banner = page.getByRole("banner");
   await page.getByRole("banner").getByRole("button", { name: "Choose lesson", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Add lesson/ }).last().click();
@@ -873,7 +883,10 @@ test("shows a pending extension as the last lesson menu entry", async ({ request
   await expect(dialog).toBeHidden();
   await expect(banner.getByRole("status")).toHaveCount(0);
   await expect(footer.getByRole("status")).toHaveText("Preparing the next lesson");
-  await footer.getByRole("button", { name: "Mark lesson complete" }).click();
+  await footer.getByRole("button", { name: "Finish chapter" }).click();
+  await expect(page.getByRole("region", { name: "You’ve reached the end of the chapter" })).toContainText("1 of 2 lessons completed");
+  await banner.getByRole("button", { name: "Choose lesson" }).click();
+  await page.getByRole("menuitem", { name: /Writing an overview/ }).click();
   await expect(footer.getByRole("button", { name: "Mark lesson incomplete" })).toBeVisible();
   await expect(footer.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
   await banner.getByRole("button", { name: "Choose lesson" }).click();
@@ -942,10 +955,12 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
   const pause = page.getByRole("menuitem", { name: "Pause build" });
   for (const width of [1440, 960, 715, 390, 320]) {
     await page.setViewportSize({ width, height: 740 });
-    const bar = await header.locator(".workspace-controls").boundingBox();
-    const reading = await page.locator(".lesson-inner").boundingBox();
-    expect(Math.abs(bar!.x - reading!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(bar!.width - reading!.width)).toBeLessThanOrEqual(1);
+    // Sample both boxes in the same frame once responsive layout settles.
+    await expect.poll(() => page.evaluate(() => {
+      const bar = document.querySelector(".workspace-controls")!.getBoundingClientRect();
+      const reading = document.querySelector(".lesson-inner")!.getBoundingClientRect();
+      return Math.max(Math.abs(bar.x - reading.x), Math.abs(bar.width - reading.width));
+    })).toBeLessThanOrEqual(1);
     await picker.click();
     await expect(build).toBeVisible();
     const menu = page.getByRole("menu", { name: "Choose lesson" });
@@ -989,6 +1004,7 @@ test("keeps build actions in the lesson menu at mobile and desktop widths", asyn
 });
 
 test("centers course creation and adjacent Settings in an empty dashboard", async ({ page }) => {
+  await page.route("**/api/live/sessions", route => route.fulfill({ json: [] }));
   const bootstrap = Promise.withResolvers<void>();
   await page.setViewportSize({ width: 1440, height: 820 });
   await page.route("**/api/bootstrap?*", async (route) => {
@@ -1006,9 +1022,14 @@ test("centers course creation and adjacent Settings in an empty dashboard", asyn
   await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(page.locator(".library-empty, .library-studio")).toHaveCount(0);
   const actions = page.locator(".dashboard-launch");
-  await expect(actions.getByRole("button")).toHaveCount(3);
-  await expect(actions.getByRole("button", { name: "Mute sound" })).toBeVisible();
-  await expect(actions.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(actions.getByRole("button")).toHaveCount(2);
+  await expect(actions.getByRole("button", { name: "Live session" })).toBeVisible();
+  await expect(actions.getByRole("button", { name: "New course" })).toBeVisible();
+  const tools = page.locator(".dashboard-tools");
+  await expect(tools.getByRole("button")).toHaveCount(3);
+  await expect(tools.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Mute sound" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   for (const { width, height } of [{ width: 1440, height: 820 }, { width: 390, height: 810 }]) {
     await page.setViewportSize({ width, height });
     const group = (await actions.boundingBox())!;
@@ -1075,6 +1096,9 @@ for (const { label, width, height, reducedMotion } of [
   await create.click();
   const input = page.getByRole("textbox", { name: "What would you like to learn?" });
   await input.fill(title);
+  const setup = page.getByRole("dialog", { name: "What would you like to learn?" });
+  await setup.locator(".course-advanced-toggle").click();
+  await setup.getByLabel("Lesson delivery").selectOption("chapter");
   const arrival = recordShift();
   await input.press("Enter");
   await expect(page.getByRole("button", { name: new RegExp(title) }).first()).toBeVisible();
@@ -1175,7 +1199,9 @@ test("places course creation above the library and restores focus after cancelli
   await expect(page.locator(".dashboard-field")).toHaveAttribute("aria-hidden", "true");
   await expect(page.locator(".library-studio, .library-resume")).toHaveCount(0);
   await expect(page.locator(".library-hero-title .library-wordmark")).toHaveText("Vulkan");
-  await expect(page.getByRole("searchbox", { name: "Search courses" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search courses" })).toHaveCount(0);
+  const collection = page.getByRole("region", { name: "Your courses" });
+  await expect(collection).toBeVisible();
   const dashboardSurface = await page.locator(".app-shell").evaluate(shell => {
     const reference = document.createElement("span");
     reference.style.backgroundColor = getComputedStyle(shell).getPropertyValue("--dashboard-surface").trim();
@@ -1184,13 +1210,13 @@ test("places course creation above the library and restores focus after cancelli
   await expect(page.locator(".app-shell")).toHaveCSS("background-color", dashboardSurface);
   const button = (await create.boundingBox())!;
   expect(button.x).toBeGreaterThanOrEqual(16);
-  expect(button.y + button.height).toBeLessThan((await page.getByRole("searchbox", { name: "Search courses" }).boundingBox())!.y);
+  expect(button.y + button.height).toBeLessThan((await collection.boundingBox())!.y);
   const row = page.locator(`[data-course-id="${id}"]`);
   await expect(row).toBeVisible();
   const actions = row.getByRole("button", { name: /^Actions for / });
   await actions.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Course actions");
-  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await actions.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Create a follow-up course" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Delete course", exact: true }).press("Enter");
@@ -1260,7 +1286,8 @@ test("expands the tutor into the toolbar space while keeping the lesson picker o
   await expect(panel.locator(".dialog-header .tutor-lesson-context")).toContainText("Lesson 1");
   await expect(panel.locator(".dialog-body")).toHaveCSS("scrollbar-gutter", "auto");
   await expect(panel.locator(".ai-loader, img, canvas")).toHaveCount(0);
-  await page.locator(".lesson-flow h1").click();
+  // The desktop lesson title is accessible but visually clipped in the article.
+  await page.getByRole("heading", { name: "Work through an example", level: 2 }).click();
   await expect(panel).toBeVisible();
   await page.frameLocator("iframe.activity-frame").locator("body").click();
   await expect(panel).toBeVisible();

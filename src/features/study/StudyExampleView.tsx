@@ -1,3 +1,4 @@
+import { DictationButton } from "./Dictation";
 import { useRef, useState } from "react";
 import { Check, ChevronDown, PencilLine, RotateCcw } from "lucide-react";
 import type { StudyExample } from "../../../shared/practice/englishLessonBlocks";
@@ -53,6 +54,7 @@ function RecallCue({ item, language, pair, practice = false }: {
       <input type="text" ref={input} lang={language} dir="auto" aria-label={cue} autoFocus={practice}
         autoComplete="off" spellCheck={false} maxLength={240} value={draft} placeholder={pair ? "Add a partner" : "Try from memory"}
         onChange={event => { setDraft(event.target.value); if (reveal) setStage("hidden"); }} />
+      <DictationButton target={input} label="Dictate recall" language={language} />
       {!pair && stage === "hidden" && clue !== target && <button type="button" onClick={() => {
         setStage("clue"); input.current?.focus();
       }}>Clue</button>}

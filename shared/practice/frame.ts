@@ -10,6 +10,7 @@ import { installWritingFeedback, writingFeedbackStyle } from "./writingFeedback.
 import { maxCoachingAnswer } from "../contracts/study.ts";
 import { sceneAppearance } from "./sceneAppearance.ts";
 import { installFrameAudio } from "./frameAudio.ts";
+import { installFrameDictation, insertDictation } from "./frameDictation.ts";
 import { installStepChoices } from "./stepChoices.ts";
 import { installFeedbackMotion } from "./feedbackMotion.ts";
 import { installChartEntrance, installReadingMotion, installEmptyFeedback, installTableMotion, interactionMotionStyle } from "./interactionMotion.ts";
@@ -79,6 +80,12 @@ export function practiceDocument(source: string, token: string, initialState: un
     'const {port1,port2}=new MessageChannel();const post=port1.postMessage.bind(port1);',
     'parent.postMessage({app:"any-practice",token:' + JSON.stringify(token) + '},"*",[port2]);',
     'const send = (kind, data) => post({kind,data});const now=performance.now.bind(performance);',
+    'const dictation=(' + installFrameDictation.toString() + ')(send,' + insertDictation.toString() + ');',
+    'port1.addEventListener("message",({data:m})=>{',
+    'if(m.kind==="dictation-enabled")dictation.enable(m.enabled===true);',
+    'if(m.kind==="dictation-start")dictation.start(m.target);',
+    'if(m.kind==="dictation-text")dictation.insert(m.target,m.text,m.focus===true);',
+    '});',
     'const answerFeedback=(' + installAnswerFeedback.toString() + ')(audio.isMuted,activityMotion,' + playStudyCue.toString() + ',' + showAnswerSpark.toString() + ',isCheckAction,correct=>send("local-verdict",correct));',
     'let lastGesture=-Infinity;for(const name of ["click","input","keydown","touchend","pointerup"]) document.addEventListener(name,event=>{if(event.isTrusted)lastGesture=now()},true);',
     'let lastExportGesture=-Infinity;document.addEventListener("click",event=>{const button=event.target.closest?.("button,a,[role=button]");if(event.isTrusted&&button&&/(download|export|save)/i.test(button.getAttribute("aria-label")||button.textContent||""))lastExportGesture=now()},true);',
@@ -104,7 +111,7 @@ export function practiceDocument(source: string, token: string, initialState: un
     'let help="none";function markHelp(level){if(recentGesture()&&(level==="hint"||level==="solution"))help=help==="solution"?"solution":level}',
     'document.addEventListener("click",event=>{if(!event.isTrusted)return;const button=event.target.closest?.("button");const label=button?.getAttribute("aria-label")||button?.textContent||"";if(["next","reset"].includes(button?.dataset.activityAction)||/^(next|restart|start over)/i.test(label.trim()))help="none";else if(/hint/i.test(label))markHelp("hint");else if(/solution|reveal answer/i.test(label))markHelp("solution")},true);',
     'function reportAnswer(data,assistance){if(!recentGesture())return;answerFeedback(data?.correct);send("answer",{...data,help:assistance});}',
-    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,updateTable,markHelp,answer:(data)=>reportAnswer(data,help==="none"?"unknown":help),check:(data)=>check(data,grade=>reportAnswer(grade,help)),speechAvailable:' + String(speechEnabled) + ',speak:(text,language)=>{if(' + String(speechEnabled) + '&&!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
+    'Object.defineProperty(window,"any",{value:Object.freeze({initialState:' + state + ',motion:activityMotion,updateTable,markHelp,answer:(data)=>reportAnswer(data,help==="none"?"unknown":help),check:(data)=>check(data,grade=>reportAnswer(grade,help)),speechAvailable:' + String(speechEnabled) + ',speak:(text,language)=>{if(' + String(speechEnabled) + '&&!audio.isMuted())afterGesture("speak",language ? {text,language} : text)},soundMuted:audio.isMuted,saveState:(data)=>{if(dictation.inserting||recentGesture()||document.documentElement.hasAttribute("data-language-practice")&&now()-lastSuccessfulReview<1000)send("save",data)},complete,download:(data)=>{if(now()-lastExportGesture<1500)send("download",data)},coach,lessonMedia})});',
     // Browsers can mask harmless layout warnings behind the generic error for an opaque frame.
     'function reportError(value){const message=String(value??"").trim();if(message&&message!=="Script error."&&!message.includes("ResizeObserver loop"))send("error",message.slice(0,280))}',
     'addEventListener("error",event=>reportError(event.error??event.message));',

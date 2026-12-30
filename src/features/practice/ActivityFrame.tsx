@@ -42,6 +42,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
   const solvedKey = "activity-solved/" + activityId;
   const [solved, setSolved] = useState(() => completedCorrectly ?? wasSolved(activityId));
   const [hint, setHint] = useState<HeaderHint>();
+  const [dictationSlot, setDictationSlot] = useState<HTMLSpanElement | null>(null);
   const [replays, setReplays] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -79,6 +80,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
   if (!activity) return null;
   return <>
     {renderHeader(<>
+      <span className="activity-dictation-slot" ref={setDictationSlot} />
       {hint && !hasNext && <button type="button" className="activity-hint" aria-expanded={hint.expanded}
         title={persian ? "راهنما" : "Hint"} onClick={hint.activate}>
         <Lightbulb size={16} aria-hidden="true" />{persian ? "راهنما" : "Hint"}
@@ -87,7 +89,7 @@ export function ActivityFrame({ renderHeader, lesson, index, onAttempt, onSpeak,
     </>)}
     <div className="activity-answer-stage" data-activity-solved={hasNext || undefined} inert={hasNext} ref={stage} tabIndex={-1}>
       <Suspense fallback={<ActivityLoading label={persian ? "در حال باز کردن تمرین…" : "Opening activity…"} />}>
-      <Sandbox onHint={setHint} key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded restarting={replays > 0} sequenceSolved={hasNext}
+      <Sandbox onHint={setHint} dictationSlot={dictationSlot} key={`${activityId}/${replays}`} activity={activity} activityId={activityId} embedded restarting={replays > 0} sequenceSolved={hasNext}
         learningGoal={lesson.objective || lesson.title} onAnswer={(attempt) => {
           onAttempt(attempt, index);
           if (!supportsEnglishActivityCompletion(activity) && attempt.correct === true) markSolved();

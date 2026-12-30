@@ -309,3 +309,14 @@ html[data-workspace-motion=reduced] .ui-panel-arrive { animation: none; }
   :root { --surface-grain: none; }
   .dashboard-create.new-course { border-color: ButtonText; }
 }
+
+.lesson-picker-course[data-map]:hover { text-decoration: underline; text-underline-offset: 3px; }
+.selection-meaning {
+  position:fixed; z-index:120; width:min(340px,calc(100vw - 24px)); max-height:min(224px,90dvh); overflow:auto;
+  background:var(--dialog-panel); color:var(--ink); box-shadow:0 10px 40px #0003; border:1px solid var(--soft-line);
+  border-radius:20px; padding:16px; line-height:1.5; overflow-wrap:anywhere;
+}
+.selection-meaning strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.selection-meaning p { color:var(--body-ink); margin:6px 0 12px; }
+.selection-meaning > div { display:flex; align-items:center; gap:4px; }
+.selection-meaning button:first-child { background:none; border:0; color:var(--primary); font-weight:650; margin-inline-end:auto; }
