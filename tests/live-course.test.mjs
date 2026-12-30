@@ -135,18 +135,20 @@ it("plans just the requested deferred position, keeps completed lessons after a 
   const options = { provider: "fixture", model: "fixture", subjectMode: "english", size: "auto",
     lessonCount: 22, lessonCountMode: "exact", live: true, research: false };
   const chapters = plan.chapters.map(chapter => ({ ...chapter, lessonCount: 11 }));
-  const partial = { ...plan, chapters, lessons: [plan.lessons[0]] };
+  const partial = { title: plan.title, goal: plan.goal, chapters };
   let fail = true;
   const expansion = [];
   const registry = {
     selectionFor: options => options,
     generate: vi.fn(async (_selection, task, prompt) => {
       if (task === "course-plan") {
+        if (prompt.startsWith("Design only")) return JSON.stringify(partial);
+        if (!store.builds.get(id).ready) return ":::plan " + JSON.stringify({ ...plan, chapters: undefined, lessons: [plan.lessons[0]] });
         expansion.push(prompt);
         if (fail) return ":::plan {}";
         return ":::plan " + JSON.stringify({ ...plan, chapters: undefined, lessons: [plan.lessons[1]] });
       }
-      return store.builds.get(id).ready ? block(2) : ":::plan " + JSON.stringify(partial) + "\n" + block(1);
+      return block(store.builds.get(id).ready + 1);
     }),
   };
   store.builds.enqueue({ id, courseId: id, question: "English vocabulary in context", provider: "fixture", options,
@@ -182,7 +184,7 @@ it("plans just the requested deferred position, keeps completed lessons after a 
 it("keeps the approved roadmap when a local writer restarts with a different opening", async () => {
   const store = createStore(":memory:");
   const id = randomUUID();
-  const options = { provider: "fixture", model: "fixture", subjectMode: "general", live: true, research: false };
+  const options = { provider: "fixture", model: "fixture", subjectMode: "general", size: "short", live: true, research: false };
   store.builds.enqueue({ id, courseId: id, question: "Compare booking records", provider: "fixture",
     options, previousId: null, previousActivity: null });
   const generate = vi.fn(async (_selection, _task, prompt, preview) => {
@@ -196,6 +198,34 @@ it("keeps the approved roadmap when a local writer restarts with a different ope
     expect(store.builds.get(id).outline.title).toBe(plan.title);
     expect(store.read(id).body).toContain("new evidence");
     expect(generate).toHaveBeenCalledTimes(2);
+  } finally {
+    await worker.close();
+    store.close();
+  }
+});
+
+it("resumes a deep course from the saved first lesson plan after a writer timeout", async () => {
+  const store = createStore(":memory:");
+  const id = randomUUID();
+  const options = { provider: "fixture", model: "fixture", subjectMode: "general", live: true, size: "deep", research: false };
+  store.builds.enqueue({ id, courseId: id, question: "Compare records", provider: "fixture", options,
+    previousId: null, previousActivity: null });
+  let fail = true;
+  const generate = vi.fn(async (_, task, prompt) => {
+    if (prompt.startsWith("Design only")) return JSON.stringify({ ...plan, lessons: undefined });
+    if (task === "course-plan") return ":::plan " + JSON.stringify({ ...plan, chapters: undefined, lessons: [plan.lessons[0]] });
+    if (fail) throw new DOMException("Interrupted", "TimeoutError");
+    return block(1);
+  });
+  const worker = startCourseWorker(store, { selectionFor: opts => opts, generate });
+  try {
+    await vi.waitFor(() => expect(store.builds.get(id).state).toBe("failed"));
+    expect(store.builds.get(id).outline.lessons[0].title).toBe(plan.lessons[0].title);
+    fail = false;
+    store.builds.retry(id);
+    worker.wake();
+    await vi.waitFor(() => expect(store.builds.get(id).ready).toBe(1));
+    expect(generate.mock.calls.filter(([, task]) => task === "course-plan")).toHaveLength(2);
   } finally {
     await worker.close();
     store.close();

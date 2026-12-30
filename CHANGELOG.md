@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (development branch)
+
+- Live courses with room for more than 20 lessons now save a compact chapter roadmap before planning and writing individual lessons. Retry reuses the last saved stage. Short courses retain the single-request opening.
+
 ## 1.0.0 (development branch)
 
 - Connected courses open a worked example one step at a time. Predictions pause the teacher. Replacement examples and side questions keep the same lesson position.

@@ -1,3 +1,4 @@
+import { roadmapPrompt, parseRoadmap } from "./stagedMap.mjs";
 import { liveHandoff, prepareLiveOutline } from "./liveCourse.mjs";
 import { outlineSchema } from "../../../shared/contracts/course.ts";
 import { courseChapters, lessonChapter } from "../../../shared/practice/courseChapters.ts";
@@ -394,6 +395,27 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
         await settleLesson(lastId && store.read(lastId));
       }
       const { min, max } = courseLength(subjectOptions);
+      // Commit the route before requesting any detailed lesson or activity.
+      if (!outline && live && !targetChapter && selection.provider !== "demo" &&
+          max > 20) {
+        store.builds.progress(job, owner, "Mapping chapters and milestones");
+        const prompt = roadmapPrompt(openingRequest, subjectOptions, openingReferences, liveHandoff(store.live, job), predecessor);
+        for (let attempt = 0; attempt < 2 && !outline; attempt++) {
+          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(coursePlanTimeout(job.options))]);
+          const raw = await registry.generate(selection, "course-plan", attempt ?
+            prompt + "\nCorrect the JSON, lesson counts and unique titles. Omit optional titles if necessary." : prompt,
+            () => {}, { signal, maxOutputTokens: 4500 });
+          signal.throwIfAborted();
+          const plan = parseRoadmap(raw, subjectOptions);
+          if (!plan) continue;
+          const mapped = prepareLiveOutline({ ...applySubjectProfile(plan, profile, subjectOptions.language),
+            references: openingReferences.length ? openingReferences : undefined,
+            research: "requests" in research ? research : undefined });
+          if (!store.builds.plan(job, owner, mapped)) throw new Error("Course build changed.");
+          outline = mapped;
+        }
+        if (!outline) throw new Error("The course plan was incomplete.");
+      }
       // Live courses combine a compact roadmap and just the opening page in
       // one call. An incomplete body falls back to the saved plan below.
       const combinedOpening = !outline && !targetChapter && selection.provider !== "demo" &&
