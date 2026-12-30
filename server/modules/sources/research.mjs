@@ -27,6 +27,7 @@ const guides = [
     "https://openstax.org/books/university-physics-volume-1/pages/4-3-projectile-motion"],
   [/\b(?:Kepler|eccentricity|elliptical orbits?)\b/iu, "https://science.nasa.gov/solar-system/orbits-and-keplers-laws/"],
   [/\bbinary search\b/iu, "https://docs.python.org/3/library/bisect.html"],
+  [/\b(?:numpy|data science)\b/iu, "https://numpy.org/doc/stable/user/absolute_beginners.html"],
   [/\bpython\b/iu, "https://docs.python.org/3/tutorial/datastructures.html"],
   [/\bjavascript\b/iu, "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"],
   [/\btypescript\b/iu, "https://www.typescriptlang.org/docs/handbook/2/everyday-types.html"],
@@ -234,12 +235,15 @@ async function searchWiki(query, signal, fetcher, host = "en.wikipedia.org", use
 
 async function searchSyllabus(topic, signal, fetcher) {
   const url = new URL("https://api.learn.mit.edu/api/v1/learning_resources_search/");
-  url.search = new URLSearchParams({ q:topic, resource_type:"course", platform:"ocw", limit:"2" });
+  url.search = new URLSearchParams({ q:topic, resource_type:"course", platform:"ocw", limit:"6" });
   const response = await fetcher(url, { signal, headers, redirect:"error" });
   const { results = [] } = JSON.parse(await boundedText(response, 64_000));
   const terms = topicTokens(topic);
-  const match = results.find(item => /^https:\/\/ocw\.mit\.edu\/courses\/[a-z0-9-]+\/$/.test(item.url) &&
-    terms.length && topicTokens(item.title).filter(word => terms.includes(word)).length >= Math.min(2, terms.length));
+  const score = item => topicTokens(item.title).filter(word => terms.includes(word)).length;
+  const match = results.filter(item => typeof item?.title === "string" &&
+    /^https:\/\/ocw\.mit\.edu\/courses\/[a-z0-9-]+\/$/.test(item.url) &&
+    terms.length && score(item) >= Math.min(2, terms.length))
+    .sort((a, b) => score(b) - score(a))[0];
   if (!match) return;
   const overview = pickReference(match.title, match.url, match.description);
   const syllabus = await readGuide(match.url + "pages/syllabus/", topic, signal, fetcher).catch(() => undefined);
@@ -252,6 +256,28 @@ const focusedTopics = [
   /\bsupervised learning\b|\b(?:logistic|linear) regression\b|\btransformer(?:s)?\b|\bneural networks?\b/iu,
   /\bhistograms?\b|\bsummary statistics\b|\bcast shadows?\b|\bprimary sources?\b|\bhistorical archives?\b/iu,
 ];
+// Keep discovery queries about the subject, even when the request starts
+// with background or contains a long list of downstream goals.
+function courseTopic(text) {
+  const clean = text.replace(/پایتون/gu, " Python ").replace(/الگوریتم/gu, " algorithms ")
+    .replace(/ساختمان داده|ساختار داده/gu, " data structures ").replace(/آیلتس/gu, " IELTS ")
+    .replace(/رایتینگ/gu, " writing ").replace(/دیتا ساینس|علم داده/gu, " data science ");
+  const subject = normalize(clean.split(/[.!?؟\n]/u)[0]);
+  const focus = focusedTopics.map(pattern => subject.match(pattern)?.[0]).find(Boolean);
+  if (focus) return { query: focus, topic: focus };
+  const python = /\bpython\b/i.exec(clean);
+  const algorithms = /\b(?:algorithms?|data structures?)\b/i.exec(clean);
+  if (algorithms && (!python || algorithms.index < python.index) &&
+      /\b(?:interviews?|data structures?)\b|مصاحبه|ساختار داده/iu.test(subject)) {
+    return { query: "algorithms data structures", topic: "algorithms" };
+  }
+  if (python && /\b(?:foundations?|fundamentals?|basics?|programming)\b|مبانی|پایه|صفر/iu.test(clean)) {
+    const data = /\b(?:numpy|data science)\b/i.test(clean);
+    return { query: data ? "Python programming NumPy" : "Python programming", topic: "Python programming" };
+  }
+  return {};
+}
+
 const cache = new Map();
 const subjectImages = [
   [/\b(?:wright brothers|wright flyer|kitty hawk)\b/iu, "Wright Flyer first flight", /\b(?:wright|kitty hawk|kill devil)\b/i],
@@ -356,7 +382,8 @@ export async function scenePhoto(subject, references = [], { signal, research = 
 export async function researchCourse(question, { signal, fetcher = fetch, metrics, discover = true, suppliedBy = [] } = {}) {
   const explicitURLs = explicitDocumentURLs([question, ...suppliedBy].join("\n"));
   const topicText = question.replace(/(?:https?:\/\/|www\.)\S+|[\w.%+-]+@[\w.-]+\.\w+|\b\d{7,}\b/gu, " ");
-  const query = (topicText.split(/[\n.!?]/u).map(part => normalize(part.replace(boilerplate, " ")
+  const focus = courseTopic(topicText.slice(0, 500));
+  const query = focus.query ?? (topicText.split(/[\n.!?]/u).map(part => normalize(part.replace(boilerplate, " ")
     .replace(/\b(?:for me|with my|using my|at my)\b.*$/iu, " ")))
     .find(part => part.length >= 3 && !/^(?:plan\s+)?(?:exactly\s+)?(?:one|two|three|four|\d+|a|an)\s+(?:complete\s+)?lessons?\b/i.test(part)) ?? "").slice(0, 140);
   const lookup = discover && query.length >= 3;
@@ -381,10 +408,16 @@ export async function researchCourse(question, { signal, fetcher = fetch, metric
   const known = guides.filter(([matcher]) => matcher.test(query)).slice(0, 2);
   const photo = photoTopic(query, topicText);
   const localPhoto = bedroomReference(query);
-  const topic = focusedTopics.flatMap((phrase) => query.match(phrase)?.[0] ?? [])[0] ?? photo?.title ?? query;
-  const sources = !lookup || known.length || photo || localPhoto ? [] : [searchSyllabus(topic, withinTime, fetchReference), searchWiki(topic, withinTime, fetchReference, "en.wikibooks.org")];
+  const topic = focus.topic ?? photo?.title ?? query;
+  const introductory = topic === "Python programming";
+  const urls = known.map(([, url]) => url);
+  if (introductory) urls.unshift("https://docs.python.org/3/tutorial/introduction.html");
+  const guidesToRead = urls.filter(url => !explicitURLs.includes(url)).slice(0, 2);
+  const syllabus = lookup && !photo && !localPhoto && (!known.length || introductory || /^algorithms?$/i.test(topic));
+  const sources = syllabus ? [searchSyllabus(topic, withinTime, fetchReference)] : [];
+  if (syllabus && !known.length) sources.push(searchWiki(topic, withinTime, fetchReference, "en.wikibooks.org"));
   const results = await Promise.allSettled([
-    ...(lookup ? [...known.filter(([, url]) => !explicitURLs.includes(url)).map(([, url]) => readGuide(url, query, withinTime, fetchReference)),
+    ...(lookup ? [...guidesToRead.map(url => readGuide(url, query, withinTime, fetchReference)),
       ...sources, searchWiki(topic, withinTime, fetchReference, "en.wikipedia.org", !photo && !localPhoto),
       localPhoto ?? (photo && searchImage(photo.title, photo.relevant, withinTime, fetchReference))] : []),
   ]);

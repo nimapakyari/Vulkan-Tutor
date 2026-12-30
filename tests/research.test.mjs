@@ -171,3 +171,26 @@ test("uses a relevant article's freely licensed lead image without a topic-speci
   expect(references[0].image?.credit).toBe("A. Maker · CC BY 4.0 · Wikimedia Commons");
   expect(references[1].title).toBe("Astrolabe");
 });
+
+test.each(["مبانی پایتون برای الگوریتم و دیتا ساینس", "Python foundations for algorithms and data science"])(
+  "pairs introductory documentation with the closest available syllabus for %s", async request => {
+    const calls = [];
+    const root = "https://ocw.mit.edu/courses/python-programming/";
+    const fetcher = async input => {
+      const url = new URL(input);
+      calls.push(url);
+      if (url.hostname === "api.learn.mit.edu") return Response.json({ results: [
+        { title: "Programming in C", url: "https://ocw.mit.edu/courses/c/" },
+        { title: "Python Programming", url: root },
+      ] });
+      if (url.hostname === "en.wikipedia.org") throw new Error("Offline");
+      return new Response("<title>Course guide</title><h2>Variables and expressions</h2>", { headers: { "content-type": "text/html" } });
+    };
+    const refs = await researchCourse(request, { fetcher });
+    expect(refs.map(ref => ref.url)).toEqual([
+      "https://docs.python.org/3/tutorial/introduction.html",
+      "https://numpy.org/doc/stable/user/absolute_beginners.html",
+      root + "pages/syllabus/",
+    ]);
+    expect(calls.find(url => url.hostname === "api.learn.mit.edu").searchParams.get("q")).toBe("Python programming");
+  });

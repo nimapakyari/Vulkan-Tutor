@@ -109,6 +109,12 @@ function publicEvidence(references, focus = "") {
   }));
 }
 
+function planningEvidence(references) {
+  if (!references.length) return "Never invent a curriculum source.";
+  return suppliedGuidance(references) +
+    "Compare relevant syllabus topics and examples. Identify the first missing prerequisite, then sequence practice toward the requested outcome. Prefer official docs for behavior and syllabi for pacing. Start with one readable example before an independent problem. Skip unrelated material. Never invent a curriculum source.";
+}
+
 function suppliedGuidance(references) {
   return references.some(reference => reference.supplied) ? suppliedSourceGuidance + "\n" : "";
 }
@@ -153,7 +159,7 @@ ${concretePlanning}
 ${profile?.id === "programming" || context?.compilerLanguages?.length ? compilerGuidance(context?.compilerLanguages) : ""}
 ${depthAndPrerequisites}
 ${sourceGuidance}
-${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
+${planningEvidence(references)}
 Public reference excerpts: ${JSON.stringify(publicEvidence(references))}
 ${predecessor ? `This is a new course continuing the predecessor below. Check a relevant prior difficulty in a fresh case. Completion alone says nothing about independent use. Introduce a new capability and avoid repeating material unless it is a brief prerequisite check. Predecessor: ${JSON.stringify(predecessor)}\n` : ""}
 
@@ -191,7 +197,7 @@ ${outlineFormat()}
 ${single ? "Include chapters:[{title,objective,lessonCount:1}] and one lesson in lessons. " + activityPlanning(profile, question) : [learningPath(profile), chapterFormat, courseFollowUps, activityPlanning(profile, question), depthAndPrerequisites].join(" ")} After the full plan, write only lesson 1. ${blockFormat}
 
 ${sourceGuidance}
-${suppliedGuidance(references)}Use the available syllabus headings and teaching references to identify prerequisites, sequence practice and choose lesson depth. Adapt them to the learner’s goal and time. Never invent a curriculum source.
+${planningEvidence(references)}
 Public reference excerpts: ${JSON.stringify(publicEvidence(references, question))}. Cite the exact page for the claim it supports.
 ${referenceImageInstruction(references)}
 ${predecessor ? "Build on the preceding course and recheck a relevant prior difficulty within the new task: " + JSON.stringify(predecessor) : ""}
