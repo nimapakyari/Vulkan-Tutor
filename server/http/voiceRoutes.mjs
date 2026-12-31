@@ -8,6 +8,15 @@ import {
 import { hasLocalVoice, speech } from "../voice.mjs";
 import { InputError, readBody, responseSignal, sendJson } from "./transport.mjs";
 
+const kokoro = { endpoint: "http://127.0.0.1:4436/speech", format: "json", voice: "heart-bella" };
+async function kokoroReady() {
+  try {
+    const result = await fetch(new URL("/health", kokoro.endpoint), { redirect: "error", signal: AbortSignal.timeout(1200) });
+    const info = result.ok && await result.json();
+    return Boolean(info && /^Kokoro-82M/i.test(info.model) && info.voice === kokoro.voice);
+  } catch { return false; }
+}
+
 const recordingLimit = 12 * 1024 * 1024;
 const audioTypes = new Map([
   ["audio/webm", "webm"], ["audio/ogg", "ogg"], ["audio/mp4", "m4a"],
@@ -27,6 +36,7 @@ function liveServices(config) {
     canListen: local(transcription),
     canSpeak: playback.provider === "automatic" ? hasLocalVoice :
       local(playback) && (!playback.languages || playback.languages.includes("en")),
+    ...(isSupertonic(playback) && config.englishModel ? { englishModel: config.englishModel } : {}),
     playbackVoice: selectedVoice(config), playbackSpeed: isSupertonic(playback) ? supertonicEnglishRate : 1,
     playbackTone: "soft",
   };
@@ -114,7 +124,7 @@ export function createVoiceRoutes(directory) {
   let saving = Promise.resolve();
 
   async function save(data) {
-    const preferenceOnly = Object.keys(data).length === 1 && Object.hasOwn(data, "playbackVoice");
+    const preferenceOnly = Object.keys(data).length === 1 && (Object.hasOwn(data, "playbackVoice") || Object.hasOwn(data, "englishModel"));
     const parsed = voiceSettingsSchema.safeParse(preferenceOnly ? { ...await settings(), ...data } : data);
     if (!parsed.success) throw new InputError(parsed.error.issues[0]?.message);
     const temporary = path + "." + randomUUID();
@@ -127,6 +137,7 @@ export function createVoiceRoutes(directory) {
 
   return async ({ request, response, url, shutdownSignal }) => {
     const { method } = request;
+    if (method === "GET" && url.pathname === "/api/voice/kokoro") return sendJson(response, 200, { available: await kokoroReady() });
     if (url.pathname === "/api/voice/settings") {
       if (method === "GET") return sendJson(response, 200, await settings());
       if (method !== "POST") return false;
@@ -163,7 +174,10 @@ export function createVoiceRoutes(directory) {
             (playback.languages && !playback.languages.includes(languageBase(part.language)))))) {
           throw new InputError("The voice service cannot read these segments.");
         }
-        const audio = playback.provider === "http" ? await remoteAudio({ ...playback, voice: speakerFor(config) }, text, locale, signal, parts) :
+        const english = config.englishModel === "kokoro" && isSupertonic(playback) &&
+          languageBase(locale) === "en" && !parts;
+        const audio = english ? await remoteAudio(kokoro, text, locale, signal) :
+          playback.provider === "http" ? await remoteAudio({ ...playback, voice: speakerFor(config) }, text, locale, signal, parts) :
           playback.provider === "automatic" && hasLocalVoice && languageBase(locale) === "en" ?
             { type: "audio/mp4", bytes: await speech(text, locale, signal, selectedVoice(config)) } : null;
         if (!audio?.bytes.length) throw new InputError("The selected voice could not play on the server.");

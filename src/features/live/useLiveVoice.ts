@@ -74,7 +74,7 @@ export function useLiveVoice(options: VoiceOptions) {
   }, [active, stop]);
   useLayoutEffect(() => { if (!canSpeak) interrupt(); }, [canSpeak, interrupt]);
   // A preloaded phrase may have been rendered with the old speaker.
-  useLayoutEffect(() => { interrupt(); clips.current.clear(); }, [services?.playbackVoice, services?.playbackSpeed, interrupt]);
+  useLayoutEffect(() => { interrupt(); clips.current.clear(); }, [services?.englishModel, services?.playbackVoice, services?.playbackSpeed, interrupt]);
   useLayoutEffect(() => { if (!canListen) muteMic(); }, [canListen, muteMic]);
 
   // Called directly from a click for browsers that require audio activation.

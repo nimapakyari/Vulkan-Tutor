@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isSupertonic, playbackVoices, selectedVoice, voiceSettingsSchema, type VoiceSettings, type PlaybackVoice } from "../../../shared/contracts/voice";
 import { json, post } from "../../app/apiClient";
 import { offlinePreview } from "../../app/offlinePreview";
@@ -95,16 +95,21 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
   const speaker = selectedVoice(draft);
   const presetVoices = isSupertonic(playback) || (playback.provider === "http" && playback.format !== "text" &&
     playbackVoices.every(name => playback.voices?.some(value => value.toLowerCase() === name)));
-  async function switchVoice(playbackVoice: PlaybackVoice) {
-    if (submitting || playbackVoice===speaker) return;
+  const kokoro = useQuery({
+    queryKey: ["voice-settings", "kokoro"], enabled: isSupertonic(saved.playback),
+    queryFn: () => json<{available:boolean}>("/api/voice/kokoro"), retry: false,
+  });
+  const useKokoro = isSupertonic(playback) && draft.englishModel === "kokoro";
+  async function switchPreference(change: Pick<VoiceSettings, "englishModel" | "playbackVoice">) {
+    if (submitting) return;
     setSubmitting(true);
     setError("");
     setConfirmed(false);
     try {
       await client.cancelQueries({queryKey:voiceSettingsKey});
-      const updated=await json<VoiceSettings>("/api/voice/settings",post({playbackVoice}));
+      const updated=await json<VoiceSettings>("/api/voice/settings",post(change));
       client.setQueryData(voiceSettingsKey,updated);
-      setDraft(previous=>previous ? {...previous,playbackVoice} : undefined);
+      setDraft(previous=>previous ? {...previous,...change} : undefined);
       await client.invalidateQueries({queryKey:["voice-settings","live"]});
     } catch (reason) { setError((reason as Error).message); }
     finally { setSubmitting(false); }
@@ -114,11 +119,23 @@ function VoiceForm({ saved }: { saved: VoiceSettings }) {
     <form className="voice-settings" onSubmit={save} aria-busy={submitting || undefined} onInvalid={event => {
       if (advanced.current?.contains(event.target as HTMLElement)) advanced.current.open = true;
     }}>
+      {isSupertonic(playback) && (kokoro.data?.available || useKokoro) && <>
+        <div className="teacher-voice" role="group" aria-label="English narration">
+          <span>English narration</span>
+          <div>{(["supertonic","kokoro"] as const).map(model =>
+            <button key={model} type="button" disabled={submitting} aria-pressed={(draft.englishModel ?? "supertonic") === model}
+              onClick={() => { if ((draft.englishModel ?? "supertonic") !== model) void switchPreference({englishModel:model}); }}>
+              {model === "kokoro" ? "Kokoro" : "Supertonic"}
+            </button>)}</div>
+        </div>
+        {useKokoro && <small role="status">{kokoro.data?.available === false ? "Kokoro is offline. Select Supertonic to keep listening." :
+          "Heart/Bella for English. Supertonic for other languages."}</small>}
+      </>}
       {(presetVoices || playback.provider === "browser" || playback.provider === "automatic") && <div className="teacher-voice" role="group" aria-labelledby="teacher-voice">
-        <span id="teacher-voice">Teacher voice</span>
+        <span id="teacher-voice">{useKokoro ? "Other languages" : "Teacher voice"}</span>
         <div>{playbackVoices.map(value=>
           <button key={value} type="button" aria-pressed={speaker===value} disabled={submitting}
-            onClick={()=>void switchVoice(value)}>{value==="female" ? "Female" : "Male"}</button>)}</div>
+            onClick={()=>{ if (value !== speaker) void switchPreference({playbackVoice:value}); }}>{value==="female" ? "Female" : "Male"}</button>)}</div>
       </div>}
       <details className="voice-advanced" ref={advanced}>
         <summary>Advanced voice services</summary>

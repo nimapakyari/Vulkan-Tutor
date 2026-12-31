@@ -38,6 +38,7 @@ const speechConnection = {
 };
 
 export const voiceSettingsSchema = z.object({
+  englishModel: z.enum(["supertonic", "kokoro"]).optional(),
   playbackVoice: z.enum(playbackVoices).optional(),
   playbackSpeed: z.number().min(playbackSpeedRange.min).max(playbackSpeedRange.max).default(playbackSpeedRange.default),
   playbackTone: z.enum(voiceTones).default("natural"),

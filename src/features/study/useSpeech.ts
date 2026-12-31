@@ -186,7 +186,8 @@ export function useSpeech(localVoice: boolean, muted = false, split?: (part: Spo
             (voice.languages && !voice.languages.includes(base))));
       }
       const groups: (SpokenText & { segments?: SpokenText[] })[] = voice.provider === "http" && voice.format === "segments"
-        ? groupSpeech(chunks, chunk => !useBrowser(chunk)) : chunks;
+        ? groupSpeech(chunks, chunk => !useBrowser(chunk) &&
+          !(currentSettings.englishModel === "kokoro" && isSupertonic(voice) && /^en\b/.test(chunk.language))) : chunks;
       const supertonic = isSupertonic(voice);
       const queue = supertonic ? groups.flatMap(chunk => !chunk.segments && /^en\b/.test(chunk.language)
         ? englishPhrases(chunk.text, chunk.language) : [chunk]) : groups;

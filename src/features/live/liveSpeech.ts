@@ -5,6 +5,7 @@ import type { PlaybackVoice, VoiceTone } from "../../../shared/contracts/voice";
 export type VoiceCapabilities = {
   canListen: boolean;
   canSpeak: boolean;
+  englishModel?: "supertonic" | "kokoro";
   playbackVoice?: PlaybackVoice;
   playbackSpeed: number;
   playbackTone: VoiceTone;
@@ -226,7 +227,7 @@ export function createSpeaker(context: AudioContext, settings: VoiceCapabilities
       fetching = true;
       const phrase = phrases.shift()!;
       // Only a few recent teacher clips live in RAM. Never cache microphone input.
-      const key = JSON.stringify([settings.playbackVoice, phrase.language, phrase.text]);
+      const key = JSON.stringify([settings.englishModel, settings.playbackVoice, phrase.language, phrase.text]);
       let clip = clips.get(key);
       if (!clip) {
         const response = await apiRequest("/api/voice/live/speak", {
