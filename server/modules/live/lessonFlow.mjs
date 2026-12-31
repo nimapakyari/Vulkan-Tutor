@@ -9,18 +9,18 @@ import { readActivity, liveToolDirections } from "./catalogue.mjs";
 
 const directions = {
   start:
-    "Open with the learner's concrete goal and why it matters. Perform the first move in a familiar worked example. Ask a small prediction only if the response changes what you teach.",
+    "Give a complete short explanation in this turn. First tell this learner what the idea means in everyday language and what it lets them do. Then work one ordinary example through to its result and explain why. Reuse a relevant earlier question or difficulty naturally. Normally set ready:true without a question. Ask one diagnostic prediction only when different plausible answers would actually change the teaching.",
   next: "When the prediction was wrong or skipped, show the consequence and the deciding change in the existing example. Teach just the next move in this same example. Connect to the previous response or skipped prediction. Set ready when the learner has enough to attempt transfer.",
   example:
     "Replace this step in place with a genuinely different example for the same decision. Show it and ask a fresh prediction if needed.",
   predict:
     "Evaluate the prediction against the displayed question. Return result correct or retry and a precise reason. On retry point to the first difference, keep the question open and withhold the answer.",
   aside:
-    "Briefly answer the side question. If asked for a quick quiz, ask a single informal question. Keep the main example, current task and pause point intact.",
+    "Answer the learner directly in conversational language. Ground the answer in their current work or an earlier question from this course when relevant. Keep the current task available. Do not tell them to return, repeat the objective or end with a routine question.",
   help: "Use the current draft, failed case or selection. At help level zero give just a clue. At higher levels work one intermediate move. Leave the final decision to the learner.",
   solution: "Give a complete worked answer to the current task. The learner explicitly asked. Keep their own draft.",
   practice:
-    "Create ONE independent task for the stated lesson objective using different data from the demonstration. Choose the tool for what the learner must actually do. Use sequence only to assess an actual choice or ordering. Use an exercise with a check, or a native board with an assessable written explanation. For drawing or spatial ideas prefer a goal-driven visual. Give one actionable instruction on the board.",
+    "Create ONE independent task for the stated lesson objective using different data from the demonstration. Choose the tool for what the learner must actually do. For language recognition, listening, word order or grammar contrasts use an appropriate selection, ordering, listening or editing task. Reserve a blank writing field for genuine free production. Vary the action across adjacent lessons and use plausible alternatives. Use sequence only to assess an actual choice or ordering. Use an exercise with a check, or a native board with an assessable written explanation. For drawing or spatial ideas prefer a goal-driven visual. Give one actionable instruction on the board.",
   replace:
     "Replace the main practice with ONE equivalent task using fresh material. Preserve the skill and difficulty unless a change was requested.",
   check:
@@ -165,7 +165,8 @@ function localGrade(lesson, board, input, language) {
   }
 }
 
-export async function lessonTurn({ store, session, input, scope, generate, stream, signal, guide }) {
+export async function lessonTurn({ store, session, input, loadScope, generate, stream, signal, guide }) {
+  let scope;
   const action = input.lessonAction;
   const lesson = session.lessonId && store.read(session.lessonId);
   if (!lesson || lesson.courseId !== session.courseId) throw new Error("Lesson unavailable");
@@ -188,7 +189,7 @@ export async function lessonTurn({ store, session, input, scope, generate, strea
     turn.boardId = flow.phase === "practice" ? flow.practiceId : undefined;
     state.prompt = text || current?.text || state.prompt;
     state.warning = undefined;
-    if (scope.sources?.length && text) turn.sources = scope.sources;
+    if (scope?.sources?.length && text) turn.sources = scope.sources;
     return { state, turn };
   }
   if (action === "return") {
@@ -244,9 +245,24 @@ export async function lessonTurn({ store, session, input, scope, generate, strea
   let step;
   const teaching = ["start", "next", "example"].includes(action);
   if (!board && !local) {
+    scope = loadScope();
     const route = store.builds.latest(session.courseId)?.outline;
     const position = store.lessonPosition(session.courseId, lesson.id);
     const target = route?.lessons[position - 1];
+    // The planner can prepare the first explanation with the course. Use it
+    // only for its own lesson and an uninterrupted first visit.
+    if (action === "start" && position === 1 && target?.opening &&
+        target.title === lesson.title && route.language === language &&
+        !scope.previousLessonQuestions?.length && !scope.earlierLearning?.length && !scope.preference &&
+        !session.turns.length && !scope.savedMaterial && !scope.discussion?.length) {
+      const opening = target.opening;
+      const block = { id:input.id, lessonVersion:lesson.version, text:opening.explanation,
+        show:{kind:"text",text:opening.example},ready:true };
+      flow.steps = [block];
+      state.points = [block.text];
+      stream.say(block.text);
+      return finish(block.text);
+    }
     const contract = alignment
       ? alignmentDirections
       : practice
@@ -260,7 +276,7 @@ export async function lessonTurn({ store, session, input, scope, generate, strea
           ) +
           "\nFor sequence questions supply answerIndices (zero-based, in order for ordered tasks) and explanation of why. For a runnable code task include cases:[{name,check,expected}] (2–4 distinct inputs, check prints expected, include boundary cases). For open writing include the evidence and criteria in prompt or text."
         : teaching
-          ? 'Return step:{show?:{kind:"code",language,code,focus?} OR {kind:"table",columns:[strings],rows:[[strings]],focus?} OR {kind:"text",text,focus?} OR {kind:"formula",tex} OR {kind:"figure",index} (only a supplied demonstration) OR {kind:"drawing",description,lines:[{from:[x,y],to:[x,y],focus?:boolean}],points?:[{at:[x,y],label}]} (coordinates 0–100, origin top left), question?:string,choices?:[strings],ready:boolean}. For spatial construction illustrate the actual move with a drawing or supplied figure. Keep focus an exact visible substring. Separate speech from the display. Put the prediction only in question, never also in the speech. Before ready, show one complete worked move. For language teaching include a natural example sentence and its meaning. No answer, output or future move before a prediction. Aim for 2–4 steps. Omit the question when ready.'
+          ? 'Return step:{show?:{kind:"code",language,code,focus?} OR {kind:"table",columns:[strings],rows:[[strings]],focus?} OR {kind:"text",text,focus?} OR {kind:"formula",tex} OR {kind:"figure",index} (only a supplied demonstration) OR {kind:"drawing",description,lines:[{from:[x,y],to:[x,y],focus?:boolean}],points?:[{at:[x,y],label}]} (coordinates 0–100, origin top left), question?:string,choices?:[strings],ready:boolean}. For spatial construction illustrate the actual move with a drawing or supplied figure. Keep focus an exact visible substring. Separate speech from the display. Put the prediction only in question, never also in the speech. Before ready, show one complete worked move. For language teaching include a natural example sentence and its meaning. No answer, output or future move before a prediction. Give enough explanation to begin independent practice in the first turn when possible. Omit the question when ready.'
           : 'Return result:"correct"|"retry"|"open" only when evaluating. No board or replacement step.';
     const figures = lesson.activities.flatMap((a, index) =>
       a.validation?.state === "verified" && publishedRole(a) === "demonstration" && (a.scene || a.recipe?.visual)

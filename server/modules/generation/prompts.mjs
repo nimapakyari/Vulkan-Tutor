@@ -190,6 +190,8 @@ export function buildCourseOpeningPrompt(question, context, options = {}, refere
 Plan the course and write only its first lesson.
 ${single ? "Write one self-contained page. Plan and teach a single useful decision. Choose only from the detailed schemas below. Supply complete practice data for the chosen action." : [progression, pathStructure(profile), options.live ? "" : courseSceneChoices(subject, question, profile)].join("\n")}
 ${subjectPath}
+For the first lesson you are writing now, when plain language and a short text example are enough, include opening:{explanation,example} on its outline lesson. Write this directly to the learner in the teaching language. Explain the idea clearly and work the example to a result without revealing the independent exercise. Omit opening for lessons needing a diagram, code trace or other demonstration and for deferred lessons.
+Open the first lesson by naming the everyday idea and what it enables before any specialist example. For English, align the action to the skill: discriminate sounds, select evidence, arrange words or repair an utterance for receptive and form skills. Use extended text entry for a genuine writing objective. Avoid repeating one format across a chapter unless the skill demands it.
 Subject planning method: ${subjectGuidance("plan", profile) || pedagogy("plan", question, context?.course?.goal, context?.course?.subject)}
 Lesson teaching method: ${subjectGuidance("write", profile, context?.subjectVocabulary) || pedagogy("write", question, context?.course?.goal, context?.course?.subject)}
 ${coursePlanningPreferences(options)}

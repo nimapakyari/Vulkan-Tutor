@@ -1,4 +1,3 @@
-import { LessonDivider, LessonSlot } from "../live/LessonFlow";
 import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReadingDirection } from "./bidi";
 import type { SaveItemInput } from "../../../shared/contracts/study";
@@ -259,11 +258,8 @@ export function LessonContent({ lessonId, title, body, direction, target, onSave
     </nav>}
     {content}
     {remaining}
-    <LessonSlot />
     </div>
-    {!focusedIntro && <LessonDivider />}
     {(split || completion) && <div ref={practiceStack} className="lesson-practice-stack">
-      {!focusedIntro && <LessonSlot exercise />}
       {activities}
       {checks}
       {completion && <div data-lesson-completion className="lesson-turn-end">{completion}</div>}

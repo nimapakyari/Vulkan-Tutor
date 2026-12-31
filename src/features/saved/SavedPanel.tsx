@@ -114,8 +114,8 @@ function groupItems<Key, T>(items: T[], keyFor: (item: T) => Key) {
 
 export function SavedPanel({ searchSlot, courseId, lessons, onOpenLesson, onOpenEnglishSource, onAsk, language, lang = "en" }: {
   searchSlot: HTMLDivElement | null;
-  courseId: string; lessons: LessonSummary[]; onOpenLesson: (item: Pick<SavedItem, "courseId" | "lessonId" | "blockId">) => void;
-  onOpenEnglishSource?: (source: EnglishNotebookSource) => void;
+  courseId: string; lessons: LessonSummary[]; onOpenLesson: (item: Pick<SavedItem, "courseId" | "lessonId" | "blockId">, excerpt:string) => void;
+  onOpenEnglishSource?: (source: EnglishNotebookSource, excerpt:string) => void;
   language?: string;
   onAsk: (item: SavedItem) => void; lang?: Language;
 }) {
@@ -229,7 +229,7 @@ export function SavedPanel({ searchSlot, courseId, lessons, onOpenLesson, onOpen
         <ul className="notebook-list">
           {items.map((item) => {
             if (item.kind==="highlight") return <li key={item.id}>
-              <button type="button" className="notebook-mark" title={labels.go} onClick={()=>onOpenLesson(item)}>
+              <button type="button" className="notebook-mark" title={labels.go} onClick={()=>onOpenLesson(item,item.quote)}>
                 <span dir="auto"><mark data-mark-style={item.style}>{item.quote}</mark></span>
                 <ArrowUpRight size={16} aria-hidden="true"/>
               </button>
@@ -261,7 +261,7 @@ export function SavedPanel({ searchSlot, courseId, lessons, onOpenLesson, onOpen
               </details> : <SavedExcerpt text={excerpt} />)}
               <div className="notebook-item-actions">
                 <div className="notebook-item-links">
-                  <button type="button" className="subtle-button" id={rowPrefix + item.id + "-open"} onClick={() => item.kind === "practice" ? setArchivedId(item.id) : onOpenLesson(item)}>
+                  <button type="button" className="subtle-button" id={rowPrefix + item.id + "-open"} onClick={() => item.kind === "practice" ? setArchivedId(item.id) : onOpenLesson(item,item.excerpt)}>
                     {item.kind === "practice" ? labels.open : labels.go}<ArrowUpRight size={15} aria-hidden="true" />
                   </button>
                   <button type="button" className="subtle-button notebook-ask" onClick={() => onAsk(item)}>

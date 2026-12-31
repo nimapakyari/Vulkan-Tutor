@@ -10,9 +10,9 @@ Vulkan turns a learning goal into an editable course plan. Work through examples
 
 ## Live lessons in 1.0
 
-Start with a question or a course goal. In a course, Vulkan shows one worked move at a time. Answer a prediction, ask why, or ask for a different example at the same point. **Start practice** opens a full-width task. **Revisit explanation** keeps your unfinished work. The teacher records independent work, work with help and skipped exercises separately. [Live lesson guide](docs/live-sessions.md)
+Start with a question or a course goal. In a course, Vulkan shows one worked move at a time. Answer a prediction, ask why, or ask for a different example at the same point. **Start practice** opens a full-width task. **Lesson** keeps your unfinished work. The teacher records independent work, work with help and skipped exercises separately. [Live lesson guide](docs/live-sessions.md)
 
-New connected courses default to **One step at a time**. **Continue** advances after feedback. **Course map** opens the route, references, saved exercises and formal quiz setup. Chapter endings also offer a quiz for that chapter. **Lesson material** opens the authored page, and **Teach this lesson** returns to the live teacher. In a free session, **Make this a course** carries the conversation into planning. The offline preview uses six prepared courses. [1.0 evaluation and upgrade results](docs/v1-learning-evaluation.md)
+New connected courses default to **One step at a time**. After practice feedback, **Complete lesson** records completion. **Next lesson** advances when you choose it. **Course map** opens the route, references, saved exercises and formal quiz setup. Chapter endings also offer a quiz for that chapter. Saved and new connected courses open directly in the live teacher. Returning to the explanation keeps the practice draft. In a free session, **Make this a course** carries the conversation into planning. The offline preview uses six prepared courses. [1.0 evaluation and upgrade results](docs/v1-learning-evaluation.md)
 
 ## Install on macOS
 

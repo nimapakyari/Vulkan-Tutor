@@ -99,6 +99,25 @@ export function createLiveRepository(db) {
     }
     return items.sort((a,b)=>b.score-a.score).slice(0,limit).map(item=>item.value);
   }
+  // Index only classroom questions. Older courses gain the index on open.
+  db.exec(`CREATE INDEX IF NOT EXISTS live_class_questions ON live_turns(session,created DESC)
+    WHERE json_extract(payload,'$.action')='aside'`);
+  const discussions = db.prepare(`WITH exchanges AS (
+    SELECT l.title AS lesson,t.created,
+      substr(json_extract(t.payload,'$.message'),1,320) AS question,
+      substr(json_extract(t.payload,'$.answer'),1,500) AS answer
+    FROM live_sessions s JOIN live_turns t ON t.session=s.id
+    LEFT JOIN lessons l ON l.id=s.lesson_id AND l.course_id=s.course_id
+    WHERE s.course_id=? AND s.id<>? AND json_extract(t.payload,'$.action')='aside'
+      AND json_extract(t.payload,'$.message') <> 'Voice question'
+  ) SELECT lesson,question,answer FROM exchanges
+    ORDER BY (SELECT count(*) FROM json_each(?) WHERE instr(lower(question || ' ' || answer),value)>0) DESC,
+      created DESC LIMIT 3`);
+  function previousQuestions(session, message) {
+    if (!session.courseId) return [];
+    const terms = [...new Set(message.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu))].slice(0,12);
+    return discussions.all(session.courseId, session.id, JSON.stringify(terms));
+  }
   const row = db.prepare("SELECT id,course_id AS courseId,lesson_id AS lessonId,goal,revision,updated,state FROM live_sessions WHERE id=?");
   const exact = db.prepare(`SELECT id FROM live_sessions WHERE course_id=? AND lesson_id=?
     ORDER BY updated DESC,rowid DESC LIMIT 1`);
@@ -233,7 +252,7 @@ export function createLiveRepository(db) {
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
   return {
-    read, view, save, branches, parked, recall, preference,
+    read, view, save, branches, parked, recall, previousQuestions, preference,
     topics: id => [...new Set(recentTopics.all(id).map(r=>r.skill?.trim().toLowerCase()).filter(skill=>skill && skill!=="practice"))],
     start({ id, goal, courseId, lessonId, board, resumeLesson }) {
       // Another tab can open the same lesson before the first POST returns.

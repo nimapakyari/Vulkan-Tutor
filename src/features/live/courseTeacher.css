@@ -90,3 +90,19 @@
 .guided-board[inert] {
   opacity: 0.88;
 }
+
+.guided-practice-pending { min-height:clamp(12rem,38dvh,24rem); display:flex; align-items:center; justify-content:center; gap:.75rem; color:var(--muted); }
+.practice-progress { width:1.5rem; height:2px; background:currentColor; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-workspace-motion=reduced]) .practice-progress { animation:practice-pulse 1.4s ease-in-out infinite alternate; }
+  html:not([data-workspace-motion=reduced]) .guided-board { animation:practice-enter 160ms ease-out; }
+}
+@keyframes practice-pulse { from {opacity:.35} to {opacity:1} }
+@keyframes practice-enter { from {opacity:.65} to {opacity:1} }
+
+.guided-sections { display:flex; gap:1rem; margin-block:0 1rem; border-bottom:1px solid var(--soft-line); }
+.guided-sections button { min-height:40px; padding:0 .25rem; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); font:inherit; }
+.guided-sections button[aria-current] { border-color:var(--primary); color:var(--ink); opacity:1; }
+
+.guided-exploration { margin-block:0 1rem; }
+.guided-exploration select { max-width:100%; min-height:36px; font:inherit; color:var(--ink); background:var(--dialog-panel); border:1px solid var(--soft-line); border-radius:8px; padding-inline:8px; }

@@ -65,7 +65,7 @@ function mountWriting({ reveal, hide, wordLabel, drills }) {
   function offerAssembly() {
     if (!join) return;
     join.hidden = Boolean(draft.value.trim()) || attempts.some(attempt => !attempt.text.trim());
-    draft.hidden = patternPractice.open && !draft.value.trim();
+    // The guide is optional. Opening it preserves the main editor and its draft.
   }
   function updateDraft() {
     const value = draft.value.trim();
@@ -290,7 +290,7 @@ export function writing({ lang, exampleLang, format, prompt, reveal, example, ti
   const checklist = checks.length ? '<details class="writing-checklist" id="writing-checklist"><summary>' + labels.checks + '</summary>' +
     checks.map((check) => '<label><input type="checkbox"><span>' + html(check) + '</span></label>').join("") + '</details>' : "";
   const sampleCheck = format ? { target: "writing-sample-label", expected: labels.sample } : { target: "writing-sample", expected: example };
-  const drillTitle = joinDrills ? "Build it sentence by sentence" : "Practise sentence patterns";
+  const drillTitle = joinDrills ? "Sentence guide" : "Practise sentence patterns";
   const drillsMarkup = drills.length ? `<details class="writing-drills"><summary id="writing-drills-toggle">${drillTitle}</summary><div class="writing-drill-body">
     <div class="writing-drill-head"><small id="writing-drill-step" dir="ltr"></small></div>
     <strong class="writing-drill-pattern" id="writing-drill-pattern" ${language}></strong>

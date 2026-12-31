@@ -1,4 +1,4 @@
-import { TeacherSlot, ExerciseSlot } from "../features/live/LessonFlow";
+import type { CourseTeacherRequest } from "../features/live/CourseTeacher";
 import { DictatedField } from "../features/study/DictatedField";
 import { lessonSpeechLanguages } from "../features/study/speechLanguages";
 import { CourseAudio } from "../ui/CourseAudio";
@@ -15,7 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { json } from "./apiClient";
 import {
-  ArrowLeft, Bookmark, Map as CourseMapIcon, CircleAlert, GraduationCap, X,
+  ArrowLeft, Bookmark, Map as CourseMapIcon, CircleAlert, X,
 } from "lucide-react";
 import { NarrationPlayer } from "../features/study/Narration";
 import { useSpeech } from "../features/study/useSpeech";
@@ -30,7 +30,6 @@ import { courseChapters, lessonChapter, type LessonChapter } from "../../shared/
 import { ChapterOpening } from "../features/study/ChapterOpening";
 import { StudyEnding } from "../features/study/StudyEnding";
 import { courseReadyToFinish } from "../features/courses/buildRequests";
-import { LessonActivity, createLessonActivity } from "../features/live/lessonActivity";
 import { LessonQuestions, LessonSkeleton } from "../features/study/StudyFeedback";
 import { InlinePractice } from "../features/practice/InlinePractice";
 import { ActivityLoading } from "../features/practice/ActivityLoading";
@@ -91,7 +90,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [live,setLive] = useState<LiveEntry>();
   const [showMap,setShowMap] = useState(false);
-  const [liveQuestion,setLiveQuestion] = useState<{lessonId:string; text:string} | {lessonId:string; boardId:string} | {lessonId:string; savedItemId:string; heading:string}>();
+  const [liveQuestion,setLiveQuestion] = useState<CourseTeacherRequest>();
   const earlierQuestions = useRef<HTMLDivElement>(null);
   const [requestedMap,setRequestedMap] = useState<string>();
   const [advance,setAdvance] = useState<{ course:string; lesson:string }>();
@@ -106,7 +105,6 @@ export function App() {
   });
   const { slot } = work;
   const { lesson } = slot;
-  const activity = useMemo(createLessonActivity,[lesson?.id]);
   const lessonTitleText = lesson?.title ?? "";
   const course = work.courses.find((item) => item.id === work.selectedKey) ?? slot.data?.course ?? null;
   const teachingLanguage = course?.teachingLanguage === "fa" ? "fa" : "en";
@@ -153,13 +151,15 @@ export function App() {
   const [starterGoal, setStarterGoal] = useState<string>();
   const [parentCourseId, setParentCourseId] = useState<string>();
   const [revisionId, setRevisionId] = useState<string>();
-  const [revisionIds, setRevisionIds] = useState<string[]>([]);
+  const [revisionTargets, setRevisionTargets] = useState<{key:string; courseId:string; lessonId?:string}[]>([]);
   const glass = useGlassChrome(work.studying);
   const [chapterSelection, setChapterSelection] = useState<{ buildId: string; start: number; launched: boolean }>();
   const [ending, setEnding] = useState<{ courseId: string; celebrate: boolean; chapterId?: string }>();
   const [courseArrival, setCourseArrival] = useState<string>();
   const courseDeparture = useRef<Animation>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [chapterLength,setChapterLength] = useState(3);
+  const [addingNewChapter, setAddingNewChapter] = useState(false);
   const [addChapter, setAddChapter] = useState<LessonChapter>();
   const mapTrigger = useRef<HTMLButtonElement>(null);
   const [activityRevision, setActivityRevision] = useState<{ lessonId: string; index: number; activityId?: string; title: string }>();
@@ -172,17 +172,8 @@ export function App() {
   const [lessonNotes, setLessonNotes] = useState(false);
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const [noteTarget, setNoteTarget] = useState<HTMLDivElement | null>(null);
-  const [stepTarget, setStepTarget] = useState<HTMLDivElement | null>(null);
-  const [exerciseTarget,setExerciseTarget] = useState<HTMLDivElement | null>(null);
   const [teacherAudio, setTeacherAudio] = useState(()=>workspaceStorage.getItem("live/read-lessons") !== "off");
-  const [courseView,setCourseView] = useState<{id:string; guided:boolean}>();
   const [guidedTarget,setGuidedTarget] = useState<HTMLDivElement|null>(null);
-  function setGuided(guided:boolean) {
-    if (!course) return;
-    voice.stop();
-    workspaceStorage.setItem("course/teacher/"+course.id,guided ? "on" : "off");
-    setCourseView({id:course.id,guided});
-  }
   const [speakerReady,setSpeakerReady] = useState(false);
   useEffect(() => {
     if (!openingPlan) return;
@@ -283,15 +274,6 @@ export function App() {
   const activeBuildNotice = revision ? "Revising lessons…" : outline ? "Finishing lessons…" : "Preparing the course outline…";
   const buildNotice = work.queuedExtension ? "Extra lessons queued" : buildPaused || slot.waiting ? slot.status :
     slot.busy && !upcoming.length ? activeBuildNotice : "";
-  // Share the lesson's own completion checks with the live teacher and header.
-  function advanceLesson() {
-    const action = lessonPane.current?.querySelector<HTMLButtonElement>("[data-lesson-advance]");
-    if (!action || action.disabled) return;
-    if (!action.inert) action.click();
-    requestAnimationFrame(() => {
-      if (action.inert) action.closest(".lesson-completion")?.scrollIntoView({ block:"nearest" });
-    });
-  }
   const nextLesson = index > 0 ? lessons[index - 1] : undefined;
   const finishable = courseReadyToFinish(course) && !work.queuedExtension;
   const settlingCourse = Boolean(slot.busy && !revision && !work.queuedExtension && course?.buildTotal && course.buildTotal === course.lessonCount);
@@ -318,9 +300,6 @@ export function App() {
     setShowMap(true);
     setRequestedMap(undefined);
   },[requestedMap,course?.id,liveLesson]);
-  const storedView=liveLesson && course ? workspaceStorage.getItem("course/teacher/"+course.id) : null;
-  const guided=Boolean(liveLesson && course && (courseView?.id===course.id ? courseView.guided :
-    storedView ? storedView==="on" : course.lessonExperience===1 || course.buildLive));
   const pendingRange = pendingStart !== undefined && outline ? courseChapters(outline).find(({ start }) => start === pendingStart) : undefined;
   const canOpenNextChapter = manual && !nextLesson && readyLesson && chapter?.position === chapter?.count &&
     upcoming[0]?.chapter?.position === 1 && (slot.waiting || buildPaused);
@@ -415,9 +394,10 @@ export function App() {
     setNewCourseOpen(true);
   }
 
-  function openRevision(target: Course) {
-    setRevisionId(target.id);
-    setRevisionIds((ids) => ids.includes(target.id) ? ids : [...ids, target.id]);
+  function openRevision(target: Course, lessonId?: string) {
+    const key = lessonId ? target.id + "/" + lessonId : target.id;
+    setRevisionId(key);
+    setRevisionTargets(list => list.some(item => item.key === key) ? list : [...list,{key,courseId:target.id,lessonId}]);
   }
 
   const focusLesson = useCallback((heading: HTMLHeadingElement | null) => {
@@ -484,7 +464,7 @@ export function App() {
         }
         void query.invalidateQueries({queryKey:["live-sessions"]});
         discardCourseRevisionDraft(deleteTarget.id);
-        setRevisionIds((ids) => ids.filter((id) => id !== deleteTarget.id));
+        setRevisionTargets(list => list.filter(item => item.courseId !== deleteTarget.id));
       }
       focusAfterDeletion.current = true;
       setDeleteTarget(null);
@@ -504,15 +484,21 @@ export function App() {
     next?.focus({ preventScroll: true });
   }
 
-  function openSavedLesson(item: Pick<SavedItem, "courseId" | "lessonId" | "blockId">) {
-    savedAction.current = () => {setCourseView({id:item.courseId,guided:false}); open(item.courseId, item.lessonId, item.blockId ? item.lessonId + "-" + item.blockId : null);};
+  function openSavedLesson(item: Pick<SavedItem, "courseId" | "lessonId" | "blockId">, excerpt:string) {
+    savedAction.current = () => {
+      open(item.courseId, item.lessonId);
+      setLiveQuestion({lessonId:item.lessonId, excerpt});
+    };
     setSavedOpen(false);
   }
 
-  function openEnglishSource(source: EnglishNotebookSource) {
-    const { courseId, lessonId, blockId } = source;
+  function openEnglishSource(source: EnglishNotebookSource, excerpt:string) {
+    const { courseId, lessonId } = source;
     if (!courseId || !lessonId) return;
-    savedAction.current = () => {setCourseView({id:courseId,guided:false}); open(courseId, lessonId, blockId ? `${lessonId}-${blockId}` : null);};
+    savedAction.current = () => {
+      open(courseId, lessonId);
+      setLiveQuestion({lessonId, excerpt});
+    };
     setSavedOpen(false);
   }
 
@@ -629,13 +615,13 @@ export function App() {
     readyLesson?.activities.map((activity, activityIndex) =>
       <InlinePractice key={activity.id ?? activityIndex} lesson={readyLesson} index={activityIndex} actions={work}
         headerIcon={programmingCourse && programmingActivityIcon(activity.recipe?.kind)}
-        onAdvance={!workshop && activityIndex + 1 < readyLesson.activities.length ? () => {
+        onAdvance={!liveLesson && !workshop && activityIndex + 1 < readyLesson.activities.length ? () => {
           const following = document.getElementById(`${readyLesson.id}-activity-${activityIndex + 1}`);
           following?.focus({ preventScroll: true });
           following?.scrollIntoView({ block: "nearest", behavior: preferences.motion &&
             !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
         } : undefined}
-        onCoach={work.coach}
+        onCoach={work.coach} inlineReview={Boolean(liveLesson && hasEnglishProfile)}
         onQuickSave={offlinePreview || studyLanguage ? undefined : quickSave}
         language={studyLanguage} teachingLanguage={teachingLanguage} motion={preferences.motion}
         onEnglishSave={englishNotebook ? saveEnglish : undefined}
@@ -669,7 +655,6 @@ export function App() {
         </div>
         <div className="workspace-actions">
           {course && <div className="workspace-lesson-actions">
-            {liveLesson && !guided && <button className="icon-button glass-surface" type="button" title="Teach this lesson" aria-label="Teach this lesson" onClick={()=>setGuided(true)}><GraduationCap size={19}/></button>}
             {(lessons.length > 0 || upcoming.length > 0) && <button type="button" className="icon-button glass-surface" data-control="glass" data-glass
               ref={mapTrigger} aria-label={teachingLanguage === "fa" ? "نقشهٔ دوره" : "Course map"}
               aria-description={readyLesson ? (teachingLanguage === "fa" ? "درس " : "Lesson ") + lessonNumber + " · " + readyLesson.title : undefined}
@@ -703,8 +688,7 @@ export function App() {
       onDelete={(item) => { setDeleteError(""); setDeleteTarget(item); }} /> : <div className="shell-body">
       <div className="main-area">
         <main id="study-main" tabIndex={-1} className="study" data-live-lesson={liveLesson ? "true" : undefined} aria-label="Study workspace">
-          <LessonActivity.Provider value={liveLesson ? activity : null}>
-          <TeacherSlot value={liveLesson ? setStepTarget : null}><ExerciseSlot value={liveLesson ? setExerciseTarget : null}>
+
           <section id="lesson-pane" className="lesson-pane" lang={teachingLanguage} data-programming-lesson={programmingCourse || undefined}
             aria-label={teachingLanguage === "fa" ? "درس" : "Lesson"} aria-busy={openingLesson || undefined} ref={lessonPane}>
             <div className="lesson-inner" data-course-arrival={preferences.motion && Boolean(courseArrival) && courseArrival === course?.id && !openingLesson && !showEnding || undefined}>
@@ -724,7 +708,7 @@ export function App() {
                 onBuild={async (instruction) => {
                   await work.startChapter(course.id, outlineBuildId, pendingRange.start, instruction);
                   setChapterSelection({ buildId: outlineBuildId, start: pendingRange.start, launched: true });
-                }} /> : openingLesson ? <LessonSkeleton /> : guided ? <div data-guided-lesson={liveLesson?.id} ref={setGuidedTarget} /> : focusedLesson && readyLesson && course ? <Suspense fallback={<LessonSkeleton />}>
+                }} /> : openingLesson ? <LessonSkeleton /> : liveLesson ? <div data-guided-lesson={liveLesson.id} ref={setGuidedTarget} /> : !offlinePreview && readyLesson ? <LessonSkeleton /> : focusedLesson && readyLesson && course ? <Suspense fallback={<LessonSkeleton />}>
                 <EnglishFocusLesson lessonId={readyLesson.id} title={readyLesson.title} direction={lessonDirection} headingRef={focusLesson}
                   teachingLanguage={teachingLanguage}
                   motion={preferences.motion} completed={Boolean(readyLesson.completed)} onChapterEnd={finishChapter}
@@ -819,35 +803,30 @@ export function App() {
                 </div>}
             </div>
           </section>
-          </ExerciseSlot></TeacherSlot>
+
           {liveLesson && course && <Suspense fallback={<div className="lv-reserved"/>}>
             <ConversationAudio.Provider value={sound.setConversation}>
-              {guided ? <CourseTeacher key={liveLesson.id} lesson={liveLesson} options={preferences.course} target={guidedTarget}
-                notes={lessonNotes && savedOpen ? noteTarget : null} language={teachingLanguage} audio={teacherAudio}
+              <CourseTeacher key={liveLesson.id} lesson={liveLesson} options={preferences.course} target={guidedTarget}
+                interactions={practice} notes={lessonNotes && savedOpen ? noteTarget : null} language={teachingLanguage} audio={teacherAudio}
                 covered={showMap || savedOpen || quizOpen || arrayAssessmentOpen} speakerReady={setSpeakerReady} onVoice={voice.stop}
-                onMaterial={()=>setGuided(false)} onMap={()=>setShowMap(true)} request={liveQuestion} consumed={()=>setLiveQuestion(undefined)}
+                onMap={()=>setShowMap(true)} request={liveQuestion} consumed={()=>setLiveQuestion(undefined)}
                 history={liveLesson.questions?.length ? <LessonQuestions lesson={liveLesson} language={teachingLanguage} pending="" preview="" anchor={earlierQuestions}/> : undefined}
+                preparingNext={Boolean(advance)}
+                advanceLabel={finishable && completedLessons + Number(!liveLesson.completed) === course.lessonCount
+                  ? (teachingLanguage === "fa" ? "پایان دوره" : "Finish course")
+                  : lessonChapterEnd ? (teachingLanguage === "fa" ? "پایان فصل" : "Finish chapter")
+                  : (teachingLanguage === "fa" ? "درس بعد" : "Next lesson")}
+                onComplete={async () => { await work.setLessonCompleted(liveLesson,true); }}
                 onAdvance={async skipped=>{
-                  const count=liveLesson.completed ? completedLessons : await work.setLessonCompleted(liveLesson,true);
+                  const count=completedLessons;
                   if (new URLSearchParams(location.search).get("course")!==course.id || !document.querySelector("[data-guided-lesson="+CSS.escape(liveLesson.id)+"]")) return;
                   if (finishable && count===course.lessonCount) setEnding({courseId:course.id,celebrate:!skipped});
                   else if (lessonChapterEnd) finishChapter(!skipped && (count ?? 0)>0);
                   else if (next) next();
                   else setShowMap(true);
-                }}/> : <LiveClass key={liveLesson.id} options={preferences.course} courses={work.courses}
-                entry={{courseId:course.id,lessonId:liveLesson.id,goal:(liveLesson.objective || liveLesson.title).slice(0,3500),
-                  languagePractice:hasEnglishProfile,resumeLesson:true}}
-                dock={{stepTarget, exerciseTarget, notes:lessonNotes && savedOpen ? noteTarget : null,
-                  audio:teacherAudio, speakerReady:setSpeakerReady, reading:!!voice.playback, covered:showMap || savedOpen || quizOpen || arrayAssessmentOpen,
-                  openNotes:()=>notebook(true),closeNotes:()=>setSavedOpen(false),
-                  request:liveQuestion,consumed:()=>setLiveQuestion(undefined),onVoice:voice.stop,
-                  onMap:()=>setShowMap(true),
-                  advance:advanceLesson,
-                  history:liveLesson.questions?.length ? <LessonQuestions lesson={liveLesson} language="en"
-                    pending="" preview="" anchor={earlierQuestions}/> : undefined}}/>}
+                }}/>
             </ConversationAudio.Provider>
           </Suspense>}
-          </LessonActivity.Provider>
           <div className="composer-dock" ref={glass.dock}>
             {slot.error && <div className="composer-error" role="alert">
               <CircleAlert size={17} /><span>{slot.error}</span>
@@ -864,10 +843,18 @@ export function App() {
       lessonId={readyLesson?.id} branches={branches} teachingLanguage={teachingLanguage}
       chapterId={pendingChapter?.id} nextBuildStatus={nextBuildStatus}
       evidence={focusedEnglish ? englishStudy.data?.review?.due.filter(entry => entry.courseId === course?.id) : work.memory.evidence}
-      buildActions={buildActions} notice={buildNotice}
+      buildActions={buildActions} notice={course.buildLive && slot.waiting && !buildPaused ? undefined : buildNotice}
       activityRevisions={activityRevisions} revisionBusy={work.practice.busy}
       onQuiz={canCreate ? () => { setQuizChapter(undefined); setQuizOpen(true); } : undefined}
-      onAdd={canCreate && !work.queuedExtension ? chapter => { setAddChapter(chapter); setAddOpen(true); } : undefined}
+      onPrepareNext={canContinueLive && index===0 ? requestStep : canOpenNextChapter ? next : undefined}
+      onPractice={!offlinePreview ? id => {
+        setShowMap(false);
+        if (id !== liveLesson?.id) open(course.id,id);
+        setLiveQuestion({lessonId:id, section:"practice"});
+      } : undefined}
+      onEdit={canCreate ? id=>openRevision(course,id) : undefined}
+      onAddChapter={canCreate && !work.queuedExtension ? () => { setAddChapter(undefined); setAddingNewChapter(true); setAddOpen(true); } : undefined}
+      onAdd={canCreate && !work.queuedExtension ? chapter => { setAddingNewChapter(false); setAddChapter(chapter); setAddOpen(true); } : undefined}
       onBranch={(id,lessonId)=>{
         setShowMap(false);
         if (!liveLesson || lessonId !== liveLesson.id) open(course.id,lessonId,null,preferences.motion);
@@ -876,6 +863,7 @@ export function App() {
       onSelect={id=>{
         setShowMap(false);
         if (id !== readyLesson?.id || pendingChapter || showEnding) open(course.id,id,null,preferences.motion);
+        if (!offlinePreview) setLiveQuestion({lessonId:id,section:"read"});
       }} onClose={()=>setShowMap(false)}/></Suspense>}
     {live && !offlinePreview && <Suspense fallback={null}><ConversationAudio.Provider value={sound.setConversation}><LiveClass entry={live} options={preferences.course}
       courses={work.courses}
@@ -901,9 +889,12 @@ export function App() {
           ?? document.querySelector<HTMLElement>(".new-course");
         target?.focus({ preventScroll: true });
       }} /></Suspense>}
-    {work.courses.filter(({ id }) => revisionIds.includes(id)).map((target) =>
-      <Suspense fallback={null} key={"revision-" + target.id}><CourseRevisionDialog course={target} open={revisionId === target.id && page === "library"}
-        onClose={() => setRevisionId((id) => id === target.id ? undefined : id)} onQueued={work.applyLibraryBuild} /></Suspense>)}
+    {revisionTargets.map(({key,courseId,lessonId}) => {
+      const target = work.courses.find(item=>item.id === courseId);
+      return target && <Suspense fallback={null} key={key}><CourseRevisionDialog course={target} onlyLesson={lessonId}
+        open={revisionId === key && (page === "library" || courseId === course?.id)}
+        onClose={() => setRevisionId(id => id === key ? undefined : id)} onQueued={work.applyLibraryBuild}/></Suspense>;
+    })}
     {course && <DeferredDialog open={quizOpen}><CourseQuiz key={"quiz-" + course.id + (quizChapter?.id ?? "") + (quizChapter?.purpose ?? "")} courseId={course.id} lessonCount={lessons.length} lessons={lessons.toReversed()} plannedCount={lessons.length+upcoming.length} onReviewLesson={id=>open(course.id,id)} chapter={quizChapter}
       subjectModule={course.subjectModule?.id === "english" ? course.subjectModule : undefined} language={teachingLanguage}
       programming={programmingCourse} open={work.studying && quizOpen} motion={preferences.motion} durable={focusedEnglish}
@@ -937,25 +928,31 @@ export function App() {
       }} />}
     </Dialog>
     <div className={saveStatus ? "notebook-toast glass-surface" : "screen-reader-only"} role="status" dir="auto">{saveStatus}</div>
-    <Dialog className="add-lesson-dialog" title="Add lesson" open={work.studying && addOpen} onClose={() => setAddOpen(false)} onAfterClose={() => {
+    <Dialog className="add-lesson-dialog" title={addingNewChapter ? "Add chapter" : "Add lesson"} open={work.studying && addOpen} onClose={() => setAddOpen(false)} onAfterClose={() => {
       if (!document.querySelector("dialog[open]")) mapTrigger.current?.focus({ preventScroll: true });
     }} footer={
       <div className="dialog-actions">
-        {!addChapter && <button type="button" className="secondary-button" onClick={() => {
+        {!addChapter && !addingNewChapter && <button type="button" className="secondary-button" onClick={() => {
           if ((slot.busy || slot.waiting) && course && lessons[0]) open(course.id, lessons[0].id);
           else ask("Continue");
         }}>Continue course</button>}
-        <button type="submit" form="add-lesson-form" className="primary-button" disabled={!slot.draft.trim() || work.queuedExtension}>Add lesson</button>
+        <button type="submit" form="add-lesson-form" className="primary-button" disabled={!slot.draft.trim() || work.queuedExtension}>{addingNewChapter ? "Add chapter" : "Add lesson"}</button>
       </div>
     }>
-      <form id="add-lesson-form" className="add-lessons-form" onSubmit={(event) => { event.preventDefault(); ask(slot.draft, addChapter?.id, true); }}>
+      <form id="add-lesson-form" className="add-lessons-form" onSubmit={(event) => { event.preventDefault(); if (addingNewChapter) {
+        if (!slot.draft.trim() || work.queuedExtension) return;
+        setAddOpen(false);
+        void work.ask(slot.draft.trim(), {chapterTitle:slot.draft.trim().slice(0,180), lessonCount:chapterLength, lessonCountMode:"exact", buildAll:true});
+      } else ask(slot.draft, addChapter?.id, true); }}>
         {addChapter && <strong dir="auto"><BidiText text={addChapter.title} /></strong>}
         {(slot.busy || slot.waiting) && <p className="dialog-empty">The lesson will start after the current build.</p>}
-        <label htmlFor="add-lesson-topic">What should this lesson cover?</label>
+        <label htmlFor="add-lesson-topic">{addingNewChapter ? "What should this chapter cover?" : "What should this lesson cover?"}</label>
         <DictatedField label="Dictate lesson topic">
           <textarea id="add-lesson-topic" data-initial-focus rows={3} dir="auto" maxLength={3500}
             placeholder="A topic, skill, or project" value={slot.draft} onChange={(event) => work.updateDraft(event.target.value)} />
         </DictatedField>
+        {addingNewChapter && <label>Lessons in chapter <input type="number" min={1} max={20} required
+          value={chapterLength || ""} onChange={event => setChapterLength(Number(event.target.value))}/></label>}
       </form>
       {addOpen && course && <ProposalPanel courseId={course.id} canSuggest={Boolean(work.memory.evidence?.some(item => !item.correct))} />}
     </Dialog>

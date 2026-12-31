@@ -24,11 +24,11 @@ function readDraft(id: string) {
   } catch { return { instruction: "", excluded: [], proposal: null, requestId: "" }; }
 }
 
-export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
-  course: Course; open: boolean; onClose: () => void; onQueued: (course: Course) => void;
+export function CourseRevisionDialog({ course, onlyLesson, open, onClose, onQueued }: {
+  onlyLesson?: string; course: Course; open: boolean; onClose: () => void; onQueued: (course: Course) => void;
 }) {
   const formId = useId();
-  const [saved] = useState(() => readDraft(course.id));
+  const [saved] = useState(() => readDraft(onlyLesson ? course.id + "/" + onlyLesson : course.id));
   const request = useRef<AbortController>(null);
   const applyId = useRef(saved.requestId);
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -44,14 +44,14 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
     enabled: open,
     queryFn: ({ signal }) => json<CourseView>(path, { signal }),
   });
-  const lessons = query.data?.lessons.toReversed() ?? [];
+  const lessons = query.data?.lessons.filter(lesson => !onlyLesson || lesson.id === onlyLesson).reverse() ?? [];
   const selected = lessons.filter(({ id }) => !excluded.includes(id));
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     try {
-      if (instruction.trim()) workspaceStorage.setItem(draftKey(course.id), JSON.stringify({ instruction, excluded, proposal, requestId: applyId.current }));
-      else workspaceStorage.removeItem(draftKey(course.id));
+      if (instruction.trim()) workspaceStorage.setItem(draftKey(onlyLesson ? course.id + "/" + onlyLesson : course.id), JSON.stringify({ instruction, excluded, proposal, requestId: applyId.current }));
+      else workspaceStorage.removeItem(draftKey(onlyLesson ? course.id + "/" + onlyLesson : course.id));
     } catch { /* The revision stays available in this tab. */ }
   }, [course.id, instruction, excluded, proposal]);
   useLayoutEffect(() => {
@@ -118,7 +118,7 @@ export function CourseRevisionDialog({ course, open, onClose, onQueued }: {
 
   function close() { if (pending !== "apply") onClose(); }
 
-  return <Dialog title="Revise course" className="course-revision-dialog" open={open} onClose={close} busy={pending === "apply"} footer={footer}>
+  return <Dialog title={onlyLesson ? "Edit lesson" : "Revise course"} className="course-revision-dialog" open={open} onClose={close} busy={pending === "apply"} footer={footer}>
     <p className="revision-subject" dir="auto"><BidiText text={course.title} /></p>
     {proposal ? <div className="revision-proposal ui-panel-arrive">
       <h3 tabIndex={-1} ref={previewHeading}>Proposed changes</h3>

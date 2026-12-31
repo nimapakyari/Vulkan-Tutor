@@ -12,22 +12,13 @@
 .lv-roadmap details button:is(:hover:not(:disabled),[aria-current=step]) { background:var(--accent); color:var(--on-accent); }
 .lv-roadmap small { display:block; font-size:.88rem; font-weight:500; color:var(--muted); }
 .lv-roadmap a { color:var(--primary); }
-.lv-orbit .dialog-content { block-size:100%; }
-.lv-orbit .dialog-content {
-  background:radial-gradient(ellipse at 18% 24%,#4cb1c21f,transparent 58%),
-    radial-gradient(ellipse at 80% 34%,#8863da20,transparent 64%),var(--lesson-surface);
-}
-:root[data-dark] .lv-orbit .dialog-content {
-  background:radial-gradient(ellipse at 18% 24%,#32679640,transparent 57%),
-    radial-gradient(ellipse at 75% 34%,#6e54af45,transparent 63%),#121422;
-}
+.lv-orbit .dialog-content { block-size:100%; background:var(--lesson-surface); }
 .lv-orbit .dialog-body { background:none; }
 .lv-orbit .lv-orbit-sources { margin:0 0 12px; }
 .lv-orbit-guide > details > summary, .lv-orbit .lv-plan summary { font-size:.86rem; font-weight:570; }
 .lv-orbit .lv-orbit-guide .lv-orbit-locate { color:var(--muted); align-items:center; font-size:.84rem; padding:6px; }
 .lv-orbit .lv-orbit-guide { overflow-wrap:anywhere; }
 .lv-orbit .lv-orbit-steps button { overflow-wrap:anywhere; }
-.lv-space-map > .lv-space-sky { mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent); }
 .lv-orbit .dialog-content .dialog-header, .lv-orbit .lv-orbit-status { padding-inline:var(--orbit-inset); }
 .lv-orbit .dialog-header h2 { min-width:0; overflow-wrap:anywhere; }
 .lv-orbit .dialog-header button { flex:none; }
@@ -54,94 +45,13 @@
 .lv-orbit-status progress::-webkit-progress-bar { background:var(--soft-line); }
 .lv-orbit-status progress::-webkit-progress-value { background:var(--primary); border-radius:6px; }
 .lv-orbit-status progress::-moz-progress-bar { background:var(--primary); border-radius:6px; }
-.lv-space-map {
-  position:relative; isolation:isolate; z-index:1; color:var(--ink);
-  background:radial-gradient(ellipse 55% 48% at center,#9076e520,transparent);
-}
-:root:not([data-dark]) .lv-space-planet:not([aria-pressed=true]) .lv-space-label { color:var(--body-ink); }
-:root:not([data-dark]) .lv-space-sky { filter:brightness(.46) saturate(1.7); }
-.lv-orbit .lv-space-moon { color:#fff; }
-.lv-space-scroll { overflow-x:auto; scrollbar-width:thin; scrollbar-color:#646788 transparent; }
-.lv-space-route { position:relative; height:clamp(258px,35dvh,410px); margin-inline:auto; container-type:inline-size; }
-.lv-space-sky { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.lv-space-stop {
-  --halo:#a6abe0; --horizon:#50547b; --day:#ccd2f5;
-  position:absolute; width:0; height:0;
-}
-.lv-space-stop[data-state=done] { --halo:#5fddc1; --horizon:#216976; --day:#9cf4d7; }
-.lv-space-stop[data-state=current] { --halo:#ffb36b; --horizon:#ac5034; --day:#ffdbab; }
-.lv-space-stop[data-state=available] { --halo:#8ab6ff; --horizon:#4661aa; --day:#adceff; }
-.lv-space-stop[data-state=planned] { --halo:#8a93c4; --horizon:#49496a; --day:#c2c8e4; }
-.lv-orbit .lv-space-planet {
-  position:absolute; top:-33px; left:0; translate:-50%; width:min(190px,calc(100cqw / var(--count) - 6px)); height:95px; padding:0;
-  display:flex; flex-direction:column; align-items:center; justify-content:start;
-  font-size:.828rem; border-radius:16px; outline-color:#fff;
-}
-.lv-space-globe {
-  position:relative; width:var(--planet); height:var(--planet); margin-block:calc((66px - var(--planet)) / 2);
-  display:grid; place-items:center; border-radius:50%; font-weight:800;
-  transform-style:preserve-3d;
-  border:1px solid color-mix(in srgb,var(--halo) 60%,transparent); color:#121424;
-  text-shadow:0 1px 5px var(--day);
-  background:
-    radial-gradient(ellipse at 29% 15%,#ffffffa6,transparent 30%),
-    repeating-radial-gradient(ellipse 180% 80% at 68% -45%, transparent 13%, #ffffff29 14%, #2f1e4c1a 17%, transparent 21%),
-    radial-gradient(circle at 35% 29%,var(--day) 0%,var(--halo) 44%,var(--horizon) 67%,#151328 83%);
-  box-shadow:0 0 24px color-mix(in srgb,var(--halo) 25%,transparent), inset -2px -1px 3px #aaaaff44;
-}
-.lv-space-planet[aria-current] .lv-space-globe { box-shadow:0 0 32px #ffc58770,inset -2px -1px 4px #ffbd7d8f; }
-.lv-space-planet[aria-current] .lv-space-globe::before, .lv-space-planet[aria-current] .lv-space-globe::after {
-  content:""; position:absolute; inset:32% -36%; transform:rotate(-19deg);
-  border:2px solid var(--day); border-radius:100%;
-}
-.lv-space-planet[aria-current] .lv-space-globe::before { z-index:-1; }
-.lv-space-planet[aria-current] .lv-space-globe::after { clip-path:inset(61% 0 0); }
-.lv-space-label {
-  display:block; font-size:.82rem; width:100%; overflow:hidden; text-overflow:ellipsis;
-  white-space:nowrap; color:#c8ccdf; line-height:1.45; padding:2px 6px; border-radius:9px;
-}
-.lv-space-planet[aria-pressed=true] .lv-space-label { color:#fff; background:#393a56; }
-.lv-orbit .lv-space-moon {
-  position:absolute; top:-53px; left:22px; color:#eeeaff; border-radius:18px; min-width:38px;
-  min-height:30px; background:#363055; font-size:.73rem; outline-color:#fff;
-  display:flex; align-items:center; justify-content:center; gap:4px; padding:4px 8px;
-}
-.lv-space-moon::before {
-  content:""; position:absolute; z-index:-1; right:75%; top:75%; border-top:1px dashed #c7b9ff;
-  transform-origin:right; transform:rotate(-47deg); width:34px;
-}
-.lv-orbit .lv-space-moon:hover { background:#554788; }
-.lv-space-preview {
-  position:absolute; top:5px; left:12px; right:12px; pointer-events:none; text-align:center;
-  text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font-size:.81rem; color:var(--muted); line-height:1.45;
-}
-.lv-space-jump {
-  position:absolute; left:50%; top:3px; transform:translateX(-50%);
-  display:flex; align-items:center; gap:4px; color:var(--ink); padding:4px 10px;
-  border-radius:12px; font-size:.8rem; line-height:1.35; font-weight:650;
-}
-.lv-space-jump:focus-within { outline:2px solid #fff; }
-.lv-space-jump:hover { background:var(--accent); color:var(--on-accent); }
-.lv-space-jump select { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
-.lv-space-tooltip {
-  position:absolute; bottom:5px; left:50%; transform:translateX(-50%);
-  display:grid; gap:5px; width:fit-content; max-width:min(23rem,calc(100% - 20px)); padding:9px 14px; pointer-events:none;
-  color:#e4e6f4; background:#202335; border:1px solid #515670; box-shadow:0 12px 40px #09081140;
-  border-radius:18px; font-size:.9rem; line-height:1.5;
-}
-.lv-space-tooltip strong { color:#fff; font-weight:690; font-size:1rem; }
-.lv-space-tooltip small,.lv-space-tooltip .lv-space-skills { color:#c6cbed; font-size:.82rem; }
-.lv-space-tooltip :is(strong,span) {
-  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
-}
-.lv-space-tooltip .lv-space-skills { -webkit-line-clamp:2; }
 .lv-orbit-steps li:focus-visible { outline:2px solid var(--focus); border-radius:14px; }
 .lv-orbit-content {
-  display:grid; align-items:start; gap:clamp(20px,4vw,60px);
+  display:grid; align-items:start; gap:1rem;
   padding:clamp(20px,3vw,40px) var(--orbit-inset) calc(36px + env(safe-area-inset-bottom));
 }
 @media (min-width:780px) {
-  .lv-orbit-content { grid-template-columns:minmax(0,1fr) minmax(0,1.9fr); }
+  .lv-orbit-content { max-width:56rem; margin-inline:auto; padding-inline:2rem; }
 }
 .lv-orbit-guide,.lv-orbit-chapter { min-width:0; }
 .lv-orbit .lv-orbit-locate {
@@ -163,7 +73,6 @@
 .lv-orbit .lv-orbit-steps small { display:block; }
 .lv-orbit .lv-orbit-steps button:hover:not(:disabled) small { color:inherit; }
 .lv-orbit-guide p { font-size:.93rem; line-height:1.62; }
-.lv-orbit .lv-space-globe::before, .lv-orbit .lv-space-globe::after { pointer-events:none; }
 .lv-orbit-content p.lv-orbit-goal { margin:0 0 20px; }
 .lv-orbit-content p.lv-orbit-check {margin-block-end:15px;}
 
@@ -191,24 +100,40 @@
   .lv-orbit-quiz span { display:none; }
   .lv-orbit-steps button { gap:8px; padding-inline:6px; }
 }
-@media (prefers-reduced-motion:no-preference) {
-  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe {
-    animation:lv-orbit-float 5.2s ease-in-out infinite;
-  }
-  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe::before,
-  html:not([data-workspace-motion=reduced]) .lv-space-planet[aria-current] .lv-space-globe::after {
-    animation:lv-orbit-spin 9s linear infinite;
-  }
-  html:not([data-workspace-motion=reduced]) .lv-space-route path[stroke-dasharray] { animation:lv-orbit-flow 7s linear infinite; }
-  html:not([data-workspace-motion=reduced]) .lv-space-map > .lv-space-sky { animation:lv-orbit-star 8s ease-in-out infinite alternate; }
-  html:not([data-workspace-motion=reduced]) .lv-space-route { animation:lv-orbit-reveal .42s var(--ease-out); }
-  html:not([data-workspace-motion=reduced]) .lv-space-globe { transition:transform .26s var(--ease-spring); }
-  html:not([data-workspace-motion=reduced]) .lv-space-planet:is(:hover,:focus-visible) .lv-space-globe { transform:scale(1.11); }
-  html:not([data-workspace-motion=reduced]) :is(.lv-orbit-chapter,.lv-space-tooltip) { animation:lv-orbit-arrive .19s var(--ease-out); }
+.lv-orbit .lv-orbit-guide { margin-block:1.5rem; border-top:1px solid var(--soft-line); padding-top:.75rem; }
+.lv-orbit .lv-orbit-steps > li { border-bottom:1px solid var(--soft-line); }
+.lv-orbit .lv-orbit-steps .lv-plan { margin-inline-start:50px; }
+
+.course-atlas { --rail:clamp(11rem,23%,17rem); max-width:72rem; margin:auto; padding:0 clamp(14px,3vw,42px) 40px; }
+.atlas-window { position:relative; isolation:isolate; border-radius:16px; overflow:hidden; background:#081222; }
+.course-orbit-scene { position:relative; height:clamp(180px,26vh,310px); overflow:hidden; background:radial-gradient(ellipse at 74% 95%,#183146,transparent 62%),linear-gradient(115deg,#091321,#060c16); }
+.course-orbit-scene i { position:absolute; width:min(48vw,540px); aspect-ratio:1; border-radius:50%; right:3%; top:48%; background:radial-gradient(circle at 27% 16%,#c8ad8d,#5b544b 35%,#131c28 65%); box-shadow:0 -2px 8px #a6c3c74d; }
+.course-orbit-scene:has(canvas) i { display:none; }
+.course-orbit-scene canvas { display:block; width:100%; height:100%; }
+.atlas-caption { pointer-events:none; position:absolute; inset:auto auto 0 0; max-width:48%; padding:clamp(15px,3vw,35px); color:#fff; text-shadow:0 2px 9px #000; }
+.atlas-caption small { color:#d7e5ed; font-size:.8rem; }
+.atlas-caption strong { display:block; font-size:clamp(1.15rem,2.5vw,2.2rem); line-height:1.14; text-wrap:balance; }
+.atlas-layout { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); gap:clamp(16px,4vw,56px); margin-block:24px; align-items:start; }
+.atlas-chapters { display:grid; gap:4px; }
+.atlas-chapters h3 { font-size:1rem; margin:0 0 10px; }
+.atlas-chapters button { display:flex; align-items:baseline; gap:10px; text-align:start; min-height:42px; padding:9px 12px; border-radius:9px; }
+.atlas-chapters button span { color:var(--muted); font:500 .78rem monospace; }
+.atlas-chapters button[aria-current],.atlas-chapters button:hover { background:var(--dialog-panel); color:var(--ink); }
+.atlas-chapters .atlas-add { align-items:center; color:var(--primary); }
+.course-atlas .lv-orbit-content { display:grid; width:100%; max-width:none; padding:0; margin:0; gap:12px; }
+.atlas-chapter-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.atlas-chapter-title h3 { line-height:1.2; }
+.course-atlas .lv-orbit-steps > li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border-bottom:1px solid var(--soft-line); padding:3px 0; }
+.course-atlas .lv-orbit-branch { grid-column:1/-1; }
+.course-atlas .atlas-lesson-tools { display:flex; align-items:center; }
+.course-atlas .atlas-lesson-tools button { display:grid; place-items:center; grid-template-columns:1fr; color:var(--muted); width:40px; height:44px; padding:0; }
+@media(max-width:650px) {
+  .atlas-layout { grid-template-columns:minmax(0,1fr); margin-block:14px; gap:18px; }
+  .atlas-chapters { display:flex; overflow-x:auto; gap:5px; padding:3px; align-items:center; }
+  .atlas-chapters h3 { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .atlas-chapters button { flex:none; max-width:62vw; align-items:center; }
+  .atlas-chapters button bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .atlas-caption { max-width:51%; }
+  .course-atlas .lv-orbit-steps .atlas-open-lesson { grid-template-columns:24px minmax(0,1fr); padding-inline:4px; gap:8px; }
+  .atlas-open-lesson > svg { display:none; }
 }
-@keyframes lv-orbit-arrive { from { opacity:.55; transform:translateY(4px); } }
-@keyframes lv-orbit-float { 50% { translate:0 -4px; } }
-@keyframes lv-orbit-spin { 50% { transform:rotate(-9deg) rotateX(27deg); } }
-@keyframes lv-orbit-reveal { from { opacity:.25; transform:perspective(680px) translateZ(-40px); } }
-@keyframes lv-orbit-flow { to { stroke-dashoffset:-32; } }
-@keyframes lv-orbit-star { from { opacity:.48; } to { opacity:.94; } }

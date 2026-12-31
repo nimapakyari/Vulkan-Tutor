@@ -29,6 +29,7 @@ export const courseOptionsSchema = modelSelectionSchema.partial().extend({
   language: teachingLanguageSchema.optional(),
   research: z.boolean().optional(),
   buildAll: z.boolean().optional(),
+  chapterTitle: z.string().trim().min(1).max(180).optional(),
   live: z.boolean().optional(),
   subjectMode: z.enum(["auto", "general", "english", "programming"]).optional(),
   subjectModule: subjectModuleSchema.optional(),
@@ -91,6 +92,10 @@ const outlineLessonSchema = z.object({
   objective: z.string().trim().min(1).max(400),
   deferred: z.literal(true).optional(),
   deferredTitle: z.literal(true).optional(),
+  opening: z.object({
+    explanation:z.string().trim().min(35).max(700),
+    example:z.string().trim().min(8).max(450),
+  }).optional().catch(undefined),
   practiceBrief: z.string().trim().max(1200).default(""),
   scenePlan: scenePlanSchema.optional(),
   nextStep: z.string().trim().min(1).max(400).optional(),

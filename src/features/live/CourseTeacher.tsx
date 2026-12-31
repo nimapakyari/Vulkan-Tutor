@@ -1,3 +1,4 @@
+import { ActivityLoading, GuidedLoadingLabel } from "../practice/ActivityLoading";
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Mic, Pause, X } from "lucide-react";
@@ -22,7 +23,9 @@ import "./courseTeacher.css";
 
 const Editor = lazy(() => import("../study/CodeEditor"));
 const ignoreEdit = () => {};
-type Request =
+export type CourseTeacherRequest =
+  | { lessonId:string; section:"practice"|"read" }
+  | { lessonId:string; excerpt:string }
   | { lessonId: string; text: string }
   | { lessonId: string; boardId: string }
   | { lessonId: string; savedItemId: string; heading: string };
@@ -36,12 +39,15 @@ type Props = {
   covered: boolean;
   speakerReady: (value: boolean) => void;
   onVoice: () => void;
+  advanceLabel: string;
+  preparingNext: boolean;
+  onComplete: () => Promise<void>;
   onAdvance: (skipped: boolean) => Promise<void>;
-  onMaterial: () => void;
   onMap: () => void;
-  request?: Request;
+  request?: CourseTeacherRequest;
   consumed: () => void;
   history?: ReactNode;
+  interactions?: ReactNode[];
 };
 
 function Mark({ text, focus }: { text: string; focus?: string }) {
@@ -172,13 +178,12 @@ export default function CourseTeacher({
   audio,
   covered,
   speakerReady,
-  onAdvance,
-  onMaterial,
+  advanceLabel, preparingNext, onComplete, onAdvance,
   onMap,
   onVoice,
   request,
   consumed,
-  history,
+  history, interactions,
 }: Props) {
   const t = (en: string, fa: string) => (language === "fa" ? fa : en);
   const talk = useRef<(text: string | null) => void>(() => {});
@@ -249,6 +254,7 @@ export default function CourseTeacher({
     context: Pick<LiveRequest, "savedItemId"> = {},
   ) {
     if (disconnected || leaving.current) return;
+    if (action === "read" && !current) started.current = false;
     setActive(action);
     return studio.send(
       message,
@@ -262,11 +268,23 @@ export default function CourseTeacher({
       { lessonAction: action, ...context },
     );
   }
-  const replayed = useRef<Request>(undefined);
+  const [previewIndex,setPreviewIndex] = useState<number | null>(null);
+  const availableInteractions = lesson.activities.flatMap((activity,index) =>
+    activity.validation?.state === "verified" ? [{index,title:activity.title}] : []);
+  const [sourceExcerpt, setSourceExcerpt] = useState("");
+  const replayed = useRef<CourseTeacherRequest>(undefined);
   useEffect(() => {
     if (!s || disconnected || !request || request.lessonId !== lesson.id || replayed.current === request) return;
     replayed.current = request;
     consumed();
+    if ("section" in request) {
+      if (request.section === "practice" || practice) {
+        started.current = true;
+        void act(request.section, request.section === "practice" ? "Start practice" : "Read this lesson");
+      }
+      return;
+    }
+    if ("excerpt" in request) { setSourceExcerpt(request.excerpt); return; }
     if ("boardId" in request) {
       started.current = true;
       void studio.back(1, request.boardId, true);
@@ -285,9 +303,11 @@ export default function CourseTeacher({
     started.current = true;
     void act("start", "Teach me the first step.");
   }, [s?.id, current, disconnected, request, busy, attached, flow?.aside, practice]);
+  const openingPractice = busy && (active === "practice" || active === "replace");
   useLayoutEffect(() => {
     const pane = target?.closest<HTMLElement>("#lesson-pane");
     if (!pane || !s) return;
+    if (openingPractice) { pane.scrollTop = 0; return; }
     const top = studio.getCurrent()?.scroll ?? 0;
     pane.scrollTop = top;
     let restoring = pane.scrollTop + 1 < top;
@@ -315,12 +335,12 @@ export default function CourseTeacher({
       pane.removeEventListener("touchstart", manual);
       pane.removeEventListener("keydown", manual);
     };
-  }, [target, s?.id, practice, s?.boardId]);
+  }, [target, s?.id, practice, s?.boardId, openingPractice]);
   async function advance(skip: boolean) {
     if (leaving.current || busy || disconnected) return;
     if (skip && outcome !== "skipped") {
-      const saved = await act("skip", "Skip this exercise.");
-      if (!saved || !valid.current) return;
+      await act("skip", "Skip this exercise.");
+      return;
     }
     leaving.current = true;
     setAdvancing(true);
@@ -328,7 +348,8 @@ export default function CourseTeacher({
       await studio.flush();
       const savedOutcome = studio.getCurrent()?.flow?.outcome;
       if (valid.current && (skip ? savedOutcome === "skipped" : savedOutcome === "independent" || savedOutcome === "assisted")) {
-        await onAdvance(skip);
+        if (!skip && !lesson.completed) await onComplete();
+        else await onAdvance(skip);
       }
     } catch (reason) {
       if (valid.current) studio.setError((reason as Error).message);
@@ -356,7 +377,6 @@ export default function CourseTeacher({
     if (cmd === "back" || cmd === "return-root" || cmd === "return-course")
       return act(flow?.aside ? "return" : practice ? "read" : "return", text, spoken);
     if (cmd === "advance" && (!pending || practice)) {
-      if (flow?.aside) return act("return", text, spoken);
       if (practice && solved) return advance(false);
       if (!practice) return act(current?.ready ? "practice" : "next", text, spoken);
     }
@@ -379,7 +399,7 @@ export default function CourseTeacher({
       return act(practice ? "replace" : "example", text, spoken);
     if (cmd === "practice" && !/quiz|question|test me/i.test(text))
       return act(practice ? "replace" : "practice", text, spoken);
-    if (/^(why|how|what does|could you explain|چرا|چطور|توضیح)/iu.test(text)) return act("aside", text, spoken);
+    if (/[?؟]$|^(why|how|what does|could you explain|چرا|چطور|توضیح)/iu.test(text)) return act("aside", text, spoken);
     if (!practice && pending && !flow?.aside && (!cmd || cmd === "answer")) return act("predict", text, spoken);
     if (practice && (cmd === "answer" || (spoken && !cmd))) return act("check", text, spoken);
     return act("aside", text, spoken);
@@ -402,11 +422,12 @@ export default function CourseTeacher({
     sentActivity.current = key;
     void act("check", "Check my completed exercise.");
   }, [activity?.completed, activity?.verdict, practice, locked, solved, s?.boardId]);
+  const publishedActivity = activity?.kind === "published"
+    ? lesson.activities.find((a, i) => (a.id ?? String(i)) === activity.activityId) : undefined;
   const writingActivity =
     activity?.kind === "activity"
       ? activity.recipe.kind === "writing"
-      : activity &&
-        lesson.activities.some((a, i) => (a.id ?? String(i)) === activity.activityId && a.recipe?.kind === "writing");
+      : publishedActivity?.recipe?.kind === "writing";
   const notice = (error || voice.error) && (
     <div className="lv-notice" role="alert">
       {error || voice.error}
@@ -424,10 +445,11 @@ export default function CourseTeacher({
     </button>
   );
   const streaming = busy && reply && (
-    <div role="status" className="guided-reply" dir="auto">
+    <div aria-live="off" className="guided-reply" dir="auto">
       <TeacherWords text={reply} />
     </div>
   );
+  const lastReply = s?.turns.findLast(turn => turn.action === "aside" && turn.answer === flow?.aside);
   const stepList = flow?.steps.map((block) => (
     <section key={block.id} className="guided-step">
       <p dir="auto">
@@ -441,7 +463,7 @@ export default function CourseTeacher({
             <p>{block.response}</p>
           ) : (
             block === current &&
-            !flow.aside && (
+            (
               <div className="guided-actions">
                 {block.choices?.map((c) => (
                   <button key={c} className="secondary-button" disabled={locked} onClick={() => void act("predict", c)}>
@@ -462,8 +484,8 @@ export default function CourseTeacher({
     </section>
   ));
   const continueButton = (
-    <button type="button" className="primary-button" disabled={locked} onClick={() => void advance(!solved)}>
-      {t("Continue", "ادامه")}
+    <button type="button" className="primary-button" disabled={locked || preparingNext} onClick={() => void advance(!solved)}>
+      {preparingNext ? t("Preparing next lesson…", "در حال آماده‌کردن درس بعد…") : solved && !lesson.completed ? t("Complete lesson", "تکمیل درس") : advanceLabel}
     </button>
   );
   const surface = (
@@ -472,18 +494,36 @@ export default function CourseTeacher({
       dir={language === "fa" ? "rtl" : undefined}
     >
       <header>
+        {lesson.chapter && <button type="button" className="subtle-button" onClick={onMap}>{lesson.chapter.title} · {t("Lesson","درس")} {lesson.chapter.position}/{lesson.chapter.count}</button>}
         <h1>{lesson.title}</h1>
-        <button className="subtle-button" onClick={onMaterial}>
-          {t("Lesson material", "متن و ابزارهای ذخیره‌شده")}
-        </button>
       </header>
-      {practice ? (
+      {s && <nav className="guided-sections" aria-label={t("Lesson sections","بخش‌های درس")}>
+        <button type="button" aria-current={!practice ? "page":undefined} disabled={locked || !practice}
+          onClick={() => void act("read","Read this lesson")}>{t("Lesson","درسنامه")}</button>
+        <button type="button" aria-current={practice ? "page":undefined} disabled={locked || practice}
+          onClick={() => void act("practice","Start practice")}>{t("Practice","تمرین")}</button>
+      </nav>}
+      {!practice && !openingPractice && availableInteractions.length > 0 && <div className="guided-exploration">
+        <select aria-label={t("Preview interaction","پیش‌نمایش تعامل")} value={previewIndex ?? ""}
+          onChange={event => setPreviewIndex(event.target.value ? Number(event.target.value) : null)}>
+          <option value="">{t("Preview interaction…","پیش‌نمایش تعامل…")}</option>
+          {availableInteractions.map(item => <option key={item.index} value={item.index}>{item.title}</option>)}
+        </select>
+        {previewIndex !== null && interactions?.[previewIndex]}
+      </div>}
+      {sourceExcerpt && <aside className="guided-aside"><blockquote dir="auto">{sourceExcerpt}</blockquote>
+        <button className="subtle-button" onClick={()=>setSourceExcerpt("")}>{t("Close excerpt", "بستن گزیده")}</button>
+      </aside>}
+      {!s && !error && <ActivityLoading label={t("Opening lesson…","در حال باز کردن درس…")} />}
+      {openingPractice ? (
+        <ActivityLoading label={t("Preparing your exercise…", "در حال آماده‌کردن تمرین…")}/>
+      ) : practice ? (
         <>
-          {button("read", t("Revisit explanation", "بازگشت به توضیح"))}
           {s?.board && (
             <div className="guided-board" inert={locked || undefined}>
               <LiveBoard
                 guided
+                publishedActivity={publishedActivity}
                 courseAction={solved ? continueButton : undefined}
                 key={s.boardId}
                 sessionId={s.id}
@@ -494,7 +534,7 @@ export default function CourseTeacher({
                 onDictation={setDictating}
                 disabled={locked || solved}
                 paused={covered || status === "paused"}
-                fresh={studio.fresh === s.boardId}
+                fresh={false}
                 onAction={(message) => void act("check", message)}
               />
             </div>
@@ -508,23 +548,22 @@ export default function CourseTeacher({
       ) : (
         stepList
       )}
-      {streaming}
-      {busy && !reply && (
+      {busy && !reply && !openingPractice && (
         <p role="status">
-          {active === "replace" || active === "practice"
-            ? t("Preparing your exercise…", "در حال آماده‌کردن تمرین…")
-            : t("Preparing the next step…", "در حال آماده‌کردن قدم بعد…")}
+          {t("Preparing the next step…", "در حال آماده‌کردن قدم بعد…")}
         </p>
       )}
       {flow?.aside && (
         <aside className="guided-aside">
+          {lastReply && lastReply.message !== "Voice question" && <strong dir="auto">{lastReply.message}</strong>}
           <p dir="auto">
             <TeacherWords text={flow.aside} />
           </p>
-          {button("return", t("Back to where we paused", "بازگشت به محل مکث"))}
+          <button type="button" className="subtle-button" disabled={locked} aria-label={t("Dismiss reply","بستن پاسخ")} onClick={() => void act("return", "Dismiss reply")}><X size={16}/></button>
         </aside>
       )}
-      {s && !flow?.aside && (
+      {!openingPractice && streaming}
+      {s && !openingPractice && (
         <div className="guided-actions">
           {practice ? (
             <>
@@ -570,7 +609,7 @@ export default function CourseTeacher({
   );
   return (
     <>
-      {target && createPortal(surface, target)}
+      {target && createPortal(<GuidedLoadingLabel.Provider value={t("Preparing your exercise…", "در حال آماده‌کردن تمرین…")}>{surface}</GuidedLoadingLabel.Provider>, target)}
       {notes &&
         s &&
         createPortal(

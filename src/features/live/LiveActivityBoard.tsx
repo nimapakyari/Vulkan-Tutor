@@ -14,12 +14,13 @@ import { sessions } from "./useLiveSession";
 
 type Board = Extract<LiveBoardData, {kind:"activity"|"published"}>;
 type Props = {
+  publishedActivity?: Activity;
   sessionId?: string; boardId?: string; board: Board; model?: CourseOptions;
   onChange: (next: LiveBoardData) => void; disabled?: boolean; guided?:boolean;
   onAction:(message:string)=>void; courseAction?: React.ReactNode;
 };
 
-export default function LiveActivityBoard({sessionId, boardId = sessionId, board, model, onChange, disabled, guided, courseAction, onAction}: Props) {
+export default function LiveActivityBoard({sessionId, boardId = sessionId, board, publishedActivity, model, onChange, disabled, guided, courseAction, onAction}: Props) {
   const voice = useContext(NarrationPlayer);
   const [activity,setActivity] = useState<Activity>();
   const [error,setError] = useState("");
@@ -33,13 +34,22 @@ export default function LiveActivityBoard({sessionId, boardId = sessionId, board
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    json<Activity>(url,{signal:controller.signal}).then(value => {
+    async function load() {
+      if (board.kind === "published" && publishedActivity?.validation?.state === "verified" && globalThis.crypto?.subtle) {
+        const bytes = new TextEncoder().encode(publishedActivity.html);
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        const version = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+        if (version === board.version) return publishedActivity;
+      }
+      return json<Activity>(url,{signal:controller.signal});
+    }
+    load().then(value => {
       if (!controller.signal.aborted) setActivity(value);
     }).catch(reason => {
       if (!controller.signal.aborted) setError(reason instanceof TypeError ? "Couldn’t load the activity." : reason.message);
     });
     return () => controller.abort();
-  },[url,retry]);
+  },[url,retry,publishedActivity,board.kind,board.kind === "published" ? board.version : undefined]);
   useLayoutEffect(() => { current.current = board; },[board]);
   // One response can emit save, learner action and verdict in the same frame.
   // Merge against the latest checkpoint without remounting the running exercise.
@@ -73,7 +83,7 @@ export default function LiveActivityBoard({sessionId, boardId = sessionId, board
       <ActivityReset onReset={restart} disabled={disabled} />
     </>} />
     <div className="activity-answer-stage" ref={stage} tabIndex={-1} inert={disabled}>
-      <Sandbox key={replay} embedded externalWritingReview={guided && activity.recipe?.kind==="writing"} activity={activity} activityId={id} onHint={setHint}
+      <Sandbox key={replay} embedded inlineReview={guided && supportsEnglishActivityCompletion(activity)} externalWritingReview={guided && activity.recipe?.kind==="writing"} activity={activity} activityId={id} onHint={setHint}
         initialState={board.snapshot} restarting={replay>0}
         onStateChange={snapshot => patch({snapshot:snapshot as Board["snapshot"],
           ...(activity.recipe?.kind==="writing" && snapshot && typeof snapshot==="object" && "shown" in snapshot && snapshot.shown===true ? {helped:true} : {})})}

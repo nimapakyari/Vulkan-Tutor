@@ -1,7 +1,7 @@
 import { clickActivity } from "./activity-pointer";
 import { expect, test } from "@playwright/test";
 
-test("builds 20 compact interactions in one lesson and loads them near the viewport", async ({ page }) => {
+test("builds 20 compact interactions in one lesson and opens the selected interaction without losing its work", async ({ page }) => {
   test.setTimeout(70_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -20,29 +20,21 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
   await dialog.getByRole("button", { name: "Build course" }).click();
   const { course } = await (await accepted).json();
   await page.locator(`[data-course-id="${course.id}"] .library-course`).click();
-  await page.getByRole("button",{name:"Lesson material",exact:true}).click();
-  const cards = page.locator(".inline-practice[data-compact]");
-  await expect(cards).toHaveCount(20);
-  const nav = page.getByRole("navigation", { name: "Sections in this lesson" });
-  await expect(nav.getByRole("link")).toHaveCount(4);
-  await expect(cards.first().getByRole("heading", { name: "ticket" })).toBeVisible();
-  const frame = cards.first().frameLocator("iframe");
+  const picker = page.getByRole("combobox",{name:"Preview interaction"});
+  await expect(picker.locator("option")).toHaveCount(21);
+  await picker.selectOption("0");
+  const cards = page.locator(".guided-exploration .inline-practice");
+  const frame = cards.frameLocator("iframe");
   await expect(frame.locator("#word-example-0")).toContainText("I need a ticket to York.");
-  expect(await cards.locator("iframe").count()).toBeLessThan(6);
   await clickActivity(frame.getByRole("button", { name: "Second situation" }));
   await expect(frame.locator("#word-example-1")).toBeVisible();
   await expect(frame.locator("#word-gloss")).toBeHidden();
   await clickActivity(frame.getByRole("button", { name: "Show meaning" }));
   await expect(frame.locator("#word-gloss")).toContainText("proof you paid for a trip");
-  const last = cards.last();
-  await expect(last).toHaveAttribute("data-deferred", "true");
-  await nav.getByRole("link", { name: "The rest of the journey" }).click();
-  await expect(page).toHaveURL(/#.*part-/);
-  await last.scrollIntoViewIfNeeded();
-  const lastFrame = last.frameLocator("iframe");
-  await expect(lastFrame.locator("#word-example-0")).toContainText("May I have a receipt?");
-  expect(await cards.locator("iframe").count()).toBeLessThan(20);
-  await cards.first().scrollIntoViewIfNeeded();
+  await picker.selectOption("19");
+  await expect(frame.locator("#word-example-0")).toContainText("May I have a receipt?");
+  await expect(cards.locator("iframe")).toHaveCount(1);
+  await picker.selectOption("0");
   await expect(frame.locator("#word-example-1")).toBeVisible();
   const saved = page.waitForResponse(response => response.url().endsWith("/saved") && response.request().method() === "POST");
   await clickActivity(cards.first().getByRole("button", { name: "Save word" }));
@@ -50,6 +42,7 @@ test("builds 20 compact interactions in one lesson and loads them near the viewp
     note: expect.stringContaining("I need a ticket to York.") });
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();
   await page.reload();
+  await picker.selectOption("0");
   await expect(cards.first().getByRole("button", { name: "Saved" })).toBeVisible();
   await page.getByRole("banner").getByRole("button", { name: "Saved", exact: true }).click();
   const example = page.getByRole("dialog", { name: "Saved" }).locator(".notebook-note p").filter({ hasText: "I need a ticket to York." });

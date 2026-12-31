@@ -14,11 +14,11 @@ This guide covers the connected 1.0 course experience on macOS and the local web
 
 The teacher opens the first worked step above **Ask Vulkan**. A question pauses the example. Answer or choose **Pass** to move on. Ask for another example to replace that step. A side question has a return action at the point where you paused.
 
-**Start practice** switches to the exercise. Submit using its check or review control. **Help me** uses your current attempt. Request the full solution explicitly if you need it. **Revisit explanation** and **Return to practice** keep your draft. Ask for another exercise to replace the current task after validation. Previous boards remain accessible from the course map.
+**Start practice** switches to the exercise. Submit using its check or review control. **Help me** uses your current attempt. Request the full solution explicitly if you need it. The **Lesson** and **Practice** controls keep your draft. Ask for another exercise to replace the current task after validation. Previous boards remain accessible from the course map.
 
-After a successful check, choose **Continue** when ready. **Skip exercise** records the skip and advances. Use the course map or the optional chapter-ending assessment for a formal quiz. The map lets you combine ready chapters or individual lessons. A quick question from the teacher stays inside the conversation.
+After a successful check, **Complete lesson** saves your progress. **Skip exercise** records the skip. Both keep the current lesson open until you choose **Next lesson**. Use the course map or the optional chapter-ending assessment for a formal quiz. The map lets you combine ready chapters or individual lessons. A quick question from the teacher stays inside the conversation.
 
-**Lesson material** opens the original authored lesson and its tools. Older saved courses can open directly in that view. Choose **Teach this lesson** to enter guided teaching.
+Saved and new connected courses open directly in the live teacher. Returning to the explanation keeps the practice draft.
 
 When you use a lesson exercise, Vulkan keeps a short description of the most recent action in the open lesson. Ask a question or choose **Hint for this attempt** after an error to include that cue. Clicking and typing alone do not call the tutor. This cue carries the exercise title and a description such as “Ran python code”, without the contents of the editor. Explicit submissions for review can include your answer.
 
@@ -28,7 +28,7 @@ Each lesson restores its own session. Opening a new guided lesson requests its f
 
 Use **New course → Advanced → Lesson delivery** to choose one step at a time, by chapter or all at once. In the live mode you can practise while the planner works. Select the **Course map** icon to open the plan. Hover or focus a milestone for details. See your progress, inspect sources, open a ready lesson or return to an earlier practice branch. Close the map to resume the same view. For steps without a supplied duration, the estimate uses five minutes each. A checked lesson means completed. It does not establish independent performance.
 
-**Continue** requests the next unpublished step in a live course. Open **Course map** to switch lessons. Say “Back to the course” to leave a detour or “Next lesson” to advance. In a free session, **Next** asks for another task. Live replies and background planning have separate Codex workers.
+**Next lesson** requests the next unpublished step in a live course. Open **Course map** to switch lessons. Say “Back to the course” to leave a detour or “Next lesson” to advance. In a free session, **Next** asks for another task. Live replies and background planning have separate Codex workers.
 
 ## Practise and review
 

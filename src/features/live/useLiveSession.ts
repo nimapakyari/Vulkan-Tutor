@@ -135,15 +135,26 @@ export function useLiveSession(entry: LiveEntry, model: CourseOptions, speech: (
       const res = await apiRequest(path(s)+"/turns",post(input,active.abort.signal));
       let seq = 0;
       let complete = "";
+      let preview = "";
+      let paint = 0;
+      function renderPreview(text: string) {
+        preview = text;
+        if (paint) return;
+        paint = requestAnimationFrame(() => {
+          paint = 0;
+          if (call.current === active) setReply(preview);
+        });
+      }
       for await (const event of streamEvents<LiveEvent>(res)) {
         if (call.current !== active) return;
         if (event.turnId !== input.id || event.sessionId !== s.id || event.seq <= seq) continue;
         if (event.seq !== ++seq || event.boardRevision !== input.revision) throw new Error("Connection changed. Reload your work.");
         if (event.kind === "error") throw new Error(event.payload);
         if (event.kind === "preview") {
-          if (event.payload.startsWith(complete)) setReply(event.payload);
+          if (event.payload.startsWith(complete)) renderPreview(event.payload);
         } else if (event.kind === "phrase") {
           complete = [complete,event.payload].filter(Boolean).join(" ");
+          if (paint) { cancelAnimationFrame(paint); paint=0; }
           const finalText = complete;
           setReply(text => text.startsWith(finalText) ? text : finalText);
           speech(event.payload);

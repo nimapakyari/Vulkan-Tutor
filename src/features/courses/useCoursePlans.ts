@@ -20,7 +20,10 @@ const prefix = "vulkan-course-plan/";
 export const revisionDraftKey = (id: string) => "vulkan-course-revision/" + id;
 
 export function discardCourseRevisionDraft(id: string) {
-  try { workspaceStorage.removeItem(revisionDraftKey(id)); } catch { /* Storage may be disabled. */ }
+  try {
+    const root = revisionDraftKey(id);
+    for (const key of workspaceStorage.keys()) if (key === root || key.startsWith(root + "/")) workspaceStorage.removeItem(key);
+  } catch { /* Storage may be disabled. */ }
 }
 
 function storedPlans(): CoursePlanDraft[] {

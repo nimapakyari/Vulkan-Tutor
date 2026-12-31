@@ -22,7 +22,7 @@ const labels = { word: "Word", phrase: "Phrase", sentence: "Sentence", pattern: 
 const pageSize = 30;
 
 export function EnglishNotebook({ courseId, language, term, onOpen, restoreFocus }: { courseId: string; language: string; term: string;
-  onOpen?: (item: EnglishNotebookSource) => void;
+  onOpen?: (item: EnglishNotebookSource, text:string) => void;
   restoreFocus: () => void;
 }) {
   const query = useQueryClient();
@@ -55,7 +55,7 @@ export function EnglishNotebook({ courseId, language, term, onOpen, restoreFocus
           </div>
           <div className="notebook-item-tools">
             {source && onOpen && <button type="button" className="icon-button" title="Open source lesson"
-              aria-label={`Open source lesson for ${item.text}`} onClick={() => onOpen(source)}><ArrowUpRight size={18} aria-hidden="true" /></button>}
+              aria-label={`Open source lesson for ${item.text}`} onClick={() => onOpen(source,item.text)}><ArrowUpRight size={18} aria-hidden="true" /></button>}
             <button type="button" className="icon-button notebook-remove"
               aria-label={`Remove ${item.text} from notebook`} title="Remove from notebook"
               disabled={remove.isPending} onClick={() => remove.mutate(item.id)}><Trash2 size={17} aria-hidden="true" /></button>

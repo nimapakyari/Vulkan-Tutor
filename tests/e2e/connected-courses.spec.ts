@@ -240,22 +240,19 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
   expect(original.activities).toHaveLength(2);
   expect(original.activities.every((item) => item.validation?.state === "verified")).toBe(true);
   await page.goto("/?course=" + id + "&lesson=" + original.id);
-  await page.getByRole("button", {name:"Lesson material",exact:true}).click();
+  const picker = page.getByRole("combobox", {name:"Preview interaction"});
+  await picker.selectOption({label:"Distance and target width"});
   const aiming = page.frameLocator('iframe[title="Distance and target width"]');
   const model = aiming.locator("#studio-value-0");
   await expect(model).toHaveText("2.58 bits");
-  await expect(page.getByRole("row").filter({ hasText: "Feedback acknowledges the action." }).getByRole("cell")).toHaveCount(2);
-  await expect(page.locator('td mark[data-tone="amber"]')).toHaveText("Pending");
+  expect(original.body).toContain("Feedback acknowledges the action.");
+  expect(original.body).toContain("Pending");
   await aiming.getByRole("slider", { name: "Target width" }).press("End");
   await expect(model).toHaveText("1.75 bits");
   await expect(aiming.locator("#studio-setting-1")).toHaveText("76");
   await clickActivity(aiming.getByRole("button", { name: "Start" }));
   await clickActivity(aiming.getByRole("button", { name: "Select target" }));
   await expect(aiming.locator("#studio-clock")).toHaveText(/\d+ ms/);
-  const feedback = page.frameLocator('iframe[title="Feedback after an action"]');
-  await clickActivity(feedback.getByRole("button", { name: "Clear feedback" }));
-  await clickActivity(feedback.getByRole("button", { name: "Send request" }));
-  await expect(feedback.locator("#studio-message")).toHaveText("Reservation saved.");
   const resultContrast = await aiming.locator("#scene-result").evaluate((node) => {
     const style = getComputedStyle(node);
     const luminance = (color: string) => (color.match(/[\d.]+/g) ?? []).slice(0, 3)
@@ -267,6 +264,12 @@ test("generates a real multi-scene HCI lesson and revises only the selected less
     return (Math.max(background, foreground) + .05) / (Math.min(background, foreground) + .05);
   });
   expect(resultContrast).toBeGreaterThanOrEqual(4.5);
+  await picker.selectOption({label:"Feedback after an action"});
+  const feedback = page.frameLocator('iframe[title="Feedback after an action"]');
+  await clickActivity(feedback.getByRole("button", { name: "Clear feedback" }));
+  await clickActivity(feedback.getByRole("button", { name: "Send request" }));
+  await expect(feedback.locator("#studio-message")).toHaveText("Reservation saved.");
+
   expect((await request.post("/api/lesson/" + original.id + "/completion", { headers, data: { completed: true } })).ok()).toBe(true);
   const save = await request.post("/api/course/" + id + "/saved", { headers, data: {
     lessonId: original.id, kind: "quote", heading: "Finding the action", excerpt: "A traveller wants to reserve a ticket with one hand.",

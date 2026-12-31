@@ -174,6 +174,8 @@ export async function generationRoutes({ request, response, url, store, registry
     const repeated = store.builds.get(id);
     const existing = typeof input.courseId === "string" && input.courseId ? store.course(input.courseId) : null;
     if (input.courseId && !existing) return sendJson(response, 404, { error: "This course is unavailable. Open it again from Courses." });
+    if (input.options?.chapterTitle && (!existing || input.targetChapterId || !input.options.lessonCount || input.options.lessonCount > 20))
+      return sendJson(response,422,{error:"Choose an existing course and a chapter length from 1 to 20."});
     const parent = input.parentCourseId && store.course(input.parentCourseId);
     if (!repeated && input.parentCourseId && !parent) return sendJson(response, 404, { error: "The course you want to continue is unavailable." });
     if (parent && (existing || parent.id === id)) return sendJson(response, 400, { error: "Choose a different parent for the new course." });
@@ -184,7 +186,7 @@ export async function generationRoutes({ request, response, url, store, registry
       return sendJson(response, 400, { error: "Preview a plan for this course and its current options first." });
     }
     if (repeated && (repeated.courseId !== (existing?.id ?? id) || repeated.options.revision ||
-      repeated.options.targetChapter?.id !== input.targetChapterId)) {
+      repeated.options.chapterTitle !== input.options?.chapterTitle || repeated.options.targetChapter?.id !== input.targetChapterId)) {
       return sendJson(response, 409, { error: "This course request is already in use." });
     }
     const prior = existing ? store.builds.latest(existing.id) : null;
@@ -212,7 +214,7 @@ export async function generationRoutes({ request, response, url, store, registry
       provider: selection.provider, options: repeated?.options ?? { ...selection, size, buildAll: live ? false : targetChapter ? true : options.buildAll,
         ...(!existing && {lessonExperience:1}), ...(live && { live: true }),
         lessonCount: targetChapter ? 1 : options.lessonCount, lessonCountMode: targetChapter ? "exact" : options.lessonCountMode,
-        subjectModule: options.subjectModule, subjectMode: options.subjectMode,
+        chapterTitle: input.options?.chapterTitle, subjectModule: options.subjectModule, subjectMode: options.subjectMode,
         referenceChapter: reference ? arrayChapterVersion : undefined,
         difficulty: input.options?.difficulty ?? prior?.options.difficulty, depth: input.options?.depth ?? prior?.options.depth,
         language: options.language, research: input.options?.research ?? prior?.options.research,

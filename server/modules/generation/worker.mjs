@@ -297,7 +297,9 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
   async function run(job, abort) {
     let { outline, ready } = job;
     const targetChapter = job.options.targetChapter;
-    const openingRequest = targetChapter ? `${job.question}\nAdd exactly one lesson to the existing chapter ${JSON.stringify(targetChapter.title)}. Its learning objective is ${JSON.stringify(targetChapter.objective)}. Build on that chapter's most recent lesson without replanning the course.` : job.question;
+    const openingRequest = job.options.chapterTitle
+      ? "Append one chapter titled " + JSON.stringify(job.options.chapterTitle) + " to the existing course. Develop its lessons in sequence."
+      : targetChapter ? `${job.question}\nAdd exactly one lesson to the existing chapter ${JSON.stringify(targetChapter.title)}. Its learning objective is ${JSON.stringify(targetChapter.objective)}. Build on that chapter's most recent lesson without replanning the course.` : job.question;
     let missed = 0;
     // Bound each response independently of the chapter length and checkpoint between batches.
     let programmingBatchSize = 3;
@@ -305,6 +307,15 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
     let firstPractice;
     const paced = Boolean(job.paced);
     const live = Boolean(job.options.live);
+    function mapGeneratedPlan(candidate) {
+      if (!candidate) return;
+      if (job.options.chapterTitle) return { ...candidate, chapters:[{
+        ...candidate.chapters?.[0], title:job.options.chapterTitle,
+        objective:candidate.goal.slice(0,320), lessonCount:candidate.lessons.length,
+      }] };
+      return live ? prepareLiveOutline(candidate) : candidate;
+    }
+
     try {
       if (job.options.referenceChapter === arrayChapterVersion) {
         await publishReferenceChapter(job, abort.signal);
@@ -445,7 +456,7 @@ Original lesson excerpt: ${JSON.stringify(current.body.slice(0, 4600))}`;
           if (planIssue || (!plan.chapters && (job.options.chapterSteps || focusedEnglish))) continue;
           const candidate = { ...applySubjectProfile(plan, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
-          const mapped = live ? prepareLiveOutline(candidate) : candidate;
+          const mapped = mapGeneratedPlan(candidate);
           if (store.builds.plan(job, owner, mapped)) outline = mapped;
         }
         if (!outline) throw new Error("The course plan was incomplete.");
@@ -588,7 +599,7 @@ Lesson: ${JSON.stringify(planned)}`;
           const parsed = readCourseOutline(raw, issue => { if (final) planIssue = issue; }, { completeChapters: true, courseOptions: subjectOptions });
           const candidate = parsed && { ...applySubjectProfile(parsed, profile, subjectOptions.language), references: openingReferences.length ? openingReferences : undefined,
             research: "requests" in research ? research : undefined };
-          const plan = live && candidate ? prepareLiveOutline(candidate) : candidate;
+          const plan = mapGeneratedPlan(candidate);
           const issue = plan && courseLengthIssue(plan.lessons.length, subjectOptions);
           if (plan && !issue && store.builds.plan(job, owner, plan)) {
             outline = plan;

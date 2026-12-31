@@ -15,7 +15,7 @@ for (const theme of ["light", "dark"]) test("samples two regions of an offline m
     if (window === window.top) localStorage.setItem("vulkan.theme", mode);
   }, theme);
   await page.goto(`/?course=${courseId}`);
-  await page.getByRole("button", {name:"Lesson material",exact:true}).click();
+  await page.getByRole("combobox", {name:"Preview interaction"}).selectOption({label:"Sample the painting"});
   const practice = page.frameLocator('iframe[title="Sample the painting"]').first();
   await expect(practice.getByText(/Art Institute of Chicago/)).toBeVisible();
   await expect.poll(() => practice.getByRole("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(330);

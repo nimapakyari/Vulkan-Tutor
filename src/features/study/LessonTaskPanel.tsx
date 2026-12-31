@@ -1,4 +1,3 @@
-import { useLessonActivity } from "../live/lessonActivity";
 import { DictatedField } from "./DictatedField";
 import { animatePanelHeight } from "../practice/panelMotion";
 import { taskIdFor, type RecordTask, type TaskResult } from "../../../shared/practice/taskEvidence";
@@ -192,7 +191,6 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const enteredNumber = lessonAnswerNumber(work.draft);
   const correct = numeric && work.checked === true && enteredNumber === task.answer;
   const taskId = "task-" + promptId;
-  const updateTeacher = useLessonActivity(taskId,task.prompt);
   const casesKey = task.cases && JSON.stringify(task.cases);
   useTaskCheck(taskId, Boolean(task.choice || numeric || canRun && task.cases), Boolean(correct ||
     (task.choice && work.checked && work.draft === task.choice.options[task.choice.answer]) ||
@@ -200,8 +198,6 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const showReview = Boolean(onReview && !numeric && !task.choice && (!task.cases || compiler && !canRun));
   const reviewed = work.review?.draft === work.draft && work.review.answer;
   function report(result: TaskResult) {
-    updateTeacher?.(result.kind === "tests" ? "Passed " + result.passed.filter(Boolean).length + " of " + result.passed.length + " checks"
-      : result.kind === "choice" ? "Chose option " + (result.index + 1) : "Entered " + result.value);
     if (!onTaskResult) return;
     const id = taskIdFor(task);
     const key = id + JSON.stringify(result);
@@ -267,7 +263,6 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
         const expected = work.expected?.trim() ?? "";
         const actual = runtime === "sql" ? result.stdout.trim() : result.stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
         const passed = result.status === "ok" && actual === expected;
-        updateTeacher?.(passed ? "Custom check passed" : "Custom check failed");
         setTrialResult({ name: "trial", expected, actual: executionMessage(result) || actual, passed });
         answerFeedback(passed, trigger);
       } else if (mode === "cases" && task.cases) {
@@ -288,7 +283,6 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
       } else {
         const result = await runLessonCode(runtime, work.draft, controller.signal);
         if (!controller.signal.aborted) {
-          updateTeacher?.("Ran " + runtime + " code · " + result.status);
           setTable(result.table);
           if (result.status === "ok") setOutput([result.stdout.trimEnd(), result.stderr.trimEnd()].filter(Boolean).join("\n") ||
             t("Finished without printed output.", "برنامه بدون چاپ خروجی تمام شد."));
@@ -301,7 +295,6 @@ export function LessonTaskPanel({ task, compactReading = false, lessonId, slot, 
   const label = code ? t("Your code", "کد تو") : speaking ? ("Your transcript for feedback") :
     rewrite ? "Your revision" : "Your answer";
   function changeDraft(draft: string, restart = false) {
-    updateTeacher?.(restart || !draft.trim() ? null : code ? "Editing code" : "Editing a response");
     lastResult.current = undefined;
     setWork(previous => restart ? { draft } : { ...previous, draft, passedCases: undefined, checked: false });
     execution.current?.abort();

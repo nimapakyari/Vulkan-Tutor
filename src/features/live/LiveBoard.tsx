@@ -1,3 +1,4 @@
+import { ActivityLoading } from "../practice/ActivityLoading";
 import { LessonMarkdown } from "../study/Markdown";
 import { DictatedField } from "../study/DictatedField";
 import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -14,6 +15,7 @@ import "./liveBoard.css";
 const CodeBoard = lazy(() => import("./LiveCodeBoard"));
 const LiveActivityBoard = lazy(() => import("./LiveActivityBoard"));
 type Props = {
+  publishedActivity?: import("../../types").Activity;
   sessionId?: string;
   boardId?: string;
   model?: CourseOptions;
@@ -166,7 +168,7 @@ function formatValue(value: string | number | boolean | null, board: LiveBoardDa
 }
 
 export function LiveBoard(props: Props) {
-  if (props.board.kind === "activity" || props.board.kind === "published") return <Suspense fallback={<p role="status">Opening activity…</p>}>
+  if (props.board.kind === "activity" || props.board.kind === "published") return <Suspense fallback={<ActivityLoading label="Opening activity…"/>}>
     <LiveActivityBoard {...props} key={props.boardId ?? props.sessionId} board={props.board} />
   </Suspense>;
   return <NativeBoard {...props} />;
@@ -224,7 +226,7 @@ function NativeBoard({ board, onChange, onAction, disabled, paused, fresh, onDic
       {summary ? !guided && <CheckBoard label={summary.label} disabled={disabled || !summary.message} onClick={() => onAction(summary.message)} /> :
         <div className="lb-tools" ref={setToolbar} />}
     </header>
-    {board.kind === "code" && <Suspense fallback={<p role="status">Opening editor…</p>}>
+    {board.kind === "code" && <Suspense fallback={<ActivityLoading label="Opening editor…"/>}>
       <CodeBoard {...objectProps} onDictation={onDictation} board={board} onAction={onAction} disabled={disabled} toolbar={toolbar}
         courseAction={courseAction} paused={paused} fresh={fresh}>{walkthrough}</CodeBoard>
     </Suspense>}

@@ -53,8 +53,7 @@ export function LivePresence({ voice, busy, audible }: { voice: Voice; busy: boo
 export function TeacherWords({text}: {text:string}) {
   const segments = text.split(/(\*\*[^*\n]+\*\*|==[^=\n]+==|\x60[^\x60\n]+\x60|“[^”\n]+”|"[^"\n]+"|→)/g);
   return <>{segments.map((part,i) => {
-    if (!(i % 2)) return part.split(/(\s+)/).map((word,j) =>
-      word.trim() ? <span key={i+"-"+j}>{word}</span> : word);
+    if (!(i % 2)) return part;
     if (part.startsWith("**")) return <strong key={i}>{part.slice(2,-2)}</strong>;
     if (part.startsWith("==")) return <mark key={i}>{part.slice(2,-2)}</mark>;
     if (part.startsWith("\x60")) return <code key={i}>{part.slice(1,-1)}</code>;

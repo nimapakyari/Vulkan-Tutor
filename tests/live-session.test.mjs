@@ -78,6 +78,28 @@ it("requires writing evidence and accepts a spoken submission without saving its
   expect(JSON.stringify(result.saved.turns)).not.toContain(spoken);
 });
 
+it("opens a prepared first explanation without a second generation request", async () => {
+  const {store,turn,generate} = await studio(openingLesson);
+  const opening = {explanation:"A baseline is the amount you start with. Compare your result to that first amount.",example:"Going from two to five adds three."};
+  vi.spyOn(store.builds,"latest").mockReturnValue({outline:{language:"en",lessons:[{title:openingLesson.title,opening}]}});
+  const {saved}=await turn("ask",undefined,{lessonAction:"start",message:"Teach me the first step."});
+  expect(saved.flow.steps[0]).toMatchObject({text:opening.explanation,show:{text:opening.example},ready:true});
+  expect(generate).not.toHaveBeenCalled();
+});
+
+it("recalls a typed question and its answer in a later lesson of the same course", async () => {
+  const {store,first,turn,root,request} = await studio(openingLesson);
+  await turn("ask",'The baseline is the starting count.\n{}',
+    {lessonAction:"aside",message:"What does our baseline mean?"});
+  store.saveLesson({...openingLesson,id:"second"});
+  const later=await (await request(root,{id:randomUUID(),goal:"Practice",resumeLesson:true,
+    courseId:first.courseId,lessonId:"second"})).json();
+  expect(store.live.previousQuestions(later,"baseline")).toEqual([{
+    lesson:openingLesson.title,question:"What does our baseline mean?",answer:"The baseline is the starting count.",
+  }]);
+  expect(store.live.previousQuestions({...later,courseId:"another-course"},"baseline")).toEqual([]);
+});
+
 it("opens the exact lesson without a turn or history clutter, preserving notes, work and the original activity", async () => {
   const {store,root,request,generate,first} = await studio();
   store.saveLesson(openingLesson);

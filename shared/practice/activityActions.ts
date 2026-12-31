@@ -54,7 +54,16 @@ export function installActivityActions(recipeTitle = "", hostHint = false) {
       if (guidePanel) {
         // Read the question before opening its optional sentence scaffold.
         tips.after(guidePanel);
-        if (guide.textContent === "Build it sentence by sentence") guide.textContent = "Sentence guide";
+        if (guide.textContent === "Build it sentence by sentence") {
+          guide.textContent = "Sentence guide";
+          // Previously published writing frames hide the main draft on toggle.
+          const draft = document.getElementById("scene-draft");
+          if (draft) {
+            const keepDraft = () => { if (draft.hidden) draft.hidden = false; };
+            new MutationObserver(keepDraft).observe(draft,{attributes:true,attributeFilter:["hidden"]});
+            keepDraft();
+          }
+        }
       }
     }
     const table = document.querySelector<HTMLTableElement>(".writing-evidence .chart-data table");
